@@ -347,14 +347,49 @@ pnpm test
 
 Node 22.18 or newer (`nvm use` picks it up from `.nvmrc`).
 
-Useful commands:
+### Running just your app
+
+You do not have to run everything. The simplest way is to ignore the monorepo
+entirely and work in your own folder:
 
 ```bash
-pnpm test                              # everything
-pnpm --filter @pos/domain test         # one package
-pnpm --filter mobile add <dep>         # add a dep to one app
+cd apps/mobile
+pnpm dev
+```
+
+Or stay at the root and filter:
+
+```bash
+pnpm --filter mobile run dev             # only the RN app
+pnpm --filter mobile add zustand         # add a dep to mobile only
+pnpm turbo run dev --filter=api --filter=mobile   # both, nothing else
+```
+
+`--filter` matches the `name` in each `package.json`, not the folder.
+
+| Filter | Means |
+|---|---|
+| `--filter mobile` | just that app |
+| `--filter mobile...` | mobile **and** what it depends on (pulls in `@pos/domain`) |
+| `--filter ...@pos/domain` | domain **and** every app that depends on it |
+| `--filter "./apps/*"` | all apps, no packages |
+
+Before changing shared money logic, the third one tells you what it affects:
+
+```bash
+pnpm turbo run test --filter=...@pos/domain
+```
+
+### Everything else
+
+```bash
+pnpm install                           # once, at the root
+pnpm test                              # all tests
 pnpm turbo run typecheck test          # what CI runs
 ```
+
+CI filters too — `--filter=...[origin/main]` builds only what the PR touched,
+so a web change never triggers a mobile build.
 
 ---
 

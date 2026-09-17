@@ -90,6 +90,31 @@ belongs behind an API call instead.
 - **IDs are UUIDv7, generated on the client.** Never server-assigned — offline
   creation depends on it, and v7 sorts by time so Postgres indexes stay tidy.
 
+## Naming and scripts when you set up an app or package
+
+`--filter` matches the `name` field in `package.json`, not the folder name.
+Getting this consistent once keeps everyone's commands short.
+
+- **Apps** take their folder name, no prefix: `api`, `mobile`, `desktop`, `web`.
+- **Shared packages** are `@pos/<name>`: `@pos/domain`, `@pos/sync`.
+  The prefix means "shared library, imported by apps" — that is its only job,
+  so never put it on an app.
+- Everything here is `"private": true`. Nothing in this repo is published.
+
+Every app defines these four scripts, even if some start as placeholders:
+
+| Script | Does |
+|---|---|
+| `dev` | run it locally |
+| `build` | produce the shippable artifact |
+| `test` | whatever tests exist |
+| `typecheck` | `tsc --noEmit` |
+
+CI runs `turbo run typecheck test build`. **An app with a script missing is
+silently skipped** — CI goes green without ever building your app. If you are
+not ready to write a real one, use `"test": "echo no tests yet"` so the gap is
+a decision rather than an accident.
+
 ## Before you add a dependency
 
 Check in this order, stop at the first that works: does this need to exist at
