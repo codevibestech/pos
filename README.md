@@ -1,21 +1,288 @@
 # pos
 
-GST billing and POS product. One product, four faces, one repo.
+GST billing and POS product for Indian small businesses.
 
-See [why-monorepo.pdf](./why-monorepo.pdf) for the reasoning behind this layout.
+One product with four faces — a backend, a React Native app, a Windows desktop
+app and a browser app — kept in one repository so the logic they share is
+written once.
+
+See [why-monorepo.pdf](./why-monorepo.pdf) for the reasoning behind this layout,
+and the per-app READMEs for what each one still has to decide.
+
+---
+
+## Layout
 
 ```
-apps/
-  api/        backend                 Dev 1    stack TBD
-  mobile/     React Native            Dev 1    Expo vs CLI TBD
-  desktop/    Windows (Electron)      Dev 2
-  web/        browser / back-office   Dev 3
-packages/
-  domain/     money + GST. Shared by all four. Already built.
+pos/
+├── apps/                 the four things we ship
+│   ├── api/              backend                       Dev 1
+│   ├── mobile/           React Native                   Dev 1
+│   ├── desktop/          Windows (Electron)             Dev 2
+│   └── web/              browser / back-office          Dev 3
+│
+├── packages/             code shared BETWEEN apps
+│   └── domain/           money + GST  ← already built
+│
+├── .github/
+│   ├── CODEOWNERS        who reviews which folder
+│   └── workflows/ci.yml  builds only what changed
+│
+├── package.json          workspace root + scripts
+├── pnpm-workspace.yaml   tells pnpm where the packages are
+├── turbo.json            task graph and caching
+├── tsconfig.base.json    TypeScript settings every package extends
+├── .gitattributes        lockfile conflict handling
+└── .nvmrc                Node 22
 ```
 
-Each app has its own README with what's decided and what's still open.
-Set up your own app however you like — pick your framework, add your deps.
+The split is simple: **`apps/` is what we ship, `packages/` is what they share.**
+
+---
+
+## `apps/` — the things we ship
+
+Each app is independent. Pick your own framework, add your own dependencies,
+release on your own schedule. Nothing here forces you to deploy together.
+
+| App | Owner | What it is | Status |
+|---|---|---|---|
+| `api` | Dev 1 | Backend API + Postgres | Stack open — Express+Sequelize vs Drizzle |
+| `mobile` | Dev 1 | React Native, offline-first billing | Expo vs RN CLI open |
+| `desktop` | Dev 2 | Electron, offline-first billing, thermal printing | How much it shares with `web` is open |
+| `web` | Dev 3 | Back-office: reports, admin | Decided: offline **reading** only, no offline billing |
+
+Each folder has a README with the decisions already made and the ones still
+open. Read yours before you start — some of them are load-bearing for the other
+apps (tenant isolation, integer money, the sync log).
+
+**To start your app:**
+
+```bash
+cd apps/<yours>
+pnpm init
+# add your deps, then add build / test / typecheck / dev scripts
+# to package.json so Turborepo and CI pick the app up
+```
+
+---
+
+## `packages/` — code shared between apps
+
+This is the part worth understanding properly, because it's the reason the
+repo is laid out this way at all.
+
+### What it is
+
+A package in `packages/` is an ordinary npm package that **never gets
+published**. It lives in this repo, it's versioned with this repo, and apps
+import it by name exactly as they would a package from npm:
+
+```ts
+import { calcInvoice } from "@pos/domain";
+```
+
+pnpm wires this up by symlinking the folder into each app's `node_modules`.
+So `@pos/domain` is not a copy — it is *the same files on disk*. Edit
+`packages/domain/src/gst.ts` and every app sees the change on its next build.
+There is no publish step, no version bump, nothing to keep in sync.
+
+### Why it exists
+
+Mobile, desktop and the API all calculate bills independently — they have to,
+because billing works offline and cannot wait for the network.
+
+If that calculation is written three times, the three drift. Eventually the
+counter PC prints ₹1,181.00 and the phone prints ₹1,180.99 for the same items.
+That number goes into the customer's GSTR-1 filing, so it isn't a display bug —
+it's their audit problem, and we'd be reading three codebases to find it.
+
+Writing it once, in `packages/`, makes that class of bug impossible rather than
+unlikely.
+
+### Using a shared package in your app
+
+Add it to your app's `package.json`:
+
+```bash
+pnpm --filter mobile add @pos/domain --workspace
+```
+
+which writes:
+
+```json
+{ "dependencies": { "@pos/domain": "workspace:*" } }
+```
+
+`workspace:*` means "the copy in this repo" — pnpm will never go to npm looking
+for it. Then just import:
+
+```ts
+import { calcInvoice, formatINR } from "@pos/domain";
+
+const invoice = calcInvoice(
+  [{ qtyMilli: 3000, ratePaise: 33_361, gstRateBp: 1800 }],
+  "intra",
+);
+
+invoice.subTotalPaise;   // 118098
+invoice.roundOffPaise;   // 2
+invoice.totalPaise;      // 118100
+formatINR(invoice.totalPaise);   // "₹1,181.00"
+```
+
+### There is no build step
+
+Packages here ship **TypeScript source**, not compiled output:
+
+```json
+{ "main": "./src/index.ts" }
+```
+
+Node 22 strips types natively and every bundler we use (Metro for React Native,
+Vite for web and Electron) compiles TypeScript already. So there's no `dist/`,
+no watch process, no stale build to debug — your app's bundler compiles the
+shared source along with your own.
+
+Add a build step only if something genuinely can't consume TypeScript. Nothing
+we use has that problem today.
+
+### What belongs in `packages/` — and what doesn't
+
+**Put it here if two or more apps must agree on it *exactly*:**
+
+- tax and money arithmetic — a disagreement is wrong numbers on a legal document
+- the sync protocol — mobile and desktop must speak it identically
+- API request/response types — so a backend change breaks the build, not a customer
+- validation rules — GSTIN format, HSN codes, phone numbers
+
+**Leave it in your app if:**
+
+- only one app uses it
+- two apps have something that merely *looks* similar — near-identical is not
+  identical, and forcing them together creates a shared thing that fits neither
+- it's small enough that copying five lines is cheaper than a shared dependency
+
+The test is agreement, not reuse. Sharing code that doesn't *have* to match is
+how a shared package turns into a junk drawer everyone is afraid to touch.
+
+### Adding a new package
+
+```bash
+mkdir -p packages/sync/src
+```
+
+`packages/sync/package.json`:
+
+```json
+{
+  "name": "@pos/sync",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+`packages/sync/tsconfig.json`:
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src"]
+}
+```
+
+Then `pnpm install` at the root to link it, and add it to the consuming apps.
+Name it `@pos/<something>` — the prefix is what tells everyone at a glance that
+it's ours and unpublished.
+
+---
+
+## `packages/domain` — what's in it today
+
+Money and GST. Pure functions: no database, no clock, no config lookup. Same
+inputs, same outputs, on every platform — which is the only way an offline bill
+and its server-side copy can be guaranteed to agree.
+
+**Two rules the whole package is built on:**
+
+1. **Money is an integer number of paise.** Never a float. Floating point can't
+   represent 0.1 exactly, and one float multiply in a tax calculation is exactly
+   how the two devices end up a paisa apart.
+2. **Quantities are integers scaled by 1000.** 1.5 kg is `1500`. Same reason.
+
+**`money.ts`**
+
+| Export | What it does |
+|---|---|
+| `mulDiv(a, b, d)` | `(a × b) / d` in exact integer maths, rounded half away from zero. The intermediate product runs through BigInt, so `qty × rate` can't silently lose precision past 2⁵³ |
+| `applyRate(paise, bp)` | Applies a basis-point rate. 18% is `1800` |
+| `roundToRupee(paise)` | Nearest rupee, half away from zero — Section 170 of the CGST Act |
+| `splitHalf(paise)` | Splits tax into two halves that sum back *exactly*. On odd paise the second half takes the extra one, so CGST + SGST always equals the GST charged |
+| `formatINR` / `formatQty` | Display only. Never feed the result back into a calculation |
+| `BP`, `QTY_SCALE`, `RUPEE` | `10_000`, `1_000`, `100` |
+
+**`gst.ts`**
+
+| Export | What it does |
+|---|---|
+| `calcLine(line, supply)` | One invoice line → gross, discount, taxable, CGST/SGST/IGST, cess, total |
+| `calcInvoice(lines, supply, opts)` | Whole invoice → per-line breakdown, totals, round-off, grand total |
+
+`supply` is `"intra"` (splits into CGST + SGST) or `"inter"` (single IGST),
+decided by comparing the seller's and buyer's state codes.
+
+Handles fractional quantities, percentage and flat discounts, GST-inclusive
+pricing, and compensation cess.
+
+**Tests**
+
+```bash
+pnpm --filter @pos/domain test
+```
+
+15 tests, under a second. They cover the rounding rules, the odd-paise CGST/SGST
+split, inclusive-rate back-out, the ₹1,181.00 round-off case, and that the same
+bill computes identically every time.
+
+**Keep them green.** This is the one package where a regression is a wrong number
+on somebody's tax filing.
+
+### Planned
+
+- **`@pos/sync`** — the offline mutation queue, cursor and idempotency logic.
+  Shared by mobile and desktop behind a small storage-adapter interface
+  (`expo-sqlite` one side, `better-sqlite3` the other). This is the hardest code
+  in the project and the single most important thing not to write twice. Waiting
+  on the backend stack decision.
+- **`@pos/api-client`** — typed client generated from the backend's OpenAPI spec,
+  so a backend field rename fails the build instead of failing at a counter.
+
+---
+
+## Root config — what each file does
+
+| File | What it's for |
+|---|---|
+| `pnpm-workspace.yaml` | Tells pnpm that `apps/*` and `packages/*` are workspace members, so it can link them to each other |
+| `package.json` | Root scripts (`pnpm test` runs everything) and the shared dev tooling |
+| `turbo.json` | Task graph — what depends on what, what's cacheable. Also how CI knows to build only the changed apps |
+| `tsconfig.base.json` | Strict TypeScript settings every package extends, so all four apps agree on what's a type error |
+| `.gitattributes` | Marks `pnpm-lock.yaml` as binary so conflicts there are mechanical instead of a manual merge |
+| `.nvmrc` | Node 22 — needed for native TypeScript, which is why packages have no build step |
+
+---
 
 ## Getting started
 
@@ -24,44 +291,40 @@ pnpm install
 pnpm test
 ```
 
-Node 22.18+ (see `.nvmrc`). TypeScript runs natively, so `packages/domain` has
-no build step — apps import the source directly.
+Node 22.18 or newer (`nvm use` picks it up from `.nvmrc`).
 
-## The one rule
+Useful commands:
 
-**Never calculate money or tax outside `packages/domain`.**
-
-```ts
-import { calcInvoice, formatINR } from "@pos/domain";
-
-const inv = calcInvoice(
-  [{ qtyMilli: 3000, ratePaise: 33_361, gstRateBp: 1800 }],
-  "intra",
-);
-formatINR(inv.totalPaise);   // "₹1,181.00"
+```bash
+pnpm test                              # everything
+pnpm --filter @pos/domain test         # one package
+pnpm --filter mobile add <dep>         # add a dep to one app
+pnpm turbo run typecheck test          # what CI runs
 ```
 
-Money is integer paise. Quantities are integers scaled by 1000. If the mobile
-app and the desktop app ever compute a total separately, they will eventually
-disagree by a paise, and that number goes into a customer's GSTR-1 filing.
-
-`pnpm --filter @pos/domain test` — 15 tests, runs in under a second. Keep it green.
+---
 
 ## Working together
 
-- Branch off `main`, PR, squash merge. No gitflow — there are three of you.
-- Merge within 2–3 days. Long branches cause conflicts in any repo layout.
-- `.github/CODEOWNERS` routes reviews by folder. Replace the placeholder
-  usernames with real ones.
-- CI only builds what changed — a web change does not trigger a mobile build.
-- `pnpm-lock.yaml` conflict? Take either side, re-run `pnpm install`, commit.
-  Thirty seconds, no thinking. (`.gitattributes` already marks it.)
+- **Branch off `main`, PR, squash merge.** No gitflow — there are three of us.
+- **Merge within 2–3 days.** Long-lived branches cause conflicts in any layout;
+  that's not a monorepo problem, it's a branch-age problem.
+- **You won't conflict with each other.** Git conflicts happen on the same
+  *file*, not the same repo. Dev 2 never opens `apps/api`; Dev 3 never opens
+  `apps/mobile`. The only shared surface is `packages/` — and if two of us edit
+  the tax logic in the same week, we *want* to notice that.
+- **`.github/CODEOWNERS`** routes each review to the right person automatically.
+  Replace the placeholder usernames with real handles and turn on branch
+  protection, or it's just a text file.
+- **CI only builds what changed.** A web change does not trigger a mobile build.
+- **`pnpm-lock.yaml` conflict?** Take either side, re-run `pnpm install`, commit.
+  Thirty seconds, no thinking.
 
-## Still to build
+## Still open
 
-`packages/sync` — the offline mutation queue, cursor and idempotency logic,
-shared by mobile and desktop behind a small storage-adapter interface
-(`expo-sqlite` on one side, `better-sqlite3` on the other).
-
-It is the hardest code in this project and the one thing that must not exist
-twice. Waiting on the backend stack decision.
+| Decision | Who | Notes |
+|---|---|---|
+| Backend framework and ORM | Dev 1 | Express 5 is fine. Drizzle over Sequelize for the TypeScript inference, but familiarity counts |
+| Expo vs React Native CLI | Dev 1 | Expo with dev builds recommended — OTA updates matter for GST fixes. **Spike the Bluetooth thermal printer in week one** |
+| Do `desktop` and `web` share UI? | Dev 2 + Dev 3 | Decide before either of you builds the same screen twice |
+| Where superadmin lives | Dev 3 | A route inside `web`, or its own app |
