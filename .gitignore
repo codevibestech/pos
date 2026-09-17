@@ -12,6 +12,8 @@ coverage/
 # native / mobile
 apps/mobile/android/
 apps/mobile/ios/
+apps/mobile/.expo/
+apps/mobile/dist/
 *.keystore
 *.p8
 *.p12

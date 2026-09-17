@@ -40,6 +40,21 @@ here, you are in the wrong place.
 Changing any of these changes totals on bills that are already printed. Do not
 adjust rounding to make a test pass; work out which one is actually right.
 
+## Consuming this package
+
+It ships TypeScript source with no build step, and its relative imports carry
+explicit `.ts` extensions so Node can run the tests directly.
+
+That means every consumer needs `allowImportingTsExtensions: true` in its
+tsconfig. It is safe wherever `tsc` only type-checks and a bundler does the
+emitting — Metro for mobile, Vite for desktop and web — and where the app emits
+with `tsc`, pair it with `rewriteRelativeImportExtensions: true`, as `apps/api`
+does.
+
+Do not "fix" this by dropping the extensions. Extensionless relative imports do
+not resolve under Node's ESM loader, which would mean adding a bundler just to
+run the tests of a package that deliberately has zero dependencies.
+
 ## Changes here need all three developers
 
 `.github/CODEOWNERS` enforces it. This package is the shared contract between

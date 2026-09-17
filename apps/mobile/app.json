@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "POS Billing",
+    "slug": "pos-billing",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "posbilling",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "in.codevibes.pos",
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.CAMERA"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "in.codevibes.pos",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scan barcodes to add items to a bill.",
+        "NSBluetoothAlwaysUsageDescription": "Print receipts to a Bluetooth thermal printer."
+      }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

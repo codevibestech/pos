@@ -1,0 +1,15 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    // @pos/domain ships TypeScript source and uses explicit .ts extensions in
+    // its own imports, so that Node can run its tests with no build step.
+    // Consumers need this flag to typecheck against that source. Safe here:
+    // Metro does the bundling, tsc only ever type-checks.
+    "allowImportingTsExtensions": true,
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "expo-env.d.ts", ".expo/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
