@@ -3,9 +3,14 @@
 Read the root `CLAUDE.md` first. These rules are additional and specific to the
 backend.
 
-**Stack is not decided yet** (Express 5 + Sequelize, or Express 5 + Drizzle).
-PostgreSQL either way. If it is still undecided when you start, ask — do not
-pick one silently.
+**Stack: Express 5 + Drizzle + PostgreSQL.** Decided; do not swap it.
+
+Keep raw SQL in `db/queries/` rather than scattered through services, so
+reports and aggregates stay ORM-independent.
+
+Never remove the `import "./types.ts"` at the top of `db/client.ts`. It installs
+the int8 parser, without which every bigint — all our money — arrives as a
+string and arithmetic silently becomes concatenation.
 
 ---
 

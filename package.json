@@ -2,7 +2,9 @@
   "name": "pos",
   "private": true,
   "packageManager": "pnpm@11.0.0",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",

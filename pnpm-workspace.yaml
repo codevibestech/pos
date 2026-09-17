@@ -1,3 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# drizzle-kit runs on esbuild, which needs its postinstall to fetch a binary.
+allowBuilds:
+  esbuild: true
