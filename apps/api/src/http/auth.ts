@@ -1,27 +1,54 @@
 import type { RequestHandler } from "express";
-import { unauthorized } from "./errors.ts";
+
+import type { Role } from "../db/schema/auth.ts";
+import { AppError, unauthorized } from "./errors.ts";
+import { verifyAccessToken } from "../modules/auth/tokens.ts";
 
 /**
- * STUB. Replace with real JWT verification before this is reachable from
- * anywhere but localhost.
+ * Establishes the tenant for the request from a VERIFIED token claim.
  *
- * Whatever replaces it must set req.ctx.businessId from a VERIFIED token claim.
- * Never from a header, query parameter or request body — businessId is the
- * tenant key, and trusting the client with it makes RLS decorative.
+ * businessId comes from the signed JWT and nowhere else — never a header, query
+ * parameter or body field. A client that can name its own tenant makes Row-Level
+ * Security decorative, because RLS faithfully enforces whatever tenant it is
+ * given. This function is the only place that decides what that is.
  */
-export const authenticate: RequestHandler = (req, _res, next) => {
-  const businessId = req.header("x-business-id");
-  const userId = req.header("x-user-id");
+export const authenticate: RequestHandler = async (req, _res, next) => {
+  const header = req.header("authorization");
+  if (!header?.startsWith("Bearer ")) {
+    next(unauthorized("Missing bearer token"));
+    return;
+  }
 
-  if (!businessId || !userId) {
-    next(unauthorized("Missing x-business-id / x-user-id (auth stub)"));
+  const claims = await verifyAccessToken(header.slice("Bearer ".length).trim());
+  if (!claims) {
+    next(unauthorized("Invalid or expired token"));
     return;
   }
 
   req.ctx = {
-    businessId,
-    userId,
-    deviceId: req.header("x-device-id") ?? null,
+    businessId: claims.biz,
+    userId: claims.sub,
+    role: claims.role,
+    deviceId: claims.did,
   };
   next();
 };
+
+/**
+ * Role check. Deliberately a short list rather than a permission matrix —
+ * three roles do not need one, and a matrix nobody can hold in their head is
+ * how authorisation bugs get written.
+ */
+export const requireRole =
+  (...allowed: Role[]): RequestHandler =>
+  (req, _res, next) => {
+    if (!req.ctx) {
+      next(unauthorized());
+      return;
+    }
+    if (!allowed.includes(req.ctx.role)) {
+      next(new AppError(403, "forbidden", `Requires role: ${allowed.join(" or ")}`));
+      return;
+    }
+    next();
+  };

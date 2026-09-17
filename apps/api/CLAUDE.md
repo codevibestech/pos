@@ -14,6 +14,30 @@ string and arithmetic silently becomes concatenation.
 
 ---
 
+## Authentication
+
+Phone + OTP. There is no password and no email — shopkeepers sign in with a
+number. First verification creates the user; there is no separate signup.
+
+**businessId comes from a verified JWT claim and nowhere else.** Never a header,
+query parameter or body field. RLS faithfully enforces whatever tenant it is
+handed, so a client that can name its own tenant makes RLS decorative.
+`http/auth.ts` is the only place that decides what the tenant is.
+
+**Auth runs through `withSystem`, not `withTenant`.** users, memberships,
+otp_challenges and refresh_tokens are system tables with no business_id policy —
+a user exists before any business, and membership lookups are cross-business by
+definition. `withSystem` is deliberately awkward to name and grep for. If you
+reach for it from a feature module, you are bypassing tenant isolation.
+
+**Refresh tokens rotate and detect reuse.** Presenting an already-rotated token
+means it was captured and replayed, so the whole family is revoked. Do not
+"fix" that by making tokens reusable.
+
+Access tokens are 1 hour even though devices go offline for days. A device needs
+no token to work offline — it reads and writes its own SQLite. Tokens only
+matter when syncing, and a syncing device is online and can refresh.
+
 ## Tenant isolation — get this right before any table has data
 
 Every tenant table gets a `business_id` column and Row-Level Security:

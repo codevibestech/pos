@@ -80,6 +80,28 @@ pnpm test     # skips integration tests unless DATABASE_URL is set
 database: RLS hides another business's rows, sequences increase monotonically,
 and the ledger refuses to be mutated. Run it once your Postgres is up.
 
+## Auth
+
+Phone + OTP, no password. `POST /auth/otp/request` then `/auth/otp/verify`
+returns an access token (1h), a rotating refresh token (90d) and the list of
+businesses this user can open.
+
+| Route | Does |
+|---|---|
+| `POST /auth/otp/request` | Sends a code. Always 202, so the endpoint cannot be used to enumerate registered numbers. |
+| `POST /auth/otp/verify` | Verifies, creates the user on first use, registers the device and allocates its counter code. |
+| `POST /auth/refresh` | Rotates. Reusing a spent token revokes the whole family. |
+| `POST /auth/switch-business` | Same user, different shop. |
+| `POST /auth/logout` | Revokes the family. |
+| `POST /account/businesses` | Creates the first business. The one write that runs outside `withTenant`. |
+
+In development the OTP is printed to the server log, so you can sign in with no
+SMS provider. In production `deliverOtp` refuses rather than logging a live
+credential.
+
+`src/modules/auth/tokens.test.ts` runs without a database and covers tampering,
+wrong secret, expiry, issuer, and the `alg: none` attack.
+
 ## Not built yet
 
 - **`POST /sync/push`** — the mutation queue with `applied_mutations` for

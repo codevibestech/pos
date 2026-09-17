@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 
 import { authenticate } from "./http/auth.ts";
 import { errorHandler, notFoundHandler } from "./http/errors.ts";
+import { accountRouter, authRouter } from "./modules/auth/auth.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
 import { pool } from "./db/client.ts";
@@ -22,7 +23,13 @@ export function createApp(): Express {
     }
   });
 
-  // Everything below is tenant-scoped.
+  // Unauthenticated: signing in is how you get a token in the first place.
+  app.use("/auth", authRouter);
+
+  // Authenticated but not tenant-scoped: a new user has no business yet.
+  app.use("/account", accountRouter);
+
+  // Everything below requires a verified token carrying a businessId.
   app.use(authenticate);
   app.use("/items", itemsRouter);
   app.use("/sync", syncRouter);

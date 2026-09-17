@@ -1,9 +1,13 @@
 import type { Request } from "express";
+
+import type { Role } from "../db/schema/auth.ts";
 import { unauthorized } from "./errors.ts";
 
 export interface RequestContext {
+  /** From a verified token claim. Never from a header or body. */
   businessId: string;
   userId: string;
+  role: Role;
   deviceId: string | null;
 }
 
