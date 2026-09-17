@@ -61,6 +61,22 @@ sync, and GST records cannot be destroyed anyway.
 A query that forgets the tenant filter must return zero rows, not another
 shop's data. See `apps/api/CLAUDE.md` for the exact pattern.
 
+### 6. Secrets live in `apps/api/.env` and nowhere else
+
+Each app has its own `.env`, seeded from its `.env.example`. There is no shared
+root `.env`, and adding one would be a security bug, not a convenience.
+
+`mobile`, `desktop` and `web` **bundle their environment into the artifact they
+ship**. Anyone can unzip an APK or read the JS served to their browser. Those
+files hold public values only — an API base URL, a Sentry client DSN.
+
+Only `apps/api` runs on a server you control, so only it may hold a database
+URL, a JWT secret or a provider API key.
+
+The `EXPO_PUBLIC_` and `VITE_` prefixes exist to mark a value as shippable.
+If you are reaching for a prefix to make a secret "work", stop — the value
+belongs behind an API call instead.
+
 ---
 
 ## Conventions

@@ -284,6 +284,35 @@ on somebody's tax filing.
 
 ---
 
+## Environment variables
+
+Each app has its own `.env`, seeded from the `.env.example` next to it:
+
+```bash
+cp apps/api/.env.example apps/api/.env
+```
+
+**There is deliberately no shared root `.env`.** Three of the four apps bundle
+their environment into the artifact they ship — an APK, an installer, browser
+JavaScript — so anything in those files is readable by anyone who has the app.
+A single shared file is how a production database URL ends up inside an APK.
+
+| App | Holds | Prefix |
+|---|---|---|
+| `api` | real secrets — DB, JWT, S3, GSP keys | none |
+| `mobile` | public values only | `EXPO_PUBLIC_` |
+| `desktop` | public values only | `VITE_` |
+| `web` | public values only | `VITE_` |
+
+The prefixes are the safety mechanism: only prefixed values reach the client
+bundle, so an unprefixed variable can't leak by accident.
+
+When apps gain build steps, declare the variables they read in `turbo.json`
+under each task's `env` key — otherwise Turborepo can serve a cached build that
+was made with a different API URL.
+
+---
+
 ## Working with Claude
 
 Every folder has a `CLAUDE.md`. Claude Code reads the nearest one up the tree,
