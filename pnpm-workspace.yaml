@@ -2,6 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# drizzle-kit runs on esbuild, which needs its postinstall to fetch a binary.
 allowBuilds:
+  # drizzle-kit runs on esbuild, which needs its postinstall to fetch a binary.
   esbuild: true
+
+  # Analytics that phones home from a postinstall script, pulled in by
+  # swagger-ui-express. Declined deliberately — swagger-ui works without it.
+  #
+  # pnpm still prints ERR_PNPM_IGNORED_BUILDS for it on every install even with
+  # this explicit false. That warning is expected and correct: the script is not
+  # running. Do NOT "fix" it by running `pnpm approve-builds`.
+  "@scarf/scarf": false

@@ -80,6 +80,28 @@ pnpm test     # skips integration tests unless DATABASE_URL is set
 database: RLS hides another business's rows, sequences increase monotonically,
 and the ledger refuses to be mutated. Run it once your Postgres is up.
 
+## API docs
+
+```bash
+pnpm dev          # then open http://localhost:3000/docs
+```
+
+Swagger UI at `/docs`, raw spec at `/openapi.json`. **Off in production** — it
+exposes every route and shape, and "try it out" fires at whatever server is
+serving it.
+
+The spec is generated from the same zod schemas the routes validate with
+(`src/http/openapi.ts`), so it cannot drift. Add a field to a schema and it
+appears in the docs; there is no `openapi.yaml` to forget to update.
+
+### Signing in from Swagger
+
+1. `POST /auth/otp/request` with a phone in E.164 — `+919876543210`
+2. **Read the code from the API server log.** No SMS provider is wired up in dev.
+3. `POST /auth/otp/verify` → tokens
+4. If `businessId` is null, `POST /account/businesses` first
+5. Paste the access token into **Authorize** — it persists across reloads
+
 ## Auth
 
 Phone + OTP, no password. `POST /auth/otp/request` then `/auth/otp/verify`

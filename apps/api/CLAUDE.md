@@ -38,6 +38,27 @@ Access tokens are 1 hour even though devices go offline for days. A device needs
 no token to work offline — it reads and writes its own SQLite. Tokens only
 matter when syncing, and a syncing device is online and can refresh.
 
+## Two things that break `pnpm dev`
+
+Node runs this app's TypeScript directly by **stripping** types, which erases
+annotations but cannot emit code. So these are unusable here, and fail at boot
+with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` rather than at typecheck:
+
+- **constructor parameter properties** — `constructor(readonly x: string)`.
+  Declare the field and assign it in the body. See `http/errors.ts`.
+- **`enum`** and **`namespace`** — use `as const` arrays and plain objects.
+
+`tsc --noEmit` accepts all of them, so CI stays green while the dev server is
+dead. If you add one, you will only find out by running the server.
+
+## API docs
+
+`src/http/openapi.ts` generates the spec from the zod schemas the routes already
+validate with. When you add a route, register it there — do not write a separate
+schema for the docs, or they start lying the first time someone adds a field.
+
+Docs are disabled when NODE_ENV is production. Keep it that way.
+
 ## Tenant isolation — get this right before any table has data
 
 Every tenant table gets a `business_id` column and Row-Level Security:

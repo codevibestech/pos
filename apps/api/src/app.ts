@@ -1,7 +1,10 @@
 import express, { type Express } from "express";
+import swaggerUi from "swagger-ui-express";
 
 import { authenticate } from "./http/auth.ts";
+import { env } from "./env.ts";
 import { errorHandler, notFoundHandler } from "./http/errors.ts";
+import { buildOpenApiDocument } from "./http/openapi.ts";
 import { accountRouter, authRouter } from "./modules/auth/auth.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
@@ -22,6 +25,21 @@ export function createApp(): Express {
       res.status(503).json({ ok: false });
     }
   });
+
+  // API docs. Off in production: it exposes every route and its shape, and
+  // "try it out" points at whatever server is serving it.
+  if (env.NODE_ENV !== "production") {
+    const spec = buildOpenApiDocument();
+    app.get("/openapi.json", (_req, res) => res.json(spec));
+    app.use(
+      "/docs",
+      swaggerUi.serve,
+      swaggerUi.setup(spec, {
+        customSiteTitle: "POS API",
+        swaggerOptions: { persistAuthorization: true, displayRequestDuration: true },
+      }),
+    );
+  }
 
   // Unauthenticated: signing in is how you get a token in the first place.
   app.use("/auth", authRouter);

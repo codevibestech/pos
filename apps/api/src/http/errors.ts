@@ -2,12 +2,18 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
 
 export class AppError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  // Written out longhand rather than as constructor parameter properties.
+  // Node runs this file's TypeScript directly by stripping types, and
+  // parameter properties emit code rather than erase — `pnpm dev` dies on
+  // them with ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX. Same reason there are no
+  // enums or namespaces in this codebase.
+  constructor(status: number, code: string, message: string) {
     super(message);
+    this.status = status;
+    this.code = code;
   }
 }
 
