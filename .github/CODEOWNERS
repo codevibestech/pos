@@ -1,0 +1,18 @@
+# Auto-assigns the reviewer for each folder.
+# Replace @dev1/@dev2/@dev3 with real GitHub usernames before enabling
+# "Require review from Code Owners" in branch protection.
+
+/apps/api/            @dev1
+/apps/mobile/         @dev1
+/apps/desktop/        @dev2
+/apps/web/            @dev3
+
+# Shared code changes for everyone, so everyone reviews it.
+# This is the one place the three of you are meant to collide.
+/packages/            @dev1 @dev2 @dev3
+
+# Workspace config affects all builds.
+/package.json         @dev1 @dev2 @dev3
+/pnpm-workspace.yaml  @dev1 @dev2 @dev3
+/turbo.json           @dev1 @dev2 @dev3
+/.github/             @dev1 @dev2 @dev3

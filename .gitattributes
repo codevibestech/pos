@@ -1,0 +1,8 @@
+# Lockfile conflicts are mechanical: take either side, re-run `pnpm install`, commit.
+pnpm-lock.yaml merge=binary linguist-generated=true
+
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary

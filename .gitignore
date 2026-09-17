@@ -1,0 +1,29 @@
+node_modules/
+dist/
+build/
+.turbo/
+coverage/
+
+# env
+.env
+.env.*
+!.env.example
+
+# native / mobile
+apps/mobile/android/
+apps/mobile/ios/
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+
+# desktop
+apps/desktop/release/
+apps/desktop/out/
+
+# editors / os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
