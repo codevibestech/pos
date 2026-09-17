@@ -1,0 +1,83 @@
+# apps/api — backend
+
+Read the root `CLAUDE.md` first. These rules are additional and specific to the
+backend.
+
+**Stack is not decided yet** (Express 5 + Sequelize, or Express 5 + Drizzle).
+PostgreSQL either way. If it is still undecided when you start, ask — do not
+pick one silently.
+
+---
+
+## Tenant isolation — get this right before any table has data
+
+Every tenant table gets a `business_id` column and Row-Level Security:
+
+```sql
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON invoices USING (
+  business_id = current_setting('app.business_id', true)::uuid
+);
+```
+
+Every request runs inside one transaction with the tenant set:
+
+```ts
+await db.transaction(async (tx) => {
+  // SET LOCAL cannot take bind parameters — use set_config, or you have
+  // built SQL injection into the tenancy layer.
+  await tx.execute(sql`SELECT set_config('app.business_id', ${businessId}, true)`);
+  // every query in here must run on tx, not on the pool
+});
+```
+
+A query that escapes the transaction gets a different pooled connection with no
+tenant set. With RLS on that returns **zero rows** — a visible bug. Without RLS
+it returns **every business's rows**. Fails closed, not open. That is the whole
+point, so never disable RLS to make a query work.
+
+## Every write appends to `sync_log`, in the same transaction
+
+```
+sync_log(business_id, seq, entity, entity_id, op, version, payload, device_id, created_at)
+```
+
+A write path that skips this is invisible to every other device. There are no
+exceptions — if you add a new table that clients read, it emits sync_log rows.
+
+## `sync_log.seq` must not come from a bare `bigserial`
+
+This is subtle and it silently loses data.
+
+Transaction A takes seq=100, B takes seq=101, **B commits first**. A client
+pulling at that moment sees 101 and advances its cursor. When A commits, seq=100
+is in the past — that change is never delivered to that device. Permanently.
+
+Take the number from a per-business counter row instead, late in the transaction:
+
+```sql
+UPDATE sync_counters SET seq = seq + 1
+ WHERE business_id = $1 RETURNING seq;
+```
+
+## Invoice numbering
+
+Per-device series: `INV/C1/2526/0001`. Each device numbers its own series
+offline, so the number printed on the customer's copy is final. GST Rule 46(b)
+permits multiple series as long as each is internally consecutive.
+
+The server issues `device_id` and `counter_code` once, at device registration.
+Do not assign invoice numbers centrally at sync time — that requires the device
+to be online at billing time, which defeats the product.
+
+## Idempotency
+
+Every mutation from a client carries a client-generated `mutation_id`. Record it
+in `applied_mutations`. A replay returns the stored result and writes nothing.
+A dropped response must be safe to retry — clients will retry.
+
+## Also
+
+- Tax comes from `@pos/domain`. Never recompute it here, not even for validation.
+- Snapshot endpoint for new devices — never make a device replay years of log.
+- Money columns are `bigint` paise; quantities are `bigint` scaled by 1000.

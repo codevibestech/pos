@@ -284,6 +284,31 @@ on somebody's tax filing.
 
 ---
 
+## Working with Claude
+
+Every folder has a `CLAUDE.md`. Claude Code reads the nearest one up the tree,
+so whichever app you are working in, the right rules load automatically — you
+don't have to paste conventions into a prompt.
+
+| File | Applies to | Covers |
+|---|---|---|
+| `CLAUDE.md` | everything | integer paise, tax only from `@pos/domain`, derived values are never synced, append-only transactions, RLS |
+| `apps/api/CLAUDE.md` | backend | the RLS pattern, `sync_log` on every write, why `bigserial` loses data, invoice numbering, idempotency |
+| `apps/mobile/CLAUDE.md` | React Native | SQLite is the UI's source of truth, client-generated UUIDv7, per-device invoice series |
+| `apps/desktop/CLAUDE.md` | Electron | the `platform` module boundary, don't build a second sync engine |
+| `apps/web/CLAUDE.md` | browser | back-office scope, and why offline billing is not allowed here |
+| `packages/domain/CLAUDE.md` | shared money code | pure functions, no deps, rounding is a contract |
+
+Each one also says **what to decide yourself and what to bring to the team** —
+anything touching `packages/`, a shared schema, an API shape, invoice numbering
+or the sync protocol is a conversation, not a solo PR.
+
+Keep them current. If you make a decision that changes how the code should be
+written, put it in the relevant `CLAUDE.md` in the same PR — that is what stops
+three people's Claude sessions drifting apart.
+
+---
+
 ## Getting started
 
 ```bash

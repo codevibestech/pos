@@ -1,0 +1,125 @@
+# pos — GST billing and POS for Indian small businesses
+
+One product, four apps, one repo. `README.md` has the layout and the reasoning.
+This file is the rules that hold no matter which app you are working in.
+
+Each app has its own `CLAUDE.md` with rules specific to it. Read that too.
+
+---
+
+## Non-negotiables
+
+Breaking any of these puts a wrong number on a legal document or leaks one
+business's data to another. They are not style preferences.
+
+### 1. Money is an integer number of paise
+
+- No float arithmetic on money, ever. No `parseFloat`, no `toFixed()` for
+  anything but display, no `numeric` round-tripping through JSON.
+- Quantities are integers scaled by 1000 (`qtyMilli`). 1.5 kg is `1500`.
+- Rates are basis points (`gstRateBp`). 18% is `1800`.
+- Postgres columns are `bigint`. Not `numeric`, not `double precision`.
+- Rupees appear only at the display edge, via `formatINR()`.
+
+Floating point cannot represent 0.1 exactly. One float multiply is how the
+counter PC prints ₹1,181.00 and the phone prints ₹1,180.99 for the same bill —
+and that number goes into the customer's GSTR-1 filing.
+
+### 2. Never calculate tax or money outside `@pos/domain`
+
+```ts
+import { calcInvoice, calcLine, mulDiv, formatINR } from "@pos/domain";
+```
+
+If you find yourself writing `qty * rate * 0.18`, stop. If `@pos/domain` is
+missing something you need, **add it there, with a test**, and import it.
+Do not compute it locally "just this once" — that is the exact failure this
+repo is structured to prevent.
+
+Changing `@pos/domain` changes every app. Run `pnpm --filter @pos/domain test`
+before and after, and add a test for whatever you changed.
+
+### 3. Derived values are computed, never stored and never synced
+
+Stock on hand, party balances and invoice totals are derived from the
+transaction log.
+
+Syncing a derived value creates conflicts with no correct answer — if one
+device says stock is 5 and another says 3, neither is right; the truth is the
+sum of the movements. Sync the movements, compute the number.
+
+### 4. Transactions are append-only
+
+Invoices, payments, credit/debit notes and ledger entries are never updated or
+deleted in place. Cancelling writes a reversal entry; the original row stays.
+
+Deletes anywhere are soft (`deleted_at`). A hard delete has nothing left to
+sync, and GST records cannot be destroyed anyway.
+
+### 5. Every tenant table carries `business_id` and has RLS enabled
+
+A query that forgets the tenant filter must return zero rows, not another
+shop's data. See `apps/api/CLAUDE.md` for the exact pattern.
+
+---
+
+## Conventions
+
+- **TypeScript everywhere**, `strict` on. Extend `tsconfig.base.json`.
+- **Packages ship source, not builds.** `"main": "./src/index.ts"`. No `dist/`,
+  no build step. Node 22 strips types; Metro and Vite compile TS already.
+- **Relative imports inside a package use explicit `.ts` extensions**
+  (`./money.ts`), so Node can run the files directly.
+- **Shared packages are named `@pos/*`** and are always `private: true`.
+- **IDs are UUIDv7, generated on the client.** Never server-assigned — offline
+  creation depends on it, and v7 sorts by time so Postgres indexes stay tidy.
+
+## Before you add a dependency
+
+Check in this order, stop at the first that works: does this need to exist at
+all → is it already in the repo → does the standard library do it → does a
+platform feature cover it → does a dependency we already have solve it.
+
+A new dependency in a shared package is a decision for all three developers,
+not one. Raise it rather than adding it.
+
+## Before you create a new package under `packages/`
+
+Only if **two or more apps must agree on it exactly** — tax logic, the sync
+protocol, API types, validation rules.
+
+Not for code that is merely similar in two apps. Near-identical is not
+identical, and a shared thing that fits neither app is worse than two honest
+copies. The test is agreement, not reuse.
+
+## Verifying a change
+
+```bash
+pnpm turbo run typecheck test          # what CI runs
+pnpm --filter @pos/domain test         # if you touched shared money logic
+```
+
+Do not report work as done without running these.
+
+## Git
+
+- Branch off `main`, PR, squash merge. No gitflow.
+- Keep branches short — merge within 2–3 days.
+- `.github/CODEOWNERS` routes review by folder. Changes under `packages/` need
+  all three developers, because they affect all four apps.
+- Do not commit or push unless asked.
+
+## When to stop and ask
+
+Decide yourself: anything inside your own app that doesn't change a shared
+contract.
+
+Ask the human first:
+
+- changing anything in `packages/`, which affects the other three apps
+- changing a database schema other apps read
+- changing an API request or response shape
+- adding a dependency to a shared package
+- anything touching invoice numbering, the sync protocol, or the ledger
+
+These are cheap to discuss and expensive to get wrong after data exists.
