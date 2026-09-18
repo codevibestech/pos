@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { LogOut, Store } from 'lucide-react'
-import { useAppStore } from '../store/appStore'
-import { toast } from '../store/toastStore'
+import { useAppStore, toast } from '@pos/ui'
 import { BRAND } from '../config'
 
 export default function Dashboard() {

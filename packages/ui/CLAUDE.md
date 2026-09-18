@@ -1,0 +1,70 @@
+# packages/ui
+
+Read the root `CLAUDE.md` first.
+
+Shared design-system + auth-flow package for `apps/web` and `apps/desktop`.
+Extracted from `apps/web` because the two apps are meant to render the same
+screens (see `apps/desktop/README.md`) — copying them would mean every future
+change to the login flow gets made twice, and the second copy is the one that
+drifts.
+
+---
+
+## What belongs here
+
+- Design tokens (`src/theme.css`'s `@theme` block) and the CSS that generic
+  primitives need (`Drawer`, `Toaster` — slide/backdrop transitions, the
+  reduced-motion guard).
+- Presentation-only components with no app-specific wiring: `Drawer`,
+  `Toaster`, and the auth widgets (`LoginDrawer`, `OtpFields`, `PasswordField`,
+  `QrLoginPanel`).
+- The hooks and stores those components depend on (`usePhoneField`,
+  `useOtpStep`, `usePasswordSetup`, `appStore`, `mockAuthStore`, `toastStore`).
+- Only the domain types this package's own code needs (`UserProfile` and
+  friends in `src/types.ts`) — not a general home for `Product`/`Party`/
+  `Invoice`. Those belong wherever the billing data layer gets decided, not
+  here, and not by drive-by addition.
+
+## What does not
+
+- **Pages.** `Landing`, `CreateAccount`, `Dashboard` stay per-app — they're
+  route-level compositions of these pieces, and per decision #10 in
+  `apps/web/docs/decision.md`, screens are "presentation only," which cuts
+  both ways: the shared logic lives in the extracted hook, the screen-specific
+  shell does not move here just because two apps happen to have one.
+- **Money and tax math.** That is `@pos/domain`, full stop — see the root
+  `CLAUDE.md`. Nothing in here should ever compute a rupee figure itself.
+- **Persistence.** Dexie (web) and better-sqlite3 (desktop, per
+  `apps/desktop/CLAUDE.md`) are deliberately different per app. Do not add an
+  abstraction here to paper over that until there's a real reason to.
+- **`mockAuthStore` is still a mock.** Its localStorage-backed phone→password
+  map is a stand-in until the real API-backed auth lands (see
+  `apps/web/docs/decision.md` #11). When that happens, its three methods get
+  real implementations in one place and every consumer — both apps — picks it
+  up unchanged.
+
+## Consuming this package
+
+Ships TypeScript + JSX source, no build step, same as `@pos/domain`: `"main":
+"./src/index.ts"`, and its own relative imports carry explicit `.ts`/`.tsx`
+extensions. Consumers need `allowImportingTsExtensions: true`.
+
+`react`, `react-dom` and `react-router-dom` are peer dependencies — they must
+resolve to the same instance as the app's own copy, or hooks/context (and
+`useNavigate`) break. Each app supplies its own router (`BrowserRouter` for
+web, `HashRouter` for desktop — Electron loads its renderer from `file://`,
+where `BrowserRouter`'s history API assumptions don't hold).
+
+Each consuming app's own entry CSS must do, in this order:
+
+```css
+@import "tailwindcss";
+@import "@pos/ui/theme.css";
+```
+
+## Changing this package
+
+Affects both apps that render these screens. If you're changing what a
+screen *does* (not just craft/responsiveness — see decision #9), that's a
+product question, raise it rather than deciding it in a PR, same as any other
+change under `packages/`.

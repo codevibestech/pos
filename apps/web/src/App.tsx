@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
-import { Toaster } from './components/ui/Toaster'
+import { Toaster } from '@pos/ui'
 import CreateAccount from './pages/CreateAccount'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'

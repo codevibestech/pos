@@ -42,15 +42,18 @@ Offline-first POS / billing frontend for Indian GST invoicing. The product has n
 
 **Styling.** Tailwind **v4** via the `@tailwindcss/vite` plugin in `vite.config.ts`. There is deliberately **no `tailwind.config.js`** — v4 is CSS-first: `src/index.css` is a single `@import 'tailwindcss'`, and theme tokens (colors, fonts, spacing, thermal print widths) go in a `@theme { }` block in that file, not in a JS config. `postcss` and `autoprefixer` were removed; v4 prefixes via Lightning CSS internally, so don't reintroduce a PostCSS chain.
 
-**State.** Three layers, don't mix them: Zustand (`src/store/appStore.ts`) for session/user, TanStack Query (provider in `main.tsx`) for server state, Dexie for persisted domain data.
+**State.** Three layers, don't mix them: Zustand (`useAppStore`, from `@pos/ui`) for session/user, TanStack Query (provider in `main.tsx`) for server state, Dexie for persisted domain data.
 
 `src/types/index.ts` is the single source of truth for domain shapes (`Product`, `Party`, `Invoice`, `LineItem`, roles, permissions, status unions). Extend it rather than declaring local variants.
 
 **Auth (fully mocked).** Routes: `/` (landing), `/create-account` (register — phone → OTP → set password), `/app/dashboard` (no route guard yet, see `docs/decision.md` #11). Login is phone + password by default, from `LoginDrawer`; **Forgot password?** drops into phone(known) → OTP → set new password, then logs in.
 
-- `src/store/mockAuthStore.ts` — the only fake "backend": a `phone → password` map, Zustand + `persist` (localStorage), so "already registered" / "wrong password" survive a reload. Replace its three methods with real API calls when the backend exists; every caller is untouched.
-- `src/hooks/usePhoneField.ts`, `useOtpStep.ts`, `usePasswordSetup.ts` — small single-purpose hooks composed per screen (2–3 each) instead of one fused "auth" hook. `useOtpStep`'s `DEMO_OTP` is `'123456'`.
-- `src/components/auth/OtpFields.tsx` is props-driven (not tied to one hook's shape) so it serves both "editable phone → OTP" (register) and "phone already known → OTP" (forgot password).
+**The whole auth flow now lives in `packages/ui`, shared with `apps/desktop`** (see `packages/ui/CLAUDE.md`) — `LoginDrawer`, `OtpFields`, `PasswordField`, `QrLoginPanel`, `Drawer`, `Toaster`, `useAppStore`, `useMockAuthStore`, `useToastStore`/`toast`, and the `usePhoneField`/`useOtpStep`/`usePasswordSetup` hooks are all imported from `@pos/ui`, not from local `src/store`/`src/components`/`src/hooks` files — those were deleted from this app. Import from `@pos/ui`; do not recreate a local copy.
+
+- `useMockAuthStore` — the only fake "backend": a `phone → password` map, Zustand + `persist` (localStorage), so "already registered" / "wrong password" survive a reload. Replace its three methods with real API calls when the backend exists; every caller (in both apps) is untouched.
+- `usePhoneField`, `useOtpStep`, `usePasswordSetup` — small single-purpose hooks composed per screen (2–3 each) instead of one fused "auth" hook. `useOtpStep`'s `DEMO_OTP` is `'123456'`.
+- `OtpFields` is props-driven (not tied to one hook's shape) so it serves both "editable phone → OTP" (register) and "phone already known → OTP" (forgot password).
+- `src/pages/Landing.tsx`, `CreateAccount.tsx`, `Dashboard.tsx` stay local — they're thin, app-specific compositions of the shared pieces, not shared themselves.
 
 ## TypeScript config gotchas
 
@@ -108,20 +111,22 @@ Rules for new code. Where a rule names a file or hook that doesn't exist yet, bu
 
 ## Directory Conventions
 
-Target layout. `components/`, `components/ui/`, and `pages/` exist but are currently empty; `components/auth/` and `components/billing/` are not created yet.
+Target layout. `components/ui/` and `components/auth/` are **not** local
+folders to build — that's `packages/ui` now (see above). `components/billing/`
+(invoice table, line items, print modals) is the one still to be built locally
+once there's a real billing screen; check there and in `@pos/ui` before
+writing a new shared-looking component either place.
 
 ```text
 src/
 ├── assets/          # Static assets & global styling
-├── components/      # Design system & shared components
-│   ├── ui/          # Atomic reusable inputs, modals, buttons
-│   ├── auth/        # RBAC guards & role wrappers
-│   └── billing/     # Invoice table, line items, print modals
+├── components/
+│   └── billing/     # Invoice table, line items, print modals — not built yet
 ├── db/              # Dexie.js database schema & offline storage
-├── hooks/           # Custom React hooks (sync, scanner, shortcuts)
+├── hooks/           # App-specific hooks (sync, scanner, shortcuts) — auth hooks are in @pos/ui
 ├── pages/           # Route views (Billing POS, Inventory, Customers)
 ├── services/        # Axios API clients & backend endpoints
-├── store/           # Zustand stores for app state
-├── types/           # TypeScript interfaces & domain models
+├── store/           # App-specific Zustand stores — session/toast/mock-auth are in @pos/ui
+├── types/           # Domain shapes this app owns (Product, Party, Invoice, LineItem, …)
 └── utils/           # Financial, tax, and math utility calculations
 ```

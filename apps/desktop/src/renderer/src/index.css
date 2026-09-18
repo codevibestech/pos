@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+/* Design tokens + shared component CSS (Drawer, Toaster, reduced-motion guard) —
+   see packages/ui/CLAUDE.md and apps/web/docs/design.md. Tailwind v4 is
+   CSS-first: no tailwind.config.js anywhere in this repo. */
+@import "@pos/ui/theme.css";
+
+/* Self-hosted Inter + Poppins — see assets/fonts/fonts.css for why. */
+@import "./assets/fonts/fonts.css";

@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ShieldCheck, Store } from 'lucide-react'
-import { OtpFields } from '../components/auth/OtpFields'
-import { PasswordField } from '../components/auth/PasswordField'
-import { usePhoneField } from '../hooks/usePhoneField'
-import { useOtpStep } from '../hooks/useOtpStep'
-import { usePasswordSetup } from '../hooks/usePasswordSetup'
-import { useMockAuthStore } from '../store/mockAuthStore'
-import { useAppStore } from '../store/appStore'
-import { toast } from '../store/toastStore'
+import {
+  OtpFields,
+  PasswordField,
+  usePhoneField,
+  useOtpStep,
+  usePasswordSetup,
+  useMockAuthStore,
+  useAppStore,
+  toast,
+} from '@pos/ui'
 import { BRAND } from '../config'
 
 type Step = 'phone' | 'otp' | 'password'

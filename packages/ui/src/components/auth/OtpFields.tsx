@@ -1,21 +1,21 @@
-import type { Ref } from 'react'
-import { DEMO_OTP } from '../../hooks/useOtpStep'
-import { authFieldClass, authFieldLabelClass } from './fieldStyles'
+import type { Ref } from "react";
+import { DEMO_OTP } from "../../hooks/useOtpStep.ts";
+import { authFieldClass, authFieldLabelClass } from "./fieldStyles.ts";
 
 interface OtpFieldsProps {
-  idPrefix: string
-  phone: string
+  idPrefix: string;
+  phone: string;
   /** True once the phone number is locked in and the OTP field is showing. */
-  phoneReadOnly: boolean
-  onPhoneChange?: (value: string) => void
-  phoneRef?: Ref<HTMLInputElement>
-  otp?: string
-  onOtpChange?: (value: string) => void
-  otpRef?: Ref<HTMLInputElement>
-  secondsLeft?: number
-  onResend?: () => void
+  phoneReadOnly: boolean;
+  onPhoneChange?: (value: string) => void;
+  phoneRef?: Ref<HTMLInputElement>;
+  otp?: string;
+  onOtpChange?: (value: string) => void;
+  otpRef?: Ref<HTMLInputElement>;
+  secondsLeft?: number;
+  onResend?: () => void;
   /** Shown as "Change number" once the phone is locked in, so a typo isn't a dead end. */
-  onEditPhone?: () => void
+  onEditPhone?: () => void;
 }
 
 /**
@@ -29,15 +29,15 @@ export function OtpFields({
   phoneReadOnly,
   onPhoneChange = () => {},
   phoneRef,
-  otp = '',
+  otp = "",
   onOtpChange = () => {},
   otpRef,
   secondsLeft = 0,
   onResend = () => {},
   onEditPhone,
 }: OtpFieldsProps) {
-  const phoneId = `${idPrefix}-phone`
-  const otpId = `${idPrefix}-otp`
+  const phoneId = `${idPrefix}-phone`;
+  const otpId = `${idPrefix}-otp`;
 
   return (
     <>
@@ -107,5 +107,5 @@ export function OtpFields({
         </div>
       )}
     </>
-  )
+  );
 }

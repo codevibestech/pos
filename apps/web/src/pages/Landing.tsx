@@ -15,8 +15,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
-import { LoginDrawer } from '../components/auth/LoginDrawer'
-import { useAppStore } from '../store/appStore'
+import { LoginDrawer, useAppStore } from '@pos/ui'
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config'
 

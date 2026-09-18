@@ -1,26 +1,6 @@
-export type UserRole = 'ADMIN' | 'SALESMAN' | 'STORE_MANAGER' | 'ACCOUNTANT'
-
-export type Permission =
-  | 'MANAGE_USERS'
-  | 'MANAGE_PRODUCTS'
-  | 'MANAGE_PARTIES'
-  | 'CREATE_INVOICES'
-  | 'VIEW_REPORTS'
-  | 'MANAGE_SETTINGS'
-
-export interface PermissionState {
-  permissions: Permission[]
-  isLoading: boolean
-}
-
-export interface UserProfile {
-  id: string
-  name: string
-  email: string
-  phone: string
-  role: UserRole
-  permissionState: PermissionState
-}
+// UserRole, Permission, PermissionState and UserProfile moved to @pos/ui —
+// they're consumed by the shared appStore/auth components, not by web alone.
+// Import them from '@pos/ui' rather than re-declaring a variant here.
 
 export interface Product {
   id: string

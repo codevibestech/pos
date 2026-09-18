@@ -20,15 +20,24 @@ Only these are genuinely desktop-specific:
 
 Everything else — screens, forms, validation, calculations — should be portable.
 Keeping the native bits behind one module is what makes UI sharing with
-`apps/web` possible later without a rewrite.
+`apps/web` work without a rewrite.
 
-## Before building a billing screen
+## UI comes from `@pos/ui`, not a local copy
 
-Check whether `apps/web` already has it, or is about to. If the same screen is
-built twice it will drift within a month.
+The design system and the auth flow (`LoginDrawer`, `OtpFields`,
+`PasswordField`, `QrLoginPanel`, `Drawer`, `Toaster`, their hooks and stores)
+live in `packages/ui` and are shared with `apps/web` verbatim. Import them —
+do not fork a duplicate under `src/renderer/src/components/`.
 
-That decision is open and belongs to Dev 2 and Dev 3 together — raise it rather
-than deciding it inside a PR.
+`Landing.tsx`, `CreateAccount.tsx` and `Dashboard.tsx` are this app's own thin
+compositions of those shared pieces (routing here is `HashRouter`, not
+`BrowserRouter` — see `packages/ui/CLAUDE.md`). Before building a screen
+`apps/web` doesn't have yet, check whether it's about to get one there too —
+raise it rather than building the same thing twice in parallel PRs.
+
+Fonts are the one place this app deliberately diverges from `apps/web`:
+self-hosted under `src/renderer/src/assets/fonts/` instead of Google Fonts,
+because this app has to render correctly offline from the first launch.
 
 ## Tax and money
 

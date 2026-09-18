@@ -22,7 +22,8 @@ pos/
 │   └── web/              browser / back-office          Dev 3
 │
 ├── packages/             code shared BETWEEN apps
-│   └── domain/           money + GST  ← already built
+│   ├── domain/           money + GST  ← already built
+│   └── ui/               design system + auth flow (web + desktop)
 │
 ├── .github/
 │   ├── CODEOWNERS        who reviews which folder

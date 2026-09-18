@@ -1,38 +1,38 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { X } from 'lucide-react'
-import { Toaster } from './Toaster'
-import { useToastStore } from '../../store/toastStore'
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Toaster } from "./Toaster.tsx";
+import { useToastStore } from "../store/toastStore.ts";
 
 interface DrawerProps {
-  open: boolean
-  onClose: () => void
-  title: string
-  children: ReactNode
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
   /** Sticky strip pinned to the bottom edge — trust badges, actions. */
-  footer?: ReactNode
-  widthClass?: string
+  footer?: ReactNode;
+  widthClass?: string;
 }
 
 /**
  * Right-side drawer built on native <dialog>, which gives us the focus trap,
  * Esc-to-close, background inerting and focus restore for free. See docs/rules.md.
  */
-export function Drawer({ open, onClose, title, children, footer, widthClass = 'w-full max-w-md' }: DrawerProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const setModalOpen = useToastStore((state) => state.setModalOpen)
-  const titleId = useId()
+export function Drawer({ open, onClose, title, children, footer, widthClass = "w-full max-w-md" }: DrawerProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const setModalOpen = useToastStore((state) => state.setModalOpen);
+  const titleId = useId();
 
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    else if (!open && dialog.open) dialog.close()
-  }, [open])
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   useEffect(() => {
-    setModalOpen(open)
-    return () => setModalOpen(false)
-  }, [open, setModalOpen])
+    setModalOpen(open);
+    return () => setModalOpen(false);
+  }, [open, setModalOpen]);
 
   return (
     <dialog
@@ -43,11 +43,11 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = 'w
       // is not enough: anything painted over the dialog reports the dialog as the
       // target, so a click on an overlay would close the drawer underneath it.
       onClick={(event) => {
-        if (event.target !== dialogRef.current) return
-        const { top, bottom, left, right } = event.currentTarget.getBoundingClientRect()
+        if (event.target !== dialogRef.current) return;
+        const { top, bottom, left, right } = event.currentTarget.getBoundingClientRect();
         const outside =
-          event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right
-        if (outside) onClose()
+          event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right;
+        if (outside) onClose();
       }}
       className={`drawer my-0 mr-0 ml-auto h-dvh max-h-dvh ${widthClass} overflow-hidden border-0 bg-transparent p-0 text-ink-body`}
     >
@@ -73,5 +73,5 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = 'w
 
       <Toaster inModal />
     </dialog>
-  )
+  );
 }
