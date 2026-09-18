@@ -1,44 +1,127 @@
-# apps/web — browser app
+# CLAUDE.md
 
-Read the root `CLAUDE.md` first.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Two kinds of content below. **Current Reality** describes code that exists — trust it. **Conventions (target state)** describes the intended design — follow it when building, but do not assume those files, hooks, or folders exist yet.
+
+## System Profile & Role
+
+You are acting as a Principal Frontend Engineer building a production-grade, offline-first billing, POS, and GST inventory management system in React. The backend is an external Node.js microservice API.
+
+## Commands
+
+```bash
+npm run dev      # Vite dev server
+npm run build    # tsc -b (project refs) then vite build
+npm run lint     # oxlint (not ESLint)
+npm run preview  # serve dist/
+```
+
+There is no test runner installed. Don't reference `npm test`; if a change needs a check, propose adding one rather than assuming Vitest/Jest exists.
 
 ---
 
-## Scope: back-office, not a billing counter
+# Current Reality
 
-This app is for reports, administration and viewing data. **It does not do
-offline billing.**
+Offline-first POS / billing frontend for Indian GST invoicing. The product has no final name yet — UI copy uses the placeholder `BRAND` constant in `src/pages/Landing.tsx`. (The Dexie database is still named `myBillBook` in `src/db/index.ts`; renaming it would orphan existing local data, so leave it until there is a real name and a migration.) Early scaffold: `App.tsx` is a stub and no routes or components exist — the domain core (types, IndexedDB, tax math, sync, scanner) is what's built.
 
-Offline **reading** only: a Service Worker caches the app shell and recent data
-so reports survive a flaky connection. When fully offline the app is read-only.
+**Installed versions** (package.json is the source of truth, not the stack list below): React **19.2**, Vite **8**, react-router-dom **v7** (not v6 — APIs differ), @tanstack/react-query v5, Dexie 4, Zustand 5, Tailwind v4.
 
-## Why — do not "improve" this without asking
+## Architecture
 
-Browser storage is best-effort, not durable. Safari clears IndexedDB after about
-seven days without interaction, and Chrome evicts under storage pressure.
-`navigator.storage.persist()` is a request, not a guarantee.
+**Local-first write path.** Invoices are written to IndexedDB via Dexie first, then pushed to the server in the background — the app must keep taking sales while offline.
 
-An unsynced invoice deleted by the browser is lost money and a missing legal
-record. That risk is fine for a cached report and unacceptable for a bill.
+- `src/db/index.ts` — Dexie schema (`products`, `parties`, `pendingInvoices`). Index strings here mirror fields in `src/types/index.ts`; changing indexes requires a `.version(n)` bump, not an edit to `version(1)`.
+- `src/hooks/useSyncEngine.ts` — listens to `online`/`offline`, drains `pendingInvoices` where `syncStatus === 'PENDING_SYNC'` to `POST /api/invoices/sync`, flips rows to `SYNCED`. A ref guard prevents concurrent drains. Failures currently abort the loop and leave the rest pending (retried on the next online event).
+- `src/services/api.ts` — shared axios instance with `baseURL: '/api'`. Note `useSyncEngine` calls bare `axios` with a full path instead; prefer `apiClient` for new calls.
+- There is no Vite dev proxy, so `/api` assumes a same-origin backend. Add `server.proxy` in `vite.config.ts` if pointing at a separate API.
 
-Anyone who needs to bill offline uses the desktop or mobile app — which are
-durable and can drive a thermal printer, something the browser cannot do
-reliably.
+**Money path.** `src/utils/taxCalculator.ts` is the only place GST is computed and the one file where correctness matters most. It handles `INCLUSIVE`/`EXCLUSIVE` tax modes and `INTRA_STATE` (CGST+SGST split, remainder assigned to SGST so halves sum exactly) vs `INTER_STATE` (IGST). Every intermediate goes through `roundCurrency` (2dp, epsilon-corrected). Keep new pricing logic here rather than inline in components.
 
-If a real customer is blocked on browser billing, that is a product decision for
-the team, not something to add inside a PR.
+**Barcode input.** `src/hooks/useBarcodeScanner.ts` distinguishes a hardware scanner from human typing purely by inter-keystroke timing on a capture-phase document listener. The threshold is `MAX_KEY_INTERVAL_MS = 35` — that constant is the single source of truth and a calibration knob, not a magic number. A slow scanner or a fast typist changes behavior; tune it there.
 
-## Consequences
+**Styling.** Tailwind **v4** via the `@tailwindcss/vite` plugin in `vite.config.ts`. There is deliberately **no `tailwind.config.js`** — v4 is CSS-first: `src/index.css` is a single `@import 'tailwindcss'`, and theme tokens (colors, fonts, spacing, thermal print widths) go in a `@theme { }` block in that file, not in a JS config. `postcss` and `autoprefixer` were removed; v4 prefixes via Lightning CSS internally, so don't reintroduce a PostCSS chain.
 
-- Never write unsynced financial data to IndexedDB or localStorage.
-- Never build a local mutation queue here.
-- Writes go to the API. If the API is unreachable, say so — do not queue silently.
+**State.** Three layers, don't mix them: Zustand (`src/store/appStore.ts`) for session/user, TanStack Query (provider in `main.tsx`) for server state, Dexie for persisted domain data.
 
-## Tax and money
+`src/types/index.ts` is the single source of truth for domain shapes (`Product`, `Party`, `Invoice`, `LineItem`, roles, permissions, status unions). Extend it rather than declaring local variants.
 
-Display only. Totals come from the API or from `@pos/domain` — never computed
-ad hoc in a component.
+**Auth (fully mocked).** Routes: `/` (landing), `/create-account` (register — phone → OTP → set password), `/app/dashboard` (no route guard yet, see `docs/decision.md` #11). Login is phone + password by default, from `LoginDrawer`; **Forgot password?** drops into phone(known) → OTP → set new password, then logs in.
 
-## Open question
+- `src/store/mockAuthStore.ts` — the only fake "backend": a `phone → password` map, Zustand + `persist` (localStorage), so "already registered" / "wrong password" survive a reload. Replace its three methods with real API calls when the backend exists; every caller is untouched.
+- `src/hooks/usePhoneField.ts`, `useOtpStep.ts`, `usePasswordSetup.ts` — small single-purpose hooks composed per screen (2–3 each) instead of one fused "auth" hook. `useOtpStep`'s `DEMO_OTP` is `'123456'`.
+- `src/components/auth/OtpFields.tsx` is props-driven (not tied to one hook's shape) so it serves both "editable phone → OTP" (register) and "phone already known → OTP" (forgot password).
 
-Superadmin: a route inside this app, or its own app? Ask before assuming.
+## TypeScript config gotchas
+
+`strict: true` is enabled in both `tsconfig.app.json` and `tsconfig.node.json`. Also enabled:
+
+- `verbatimModuleSyntax` — type-only imports must be `import type { X } from ...` or the build fails.
+- `erasableSyntaxOnly` — no `enum`, `namespace`, or constructor parameter properties. Use union string literal types (as `types/index.ts` does).
+- `noUnusedLocals` / `noUnusedParameters` — unused variables break `npm run build`, not just lint.
+
+## Not yet wired up
+
+- **Unused deps** — `react-hook-form`, `zod`, `@tanstack/react-virtual`, `clsx`, `tailwind-merge` are installed but unreferenced. (`lucide-react` is now used throughout auth/landing.)
+- **Not built at all** — `usePermission()`, client-side UUID generation for invoices, print/thermal layouts, and a route guard on `/app/dashboard`. The Conventions below specify these; none exist yet.
+- `README.md` is still the stock Vite template.
+
+---
+
+# Conventions (target state)
+
+Rules for new code. Where a rule names a file or hook that doesn't exist yet, build it at that path.
+
+## Technical Stack
+
+- **Framework:** React + Vite + TypeScript (strict mode — enabled)
+- **Routing:** React Router (v7 installed)
+- **Data & Server State:** `@tanstack/react-query`
+- **Global / UI State:** Zustand
+- **Form System:** `react-hook-form` + `zod`
+- **Offline Engine:** Dexie.js (IndexedDB wrapper)
+- **Virtualization:** `@tanstack/react-virtual`
+- **Styling:** Tailwind CSS + `clsx` + `tailwind-merge`
+
+## 1. Offline-First Mandate
+
+- Retail billing **must keep working even when offline**.
+- All critical reads (Products, Customers) must fall back to local IndexedDB (`src/db/`).
+- Offline invoice creation must save locally with `syncStatus: 'PENDING_SYNC'` using client-generated UUIDs (`crypto.randomUUID()`) and queue for auto-flush on network recovery (`useSyncEngine`).
+
+## 2. Tax & Financial Calculation Rules
+
+- **Never rely on async network requests to calculate item taxes on active bill entries.**
+- Perform all calculations synchronously via `src/utils/taxCalculator.ts`.
+- Maintain the exact distinction between **Inclusive** and **Exclusive** GST.
+- Tax splitting: Intra-State (same state) → CGST (50%) + SGST (50%); Inter-State → IGST (100%).
+
+## 3. Role-Based Security (RBAC)
+
+- Never expose sensitive financial data (purchase prices, store margin stats) in the UI without wrapping the component or hook in a `usePermission()` check.
+- Roles: `ADMIN`, `SALESMAN`, `STORE_MANAGER`, `ACCOUNTANT` (defined in `src/types/index.ts`).
+
+## 4. Hardware Integration Rules
+
+- Hardware scanners pipe keystrokes far faster than humans type. Always route barcode input through `useBarcodeScanner.ts` so the payload is captured before it reaches a focused input field. Do not hardcode a second timing threshold — use the constant in that hook.
+- Print layouts must strictly isolate screen CSS from `@media print` rules. POS thermal prints require strict pixel-width styling (`58mm` / `80mm`).
+
+## Directory Conventions
+
+Target layout. `components/`, `components/ui/`, and `pages/` exist but are currently empty; `components/auth/` and `components/billing/` are not created yet.
+
+```text
+src/
+├── assets/          # Static assets & global styling
+├── components/      # Design system & shared components
+│   ├── ui/          # Atomic reusable inputs, modals, buttons
+│   ├── auth/        # RBAC guards & role wrappers
+│   └── billing/     # Invoice table, line items, print modals
+├── db/              # Dexie.js database schema & offline storage
+├── hooks/           # Custom React hooks (sync, scanner, shortcuts)
+├── pages/           # Route views (Billing POS, Inventory, Customers)
+├── services/        # Axios API clients & backend endpoints
+├── store/           # Zustand stores for app state
+├── types/           # TypeScript interfaces & domain models
+└── utils/           # Financial, tax, and math utility calculations
+```

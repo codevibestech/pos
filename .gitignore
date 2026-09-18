@@ -23,6 +23,12 @@ apps/mobile/dist/
 apps/desktop/release/
 apps/desktop/out/
 
+# electron-builder's build-resources folder (icons, entitlements) — an input,
+# not output, despite the name. The generic "build/" rule above would
+# otherwise swallow it.
+!apps/desktop/build/
+!apps/desktop/build/**
+
 # editors / os
 .DS_Store
 .idea/

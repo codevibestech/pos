@@ -24,8 +24,20 @@ Keep these behind a small `platform` module so shared UI stays portable:
 
 ## Setup
 
+Scaffolded with `electron-vite` (React + TypeScript). Main/preload/renderer
+each get their own tsconfig; see `electron.vite.config.ts`.
+
 ```bash
-pnpm init        # then add your own deps
+pnpm install
+pnpm --filter desktop dev     # launches the Electron app with HMR
 ```
+
+| Script | Does |
+|---|---|
+| `dev` | `electron-vite dev` — run locally with HMR |
+| `build` | typecheck, then `electron-vite build` |
+| `build:win` | `build`, then package a Windows installer via electron-builder |
+| `test` | placeholder until there's UI worth testing |
+| `typecheck` | `tsc --noEmit` for both the node (main/preload) and web (renderer) configs |
 
 Import shared logic from `@pos/domain` — never recompute tax locally.
