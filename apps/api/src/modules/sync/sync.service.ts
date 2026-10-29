@@ -1,16 +1,9 @@
+import { MAX_PULL, type PullResult } from "@pos/contracts";
 import { and, asc, eq, gt } from "drizzle-orm";
 
 import { syncLog } from "../../db/schema/sync.ts";
 import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
-
-export const MAX_PULL = 500;
-
-export interface PullResult {
-  changes: (typeof syncLog.$inferSelect)[];
-  nextSeq: number;
-  hasMore: boolean;
-}
 
 /**
  * Deliver everything after the client's cursor, oldest first.
@@ -35,7 +28,7 @@ export function pull(ctx: RequestContext, since: number, limit: number): Promise
     const changes = hasMore ? rows.slice(0, take) : rows;
 
     return {
-      changes,
+      changes: changes.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
       nextSeq: changes.at(-1)?.seq ?? since,
       hasMore,
     };

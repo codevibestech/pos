@@ -2,7 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 
 import { env } from "../../env.ts";
-import type { Role } from "../../db/schema/auth.ts";
+import { accessClaimsSchema, type AccessClaims } from "@pos/contracts";
+export type { AccessClaims } from "@pos/contracts";
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
 
@@ -16,13 +17,6 @@ const secret = new TextEncoder().encode(env.JWT_SECRET);
  */
 export const ACCESS_TTL_SECONDS = 60 * 60; // 1 hour
 export const REFRESH_TTL_DAYS = 90;
-
-export interface AccessClaims {
-  sub: string;        // userId
-  biz: string;        // businessId — the tenant key RLS reads
-  role: Role;
-  did: string | null; // deviceId
-}
 
 export async function signAccessToken(claims: AccessClaims): Promise<string> {
   return new SignJWT({ biz: claims.biz, role: claims.role, did: claims.did })
@@ -50,11 +44,8 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims | n
 }
 
 function toClaims(payload: JWTPayload): AccessClaims | null {
-  const { sub, biz, role, did } = payload as JWTPayload & Partial<AccessClaims>;
-  if (typeof sub !== "string" || typeof biz !== "string" || typeof role !== "string") {
-    return null;
-  }
-  return { sub, biz, role: role as Role, did: typeof did === "string" ? did : null };
+  const result = accessClaimsSchema.safeParse(payload);
+  return result.success ? result.data : null;
 }
 
 /**

@@ -12,12 +12,16 @@
  * on a machine with no database. Imports are dynamic so nothing connects when
  * they are skipped.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { uuidv7 } from "uuidv7";
 
 const configured = Boolean(process.env.DATABASE_URL);
 const opts = { skip: configured ? false : "set DATABASE_URL to run integration tests" };
+
+after(async () => {
+  if (configured) await (await import("./client.ts")).closeDb();
+});
 
 test("RLS hides another business's rows", opts, async () => {
   const { withTenant } = await import("./tenant.ts");

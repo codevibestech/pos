@@ -20,6 +20,9 @@ importers:
       '@asteasolutions/zod-to-openapi':
         specifier: ^7.3.4
         version: 7.3.4(zod@3.25.76)
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@pos/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -45,6 +48,9 @@ importers:
         specifier: ^3.24.0
         version: 3.25.76
     devDependencies:
+      '@pos/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -66,6 +72,12 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@pos/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@pos/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -103,6 +115,26 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+
+  packages/api-client:
+    dependencies:
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.3
+        version: 22.20.3
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.3
+        version: 22.20.3
 
   packages/domain:
     devDependencies:

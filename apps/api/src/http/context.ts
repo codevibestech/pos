@@ -1,6 +1,6 @@
 import type { Request } from "express";
 
-import type { Role } from "../db/schema/auth.ts";
+import type { AccountContext, Role } from "@pos/contracts";
 import { unauthorized } from "./errors.ts";
 
 export interface RequestContext {
@@ -16,6 +16,7 @@ declare global {
   namespace Express {
     interface Request {
       ctx?: RequestContext;
+      account?: AccountContext;
     }
   }
 }
@@ -24,4 +25,9 @@ declare global {
 export function requireContext(req: Request): RequestContext {
   if (!req.ctx) throw unauthorized();
   return req.ctx;
+}
+
+export function requireAccount(req: Request): AccountContext {
+  if (!req.account) throw unauthorized();
+  return req.account;
 }

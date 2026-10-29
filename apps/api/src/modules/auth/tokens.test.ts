@@ -28,6 +28,24 @@ test("a signed token round-trips its claims", async () => {
   assert.deepEqual(verified, claims);
 });
 
+test("a new account gets a verifiable token with no business privileges", async () => {
+  const account = { sub: "new-user", biz: null, role: null, did: null } as const;
+  assert.deepEqual(await verifyAccessToken(await signAccessToken(account)), account);
+});
+
+test("signed but inconsistent business/role claims are rejected", async () => {
+  for (const claims of [
+    { biz: null, role: "owner", did: null },
+    { biz: "biz-1", role: "superadmin", did: null },
+    { biz: "", role: "owner", did: null },
+    { biz: "biz-1", role: "owner", did: 123 },
+  ]) {
+    const token = await new SignJWT(claims).setProtectedHeader({ alg: "HS256" })
+      .setSubject("user-1").setIssuer("pos-api").setAudience("pos-app").setExpirationTime("1h").sign(secret);
+    assert.equal(await verifyAccessToken(token), null);
+  }
+});
+
 test("a tampered token is rejected", async () => {
   const token = await signAccessToken(claims);
   const [header, payload, sig] = token.split(".");

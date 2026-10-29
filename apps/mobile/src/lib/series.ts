@@ -1,4 +1,5 @@
 import { db } from "../db/client";
+import { formatInvoiceNumber } from "@pos/domain";
 import { finYearOf } from "./finYear";
 
 /**
@@ -28,5 +29,5 @@ export function nextInvoiceNumber(counterCode: string, at: Date = new Date()): s
     serial = row?.next_no ?? 1;
   });
 
-  return `INV/${counterCode}/${finYear}/${String(serial).padStart(4, "0")}`;
+  return formatInvoiceNumber(counterCode, finYear, serial);
 }

@@ -2,8 +2,7 @@
 
 Read the root `CLAUDE.md` first.
 
-**Expo vs React Native CLI is not decided yet.** Recommendation is Expo with
-development builds (not Expo Go). If still undecided when you start, ask.
+**Expo SDK 57 with development builds is selected.** Do not use Expo Go.
 
 ---
 
@@ -44,8 +43,9 @@ whole business for 90 days — it is a credential, not app data.
 `api/client.ts` refreshes once on a 401 and retries, transparently. A device
 returning from days offline will always need that on its first sync.
 
-**Never put `api/client.ts` on the path of a user action.** Screens read and
-write local SQLite and return immediately. If billing a customer awaits a fetch,
+**Never put `api/client.ts` on the path of a billing action.** Billing screens read and
+write local SQLite and return immediately. Login and first-business setup require
+network access. If billing a customer awaits a fetch,
 the app now needs the network, which is the one thing it is built not to need.
 
 `deviceId()` is generated once and kept in `sync_state`. The server ties this
@@ -64,3 +64,21 @@ new series and restarts numbering at 0001.
 Bluetooth ESC-POS thermal printing. The RN libraries are thinly maintained and
 some need a config plugin for Android 12+ permissions. Print a real receipt from
 a development build before building features on top of it.
+
+## Development authentication
+
+The login screen reads `/auth/config`. Development defaults to phone/password
+registration and sign-in; OTP is shown only when the server explicitly selects it.
+Account-only sessions must finish first-business setup before entering billing.
+Persist the returned counter code with the business ID. Do not reuse one business
+SQLite database for a different business; switching currently requires separate
+local storage and is deliberately blocked in the mobile client.
+
+## Shared-code responsibility
+
+Follow root AGENTS.md/CLAUDE.md and docs/shared-code.md. Search packages before
+writing a rule, schema, DTO, catalog, formatter or transport helper. If missing,
+put reusable code in the common package first, then import it; do not create an
+app-local copy. Use @pos/contracts, @pos/domain and @pos/api-client as appropriate.
+Keep app-specific security/database/native/UI adapters here. Update all consumers
+and run shared checks. Routine extraction is authorized; team review still applies.

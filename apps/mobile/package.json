@@ -21,7 +21,9 @@
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
     "react-native-web": "^0.21.2",
-    "uuidv7": "^1.2.1"
+    "uuidv7": "^1.2.1",
+    "@pos/contracts": "workspace:*",
+    "@pos/api-client": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "~19.0.0",

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "node --test \"src/**/*.test.ts\"",
+    "test:integration": "node scripts/test-auth-integration.mjs",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -22,7 +23,8 @@
     "pg": "^8.13.0",
     "swagger-ui-express": "^5.0.1",
     "uuidv7": "^1.0.2",
-    "zod": "^3.24.0"
+    "zod": "^3.24.0",
+    "@pos/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
@@ -30,6 +32,7 @@
     "@types/pg": "^8.11.0",
     "@types/swagger-ui-express": "^4.1.8",
     "drizzle-kit": "^0.30.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "@pos/api-client": "workspace:*"
   }
 }

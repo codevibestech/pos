@@ -1,3 +1,4 @@
+import { authMethodSchema } from "@pos/contracts";
 import { z } from "zod";
 
 const schema = z.object({
@@ -5,6 +6,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  AUTH_METHOD: authMethodSchema.default("password"),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -16,13 +16,30 @@ string and arithmetic silently becomes concatenation.
 
 ## Authentication
 
-Phone + OTP. There is no password and no email — shopkeepers sign in with a
-number. First verification creates the user; there is no separate signup.
+The user chose phone + password for development. `AUTH_METHOD=password` is the
+default. Passwords use Node's asynchronous scrypt with independent salts;
+`POST /auth/register` is development/test only, and `/auth/login` signs in.
+Production's final method remains undecided. `AUTH_METHOD=otp` explicitly selects
+the retained OTP routes; production delivery still needs an SMS provider.
+Do not add an OTP bypass, default password, or credential-reset-by-phone path.
+
+New accounts receive real account tokens (`biz=null`, `role=null`) and rotating
+refresh tokens. `authenticateAccount` permits account/bootstrap routes;
+`authenticate` requires a selected business for all tenant data routes.
+Create a business, then switch/refresh to obtain its tenant token. The caller's
+chosen business must be checked against current memberships before token issuance.
 
 **businessId comes from a verified JWT claim and nowhere else.** Never a header,
 query parameter or body field. RLS faithfully enforces whatever tenant it is
 handed, so a client that can name its own tenant makes RLS decorative.
 `http/auth.ts` is the only place that decides what the tenant is.
+
+Failed OTP attempt counts and reuse-triggered revocations must commit before
+returning an error. Return a failure outcome from the transaction and throw after
+it commits. Throwing inside the transaction rolls back the security update.
+Serialize refresh/reuse/logout operations per user, and re-read tokens after
+acquiring the lock. Business names are read under each verified membership's
+RLS context; `withSystem` does not exempt queries from database policies.
 
 **Auth runs through `withSystem`, not `withTenant`.** users, memberships,
 otp_challenges and refresh_tokens are system tables with no business_id policy —
@@ -128,6 +145,23 @@ A dropped response must be safe to retry — clients will retry.
 
 ## Also
 
+- Business profiles use GET/PATCH `/businesses/current`, tenant identity from the
+  JWT, owner-only writes, and `{ mutationId, baseVersion, changes }`. Keep patch
+  fields strict; never accept actor/tenant IDs or broad financial settings here.
+- Profile retries use actor/operation/request metadata in `applied_mutations`.
+  Acquire the business row lock before checking replay state, and commit profile,
+  replay result and one `business` sync event together. Creation publishes the
+  initial profile; explicit-tenant legacy backfill is documented separately.
+
 - Tax comes from `@pos/domain`. Never recompute it here, not even for validation.
 - Snapshot endpoint for new devices — never make a device replay years of log.
 - Money columns are `bigint` paise; quantities are `bigint` scaled by 1000.
+
+## Shared-code responsibility
+
+Follow root AGENTS.md/CLAUDE.md and docs/shared-code.md. Search packages before
+writing a rule, schema, DTO, catalog, formatter or transport helper. If missing,
+put reusable code in the common package first, then import it; do not create an
+app-local copy. Use @pos/contracts, @pos/domain and @pos/api-client as appropriate.
+Keep app-specific security/database/native/UI adapters here. Update all consumers
+and run shared checks. Routine extraction is authorized; team review still applies.

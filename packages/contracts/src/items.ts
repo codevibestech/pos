@@ -25,3 +25,19 @@ export const updateItemSchema = createItemSchema.omit({ id: true }).partial().ex
 
 export type CreateItemInput = z.infer<typeof createItemSchema>;
 export type UpdateItemInput = z.infer<typeof updateItemSchema>;
+
+// Current HTTP representation: priceIsInclusive is 0/1 and dates are ISO text.
+// Storage adapters convert to local booleans/columns; the wire shape stays unchanged.
+export const itemSchema = z.object({
+  id: z.string().uuid(), businessId: z.string().uuid(), name: z.string(), hsn: z.string().nullable(),
+  unit: z.string(), salePricePaise: z.number().int(), purchasePricePaise: z.number().int(),
+  gstRateBp: z.number().int(), cessRateBp: z.number().int(), priceIsInclusive: z.union([z.literal(0), z.literal(1)]),
+  lowStockAtMilli: z.number().int().nullable(), version: z.number().int(),
+  createdAt: z.string().datetime({ offset: true }), updatedAt: z.string().datetime({ offset: true }),
+  deletedAt: z.string().datetime({ offset: true }).nullable(),
+});
+export const itemResponseSchema = z.object({ item: itemSchema });
+export const itemsResponseSchema = z.object({ items: z.array(itemSchema) });
+export type Item = z.infer<typeof itemSchema>;
+
+export type CreateItemRequest = z.input<typeof createItemSchema>;

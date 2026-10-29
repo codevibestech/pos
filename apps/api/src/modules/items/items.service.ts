@@ -5,7 +5,7 @@ import { items } from "../../db/schema/items.ts";
 import { withTenant } from "../../db/tenant.ts";
 import { conflict, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
-import type { CreateItemInput, UpdateItemInput } from "./items.schema.ts";
+import type { CreateItemInput, UpdateItemInput } from "@pos/contracts";
 
 /**
  * This module is the pattern every other one copies:

@@ -9,6 +9,7 @@ cp .env.example .env                      # then set JWT_SECRET
 docker compose up -d                      # local Postgres on :5432
 pnpm db:migrate                           # create tables
 psql "$DATABASE_URL" -f drizzle/manual/0001_rls_and_append_only.sql
+psql "$DATABASE_URL" -f drizzle/manual/0002_auth_system_tables.sql
 pnpm dev
 ```
 
@@ -30,11 +31,13 @@ src/
     sync.ts              appendSyncLog(): per-business sequence
     schema/              tables
   http/
-    auth.ts              STUB — replace before this leaves localhost
+    auth.ts              verified account/business JWT middleware
     context.ts           per-request businessId / deviceId
     errors.ts            AppError + handler
     validate.ts          zod body/query/param helpers
   modules/
+    auth/                password/OTP entrypoints and rotating sessions
+    businesses/          selected profile, owner patch, catalogs and safe retries
     items/               the pattern every other module copies
     sync/                pull implemented; push still to write
 drizzle/
@@ -66,7 +69,8 @@ original via `reverses_id`. The original is never touched.
 
 ## Adding a module
 
-Copy `modules/items/`. It shows the whole shape: zod schema, service wrapped in
+Search `@pos/contracts` first and add missing portable schemas/types there.
+`modules/items/` shows the backend adapter shape: service wrapped in
 `withTenant`, `appendSyncLog` on every write, optimistic concurrency via
 `baseVersion`, and soft delete.
 
@@ -90,46 +94,69 @@ Swagger UI at `/docs`, raw spec at `/openapi.json`. **Off in production** — it
 exposes every route and shape, and "try it out" fires at whatever server is
 serving it.
 
-The spec is generated from the same zod schemas the routes validate with
+The spec is generated from the shared `@pos/contracts` schemas the routes validate with
 (`src/http/openapi.ts`), so it cannot drift. Add a field to a schema and it
 appears in the docs; there is no `openapi.yaml` to forget to update.
 
 ### Signing in from Swagger
 
-1. `POST /auth/otp/request` with a phone in E.164 — `+919876543210`
-2. **Read the code from the API server log.** No SMS provider is wired up in dev.
-3. `POST /auth/otp/verify` → tokens
-4. If `businessId` is null, `POST /account/businesses` first
-5. Paste the access token into **Authorize** — it persists across reloads
+Development defaults to phone + password (`AUTH_METHOD=password`).
 
-## Auth
+1. `POST /auth/register` with phone in E.164 and a 15–128 character password;
+   returning users use `POST /auth/login`.
+2. Paste the access token into **Authorize**. New users have `businessId: null`.
+3. `POST /account/businesses` creates the first business and its owner membership.
+4. `POST /auth/switch-business` with refresh token and business ID returns tokens
+   scoped to that business, plus the device ID/counter code when registered.
 
-Phone + OTP, no password. `POST /auth/otp/request` then `/auth/otp/verify`
-returns an access token (1h), a rotating refresh token (90d) and the list of
-businesses this user can open.
+`GET /auth/config` reports the enabled method and signup availability. Password
+self-registration is disabled in production. Existing OTP-only accounts are not
+silently converted to password accounts. OTP endpoints require `AUTH_METHOD=otp`;
+production SMS delivery is unimplemented.
 
-| Route | Does |
-|---|---|
-| `POST /auth/otp/request` | Sends a code. Always 202, so the endpoint cannot be used to enumerate registered numbers. |
-| `POST /auth/otp/verify` | Verifies, creates the user on first use, registers the device and allocates its counter code. |
-| `POST /auth/refresh` | Rotates. Reusing a spent token revokes the whole family. |
-| `POST /auth/switch-business` | Same user, different shop. |
-| `POST /auth/logout` | Revokes the family. |
-| `POST /account/businesses` | Creates the first business. The one write that runs outside `withTenant`. |
+The three entry methods share session issuance, rotation/reuse handling, logout,
+membership checks, and device registration. Account-only tokens cannot enter item
+or sync routes. Token families are revoked after replay detection and stay revoked
+because errors are returned after the security transaction commits.
 
-In development the OTP is printed to the server log, so you can sign in with no
-SMS provider. In production `deliverOtp` refuses rather than logging a live
-credential.
+See [authentication contract and limitations](../../docs/auth-development.md).
 
-`src/modules/auth/tokens.test.ts` runs without a database and covers tampering,
-wrong secret, expiry, issuer, and the `alg: none` attack.
+### Database integration tests
+
+With Docker running, `pnpm --filter api test:integration` creates a disposable
+PostgreSQL 16 database, applies generated and manual migrations, and runs tests
+as a non-superuser/non-bypass-RLS role. It removes only its own container afterward.
+The tests cover signup/onboarding, credentials, tenant isolation, token replay,
+concurrent refreshes, logout, rate limits, optional OTP, and append-only storage.
+They also cover business profile access, concurrent writes/retries, cross-tenant
+mutation collisions, sync rollback, backfill and large profile versions.
+
+## Business Profile
+
+GET/PATCH `/businesses/current` reads/updates the business selected in the JWT.
+PATCH is owner-only and requires `{ mutationId, baseVersion, changes }`.
+GET `/businesses/catalogs` returns the versioned classification catalogs and is
+available before business selection. Creation remains compatible and now emits
+the initial profile sync event.
+
+Apply generated migration 0004 before using the module. Existing profiles can be
+published using the explicit-tenant backfill script; see the
+[complete profile contract and migration instructions](../../docs/business-profile.md).
 
 ## Not built yet
 
 - **`POST /sync/push`** — the mutation queue with `applied_mutations` for
   idempotency. Waiting on the client outbox format; building it against a guess
   would be worse than not building it.
-- **Real auth.** `http/auth.ts` trusts headers. Whatever replaces it must set
-  `businessId` from a *verified* token claim — never from a header or body, or
-  RLS is decorative.
+- Production account verification/recovery, SMS delivery, and full staff permissions.
+- Profile metadata is implemented; assets, financial/invoice settings and full staff permissions remain separate modules.
 - Invoices, parties, payments, reports, e-invoice/e-way bill.
+
+## Shared code
+
+API and clients import `@pos/contracts`; transport schemas no longer live inside
+API modules. OpenAPI, roles and DTO types consume the same exports. Shared
+financial formatting/calculations live in `@pos/domain`. `@pos/api-client` is used
+as a dev dependency to verify real client/API compatibility. See
+[shared-code policy](../../docs/shared-code.md); every AI must search common code
+before writing a local rule. `pnpm check:shared` runs in CI.

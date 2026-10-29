@@ -22,7 +22,9 @@ pos/
 │   └── web/              browser / back-office          Dev 3
 │
 ├── packages/             code shared BETWEEN apps
-│   └── domain/           money + GST  ← already built
+│   ├── domain/           pure money/GST, input scaling and invoice formatting
+│   ├── contracts/        shared validation, schemas, types, catalogs and paths
+│   └── api-client/       typed HTTP calls with platform adapters
 │
 ├── .github/
 │   ├── CODEOWNERS        who reviews which folder
@@ -47,8 +49,8 @@ release on your own schedule. Nothing here forces you to deploy together.
 
 | App | Owner | What it is | Status |
 |---|---|---|---|
-| `api` | Dev 1 | Backend API + Postgres | Stack open — Express+Sequelize vs Drizzle |
-| `mobile` | Dev 1 | React Native, offline-first billing | Expo vs RN CLI open |
+| `api` | Dev 1 | Backend API + Postgres | Express 5 + Drizzle + PostgreSQL; auth, business profiles, items and sync foundations |
+| `mobile` | Dev 1 | React Native, offline-first billing | Expo SDK 57; login, first-business setup, SQLite and billing demo |
 | `desktop` | Dev 2 | Electron, offline-first billing, thermal printing | How much it shares with `web` is open |
 | `web` | Dev 3 | Back-office: reports, admin | Decided: offline **reading** only, no offline billing |
 
@@ -163,8 +165,10 @@ we use has that problem today.
   identical, and forcing them together creates a shared thing that fits neither
 - it's small enough that copying five lines is cheaper than a shared dependency
 
-The test is agreement, not reuse. Sharing code that doesn't *have* to match is
-how a shared package turns into a junk drawer everyone is afraid to touch.
+The user requires shared-first implementation for reusable cross-app behavior.
+Every AI must search `packages/`, add missing common rules there, and import them
+into all consumers. Platform storage, security and UI adapters stay in apps.
+See [the shared-code policy and source map](docs/shared-code.md).
 
 ### Adding a new package
 
@@ -252,7 +256,7 @@ pricing, and compensation cess.
 pnpm --filter @pos/domain test
 ```
 
-15 tests, under a second. They cover the rounding rules, the odd-paise CGST/SGST
+Tests cover calculations, exact input parsing and invoice formatting. They cover the rounding rules, the odd-paise CGST/SGST
 split, inclusive-rate back-out, the ₹1,181.00 round-off case, and that the same
 bill computes identically every time.
 
@@ -265,9 +269,11 @@ on somebody's tax filing.
   Shared by mobile and desktop behind a small storage-adapter interface
   (`expo-sqlite` one side, `better-sqlite3` the other). This is the hardest code
   in the project and the single most important thing not to write twice. Waiting
-  on the backend stack decision.
-- **`@pos/api-client`** — typed client generated from the backend's OpenAPI spec,
-  so a backend field rename fails the build instead of failing at a counter.
+  on the client outbox and push contract.
+- **Implemented `@pos/contracts`** — portable Zod contracts and inferred types,
+  validators, catalogs, roles, paths, and pure consistency rules. Used by API and mobile.
+- **Implemented `@pos/api-client`** — typed methods using those schemas directly;
+  mobile supplies its URL and secure-storage adapter. Web/desktop can supply theirs.
 
 ---
 
@@ -329,8 +335,9 @@ don't have to paste conventions into a prompt.
 | `packages/domain/CLAUDE.md` | shared money code | pure functions, no deps, rounding is a contract |
 
 Each one also says **what to decide yourself and what to bring to the team** —
-anything touching `packages/`, a shared schema, an API shape, invoice numbering
-or the sync protocol is a conversation, not a solo PR.
+routine shared extraction/reuse is required under the standing shared-first
+policy; breaking API/financial/security decisions outside the task still need
+discussion, and shared changes still receive team review.
 
 Keep them current. If you make a decision that changes how the code should be
 written, put it in the relevant `CLAUDE.md` in the same PR — that is what stops
@@ -385,6 +392,7 @@ pnpm turbo run test --filter=...@pos/domain
 ```bash
 pnpm install                           # once, at the root
 pnpm test                              # all tests
+pnpm check:shared                      # shared-code guard
 pnpm turbo run typecheck test          # what CI runs
 ```
 
@@ -413,7 +421,14 @@ so a web change never triggers a mobile build.
 
 | Decision | Who | Notes |
 |---|---|---|
-| Backend framework and ORM | Dev 1 | Express 5 is fine. Drizzle over Sequelize for the TypeScript inference, but familiarity counts |
-| Expo vs React Native CLI | Dev 1 | Expo with dev builds recommended — OTA updates matter for GST fixes. **Spike the Bluetooth thermal printer in week one** |
+| Production authentication | Dev 1 + team | Development uses phone/password; production may choose password or OTP |
+| Bluetooth printing verification | Dev 1 | Expo development builds selected; test a physical thermal printer early |
 | Do `desktop` and `web` share UI? | Dev 2 + Dev 3 | Decide before either of you builds the same screen twice |
 | Where superadmin lives | Dev 3 | A route inside `web`, or its own app |
+
+## Current authentication
+
+Development uses phone + password. Account signup, login, first-business setup,
+refresh rotation/reuse handling, and isolated database integration tests are
+implemented. OTP is a separately selected alternative; production verification
+and recovery remain decisions for later. See [the auth contract](docs/auth-development.md).

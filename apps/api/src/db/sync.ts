@@ -1,3 +1,4 @@
+import type { SyncOperation } from "@pos/contracts";
 import { eq, sql } from "drizzle-orm";
 
 import type { Tx } from "./client.ts";
@@ -7,7 +8,7 @@ export interface SyncEntry {
   businessId: string;
   entity: string;
   entityId: string;
-  op: "create" | "update" | "delete";
+  op: SyncOperation;
   version?: number;
   payload?: unknown;
   deviceId?: string | null;

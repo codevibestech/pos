@@ -27,6 +27,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - run: pnpm check:shared
+
       # Only the apps touched by this PR are built and tested.
       # A web change does not trigger a mobile build.
       - run: pnpm turbo run typecheck test build --filter=...[origin/main]

@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from "express";
-import { z, type ZodSchema } from "zod";
+import type { ZodSchema } from "zod";
+import { uuidSchema } from "@pos/contracts";
 
 import { badRequest } from "./errors.ts";
 
@@ -28,7 +29,7 @@ export const validateQuery =
  * this narrows it in the one place that should decide what to do about it.
  */
 export function uuidParam(req: Request, name = "id"): string {
-  const parsed = z.string().uuid().safeParse(req.params[name]);
+  const parsed = uuidSchema.safeParse(req.params[name]);
   if (!parsed.success) throw badRequest(`Invalid ${name}`);
   return parsed.data;
 }

@@ -1,4 +1,5 @@
-import { index, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import type { Role } from "@pos/contracts";
+import { index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { createdAt, id } from "./_shared.ts";
 
 /**
@@ -11,7 +12,7 @@ import { createdAt, id } from "./_shared.ts";
  *
  * Consequence: auth queries run through `withSystem`, not `withTenant`. That is
  * the ONE place in this codebase allowed to touch the database without a tenant
- * set, and it is why these four tables live in their own file — so that adding
+ * set, and it is why the auth tables live in their own file — so that adding
  * a tenant table here, without RLS, is an obviously wrong thing to do.
  */
 
@@ -22,13 +23,13 @@ export const users = pgTable(
     /** E.164, e.g. +919876543210. The login identity — shopkeepers do not use email. */
     phone: varchar("phone", { length: 20 }).notNull(),
     name: text("name"),
+    // Existing OTP accounts have no password; signup must not claim them.
+    passwordHash: text("password_hash"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_phone_uq").on(t.phone)],
 );
 
-export const ROLES = ["owner", "manager", "staff"] as const;
-export type Role = (typeof ROLES)[number];
 
 /** Which businesses a user may open, and as what. */
 export const memberships = pgTable(
@@ -82,7 +83,8 @@ export const refreshTokens = pgTable(
     id: id(),
     familyId: uuid("family_id").notNull(),
     userId: uuid("user_id").notNull(),
-    businessId: uuid("business_id").notNull(),
+    // A real account session exists before the first business is created.
+    businessId: uuid("business_id"),
     deviceId: uuid("device_id"),
     tokenHash: varchar("token_hash", { length: 64 }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -96,3 +98,10 @@ export const refreshTokens = pgTable(
     index("refresh_user_idx").on(t.userId),
   ],
 );
+
+/** Persistent per-phone budget for password login and development signup. */
+export const passwordAttempts = pgTable("password_attempts", {
+  phone: varchar("phone", { length: 20 }).primaryKey(),
+  attempts: integer("attempts").default(1).notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).defaultNow().notNull(),
+});

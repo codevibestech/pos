@@ -1,0 +1,94 @@
+{
+  "evidence_id": "ev_56f0c7b2b79a7a7c5531dd56248a78967e0f799146bff9fdad3bc880918e4838",
+  "subject": {
+    "name": "business-settings-redacted.har",
+    "digest": {
+      "sha256": "9a23c0f8c8b5cc6546a616bc462a212ff2e6f22ee12622d31cb1b1c8d8711a49"
+    },
+    "local_path": "/Users/subhamkumar/Downloads/myApps/pos/docs/investigations/business-settings/evidence/business-settings-redacted.har",
+    "format": "file",
+    "architecture": null
+  },
+  "provider": {
+    "id": "rea-analysis-view",
+    "name": "REA analysis view projection",
+    "version": "1"
+  },
+  "analysis_profile": null,
+  "predicate_type": "rea.analysis-view",
+  "operation": "inspect_analysis_view",
+  "parameters": {
+    "parent_evidence_id": "ev_c27d938910e39eab3c4fe153cc581fa2a47be41e607e2a132df9e23ff8997c7f",
+    "view": {
+      "kind": "summary"
+    }
+  },
+  "raw_result": null,
+  "normalized_result": {
+    "kind": "summary",
+    "view": {
+      "kind": "summary"
+    },
+    "parent_evidence_id": "ev_c27d938910e39eab3c4fe153cc581fa2a47be41e607e2a132df9e23ff8997c7f",
+    "parent_operation": "inspect_web_network_capture",
+    "parent_digest": "c27d938910e39eab3c4fe153cc581fa2a47be41e607e2a132df9e23ff8997c7f",
+    "view_digest": "b4c4aa5b974d5283d7fc59c32f64b9ea955eb7a271c8611d5957fb8870f0d9da",
+    "artifact": {
+      "path": "/Users/subhamkumar/Downloads/myApps/pos/docs/investigations/business-settings/evidence/business-settings-redacted.har",
+      "sha256": "9a23c0f8c8b5cc6546a616bc462a212ff2e6f22ee12622d31cb1b1c8d8711a49"
+    },
+    "coverage": {
+      "status": "complete-within-view",
+      "examined": 4,
+      "total": 4,
+      "next_offset": null,
+      "exhausted": true
+    },
+    "limitations": [
+      "This is retained producer evidence, without live browser transaction IDs, scenario provenance, execution attribution or deployment authenticity. Recorded URLs are never fetched.",
+      "Every record is decoded before selection; no partial success is returned on malformed input or a resource limit.",
+      "Known authentication headers/cookies and explicitly marked literal values are excluded. Unknown extension names do not establish sensitivity.",
+      "Complete evidence is bounded by a 33554432-byte input budget, a 100663296-byte reply budget, and a 64-level nesting cap. Those have no runtime override. capture_timeout_ms is 30000 ms (omitted means 30000). HAR/SAZ/qlog use a 192 MiB Node old-generation heap (source default). The effective REA_CAPTURE_DECODER_OLD_GENERATION_MIB value is 192 MiB (source default; default 192 MiB, floor 8 MiB, maximum 16384 MiB). Set REA_CAPTURE_DECODER_OLD_GENERATION_MIB in the environment that starts REA to a decimal integer from 8 to 16384, then restart REA. In a running MCP server, use update_analysis_settings with setting capture.decoder_old_generation_mib and action set instead; the new value applies to new work without a REA restart. On Node.js the decoder passes --max-old-space-size=192 and removes inherited NODE_OPTIONS, so additional host memory and NODE_OPTIONS do not raise this heap. The 8 MiB semi-space stays fixed. On Bun the V8 flags are ignored. Windows limits the decoder's committed memory to this value plus a 512 MiB reserve. Other Bun hosts enforce no decoder heap limit. Mitmproxy decoding uses a 768 MiB Linux address-space limit.",
+      "Capture record pages cover the records selected into the parent Evidence, in that selected order; total_records counts the original decoded capture."
+    ],
+    "unknowns": [
+      "Historical records do not establish live runtime attribution or deployment authenticity."
+    ],
+    "summary": {
+      "artifact": {
+        "path": "/Users/subhamkumar/Downloads/myApps/pos/docs/investigations/business-settings/evidence/business-settings-redacted.har",
+        "sha256": "9a23c0f8c8b5cc6546a616bc462a212ff2e6f22ee12622d31cb1b1c8d8711a49",
+        "bytes": 46233
+      },
+      "decoder": {
+        "id": "har-schema/lossless-json",
+        "name": "REA HAR capture adapter",
+        "version": "har-schema@2.0.0;har-schema-corrections@1;jsonc-parser@3.3.1;lossless-json@4.3.1"
+      },
+      "format": "har",
+      "total_records": 4,
+      "retained_records": 4,
+      "runtime_attribution": "unknown"
+    }
+  },
+  "confidence": "derived",
+  "authority": "historical-reference",
+  "environment": null,
+  "limitations": [
+    "This is retained producer evidence, without live browser transaction IDs, scenario provenance, execution attribution or deployment authenticity. Recorded URLs are never fetched.",
+    "Every record is decoded before selection; no partial success is returned on malformed input or a resource limit.",
+    "Known authentication headers/cookies and explicitly marked literal values are excluded. Unknown extension names do not establish sensitivity.",
+    "Complete evidence is bounded by a 33554432-byte input budget, a 100663296-byte reply budget, and a 64-level nesting cap. Those have no runtime override. capture_timeout_ms is 30000 ms (omitted means 30000). HAR/SAZ/qlog use a 192 MiB Node old-generation heap (source default). The effective REA_CAPTURE_DECODER_OLD_GENERATION_MIB value is 192 MiB (source default; default 192 MiB, floor 8 MiB, maximum 16384 MiB). Set REA_CAPTURE_DECODER_OLD_GENERATION_MIB in the environment that starts REA to a decimal integer from 8 to 16384, then restart REA. In a running MCP server, use update_analysis_settings with setting capture.decoder_old_generation_mib and action set instead; the new value applies to new work without a REA restart. On Node.js the decoder passes --max-old-space-size=192 and removes inherited NODE_OPTIONS, so additional host memory and NODE_OPTIONS do not raise this heap. The 8 MiB semi-space stays fixed. On Bun the V8 flags are ignored. Windows limits the decoder's committed memory to this value plus a 512 MiB reserve. Other Bun hosts enforce no decoder heap limit. Mitmproxy decoding uses a 768 MiB Linux address-space limit.",
+    "Capture record pages cover the records selected into the parent Evidence, in that selected order; total_records counts the original decoded capture."
+  ],
+  "relationship_coverage": null,
+  "locations": [
+    {
+      "kind": "artifact-path",
+      "path": "/Users/subhamkumar/Downloads/myApps/pos/docs/investigations/business-settings/evidence/business-settings-redacted.har"
+    }
+  ],
+  "evidence_links": [
+    "ev_c27d938910e39eab3c4fe153cc581fa2a47be41e607e2a132df9e23ff8997c7f"
+  ]
+}

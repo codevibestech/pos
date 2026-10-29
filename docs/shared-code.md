@@ -1,0 +1,107 @@
+# Shared code and AI responsibilities
+
+This is the team's standing policy for all existing and new work. Every coding
+agent must search common code before writing logic in an app. If portable logic
+or a contract is missing, implement it in the appropriate shared package and
+import it into the consumers in the same change. Do not wait for another team
+member to remove a duplicate later.
+
+## Source-of-truth map
+
+| Package | Owns | Consumers |
+| --- | --- | --- |
+| `@pos/contracts` | Phone/password/OTP/GSTIN/PAN validators, roles/platforms, auth and profile request/response schemas and inferred types, classification catalogs, registration consistency, item contracts, sync limits/envelopes, errors and route definitions | API, mobile, and future web/desktop |
+| `@pos/domain` | Integer money/GST calculations, exact decimal-input scaling, financial-year tag and invoice-number formatting | API and all clients as needed |
+| `@pos/api-client` | Typed calls for implemented endpoints, response validation, HTTP errors and coordinated token refresh | Mobile now; web/desktop through their own storage/config adapters |
+
+Packages export source through their package names. Apps declare dependencies
+with `workspace:*`; `pnpm install` links them to the same source. Never copy the
+files into an app or import `apps/api` from a client. Web and desktop currently
+have no implementation/manifests; add the appropriate workspace dependencies
+when scaffolding them. Each app must be rebuilt/released to receive a shared
+change; sharing source does not update already shipped installations.
+
+## Required workflow for every AI change
+
+1. Read root `AGENTS.md`, root `CLAUDE.md`, this guide, and applicable app/package
+   instructions. Identify all consumers of the behavior being changed.
+2. Search `packages/` for the schema, type, rule, catalog, formatter or client
+   operation. Extend/reuse the existing export instead of adding a local copy.
+3. When missing, put reusable code in the relevant shared package first. Infer
+   transport types from schemas rather than maintaining separate interfaces.
+   Use explicit package exports and `workspace:*` dependencies.
+4. Update every existing consumer and its tests/docs in the same change. Remove
+   superseded local implementations. Keep portable code free of app imports,
+   secrets, database/native storage and runtime environment access.
+5. Keep enforcement at the backend even when the client imports the same rule.
+   A client validation result is never proof of identity, permission or tenant.
+6. Run `pnpm check:shared`, `pnpm turbo run typecheck test`, affected builds, and
+   database integration tests when server behavior is involved. Domain changes
+   require its tests before and after. Review all consumers of a shared change.
+
+Routine reuse/extraction and adding missing shared logic within an authorized
+task are authorized by this standing policy. Do not ask again solely because
+the file belongs to `packages/`. Preserve the agreed behavior and public contract.
+Breaking contracts, new financial/security semantics or unrelated new dependencies
+still require an explicit decision when outside the task's authorization. Shared
+changes remain subject to the existing team/CODEOWNERS review policy.
+
+## What stays in apps
+
+API: Express wiring, JWT signing/verification, password hashing, provider secrets,
+permission checks, database models/queries, transactions, RLS, mutation replay
+storage and sync allocation. Client packages must never import these modules.
+
+Clients: screen layout, native secure storage, local SQLite transactions, device
+identity persistence, OS clock/calendar conversion, printing and filesystem access.
+Adapters call shared code. For example, mobile chooses calendar components from
+its clock, `@pos/domain` calculates the year tag/formats the number, and SQLite
+still allocates the serial inside the device transaction. Storage migrations for
+PostgreSQL and SQLite are different adapters, not duplicate transport contracts.
+
+The mobile API adapter injects its public base URL and SecureStore functions into
+`createApiClient`; the shared client reads no environment variables. Login and
+business setup use its typed methods. Billing stays offline and uses local data.
+
+## Examples
+
+```ts
+import { phoneSchema, patchBusinessSchema, businessRegistrationIssue } from "@pos/contracts";
+
+phoneSchema.safeParse(phone);
+const patch = patchBusinessSchema.parse(input);
+const issue = businessRegistrationIssue({
+  gstRegistered: patch.changes.gstRegistered === undefined ? savedProfile.gstRegistered : patch.changes.gstRegistered,
+  gstin: patch.changes.gstin === undefined ? savedProfile.gstin : patch.changes.gstin,
+});
+```
+
+The API still performs the registration check against saved state and checks
+permissions itself. Forms call the same pure consistency function against their
+complete form state. Server-only replay metadata schemas stay server-side.
+
+```ts
+import { createApiClient } from "@pos/api-client";
+
+const client = createApiClient({ baseUrl, tokens: platformTokenStorage });
+const { business } = await client.businesses.current();
+await client.businesses.patch({ mutationId, baseVersion: business.version, changes });
+```
+
+The shared client validates request/response contracts, coordinates concurrent
+401s through one refresh, and preserves credentials on temporary refresh failures.
+Storage adapters own credential persistence; avoid sharing one client instance
+between unrelated users (for example, across server rendering requests).
+
+## Automated guardrails and limits
+
+`pnpm check:shared` also runs in CI before affected builds. It rejects app-to-app
+imports, shared packages importing app/server/native modules or reading `process`,
+transport `*.schema.ts` files under apps, and app declarations that duplicate an
+exported shared name. Server storage/environment schema files need explicit local
+names and must contain only server concerns. Ordinary local UI state is allowed.
+
+The checks catch structural mistakes, not all semantic duplication. Every AI
+agent is still responsible for finding equivalent rules with different names,
+choosing the right package, and keeping all consumers aligned. Passing CI does
+not authorize changing financial calculations, public contracts or security policy.

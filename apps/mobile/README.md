@@ -82,6 +82,28 @@ Expo decision that could genuinely go wrong — find out in week one.
 - The sync engine (outbox drain, pull cursor). The `outbox` and `sync_state`
   tables exist; the loop does not. It belongs in `packages/sync` when the
   desktop app needs it too — not copied.
-- Navigation, auth, item and party screens, printing.
+- Full navigation, item and party screens, printing.
+- Business switching with isolated local databases; the client currently blocks
+  opening another business over existing local data.
 
 Diagnostics: `npx expo-doctor` checks for SDK version mismatches.
+
+## Authentication
+
+The server reports its selected method through `/auth/config`. Development uses
+phone + password and offers account creation with a 15–128 character password.
+OTP fields appear only when the server selects OTP explicitly. New accounts
+create their first business before entering billing. Tokens remain in SecureStore;
+the selected business and returned counter code are kept in local sync state.
+
+The password/OTP production decision remains open. See
+[the auth contract](../../docs/auth-development.md).
+
+## Shared contracts and transport
+
+Login/forms use `@pos/contracts` validators and session types. The API adapter
+injects the public base URL and SecureStore methods into `@pos/api-client`;
+typed endpoints/response checks/refresh coordination live in the common package.
+`@pos/domain` supplies calculations, exact numeric input scaling and invoice
+formatting. SQLite allocation, credentials and UI stay platform-specific.
+Read [the mandatory shared-code workflow](../../docs/shared-code.md).

@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 
-import type { Role } from "../db/schema/auth.ts";
+import type { Role } from "@pos/contracts";
 import { AppError, unauthorized } from "./errors.ts";
 import { verifyAccessToken } from "../modules/auth/tokens.ts";
 
@@ -12,7 +12,7 @@ import { verifyAccessToken } from "../modules/auth/tokens.ts";
  * Security decorative, because RLS faithfully enforces whatever tenant it is
  * given. This function is the only place that decides what that is.
  */
-export const authenticate: RequestHandler = async (req, _res, next) => {
+const authenticateSession = (businessRequired: boolean): RequestHandler => async (req, _res, next) => {
   const header = req.header("authorization");
   if (!header?.startsWith("Bearer ")) {
     next(unauthorized("Missing bearer token"));
@@ -25,14 +25,23 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     return;
   }
 
-  req.ctx = {
+  req.account = {
     businessId: claims.biz,
     userId: claims.sub,
     role: claims.role,
     deviceId: claims.did,
   };
+  if (claims.biz !== null) {
+    req.ctx = { businessId: claims.biz, userId: claims.sub, role: claims.role, deviceId: claims.did };
+  } else if (businessRequired) {
+    next(new AppError(403, "business_required", "Create or select a business first"));
+    return;
+  }
   next();
 };
+
+export const authenticateAccount = authenticateSession(false);
+export const authenticate = authenticateSession(true);
 
 /**
  * Role check. Deliberately a short list rather than a permission matrix —

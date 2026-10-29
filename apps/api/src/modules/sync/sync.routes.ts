@@ -1,18 +1,14 @@
+import { apiRoutes } from "@pos/contracts";
 import { Router } from "express";
-import { z } from "zod";
+import { pullQuerySchema } from "@pos/contracts";
 
 import { requireContext } from "../../http/context.ts";
-import { MAX_PULL, pull } from "./sync.service.ts";
+import { pull } from "./sync.service.ts";
 
 export const syncRouter: Router = Router();
 
-const pullQuery = z.object({
-  since: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().positive().max(MAX_PULL).default(MAX_PULL),
-});
-
-syncRouter.get("/pull", async (req, res) => {
-  const { since, limit } = pullQuery.parse(req.query);
+syncRouter.get(apiRoutes.sync.pull, async (req, res) => {
+  const { since, limit } = pullQuerySchema.parse(req.query);
   res.json(await pull(requireContext(req), since, limit));
 });
 

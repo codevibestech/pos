@@ -59,3 +59,13 @@ run the tests of a package that deliberately has zero dependencies.
 
 `.github/CODEOWNERS` enforces it. This package is the shared contract between
 four apps — a change is a team decision, not a solo one.
+
+## Shared-first responsibility
+
+Read docs/shared-code.md. Financial-year and invoice-number formatting and exact
+numeric input scaling also live here. Supply calendar components explicitly;
+platform clock/timezone access stays in the app adapter. Reuse these exports,
+never duplicate them in a client/server. Transport schemas belong in
+@pos/contracts, not this dependency-free package. Routine extraction is authorized
+by the user's standing policy; preserve behavior, test before/after, and retain
+normal team review.
