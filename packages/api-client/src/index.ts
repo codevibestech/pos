@@ -1,0 +1,121 @@
+import {
+  apiPath, apiRoutes, itemPath, accountContextResponseSchema, healthResponseSchema, otpRequestResponseSchema, authConfigResponseSchema, businessCatalogsResponseSchema,
+  businessCreatedResponseSchema, businessProfileResponseSchema, createBusinessSchema,
+  createItemSchema, errorResponseSchema, itemResponseSchema, itemsResponseSchema, loginSchema,
+  patchBusinessSchema, pullQuerySchema, pullResponseSchema, refreshSchema, registerSchema,
+  requestOtpSchema, sessionResponseSchema, switchBusinessSchema, verifyOtpSchema,
+  type CreateBusinessInput, type CreateItemRequest, type LoginInput, type PatchBusinessInput,
+  type RegisterInput, type SwitchBusinessInput, type UpdateItemInput, type VerifyOtpInput, updateItemSchema,
+} from "@pos/contracts";
+
+export interface TokenStorage {
+  getAccessToken(): Promise<string | null>;
+  getRefreshToken(): Promise<string | null>;
+  saveTokens(access: string, refresh: string): Promise<void>;
+  clearTokens(): Promise<void>;
+}
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message); this.status = status; this.code = code;
+  }
+}
+interface ResponseParser<T> { parse(value: unknown): T }
+export type ApiRequestOptions<T> = RequestInit & { auth?: boolean; responseSchema?: ResponseParser<T> };
+
+/** Portable transport; callers inject environment configuration and secure storage. */
+export function createApiClient(options: { baseUrl: string; tokens: TokenStorage; fetch?: typeof fetch }) {
+  const baseUrl = options.baseUrl.replace(/\/$/, "");
+  const request = options.fetch ?? fetch;
+  const tokens = options.tokens;
+  let refreshing: Promise<string | null> | null = null;
+
+  async function responseError(response: Response): Promise<ApiError> {
+    const parsed = errorResponseSchema.safeParse(await response.json().catch(() => null));
+    return new ApiError(response.status, parsed.success ? parsed.data.error.code : "error",
+      parsed.success ? parsed.data.error.message ?? response.statusText : response.statusText);
+  }
+  async function refreshSession(): Promise<string | null> {
+    const refreshToken = await tokens.getRefreshToken();
+    if (!refreshToken) return null;
+    const response = await request(baseUrl + apiPath(apiRoutes.auth, "refresh"), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(refreshSchema.parse({ refreshToken })),
+    });
+    if (response.status === 401 || response.status === 403) {
+      await tokens.clearTokens(); return null;
+    }
+    if (!response.ok) throw await responseError(response);
+    const session = sessionResponseSchema.parse(await response.json());
+    await tokens.saveTokens(session.accessToken, session.refreshToken);
+    return session.accessToken;
+  }
+  async function refreshAfter(failedToken: string | null): Promise<string | null> {
+    const current = await tokens.getAccessToken();
+    if (current && current !== failedToken) return current;
+    // All concurrent 401s share one rotation, preventing refresh-family reuse.
+    refreshing ??= refreshSession().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function api<T = unknown>(path: string, init: ApiRequestOptions<T> = {}): Promise<T> {
+    const { auth = true, responseSchema, ...rest } = init;
+    const send = (token: string | null) => {
+      const headers = new Headers(rest.headers);
+      if (!headers.has("content-type")) headers.set("content-type", "application/json");
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      return request(baseUrl + path, { ...rest, headers });
+    };
+    const access = auth ? await tokens.getAccessToken() : null;
+    let response = await send(access);
+    if (response.status === 401 && auth) {
+      const refreshed = await refreshAfter(access);
+      if (!refreshed) throw new ApiError(401, "unauthorized", "Session expired");
+      response = await send(refreshed);
+    }
+    if (!response.ok) throw await responseError(response);
+    if (response.status === 204) return undefined as T;
+    const data: unknown = await response.json();
+    return responseSchema ? responseSchema.parse(data) : data as T;
+  }
+  const jsonRequest = <T>(path: string, method: string, input: unknown, responseSchema: ResponseParser<T>, auth = true) =>
+    api(path, { method, body: JSON.stringify(input), responseSchema, auth });
+  return {
+    api,
+    health: () => api(apiPath(apiRoutes.ops, "health"), { auth: false, responseSchema: healthResponseSchema }),
+    auth: {
+      config: () => api(apiPath(apiRoutes.auth, "config"), { auth: false, responseSchema: authConfigResponseSchema }),
+      register: (input: RegisterInput) => jsonRequest(apiPath(apiRoutes.auth, "register"), "POST", registerSchema.parse(input), sessionResponseSchema, false),
+      login: (input: LoginInput) => jsonRequest(apiPath(apiRoutes.auth, "login"), "POST", loginSchema.parse(input), sessionResponseSchema, false),
+      requestOtp: (phone: string) => api(apiPath(apiRoutes.auth, "otpRequest"), {
+        method: "POST", auth: false, body: JSON.stringify(requestOtpSchema.parse({ phone })), responseSchema: otpRequestResponseSchema,
+      }),
+      verifyOtp: (input: VerifyOtpInput) => jsonRequest(apiPath(apiRoutes.auth, "otpVerify"), "POST", verifyOtpSchema.parse(input), sessionResponseSchema, false),
+      switchBusiness: (input: SwitchBusinessInput) => jsonRequest(apiPath(apiRoutes.auth, "switchBusiness"), "POST", switchBusinessSchema.parse(input), sessionResponseSchema, false),
+      logout: (refreshToken: string) => api<void>(apiPath(apiRoutes.auth, "logout"), {
+        method: "POST", auth: false, body: JSON.stringify(refreshSchema.parse({ refreshToken })),
+      }),
+    },
+    account: {
+      me: () => api(apiPath(apiRoutes.account, "me"), { responseSchema: accountContextResponseSchema }),
+      createBusiness: (input: CreateBusinessInput) => jsonRequest(apiPath(apiRoutes.account, "businesses"), "POST", createBusinessSchema.parse(input), businessCreatedResponseSchema),
+    },
+    businesses: {
+      current: () => api(apiPath(apiRoutes.businesses, "current"), { responseSchema: businessProfileResponseSchema }),
+      catalogs: () => api(apiPath(apiRoutes.businesses, "catalogs"), { responseSchema: businessCatalogsResponseSchema }),
+      patch: (input: PatchBusinessInput) => jsonRequest(apiPath(apiRoutes.businesses, "current"), "PATCH", patchBusinessSchema.parse(input), businessProfileResponseSchema),
+    },
+    items: {
+      list: () => api(apiPath(apiRoutes.items, "collection"), { responseSchema: itemsResponseSchema }),
+      create: (input: CreateItemRequest) => jsonRequest(apiPath(apiRoutes.items, "collection"), "POST", createItemSchema.parse(input), itemResponseSchema),
+      update: (id: string, input: UpdateItemInput) => jsonRequest(itemPath(id), "PATCH", updateItemSchema.parse(input), itemResponseSchema),
+      remove: (id: string) => api<void>(itemPath(id), { method: "DELETE" }),
+    },
+    sync: {
+      pull: (since = 0, limit?: number) => {
+        const query = pullQuerySchema.parse({ since, limit });
+        return api(apiPath(apiRoutes.sync, "pull") + `?since=${query.since}&limit=${query.limit}`, { responseSchema: pullResponseSchema });
+      },
+    },
+  };
+}

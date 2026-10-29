@@ -1,0 +1,3782 @@
+{
+  "observedDate": "2026-10-29",
+  "referenceVersion": "9.25.1",
+  "scope": "Business settings single test edit, restoration and subsequent read",
+  "records": [
+    {
+      "id": "NET-BIZ-001",
+      "originalOrdinal": 0,
+      "method": "PUT",
+      "pathTemplate": "/api/web/companies/{businessId}",
+      "status": 200,
+      "requestBodyShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "gst_number": {
+            "type": "null"
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "street_address": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "pincode": {
+                "type": "integer"
+              }
+            }
+          },
+          "business_type": {
+            "type": "string"
+          },
+          "industry_type": {
+            "type": "string"
+          },
+          "mobile_number": {
+            "type": "string"
+          },
+          "pan_number": {
+            "type": "null"
+          },
+          "company_settings": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "object",
+                "properties": {
+                  "mrp_info": {
+                    "type": "boolean"
+                  },
+                  "godown_enabled": {
+                    "type": "boolean"
+                  },
+                  "wholesale_info": {
+                    "type": "boolean"
+                  },
+                  "default_sort_key": {
+                    "type": "string"
+                  },
+                  "barcode_generation": {
+                    "type": "boolean"
+                  },
+                  "inventory_batching": {
+                    "type": "boolean"
+                  },
+                  "party_item_pricing": {
+                    "type": "boolean"
+                  },
+                  "show_price_history": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 3,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "type": "string"
+                          },
+                          "hide_column": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "discount_on_mrp_info": {
+                    "type": "boolean"
+                  },
+                  "notify_days_before_expiry": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "party": {
+                "type": "object",
+                "properties": {
+                  "birthday_reminder": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "invoice_milestone": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "prior_service_reminder": {
+                    "type": "boolean"
+                  },
+                  "prior_birthday_reminder": {
+                    "type": "boolean"
+                  },
+                  "view_counter_party_ledger": {
+                    "type": "boolean"
+                  },
+                  "share_ledger_with_counter_party": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "loyalty": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "burn_rate": {
+                    "type": "integer"
+                  },
+                  "earn_rate": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "invoice": {
+                "type": "object",
+                "properties": {
+                  "po_number": {
+                    "type": "boolean"
+                  },
+                  "source_tax": {
+                    "type": "object",
+                    "properties": {
+                      "tcs_enable": {
+                        "type": "boolean"
+                      },
+                      "tds_enable": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "share_theme": {
+                    "type": "string"
+                  },
+                  "invoice_theme": {
+                    "type": "string"
+                  },
+                  "overlay_prefs": {
+                    "type": "object",
+                    "properties": {
+                      "auto_apply_deselected": {
+                        "type": "string"
+                      },
+                      "expiry_overlay_selected": {
+                        "type": "string"
+                      },
+                      "non_expiry_overlay_selected": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "vehicle_number": {
+                    "type": "boolean"
+                  },
+                  "add_kerela_cess": {
+                    "type": "boolean"
+                  },
+                  "invoice_columns": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "show_item_image": {
+                    "type": "boolean"
+                  },
+                  "eway_bill_number": {
+                    "type": "boolean"
+                  },
+                  "foreign_currency": {
+                    "type": "boolean"
+                  },
+                  "einvoice_settings": {
+                    "type": "object",
+                    "properties": {
+                      "einvoice": {
+                        "type": "boolean"
+                      },
+                      "show_qrn_irn": {
+                        "type": "boolean"
+                      },
+                      "export_details": {
+                        "type": "boolean"
+                      },
+                      "reverse_charge": {
+                        "type": "boolean"
+                      },
+                      "ecommerce_gstin": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "tcs_applicable_at": {
+                    "type": "string"
+                  },
+                  "gsp_register_gstin": {
+                    "type": "string"
+                  },
+                  "show_free_quantity": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 6,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "eway_gsp_registered": {
+                    "type": "boolean"
+                  },
+                  "is_advanced_invoice": {
+                    "type": "boolean"
+                  },
+                  "show_alternate_unit": {
+                    "type": "boolean"
+                  },
+                  "show_company_number": {
+                    "type": "boolean"
+                  },
+                  "show_purchase_price": {
+                    "type": "boolean"
+                  },
+                  "display_bank_account": {
+                    "type": "string"
+                  },
+                  "new_calculation_used": {
+                    "type": "boolean"
+                  },
+                  "share_image_whatsapp": {
+                    "type": "boolean"
+                  },
+                  "show_item_description": {
+                    "type": "boolean"
+                  },
+                  "show_previous_balance": {
+                    "type": "boolean"
+                  },
+                  "invoice_theme_color_dark": {
+                    "type": "string"
+                  },
+                  "invoice_theme_color_light": {
+                    "type": "string"
+                  },
+                  "party_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "serialisation_description": {
+                    "type": "string"
+                  },
+                  "show_timestamp_on_voucher": {
+                    "type": "boolean"
+                  },
+                  "show_emptybox_for_signature": {
+                    "type": "boolean"
+                  },
+                  "business_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "invoice_level_discount_applied": {
+                    "type": "boolean"
+                  },
+                  "display_qr_code_bank_account_id": {
+                    "type": "string"
+                  },
+                  "foreign_currency_conversion_rate": {
+                    "type": "string"
+                  },
+                  "show_emptybox_receiver_signature": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "online_store": {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "type": "string"
+                  },
+                  "tagline": {
+                    "type": "string"
+                  },
+                  "enable_mrp": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "is_store_open": {
+                    "type": "boolean"
+                  },
+                  "delivery_charge": {
+                    "type": "string"
+                  },
+                  "payment_methods": {
+                    "type": "object",
+                    "properties": {
+                      "bank_account": {
+                        "type": "string"
+                      },
+                      "cash_on_delivery": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "catalogue_uri_name": {
+                    "type": "string"
+                  },
+                  "show_selling_price": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value": {
+                    "type": "string"
+                  },
+                  "hide_low_stock_items": {
+                    "type": "boolean"
+                  },
+                  "show_wholesale_price": {
+                    "type": "boolean"
+                  },
+                  "show_flobooks_branding": {
+                    "type": "boolean"
+                  },
+                  "allow_ordering_on_current_stock": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value_for_free_delivery": {
+                    "type": "string"
+                  },
+                  "remove_mobile_number_from_online_store": {
+                    "type": "boolean"
+                  },
+                  "enable_free_delivery_over_minimum_amount": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "reports": {
+                "type": "object",
+                "properties": {
+                  "ca_name": {
+                    "type": "string"
+                  },
+                  "ca_email": {
+                    "type": "string"
+                  },
+                  "ca_sharables": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "ca_mobile_number": {
+                    "type": "string"
+                  },
+                  "ca_share_enabled": {
+                    "type": "boolean"
+                  },
+                  "audit_trail_enable": {
+                    "type": "boolean"
+                  },
+                  "stock_value_evaluation": {
+                    "type": "string"
+                  }
+                }
+              },
+              "print": {
+                "type": "object",
+                "properties": {
+                  "page_size": {
+                    "type": "string"
+                  },
+                  "thermal_on": {
+                    "type": "boolean"
+                  },
+                  "thermal_theme": {
+                    "type": "string"
+                  }
+                }
+              },
+              "mbb_pay": {
+                "type": "object",
+                "properties": {
+                  "mbb_pay_enabled": {
+                    "type": "boolean"
+                  },
+                  "mbb_open_qr_code": {
+                    "type": "boolean"
+                  },
+                  "show_sc_bank_details": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "serialisation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              },
+              "cpp": {
+                "type": "object",
+                "properties": {
+                  "enable_cpp": {
+                    "type": "boolean"
+                  },
+                  "portal_link": {
+                    "type": "string"
+                  }
+                }
+              },
+              "barcode": {
+                "type": "object",
+                "properties": {
+                  "label_size": {
+                    "type": "string"
+                  },
+                  "printer_type": {
+                    "type": "string"
+                  },
+                  "barcode_fields": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "font_size": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "godown_enabled_date": {
+                "type": "string"
+              }
+            }
+          },
+          "email": {
+            "type": "string"
+          },
+          "incorporation_type": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "responseBodyShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "website": {
+            "type": "null"
+          },
+          "landline_number": {
+            "type": "null"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pan_number": {
+            "type": "null"
+          },
+          "industry": {
+            "type": "null"
+          },
+          "email": {
+            "type": "string"
+          },
+          "incorporation_type": {
+            "type": "string"
+          },
+          "gst_number": {
+            "type": "null"
+          },
+          "contact_person_name": {
+            "type": "string"
+          },
+          "gst_reg_type": {
+            "type": "null"
+          },
+          "sales_invoice_tnc": {
+            "type": "string"
+          },
+          "business_type": {
+            "type": "string"
+          },
+          "invoice_theme": {
+            "type": "null"
+          },
+          "industry_type": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "party_links_status": {
+                "type": "string"
+              },
+              "open_search_item_migration_status": {
+                "type": "string"
+              }
+            }
+          },
+          "mobile_number": {
+            "type": "string"
+          },
+          "company_logo": {
+            "type": "string"
+          },
+          "thermal_logo": {
+            "type": "null"
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "addressable_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "pincode": {
+                "type": "integer"
+              },
+              "street_address": {
+                "type": "string"
+              },
+              "address_type": {
+                "type": "string"
+              },
+              "addressable_type": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "deleted_at": {
+                "type": "null"
+              },
+              "is_default": {
+                "type": "boolean"
+              },
+              "customer_name": {
+                "type": "null"
+              }
+            }
+          },
+          "gst_reg_state": {
+            "type": "string"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "company_id": {
+            "type": "string"
+          },
+          "is_voucher_new_calculation_enabled": {
+            "type": "null"
+          },
+          "catalouge_uri": {
+            "type": "string"
+          },
+          "company_settings": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "object",
+                "properties": {
+                  "mrp_info": {
+                    "type": "boolean"
+                  },
+                  "godown_enabled": {
+                    "type": "boolean"
+                  },
+                  "wholesale_info": {
+                    "type": "boolean"
+                  },
+                  "default_sort_key": {
+                    "type": "string"
+                  },
+                  "barcode_generation": {
+                    "type": "boolean"
+                  },
+                  "inventory_batching": {
+                    "type": "boolean"
+                  },
+                  "party_item_pricing": {
+                    "type": "boolean"
+                  },
+                  "show_price_history": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 3,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "type": "string"
+                          },
+                          "hide_column": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "discount_on_mrp_info": {
+                    "type": "boolean"
+                  },
+                  "notify_days_before_expiry": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "party": {
+                "type": "object",
+                "properties": {
+                  "birthday_reminder": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "invoice_milestone": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "prior_service_reminder": {
+                    "type": "boolean"
+                  },
+                  "prior_birthday_reminder": {
+                    "type": "boolean"
+                  },
+                  "view_counter_party_ledger": {
+                    "type": "boolean"
+                  },
+                  "share_ledger_with_counter_party": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "loyalty": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "burn_rate": {
+                    "type": "integer"
+                  },
+                  "earn_rate": {
+                    "type": "number"
+                  }
+                }
+              },
+              "invoice": {
+                "type": "object",
+                "properties": {
+                  "po_number": {
+                    "type": "boolean"
+                  },
+                  "source_tax": {
+                    "type": "object",
+                    "properties": {
+                      "tcs_enable": {
+                        "type": "boolean"
+                      },
+                      "tds_enable": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "share_theme": {
+                    "type": "string"
+                  },
+                  "invoice_theme": {
+                    "type": "string"
+                  },
+                  "overlay_prefs": {
+                    "type": "object",
+                    "properties": {
+                      "auto_apply_deselected": {
+                        "type": "string"
+                      },
+                      "expiry_overlay_selected": {
+                        "type": "string"
+                      },
+                      "non_expiry_overlay_selected": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "vehicle_number": {
+                    "type": "boolean"
+                  },
+                  "add_kerela_cess": {
+                    "type": "boolean"
+                  },
+                  "invoice_columns": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "show_item_image": {
+                    "type": "boolean"
+                  },
+                  "eway_bill_number": {
+                    "type": "boolean"
+                  },
+                  "foreign_currency": {
+                    "type": "boolean"
+                  },
+                  "einvoice_settings": {
+                    "type": "object",
+                    "properties": {
+                      "einvoice": {
+                        "type": "boolean"
+                      },
+                      "show_qrn_irn": {
+                        "type": "boolean"
+                      },
+                      "export_details": {
+                        "type": "boolean"
+                      },
+                      "reverse_charge": {
+                        "type": "boolean"
+                      },
+                      "ecommerce_gstin": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "tcs_applicable_at": {
+                    "type": "string"
+                  },
+                  "gsp_register_gstin": {
+                    "type": "string"
+                  },
+                  "show_free_quantity": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 6,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "eway_gsp_registered": {
+                    "type": "boolean"
+                  },
+                  "is_advanced_invoice": {
+                    "type": "boolean"
+                  },
+                  "show_alternate_unit": {
+                    "type": "boolean"
+                  },
+                  "show_company_number": {
+                    "type": "boolean"
+                  },
+                  "show_purchase_price": {
+                    "type": "boolean"
+                  },
+                  "display_bank_account": {
+                    "type": "string"
+                  },
+                  "new_calculation_used": {
+                    "type": "boolean"
+                  },
+                  "share_image_whatsapp": {
+                    "type": "boolean"
+                  },
+                  "show_item_description": {
+                    "type": "boolean"
+                  },
+                  "show_previous_balance": {
+                    "type": "boolean"
+                  },
+                  "invoice_theme_color_dark": {
+                    "type": "string"
+                  },
+                  "invoice_theme_color_light": {
+                    "type": "string"
+                  },
+                  "party_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "serialisation_description": {
+                    "type": "string"
+                  },
+                  "show_timestamp_on_voucher": {
+                    "type": "boolean"
+                  },
+                  "show_emptybox_for_signature": {
+                    "type": "boolean"
+                  },
+                  "business_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "invoice_level_discount_applied": {
+                    "type": "boolean"
+                  },
+                  "display_qr_code_bank_account_id": {
+                    "type": "string"
+                  },
+                  "foreign_currency_conversion_rate": {
+                    "type": "string"
+                  },
+                  "show_emptybox_receiver_signature": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "online_store": {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "type": "string"
+                  },
+                  "tagline": {
+                    "type": "string"
+                  },
+                  "enable_mrp": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "is_store_open": {
+                    "type": "boolean"
+                  },
+                  "delivery_charge": {
+                    "type": "string"
+                  },
+                  "payment_methods": {
+                    "type": "object",
+                    "properties": {
+                      "bank_account": {
+                        "type": "string"
+                      },
+                      "cash_on_delivery": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "catalogue_uri_name": {
+                    "type": "string"
+                  },
+                  "show_selling_price": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value": {
+                    "type": "string"
+                  },
+                  "hide_low_stock_items": {
+                    "type": "boolean"
+                  },
+                  "show_wholesale_price": {
+                    "type": "boolean"
+                  },
+                  "show_flobooks_branding": {
+                    "type": "boolean"
+                  },
+                  "allow_ordering_on_current_stock": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value_for_free_delivery": {
+                    "type": "string"
+                  },
+                  "remove_mobile_number_from_online_store": {
+                    "type": "boolean"
+                  },
+                  "enable_free_delivery_over_minimum_amount": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "reports": {
+                "type": "object",
+                "properties": {
+                  "ca_name": {
+                    "type": "string"
+                  },
+                  "ca_email": {
+                    "type": "string"
+                  },
+                  "ca_sharables": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "ca_mobile_number": {
+                    "type": "string"
+                  },
+                  "ca_share_enabled": {
+                    "type": "boolean"
+                  },
+                  "audit_trail_enable": {
+                    "type": "boolean"
+                  },
+                  "stock_value_evaluation": {
+                    "type": "string"
+                  }
+                }
+              },
+              "print": {
+                "type": "object",
+                "properties": {
+                  "page_size": {
+                    "type": "string"
+                  },
+                  "thermal_on": {
+                    "type": "boolean"
+                  },
+                  "thermal_theme": {
+                    "type": "string"
+                  }
+                }
+              },
+              "mbb_pay": {
+                "type": "object",
+                "properties": {
+                  "mbb_pay_enabled": {
+                    "type": "boolean"
+                  },
+                  "mbb_open_qr_code": {
+                    "type": "boolean"
+                  },
+                  "show_sc_bank_details": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "serialisation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              },
+              "cpp": {
+                "type": "object",
+                "properties": {
+                  "enable_cpp": {
+                    "type": "boolean"
+                  },
+                  "portal_link": {
+                    "type": "string"
+                  }
+                }
+              },
+              "barcode": {
+                "type": "object",
+                "properties": {
+                  "label_size": {
+                    "type": "string"
+                  },
+                  "printer_type": {
+                    "type": "string"
+                  },
+                  "barcode_fields": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "font_size": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "role": {
+            "type": "string"
+          },
+          "sign_url": {
+            "type": "null"
+          },
+          "roles_count": {
+            "type": "integer"
+          },
+          "subscription_type": {
+            "type": "null"
+          },
+          "feature_limits": {
+            "type": "object",
+            "properties": {
+              "eway_bill_quota_new_subscription": {
+                "type": "integer"
+              }
+            }
+          },
+          "subscription_expired_at": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "id": "NET-BIZ-002",
+      "originalOrdinal": 8,
+      "method": "PUT",
+      "pathTemplate": "/api/web/companies/{businessId}",
+      "status": 200,
+      "requestBodyShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "gst_number": {
+            "type": "null"
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "street_address": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "pincode": {
+                "type": "integer"
+              }
+            }
+          },
+          "business_type": {
+            "type": "string"
+          },
+          "industry_type": {
+            "type": "string"
+          },
+          "mobile_number": {
+            "type": "string"
+          },
+          "pan_number": {
+            "type": "null"
+          },
+          "company_settings": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "object",
+                "properties": {
+                  "mrp_info": {
+                    "type": "boolean"
+                  },
+                  "godown_enabled": {
+                    "type": "boolean"
+                  },
+                  "wholesale_info": {
+                    "type": "boolean"
+                  },
+                  "default_sort_key": {
+                    "type": "string"
+                  },
+                  "barcode_generation": {
+                    "type": "boolean"
+                  },
+                  "inventory_batching": {
+                    "type": "boolean"
+                  },
+                  "party_item_pricing": {
+                    "type": "boolean"
+                  },
+                  "show_price_history": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 3,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "type": "string"
+                          },
+                          "hide_column": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "discount_on_mrp_info": {
+                    "type": "boolean"
+                  },
+                  "notify_days_before_expiry": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "party": {
+                "type": "object",
+                "properties": {
+                  "birthday_reminder": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "invoice_milestone": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "prior_service_reminder": {
+                    "type": "boolean"
+                  },
+                  "prior_birthday_reminder": {
+                    "type": "boolean"
+                  },
+                  "view_counter_party_ledger": {
+                    "type": "boolean"
+                  },
+                  "share_ledger_with_counter_party": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "loyalty": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "burn_rate": {
+                    "type": "integer"
+                  },
+                  "earn_rate": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "invoice": {
+                "type": "object",
+                "properties": {
+                  "po_number": {
+                    "type": "boolean"
+                  },
+                  "source_tax": {
+                    "type": "object",
+                    "properties": {
+                      "tcs_enable": {
+                        "type": "boolean"
+                      },
+                      "tds_enable": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "share_theme": {
+                    "type": "string"
+                  },
+                  "invoice_theme": {
+                    "type": "string"
+                  },
+                  "overlay_prefs": {
+                    "type": "object",
+                    "properties": {
+                      "auto_apply_deselected": {
+                        "type": "string"
+                      },
+                      "expiry_overlay_selected": {
+                        "type": "string"
+                      },
+                      "non_expiry_overlay_selected": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "vehicle_number": {
+                    "type": "boolean"
+                  },
+                  "add_kerela_cess": {
+                    "type": "boolean"
+                  },
+                  "invoice_columns": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "show_item_image": {
+                    "type": "boolean"
+                  },
+                  "eway_bill_number": {
+                    "type": "boolean"
+                  },
+                  "foreign_currency": {
+                    "type": "boolean"
+                  },
+                  "einvoice_settings": {
+                    "type": "object",
+                    "properties": {
+                      "einvoice": {
+                        "type": "boolean"
+                      },
+                      "show_qrn_irn": {
+                        "type": "boolean"
+                      },
+                      "export_details": {
+                        "type": "boolean"
+                      },
+                      "reverse_charge": {
+                        "type": "boolean"
+                      },
+                      "ecommerce_gstin": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "tcs_applicable_at": {
+                    "type": "string"
+                  },
+                  "gsp_register_gstin": {
+                    "type": "string"
+                  },
+                  "show_free_quantity": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 6,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "eway_gsp_registered": {
+                    "type": "boolean"
+                  },
+                  "is_advanced_invoice": {
+                    "type": "boolean"
+                  },
+                  "show_alternate_unit": {
+                    "type": "boolean"
+                  },
+                  "show_company_number": {
+                    "type": "boolean"
+                  },
+                  "show_purchase_price": {
+                    "type": "boolean"
+                  },
+                  "display_bank_account": {
+                    "type": "string"
+                  },
+                  "new_calculation_used": {
+                    "type": "boolean"
+                  },
+                  "share_image_whatsapp": {
+                    "type": "boolean"
+                  },
+                  "show_item_description": {
+                    "type": "boolean"
+                  },
+                  "show_previous_balance": {
+                    "type": "boolean"
+                  },
+                  "invoice_theme_color_dark": {
+                    "type": "string"
+                  },
+                  "invoice_theme_color_light": {
+                    "type": "string"
+                  },
+                  "party_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "serialisation_description": {
+                    "type": "string"
+                  },
+                  "show_timestamp_on_voucher": {
+                    "type": "boolean"
+                  },
+                  "show_emptybox_for_signature": {
+                    "type": "boolean"
+                  },
+                  "business_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "invoice_level_discount_applied": {
+                    "type": "boolean"
+                  },
+                  "display_qr_code_bank_account_id": {
+                    "type": "string"
+                  },
+                  "foreign_currency_conversion_rate": {
+                    "type": "string"
+                  },
+                  "show_emptybox_receiver_signature": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "online_store": {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "type": "string"
+                  },
+                  "tagline": {
+                    "type": "string"
+                  },
+                  "enable_mrp": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "is_store_open": {
+                    "type": "boolean"
+                  },
+                  "delivery_charge": {
+                    "type": "string"
+                  },
+                  "payment_methods": {
+                    "type": "object",
+                    "properties": {
+                      "bank_account": {
+                        "type": "string"
+                      },
+                      "cash_on_delivery": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "catalogue_uri_name": {
+                    "type": "string"
+                  },
+                  "show_selling_price": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value": {
+                    "type": "string"
+                  },
+                  "hide_low_stock_items": {
+                    "type": "boolean"
+                  },
+                  "show_wholesale_price": {
+                    "type": "boolean"
+                  },
+                  "show_flobooks_branding": {
+                    "type": "boolean"
+                  },
+                  "allow_ordering_on_current_stock": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value_for_free_delivery": {
+                    "type": "string"
+                  },
+                  "remove_mobile_number_from_online_store": {
+                    "type": "boolean"
+                  },
+                  "enable_free_delivery_over_minimum_amount": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "reports": {
+                "type": "object",
+                "properties": {
+                  "ca_name": {
+                    "type": "string"
+                  },
+                  "ca_email": {
+                    "type": "string"
+                  },
+                  "ca_sharables": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "ca_mobile_number": {
+                    "type": "string"
+                  },
+                  "ca_share_enabled": {
+                    "type": "boolean"
+                  },
+                  "audit_trail_enable": {
+                    "type": "boolean"
+                  },
+                  "stock_value_evaluation": {
+                    "type": "string"
+                  }
+                }
+              },
+              "print": {
+                "type": "object",
+                "properties": {
+                  "page_size": {
+                    "type": "string"
+                  },
+                  "thermal_on": {
+                    "type": "boolean"
+                  },
+                  "thermal_theme": {
+                    "type": "string"
+                  }
+                }
+              },
+              "mbb_pay": {
+                "type": "object",
+                "properties": {
+                  "mbb_pay_enabled": {
+                    "type": "boolean"
+                  },
+                  "mbb_open_qr_code": {
+                    "type": "boolean"
+                  },
+                  "show_sc_bank_details": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "serialisation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              },
+              "cpp": {
+                "type": "object",
+                "properties": {
+                  "enable_cpp": {
+                    "type": "boolean"
+                  },
+                  "portal_link": {
+                    "type": "string"
+                  }
+                }
+              },
+              "barcode": {
+                "type": "object",
+                "properties": {
+                  "label_size": {
+                    "type": "string"
+                  },
+                  "printer_type": {
+                    "type": "string"
+                  },
+                  "barcode_fields": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "font_size": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "email": {
+            "type": "string"
+          },
+          "incorporation_type": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "responseBodyShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "website": {
+            "type": "null"
+          },
+          "landline_number": {
+            "type": "null"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pan_number": {
+            "type": "null"
+          },
+          "industry": {
+            "type": "null"
+          },
+          "email": {
+            "type": "string"
+          },
+          "incorporation_type": {
+            "type": "string"
+          },
+          "gst_number": {
+            "type": "null"
+          },
+          "contact_person_name": {
+            "type": "string"
+          },
+          "gst_reg_type": {
+            "type": "null"
+          },
+          "sales_invoice_tnc": {
+            "type": "string"
+          },
+          "business_type": {
+            "type": "string"
+          },
+          "invoice_theme": {
+            "type": "null"
+          },
+          "industry_type": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "party_links_status": {
+                "type": "string"
+              },
+              "open_search_item_migration_status": {
+                "type": "string"
+              }
+            }
+          },
+          "mobile_number": {
+            "type": "string"
+          },
+          "company_logo": {
+            "type": "string"
+          },
+          "thermal_logo": {
+            "type": "null"
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "addressable_id": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "pincode": {
+                "type": "integer"
+              },
+              "street_address": {
+                "type": "string"
+              },
+              "address_type": {
+                "type": "string"
+              },
+              "addressable_type": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "deleted_at": {
+                "type": "null"
+              },
+              "is_default": {
+                "type": "boolean"
+              },
+              "customer_name": {
+                "type": "null"
+              }
+            }
+          },
+          "gst_reg_state": {
+            "type": "string"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "company_id": {
+            "type": "string"
+          },
+          "is_voucher_new_calculation_enabled": {
+            "type": "null"
+          },
+          "catalouge_uri": {
+            "type": "string"
+          },
+          "company_settings": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "object",
+                "properties": {
+                  "mrp_info": {
+                    "type": "boolean"
+                  },
+                  "godown_enabled": {
+                    "type": "boolean"
+                  },
+                  "wholesale_info": {
+                    "type": "boolean"
+                  },
+                  "default_sort_key": {
+                    "type": "string"
+                  },
+                  "barcode_generation": {
+                    "type": "boolean"
+                  },
+                  "inventory_batching": {
+                    "type": "boolean"
+                  },
+                  "party_item_pricing": {
+                    "type": "boolean"
+                  },
+                  "show_price_history": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 3,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "type": "string"
+                          },
+                          "hide_column": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "discount_on_mrp_info": {
+                    "type": "boolean"
+                  },
+                  "notify_days_before_expiry": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "party": {
+                "type": "object",
+                "properties": {
+                  "birthday_reminder": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "invoice_milestone": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "template_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "prior_service_reminder": {
+                    "type": "boolean"
+                  },
+                  "prior_birthday_reminder": {
+                    "type": "boolean"
+                  },
+                  "view_counter_party_ledger": {
+                    "type": "boolean"
+                  },
+                  "share_ledger_with_counter_party": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "loyalty": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "burn_rate": {
+                    "type": "integer"
+                  },
+                  "earn_rate": {
+                    "type": "number"
+                  }
+                }
+              },
+              "invoice": {
+                "type": "object",
+                "properties": {
+                  "po_number": {
+                    "type": "boolean"
+                  },
+                  "source_tax": {
+                    "type": "object",
+                    "properties": {
+                      "tcs_enable": {
+                        "type": "boolean"
+                      },
+                      "tds_enable": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "share_theme": {
+                    "type": "string"
+                  },
+                  "invoice_theme": {
+                    "type": "string"
+                  },
+                  "overlay_prefs": {
+                    "type": "object",
+                    "properties": {
+                      "auto_apply_deselected": {
+                        "type": "string"
+                      },
+                      "expiry_overlay_selected": {
+                        "type": "string"
+                      },
+                      "non_expiry_overlay_selected": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "vehicle_number": {
+                    "type": "boolean"
+                  },
+                  "add_kerela_cess": {
+                    "type": "boolean"
+                  },
+                  "invoice_columns": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "show_item_image": {
+                    "type": "boolean"
+                  },
+                  "eway_bill_number": {
+                    "type": "boolean"
+                  },
+                  "foreign_currency": {
+                    "type": "boolean"
+                  },
+                  "einvoice_settings": {
+                    "type": "object",
+                    "properties": {
+                      "einvoice": {
+                        "type": "boolean"
+                      },
+                      "show_qrn_irn": {
+                        "type": "boolean"
+                      },
+                      "export_details": {
+                        "type": "boolean"
+                      },
+                      "reverse_charge": {
+                        "type": "boolean"
+                      },
+                      "ecommerce_gstin": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "tcs_applicable_at": {
+                    "type": "string"
+                  },
+                  "gsp_register_gstin": {
+                    "type": "string"
+                  },
+                  "show_free_quantity": {
+                    "type": "boolean"
+                  },
+                  "additional_settings": {
+                    "type": "array",
+                    "observedLength": 6,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "eway_gsp_registered": {
+                    "type": "boolean"
+                  },
+                  "is_advanced_invoice": {
+                    "type": "boolean"
+                  },
+                  "show_alternate_unit": {
+                    "type": "boolean"
+                  },
+                  "show_company_number": {
+                    "type": "boolean"
+                  },
+                  "show_purchase_price": {
+                    "type": "boolean"
+                  },
+                  "display_bank_account": {
+                    "type": "string"
+                  },
+                  "new_calculation_used": {
+                    "type": "boolean"
+                  },
+                  "share_image_whatsapp": {
+                    "type": "boolean"
+                  },
+                  "show_item_description": {
+                    "type": "boolean"
+                  },
+                  "show_previous_balance": {
+                    "type": "boolean"
+                  },
+                  "invoice_theme_color_dark": {
+                    "type": "string"
+                  },
+                  "invoice_theme_color_light": {
+                    "type": "string"
+                  },
+                  "party_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "serialisation_description": {
+                    "type": "string"
+                  },
+                  "show_timestamp_on_voucher": {
+                    "type": "boolean"
+                  },
+                  "show_emptybox_for_signature": {
+                    "type": "boolean"
+                  },
+                  "business_additional_settings": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "invoice_level_discount_applied": {
+                    "type": "boolean"
+                  },
+                  "display_qr_code_bank_account_id": {
+                    "type": "string"
+                  },
+                  "foreign_currency_conversion_rate": {
+                    "type": "string"
+                  },
+                  "show_emptybox_receiver_signature": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "online_store": {
+                "type": "object",
+                "properties": {
+                  "terms": {
+                    "type": "string"
+                  },
+                  "tagline": {
+                    "type": "string"
+                  },
+                  "enable_mrp": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "is_store_open": {
+                    "type": "boolean"
+                  },
+                  "delivery_charge": {
+                    "type": "string"
+                  },
+                  "payment_methods": {
+                    "type": "object",
+                    "properties": {
+                      "bank_account": {
+                        "type": "string"
+                      },
+                      "cash_on_delivery": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "catalogue_uri_name": {
+                    "type": "string"
+                  },
+                  "show_selling_price": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value": {
+                    "type": "string"
+                  },
+                  "hide_low_stock_items": {
+                    "type": "boolean"
+                  },
+                  "show_wholesale_price": {
+                    "type": "boolean"
+                  },
+                  "show_flobooks_branding": {
+                    "type": "boolean"
+                  },
+                  "allow_ordering_on_current_stock": {
+                    "type": "boolean"
+                  },
+                  "minimum_order_value_for_free_delivery": {
+                    "type": "string"
+                  },
+                  "remove_mobile_number_from_online_store": {
+                    "type": "boolean"
+                  },
+                  "enable_free_delivery_over_minimum_amount": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "reports": {
+                "type": "object",
+                "properties": {
+                  "ca_name": {
+                    "type": "string"
+                  },
+                  "ca_email": {
+                    "type": "string"
+                  },
+                  "ca_sharables": {
+                    "type": "array",
+                    "observedLength": 0,
+                    "observedItemShapes": []
+                  },
+                  "ca_mobile_number": {
+                    "type": "string"
+                  },
+                  "ca_share_enabled": {
+                    "type": "boolean"
+                  },
+                  "audit_trail_enable": {
+                    "type": "boolean"
+                  },
+                  "stock_value_evaluation": {
+                    "type": "string"
+                  }
+                }
+              },
+              "print": {
+                "type": "object",
+                "properties": {
+                  "page_size": {
+                    "type": "string"
+                  },
+                  "thermal_on": {
+                    "type": "boolean"
+                  },
+                  "thermal_theme": {
+                    "type": "string"
+                  }
+                }
+              },
+              "mbb_pay": {
+                "type": "object",
+                "properties": {
+                  "mbb_pay_enabled": {
+                    "type": "boolean"
+                  },
+                  "mbb_open_qr_code": {
+                    "type": "boolean"
+                  },
+                  "show_sc_bank_details": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "serialisation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              },
+              "cpp": {
+                "type": "object",
+                "properties": {
+                  "enable_cpp": {
+                    "type": "boolean"
+                  },
+                  "portal_link": {
+                    "type": "string"
+                  }
+                }
+              },
+              "barcode": {
+                "type": "object",
+                "properties": {
+                  "label_size": {
+                    "type": "string"
+                  },
+                  "printer_type": {
+                    "type": "string"
+                  },
+                  "barcode_fields": {
+                    "type": "array",
+                    "observedLength": 5,
+                    "observedItemShapes": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "bold": {
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "visible": {
+                            "type": "boolean"
+                          },
+                          "font_size": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "role": {
+            "type": "string"
+          },
+          "sign_url": {
+            "type": "null"
+          },
+          "roles_count": {
+            "type": "integer"
+          },
+          "subscription_type": {
+            "type": "null"
+          },
+          "feature_limits": {
+            "type": "object",
+            "properties": {
+              "eway_bill_quota_new_subscription": {
+                "type": "integer"
+              }
+            }
+          },
+          "subscription_expired_at": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "id": "NET-BIZ-003",
+      "originalOrdinal": 17,
+      "method": "GET",
+      "pathTemplate": "/api/web/companies",
+      "status": 200,
+      "requestBodyShape": null,
+      "responseBodyShape": {
+        "type": "object",
+        "properties": {
+          "companies": {
+            "type": "array",
+            "observedLength": 2,
+            "observedItemShapes": [
+              {
+                "type": "object",
+                "properties": {
+                  "role_type": {
+                    "type": "string"
+                  },
+                  "company_id": {
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "observedLength": 154,
+                    "observedItemShapes": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "disabled_via_subscription": {
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "business_type": {
+                    "type": "string"
+                  },
+                  "sales_invoice_tnc": {
+                    "type": "string"
+                  },
+                  "industry_type": {
+                    "type": "string"
+                  },
+                  "mobile_number": {
+                    "type": "string"
+                  },
+                  "gst_number": {
+                    "type": "null"
+                  },
+                  "gst_reg_type": {
+                    "type": "null"
+                  },
+                  "meta": {
+                    "type": "object",
+                    "properties": {
+                      "party_links_status": {
+                        "type": "string"
+                      },
+                      "open_search_item_migration_status": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "incorporation_type": {
+                    "type": "string"
+                  },
+                  "catalouge_uri": {
+                    "type": "string"
+                  },
+                  "admin_mobile_number": {
+                    "type": "string"
+                  },
+                  "is_voucher_new_calculation_enabled": {
+                    "type": "boolean"
+                  },
+                  "company_settings": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "object",
+                        "properties": {
+                          "mrp_info": {
+                            "type": "boolean"
+                          },
+                          "godown_enabled": {
+                            "type": "boolean"
+                          },
+                          "wholesale_info": {
+                            "type": "boolean"
+                          },
+                          "default_sort_key": {
+                            "type": "string"
+                          },
+                          "barcode_generation": {
+                            "type": "boolean"
+                          },
+                          "inventory_batching": {
+                            "type": "boolean"
+                          },
+                          "party_item_pricing": {
+                            "type": "boolean"
+                          },
+                          "show_price_history": {
+                            "type": "boolean"
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 3,
+                            "observedItemShapes": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "default": {
+                                    "type": "string"
+                                  },
+                                  "hide_column": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "discount_on_mrp_info": {
+                            "type": "boolean"
+                          },
+                          "notify_days_before_expiry": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "party": {
+                        "type": "object",
+                        "properties": {
+                          "birthday_reminder": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "template_id": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "invoice_milestone": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "template_id": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "prior_service_reminder": {
+                            "type": "boolean"
+                          },
+                          "prior_birthday_reminder": {
+                            "type": "boolean"
+                          },
+                          "view_counter_party_ledger": {
+                            "type": "boolean"
+                          },
+                          "share_ledger_with_counter_party": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "loyalty": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "burn_rate": {
+                            "type": "integer"
+                          },
+                          "earn_rate": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "invoice": {
+                        "type": "object",
+                        "properties": {
+                          "po_number": {
+                            "type": "boolean"
+                          },
+                          "source_tax": {
+                            "type": "object",
+                            "properties": {
+                              "tcs_enable": {
+                                "type": "boolean"
+                              },
+                              "tds_enable": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "share_theme": {
+                            "type": "string"
+                          },
+                          "invoice_theme": {
+                            "type": "string"
+                          },
+                          "overlay_prefs": {
+                            "type": "object",
+                            "properties": {
+                              "auto_apply_deselected": {
+                                "type": "string"
+                              },
+                              "expiry_overlay_selected": {
+                                "type": "string"
+                              },
+                              "non_expiry_overlay_selected": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "vehicle_number": {
+                            "type": "boolean"
+                          },
+                          "add_kerela_cess": {
+                            "type": "boolean"
+                          },
+                          "invoice_columns": {
+                            "type": "array",
+                            "observedLength": 5,
+                            "observedItemShapes": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "boolean"
+                                  },
+                                  "default": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "show_item_image": {
+                            "type": "boolean"
+                          },
+                          "eway_bill_number": {
+                            "type": "boolean"
+                          },
+                          "foreign_currency": {
+                            "type": "boolean"
+                          },
+                          "einvoice_settings": {
+                            "type": "object",
+                            "properties": {
+                              "einvoice": {
+                                "type": "boolean"
+                              },
+                              "show_qrn_irn": {
+                                "type": "boolean"
+                              },
+                              "export_details": {
+                                "type": "boolean"
+                              },
+                              "reverse_charge": {
+                                "type": "boolean"
+                              },
+                              "ecommerce_gstin": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "tcs_applicable_at": {
+                            "type": "string"
+                          },
+                          "gsp_register_gstin": {
+                            "type": "string"
+                          },
+                          "show_free_quantity": {
+                            "type": "boolean"
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 6,
+                            "observedItemShapes": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "boolean"
+                                  },
+                                  "default": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "eway_gsp_registered": {
+                            "type": "boolean"
+                          },
+                          "is_advanced_invoice": {
+                            "type": "boolean"
+                          },
+                          "show_alternate_unit": {
+                            "type": "boolean"
+                          },
+                          "show_company_number": {
+                            "type": "boolean"
+                          },
+                          "show_purchase_price": {
+                            "type": "boolean"
+                          },
+                          "display_bank_account": {
+                            "type": "string"
+                          },
+                          "new_calculation_used": {
+                            "type": "boolean"
+                          },
+                          "share_image_whatsapp": {
+                            "type": "boolean"
+                          },
+                          "show_item_description": {
+                            "type": "boolean"
+                          },
+                          "show_previous_balance": {
+                            "type": "boolean"
+                          },
+                          "invoice_theme_color_dark": {
+                            "type": "string"
+                          },
+                          "invoice_theme_color_light": {
+                            "type": "string"
+                          },
+                          "party_additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "serialisation_description": {
+                            "type": "string"
+                          },
+                          "show_timestamp_on_voucher": {
+                            "type": "boolean"
+                          },
+                          "show_emptybox_for_signature": {
+                            "type": "boolean"
+                          },
+                          "business_additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "invoice_level_discount_applied": {
+                            "type": "boolean"
+                          },
+                          "display_qr_code_bank_account_id": {
+                            "type": "string"
+                          },
+                          "foreign_currency_conversion_rate": {
+                            "type": "string"
+                          },
+                          "show_emptybox_receiver_signature": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "online_store": {
+                        "type": "object",
+                        "properties": {
+                          "terms": {
+                            "type": "string"
+                          },
+                          "tagline": {
+                            "type": "string"
+                          },
+                          "enable_mrp": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "is_store_open": {
+                            "type": "boolean"
+                          },
+                          "delivery_charge": {
+                            "type": "string"
+                          },
+                          "payment_methods": {
+                            "type": "object",
+                            "properties": {
+                              "bank_account": {
+                                "type": "string"
+                              },
+                              "cash_on_delivery": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "catalogue_uri_name": {
+                            "type": "string"
+                          },
+                          "show_selling_price": {
+                            "type": "boolean"
+                          },
+                          "minimum_order_value": {
+                            "type": "string"
+                          },
+                          "hide_low_stock_items": {
+                            "type": "boolean"
+                          },
+                          "show_wholesale_price": {
+                            "type": "boolean"
+                          },
+                          "show_flobooks_branding": {
+                            "type": "boolean"
+                          },
+                          "allow_ordering_on_current_stock": {
+                            "type": "boolean"
+                          },
+                          "minimum_order_value_for_free_delivery": {
+                            "type": "string"
+                          },
+                          "remove_mobile_number_from_online_store": {
+                            "type": "boolean"
+                          },
+                          "enable_free_delivery_over_minimum_amount": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "reports": {
+                        "type": "object",
+                        "properties": {
+                          "ca_name": {
+                            "type": "string"
+                          },
+                          "ca_email": {
+                            "type": "string"
+                          },
+                          "ca_sharables": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "ca_mobile_number": {
+                            "type": "string"
+                          },
+                          "ca_share_enabled": {
+                            "type": "boolean"
+                          },
+                          "audit_trail_enable": {
+                            "type": "boolean"
+                          },
+                          "stock_value_evaluation": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "print": {
+                        "type": "object",
+                        "properties": {
+                          "page_size": {
+                            "type": "string"
+                          },
+                          "thermal_on": {
+                            "type": "boolean"
+                          },
+                          "thermal_theme": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "mbb_pay": {
+                        "type": "object",
+                        "properties": {
+                          "mbb_pay_enabled": {
+                            "type": "boolean"
+                          },
+                          "mbb_open_qr_code": {
+                            "type": "boolean"
+                          },
+                          "show_sc_bank_details": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "serialisation": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "cpp": {
+                        "type": "object",
+                        "properties": {
+                          "enable_cpp": {
+                            "type": "boolean"
+                          },
+                          "portal_link": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "barcode": {
+                        "type": "object",
+                        "properties": {
+                          "label_size": {
+                            "type": "string"
+                          },
+                          "printer_type": {
+                            "type": "string"
+                          },
+                          "barcode_fields": {
+                            "type": "array",
+                            "observedLength": 5,
+                            "observedItemShapes": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "bold": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "visible": {
+                                    "type": "boolean"
+                                  },
+                                  "font_size": {
+                                    "type": "integer"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "godown_enabled_date": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "gst_reg_state": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "city": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "pincode": {
+                        "type": "integer"
+                      },
+                      "street_address": {
+                        "type": "string"
+                      },
+                      "address_type": {
+                        "type": "string"
+                      },
+                      "addressable_type": {
+                        "type": "string"
+                      },
+                      "addressable_id": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
+                      },
+                      "deleted_at": {
+                        "type": "null"
+                      },
+                      "is_default": {
+                        "type": "boolean"
+                      },
+                      "customer_name": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "company_logo": {
+                    "type": "string"
+                  },
+                  "thermal_logo": {
+                    "type": "null"
+                  },
+                  "company_name": {
+                    "type": "string"
+                  },
+                  "pan_number": {
+                    "type": "null"
+                  },
+                  "subscription_type": {
+                    "type": "null"
+                  },
+                  "feature_limits": {
+                    "type": "object",
+                    "properties": {
+                      "eway_bill_quota_new_subscription": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "subscription_expired_at": {
+                    "type": "null"
+                  },
+                  "sign_url": {
+                    "type": "null"
+                  },
+                  "roles_count": {
+                    "type": "integer"
+                  },
+                  "luxury_theme_banner": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "role_type": {
+                    "type": "string"
+                  },
+                  "company_id": {
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "observedLength": 142,
+                    "observedItemShapes": [
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "disabled_via_subscription": {
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "business_type": {
+                    "type": "string"
+                  },
+                  "sales_invoice_tnc": {
+                    "type": "string"
+                  },
+                  "industry_type": {
+                    "type": "string"
+                  },
+                  "mobile_number": {
+                    "type": "string"
+                  },
+                  "gst_number": {
+                    "type": "null"
+                  },
+                  "gst_reg_type": {
+                    "type": "null"
+                  },
+                  "meta": {
+                    "type": "object",
+                    "properties": {
+                      "party_links_status": {
+                        "type": "string"
+                      },
+                      "eway_remaining_quota": {
+                        "type": "string"
+                      },
+                      "actual_quota_remaining": {
+                        "type": "integer"
+                      },
+                      "next_sms_quota_updated_at": {
+                        "type": "string"
+                      },
+                      "next_eway_quota_updated_at": {
+                        "type": "string"
+                      },
+                      "open_search_item_migration_status": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "incorporation_type": {
+                    "type": "string"
+                  },
+                  "catalouge_uri": {
+                    "type": "null"
+                  },
+                  "admin_mobile_number": {
+                    "type": "string"
+                  },
+                  "is_voucher_new_calculation_enabled": {
+                    "type": "boolean"
+                  },
+                  "company_settings": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "object",
+                        "properties": {
+                          "mrp_info": {
+                            "type": "boolean"
+                          },
+                          "godown_enabled": {
+                            "type": "boolean"
+                          },
+                          "wholesale_info": {
+                            "type": "boolean"
+                          },
+                          "default_sort_key": {
+                            "type": "string"
+                          },
+                          "barcode_generation": {
+                            "type": "boolean"
+                          },
+                          "inventory_batching": {
+                            "type": "boolean"
+                          },
+                          "party_item_pricing": {
+                            "type": "boolean"
+                          },
+                          "show_price_history": {
+                            "type": "boolean"
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "discount_on_mrp_info": {
+                            "type": "boolean"
+                          },
+                          "notify_days_before_expiry": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "party": {
+                        "type": "object",
+                        "properties": {
+                          "birthday_reminder": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "template_id": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "invoice_milestone": {
+                            "type": "object",
+                            "properties": {
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "template_id": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "prior_service_reminder": {
+                            "type": "boolean"
+                          },
+                          "prior_birthday_reminder": {
+                            "type": "boolean"
+                          },
+                          "view_counter_party_ledger": {
+                            "type": "boolean"
+                          },
+                          "share_ledger_with_counter_party": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "loyalty": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "burn_rate": {
+                            "type": "integer"
+                          },
+                          "earn_rate": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "invoice": {
+                        "type": "object",
+                        "properties": {
+                          "po_number": {
+                            "type": "boolean"
+                          },
+                          "source_tax": {
+                            "type": "object",
+                            "properties": {
+                              "tcs_enable": {
+                                "type": "boolean"
+                              },
+                              "tds_enable": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "share_theme": {
+                            "type": "string"
+                          },
+                          "invoice_theme": {
+                            "type": "string"
+                          },
+                          "overlay_prefs": {
+                            "type": "object",
+                            "properties": {
+                              "auto_apply_deselected": {
+                                "type": "string"
+                              },
+                              "expiry_overlay_selected": {
+                                "type": "string"
+                              },
+                              "non_expiry_overlay_selected": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "vehicle_number": {
+                            "type": "boolean"
+                          },
+                          "add_kerela_cess": {
+                            "type": "boolean"
+                          },
+                          "invoice_columns": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "show_item_image": {
+                            "type": "boolean"
+                          },
+                          "eway_bill_number": {
+                            "type": "boolean"
+                          },
+                          "foreign_currency": {
+                            "type": "boolean"
+                          },
+                          "einvoice_settings": {
+                            "type": "object",
+                            "properties": {
+                              "einvoice": {
+                                "type": "boolean"
+                              },
+                              "show_qrn_irn": {
+                                "type": "boolean"
+                              },
+                              "export_details": {
+                                "type": "boolean"
+                              },
+                              "reverse_charge": {
+                                "type": "boolean"
+                              },
+                              "ecommerce_gstin": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "tcs_applicable_at": {
+                            "type": "string"
+                          },
+                          "gsp_register_gstin": {
+                            "type": "string"
+                          },
+                          "show_free_quantity": {
+                            "type": "boolean"
+                          },
+                          "additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "eway_gsp_registered": {
+                            "type": "boolean"
+                          },
+                          "is_advanced_invoice": {
+                            "type": "boolean"
+                          },
+                          "show_alternate_unit": {
+                            "type": "boolean"
+                          },
+                          "show_company_number": {
+                            "type": "boolean"
+                          },
+                          "show_purchase_price": {
+                            "type": "boolean"
+                          },
+                          "display_bank_account": {
+                            "type": "string"
+                          },
+                          "new_calculation_used": {
+                            "type": "boolean"
+                          },
+                          "share_image_whatsapp": {
+                            "type": "boolean"
+                          },
+                          "show_item_description": {
+                            "type": "boolean"
+                          },
+                          "show_previous_balance": {
+                            "type": "boolean"
+                          },
+                          "invoice_theme_color_dark": {
+                            "type": "string"
+                          },
+                          "invoice_theme_color_light": {
+                            "type": "string"
+                          },
+                          "party_additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "serialisation_description": {
+                            "type": "string"
+                          },
+                          "show_timestamp_on_voucher": {
+                            "type": "boolean"
+                          },
+                          "show_emptybox_for_signature": {
+                            "type": "boolean"
+                          },
+                          "business_additional_settings": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "invoice_level_discount_applied": {
+                            "type": "boolean"
+                          },
+                          "display_qr_code_bank_account_id": {
+                            "type": "string"
+                          },
+                          "foreign_currency_conversion_rate": {
+                            "type": "string"
+                          },
+                          "show_emptybox_receiver_signature": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "online_store": {
+                        "type": "object",
+                        "properties": {
+                          "terms": {
+                            "type": "string"
+                          },
+                          "tagline": {
+                            "type": "string"
+                          },
+                          "enable_mrp": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "is_store_open": {
+                            "type": "boolean"
+                          },
+                          "delivery_charge": {
+                            "type": "number"
+                          },
+                          "payment_methods": {
+                            "type": "object",
+                            "properties": {
+                              "bank_account": {
+                                "type": "string"
+                              },
+                              "cash_on_delivery": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "catalogue_uri_name": {
+                            "type": "string"
+                          },
+                          "show_selling_price": {
+                            "type": "boolean"
+                          },
+                          "minimum_order_value": {
+                            "type": "integer"
+                          },
+                          "hide_low_stock_items": {
+                            "type": "boolean"
+                          },
+                          "show_wholesale_price": {
+                            "type": "boolean"
+                          },
+                          "show_flobooks_branding": {
+                            "type": "boolean"
+                          },
+                          "allow_ordering_on_current_stock": {
+                            "type": "boolean"
+                          },
+                          "minimum_order_value_for_free_delivery": {
+                            "type": "integer"
+                          },
+                          "remove_mobile_number_from_online_store": {
+                            "type": "boolean"
+                          },
+                          "enable_free_delivery_over_minimum_amount": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "reports": {
+                        "type": "object",
+                        "properties": {
+                          "ca_name": {
+                            "type": "string"
+                          },
+                          "ca_email": {
+                            "type": "string"
+                          },
+                          "ca_sharables": {
+                            "type": "array",
+                            "observedLength": 0,
+                            "observedItemShapes": []
+                          },
+                          "ca_mobile_number": {
+                            "type": "string"
+                          },
+                          "ca_share_enabled": {
+                            "type": "boolean"
+                          },
+                          "audit_trail_enable": {
+                            "type": "boolean"
+                          },
+                          "stock_value_evaluation": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "print": {
+                        "type": "object",
+                        "properties": {
+                          "page_size": {
+                            "type": "string"
+                          },
+                          "thermal_on": {
+                            "type": "boolean"
+                          },
+                          "thermal_theme": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "mbb_pay": {
+                        "type": "object",
+                        "properties": {
+                          "mbb_pay_enabled": {
+                            "type": "boolean"
+                          },
+                          "mbb_open_qr_code": {
+                            "type": "boolean"
+                          },
+                          "show_sc_bank_details": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "serialisation": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "cpp": {
+                        "type": "object",
+                        "properties": {
+                          "enable_cpp": {
+                            "type": "boolean"
+                          },
+                          "portal_link": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "barcode": {
+                        "type": "object",
+                        "properties": {
+                          "label_size": {
+                            "type": "string"
+                          },
+                          "printer_type": {
+                            "type": "string"
+                          },
+                          "barcode_fields": {
+                            "type": "array",
+                            "observedLength": 5,
+                            "observedItemShapes": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "bold": {
+                                    "type": "boolean"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "visible": {
+                                    "type": "boolean"
+                                  },
+                                  "font_size": {
+                                    "type": "integer"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "godown_enabled_date": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "gst_reg_state": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "city": {
+                        "type": "null"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "pincode": {
+                        "type": "null"
+                      },
+                      "street_address": {
+                        "type": "string"
+                      },
+                      "address_type": {
+                        "type": "string"
+                      },
+                      "addressable_type": {
+                        "type": "string"
+                      },
+                      "addressable_id": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
+                      },
+                      "deleted_at": {
+                        "type": "null"
+                      },
+                      "is_default": {
+                        "type": "boolean"
+                      },
+                      "customer_name": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "company_logo": {
+                    "type": "string"
+                  },
+                  "thermal_logo": {
+                    "type": "null"
+                  },
+                  "company_name": {
+                    "type": "string"
+                  },
+                  "pan_number": {
+                    "type": "null"
+                  },
+                  "subscription_type": {
+                    "type": "string"
+                  },
+                  "feature_limits": {
+                    "type": "object",
+                    "properties": {
+                      "einvoicing": {
+                        "type": "boolean"
+                      },
+                      "no_of_users": {
+                        "type": "integer"
+                      },
+                      "tally_export": {
+                        "type": "boolean"
+                      },
+                      "no_of_business": {
+                        "type": "integer"
+                      },
+                      "no_of_bank_accounts": {
+                        "type": "integer"
+                      },
+                      "eway_bill_quota_new_subscription": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "subscription_expired_at": {
+                    "type": "string"
+                  },
+                  "sign_url": {
+                    "type": "null"
+                  },
+                  "roles_count": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "NET-BIZ-004",
+      "originalOrdinal": 51,
+      "method": "GET",
+      "pathTemplate": "/api/web/companies/{businessId}/company_tnc",
+      "status": 200,
+      "requestBodyShape": null,
+      "responseBodyShape": {
+        "type": "object",
+        "properties": {
+          "tnc": {
+            "type": "array",
+            "observedLength": 1,
+            "observedItemShapes": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "tnc": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "default_tnc": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "verification": {
+    "requestChangedPaths": [
+      "/address/city",
+      "/company_settings/godown_enabled_date"
+    ],
+    "cityEdited": true,
+    "editResponseMatches": true,
+    "restoreResponseMatches": true,
+    "reloadedMatches": true,
+    "journalOriginalCityRestored": true
+  }
+}

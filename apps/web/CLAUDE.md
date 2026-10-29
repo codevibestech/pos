@@ -130,3 +130,21 @@ src/
 ├── types/           # Domain shapes this app owns (Product, Party, Invoice, LineItem, …)
 └── utils/           # Financial, tax, and math utility calculations
 ```
+
+
+## Integration boundary and shared-code responsibility
+
+Read root AGENTS.md, root CLAUDE.md and docs/shared-code.md before changes.
+The existing web scaffold above includes mock auth, a legacy decimal tax helper,
+and an offline invoice queue that are not integrated with the real POS backend.
+Treat those as current implementation facts, not as approval to override root
+integer-money, shared-domain, or browser back-office scope. Do not expand those
+legacy paths during unrelated work; coordinate their replacement separately.
+
+Portable API validation/types/catalogs/paths now live in @pos/contracts; typed
+transport is @pos/api-client; financial calculations are @pos/domain. Search
+packages first, add missing reusable code there, and update consumers together.
+Keep app-specific UI/storage adapters here. Do not create local copies or treat
+mock UI roles as the server permission model. Routine extraction is authorized;
+normal shared-code team review still applies. The current web/desktop mock login
+has not been connected to the new backend by this backend-focused PR.

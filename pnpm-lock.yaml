@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@asteasolutions/zod-to-openapi':
         specifier: ^7.3.4
         version: 7.3.4(zod@3.25.76)
@@ -45,6 +48,9 @@ importers:
         specifier: ^3.24.0
         version: 3.25.76
     devDependencies:
+      '@pos/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -130,6 +136,12 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@pos/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@pos/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -237,6 +249,26 @@ importers:
       vite:
         specifier: ^8.3.0
         version: 8.3.0(@types/node@24.13.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
+
+  packages/api-client:
+    dependencies:
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.3
+        version: 22.20.3
+
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.3
+        version: 22.20.3
 
   packages/domain:
     devDependencies:

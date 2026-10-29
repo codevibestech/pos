@@ -5,15 +5,15 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 
-import { ROLES } from "../db/schema/auth.ts";
 import {
-  createBusinessSchema,
-  refreshSchema,
-  requestOtpSchema,
-  switchBusinessSchema,
-  verifyOtpSchema,
-} from "../modules/auth/auth.schema.ts";
-import { createItemSchema, updateItemSchema } from "../modules/items/items.schema.ts";
+  healthResponseSchema, otpRequestResponseSchema, uuidSchema, errorResponseSchema,
+  businessSummarySchema, sessionResponseSchema, authConfigResponseSchema,
+  businessCreatedResponseSchema, accountContextResponseSchema, itemResponseSchema,
+  itemsResponseSchema, pullQuerySchema, pullResponseSchema, apiRoutes, openApiPath,
+  createBusinessSchema, refreshSchema, requestOtpSchema, switchBusinessSchema,
+  verifyOtpSchema, loginSchema, registerSchema, createItemSchema, updateItemSchema,
+  businessCatalogsResponseSchema, businessProfileResponseSchema, patchBusinessSchema,
+} from "@pos/contracts";
 
 /**
  * The spec is GENERATED from the same zod schemas the routes validate with.
@@ -38,38 +38,9 @@ const secured = [{ [bearer.name]: [] }];
 /* Response shapes                                                   */
 /* ---------------------------------------------------------------- */
 
-const errorResponse = registry.register(
-  "Error",
-  z.object({
-    error: z.object({
-      code: z.string().openapi({ example: "unauthorized" }),
-      message: z.string().optional(),
-      issues: z.array(z.unknown()).optional(),
-    }),
-  }),
-);
-
-const businessSummary = registry.register(
-  "BusinessSummary",
-  z.object({
-    id: z.string().uuid(),
-    name: z.string(),
-    role: z.enum(ROLES),
-  }),
-);
-
-const session = registry.register(
-  "Session",
-  z.object({
-    accessToken: z.string().openapi({ description: "JWT, valid 1 hour" }),
-    refreshToken: z.string().openapi({ description: "Opaque, 90 days, rotates on every use" }),
-    expiresIn: z.number().int(),
-    businessId: z.string().uuid().nullable().openapi({
-      description: "null for a brand-new user with no business yet",
-    }),
-    businesses: z.array(businessSummary),
-  }),
-);
+const errorResponse = registry.register("Error", errorResponseSchema);
+const businessSummary = registry.register("BusinessSummary", businessSummarySchema);
+const session = registry.register("Session", sessionResponseSchema);
 
 const json = <T extends z.ZodTypeAny>(schema: T) => ({ "application/json": { schema } });
 const body = <T extends z.ZodTypeAny>(schema: T) => ({ content: json(schema) });
@@ -77,6 +48,7 @@ const body = <T extends z.ZodTypeAny>(schema: T) => ({ content: json(schema) });
 const failures = {
   400: { description: "Validation failed", content: json(errorResponse) },
   401: { description: "Not authenticated", content: json(errorResponse) },
+  403: { description: "Business required or method disabled", content: json(errorResponse) },
 };
 
 /* ---------------------------------------------------------------- */
@@ -84,18 +56,40 @@ const failures = {
 /* ---------------------------------------------------------------- */
 
 registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.auth, "config"), tags: ["auth"], summary: "Enabled authentication method",
+  responses: { 200: { description: "Configuration", content: json(authConfigResponseSchema) } },
+});
+registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.auth, "register"), tags: ["auth"], summary: "Create a development password account",
+  description: "Enabled only outside production, with AUTH_METHOD=password. Phone ownership is not verified. " +
+    "Uses a 15–128 character password. An existing account is never overwritten.",
+  request: { body: body(registerSchema) },
+  responses: { 201: { description: "Account created", content: json(session) },
+    409: { description: "Account already exists" },
+    429: { description: "Too many requests" }, ...failures },
+});
+registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.auth, "login"), tags: ["auth"], summary: "Sign in with phone and password",
+  description: "Requires AUTH_METHOD=password. New accounts receive real account tokens with businessId=null. " +
+    "Those tokens can create a business but cannot access item or sync APIs.",
+  request: { body: body(loginSchema) },
+  responses: { 200: { description: "Signed in", content: json(session) },
+    429: { description: "Too many requests" }, ...failures },
+});
+
+registry.registerPath({
   method: "post",
-  path: "/auth/otp/request",
+  path: openApiPath(apiRoutes.auth, "otpRequest"),
   tags: ["auth"],
   summary: "Send a login code",
   description:
     "Always returns 202, whether or not the number is registered — otherwise this " +
     "endpoint could be used to find out which numbers have accounts.\n\n" +
-    "**In development the code is printed to the API server log.** There is no SMS " +
+    "Requires AUTH_METHOD=otp. **In development the code is printed to the API server log.** There is no SMS " +
     "provider wired up, so that log line is how you sign in.",
   request: { body: body(requestOtpSchema) },
   responses: {
-    202: { description: "Code sent (or silently not, if the number is unknown)" },
+    202: { description: "Code sent (or silently not, if the number is unknown)", content: json(otpRequestResponseSchema) },
     429: { description: "Too many codes requested", content: json(errorResponse) },
     ...failures,
   },
@@ -103,14 +97,14 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/auth/otp/verify",
+  path: openApiPath(apiRoutes.auth, "otpVerify"),
   tags: ["auth"],
   summary: "Verify the code and start a session",
   description:
     "Creates the user on first use — there is no separate signup. Registers the " +
     "device and allocates its counter code, which is what lets it number invoices " +
-    "offline.\n\nA user with no business yet gets `businessId: null` and empty " +
-    "tokens; call `POST /account/businesses` next.",
+    "offline. Requires AUTH_METHOD=otp.\n\nA user with no business gets real account tokens " +
+    "with businessId=null. Create a business, then switch or refresh into it.",
   request: { body: body(verifyOtpSchema) },
   responses: {
     200: { description: "Signed in", content: json(session) },
@@ -120,7 +114,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/auth/refresh",
+  path: openApiPath(apiRoutes.auth, "refresh"),
   tags: ["auth"],
   summary: "Rotate tokens",
   description:
@@ -133,7 +127,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/auth/switch-business",
+  path: openApiPath(apiRoutes.auth, "switchBusiness"),
   tags: ["auth"],
   summary: "Move this session to another business",
   request: { body: body(switchBusinessSchema) },
@@ -142,7 +136,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/auth/logout",
+  path: openApiPath(apiRoutes.auth, "logout"),
   tags: ["auth"],
   summary: "Revoke this device's session",
   request: { body: body(refreshSchema) },
@@ -155,7 +149,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/account/businesses",
+  path: openApiPath(apiRoutes.account, "businesses"),
   tags: ["account"],
   summary: "Create a business",
   description:
@@ -164,31 +158,58 @@ registry.registerPath({
   security: secured,
   request: { body: body(createBusinessSchema) },
   responses: {
-    201: { description: "Created", content: json(z.object({ business: businessSummary })) },
+    201: { description: "Created", content: json(businessCreatedResponseSchema) },
     ...failures,
   },
 });
 
 registry.registerPath({
   method: "get",
-  path: "/account/me",
+  path: openApiPath(apiRoutes.account, "me"),
   tags: ["account"],
   summary: "Who this token says you are",
   security: secured,
   responses: {
     200: {
       description: "Current context",
-      content: json(
-        z.object({
-          userId: z.string().uuid(),
-          businessId: z.string().uuid(),
-          role: z.enum(ROLES),
-          deviceId: z.string().uuid().nullable(),
-        }),
-      ),
+      content: json(accountContextResponseSchema),
     },
     ...failures,
   },
+});
+
+/* ---------------------------------------------------------------- */
+/* Business profiles                                                 */
+/* ---------------------------------------------------------------- */
+
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.businesses, "catalogs"), tags: ["businesses"],
+  summary: "Versioned business classifications", security: secured,
+  description: "Available to account-only and selected-business sessions. IDs belong to this application.",
+  responses: { 200: { description: "Catalogs", content: json(businessCatalogsResponseSchema) }, ...failures },
+});
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.businesses, "current"), tags: ["businesses"],
+  summary: "Read the selected business profile", security: secured,
+  description: "Business selection comes only from the verified token. All three business roles may read. " +
+    "Fetch this after selecting a business to bootstrap its current profile.",
+  responses: { 200: { description: "Profile", content: json(businessProfileResponseSchema) },
+    404: { description: "Business not found", content: json(errorResponse) }, ...failures },
+});
+registry.registerPath({
+  method: "patch", path: openApiPath(apiRoutes.businesses, "current"), tags: ["businesses"],
+  summary: "Update the selected business profile", security: secured,
+  description: "Owner only. Send mutationId, baseVersion and a nonempty changes object. " +
+    "Omission preserves a field; null clears nullable fields; arrays replace the entire field. " +
+    "Retries of the same normalized request by the same actor return the stored response, " +
+    "even after later edits. Changed payloads/actors using that ID conflict. Unknown fields are rejected. " +
+    "gstRegistered=true requires a GSTIN; false requires gstin=null. Format checks do not verify registration. " +
+    "Profile version, mutation result and one business sync event commit together. " +
+    "Rights follow the existing signed access-token lifetime; refresh rechecks membership.",
+  request: { body: body(patchBusinessSchema) },
+  responses: { 200: { description: "Updated profile or original replay result", content: json(businessProfileResponseSchema) },
+    404: { description: "Business not found", content: json(errorResponse) },
+    409: { description: "Stale version or reused mutation ID", content: json(errorResponse) }, ...failures },
 });
 
 /* ---------------------------------------------------------------- */
@@ -196,25 +217,25 @@ registry.registerPath({
 /* ---------------------------------------------------------------- */
 
 const itemIdParam = z.object({
-  id: z.string().uuid().openapi({ param: { name: "id", in: "path" } }),
+  id: uuidSchema.openapi({ param: { name: "id", in: "path" } }),
 });
 
 registry.registerPath({
   method: "get",
-  path: "/items",
+  path: openApiPath(apiRoutes.items, "collection"),
   tags: ["items"],
   summary: "List items",
   description: "Scoped to the business in your token. Soft-deleted items are excluded.",
   security: secured,
   responses: {
-    200: { description: "Items", content: json(z.object({ items: z.array(z.unknown()) })) },
+    200: { description: "Items", content: json(itemsResponseSchema) },
     ...failures,
   },
 });
 
 registry.registerPath({
   method: "post",
-  path: "/items",
+  path: openApiPath(apiRoutes.items, "collection"),
   tags: ["items"],
   summary: "Create an item",
   description:
@@ -224,14 +245,14 @@ registry.registerPath({
   security: secured,
   request: { body: body(createItemSchema) },
   responses: {
-    201: { description: "Created", content: json(z.object({ item: z.unknown() })) },
+    201: { description: "Created", content: json(itemResponseSchema) },
     ...failures,
   },
 });
 
 registry.registerPath({
   method: "patch",
-  path: "/items/{id}",
+  path: openApiPath(apiRoutes.items, "byId"),
   tags: ["items"],
   summary: "Update an item",
   description:
@@ -240,7 +261,7 @@ registry.registerPath({
   security: secured,
   request: { params: itemIdParam, body: body(updateItemSchema) },
   responses: {
-    200: { description: "Updated", content: json(z.object({ item: z.unknown() })) },
+    200: { description: "Updated", content: json(itemResponseSchema) },
     409: { description: "Changed on the server", content: json(errorResponse) },
     ...failures,
   },
@@ -248,7 +269,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "delete",
-  path: "/items/{id}",
+  path: openApiPath(apiRoutes.items, "byId"),
   tags: ["items"],
   summary: "Delete an item (soft)",
   description: "The row stays — invoices reference it, and other devices need the tombstone.",
@@ -263,7 +284,7 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/sync/pull",
+  path: openApiPath(apiRoutes.sync, "pull"),
   tags: ["sync"],
   summary: "Changes since a cursor",
   description:
@@ -271,21 +292,12 @@ registry.registerPath({
     "`nextSeq` and send it back next time. Keep pulling while `hasMore` is true.",
   security: secured,
   request: {
-    query: z.object({
-      since: z.coerce.number().int().min(0).default(0).openapi({ example: 0 }),
-      limit: z.coerce.number().int().positive().max(500).default(500),
-    }),
+    query: pullQuerySchema,
   },
   responses: {
     200: {
       description: "Changes",
-      content: json(
-        z.object({
-          changes: z.array(z.unknown()),
-          nextSeq: z.number().int(),
-          hasMore: z.boolean(),
-        }),
-      ),
+      content: json(pullResponseSchema),
     },
     ...failures,
   },
@@ -293,12 +305,12 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
-  path: "/health",
+  path: openApiPath(apiRoutes.ops, "health"),
   tags: ["ops"],
   summary: "Liveness, including a database round-trip",
   responses: {
-    200: { description: "Healthy" },
-    503: { description: "Database unreachable" },
+    200: { description: "Healthy", content: json(healthResponseSchema) },
+    503: { description: "Database unreachable", content: json(healthResponseSchema) },
   },
 });
 
@@ -311,11 +323,12 @@ export function buildOpenApiDocument() {
       description:
         "GST billing backend.\n\n" +
         "### Signing in\n" +
-        "1. `POST /auth/otp/request` with your phone in E.164 (`+919876543210`)\n" +
-        "2. Read the code from the **API server log** — no SMS provider is wired up in dev\n" +
-        "3. `POST /auth/otp/verify` to get tokens\n" +
-        "4. If `businessId` is null, `POST /account/businesses` first\n" +
-        "5. Paste the access token into **Authorize** above\n\n" +
+        "1. `GET /auth/config` identifies the selected method (password by default).\n" +
+        "2. In development, `POST /auth/register` with phone and password; returning users use `/auth/login`.\n" +
+        "3. Paste the access token into **Authorize**.\n" +
+        "4. With businessId=null, create a business using `POST /account/businesses`.\n" +
+        "5. `POST /auth/switch-business` with refreshToken and businessId returns business-scoped tokens.\n" +
+        "OTP routes require AUTH_METHOD=otp; production SMS delivery is not configured.\n\n" +
         "### Conventions\n" +
         "- Money is an integer number of **paise**. ₹1,181.00 is `118100`.\n" +
         "- Quantities are integers scaled by 1000. 1.5 kg is `1500`.\n" +
@@ -324,8 +337,9 @@ export function buildOpenApiDocument() {
     },
     servers: [{ url: "/" }],
     tags: [
-      { name: "auth", description: "Phone + OTP. No password, no email." },
+      { name: "auth", description: "Phone + password in development. OTP is an explicitly selected alternative." },
       { name: "account", description: "The user, and the businesses they can open." },
+      { name: "businesses", description: "Selected-business profile and classification catalogs." },
       { name: "items", description: "Product catalogue." },
       { name: "sync", description: "Offline change feed." },
       { name: "ops", description: "Health." },

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { calcInvoice, formatINR, type SupplyType } from "@pos/domain";
+import { calcInvoice, formatINR, parseScaledDecimal, type SupplyType } from "@pos/domain";
 
 /**
  * A deliberately small screen that exercises the whole shared-code path:
@@ -18,9 +18,9 @@ export default function QuickBillScreen() {
 
   const invoice = useMemo(() => {
     // Parse at the edge, then stay in integers for every calculation.
-    const qtyMilli = Math.round((Number(qty) || 0) * 1000);
-    const ratePaise = Math.round((Number(rate) || 0) * 100);
-    const gstRateBp = Math.round((Number(gst) || 0) * 100);
+    const qtyMilli = parseScaledDecimal(qty, 3) ?? 0;
+    const ratePaise = parseScaledDecimal(rate, 2) ?? 0;
+    const gstRateBp = parseScaledDecimal(gst, 2) ?? 0;
 
     return calcInvoice([{ qtyMilli, ratePaise, gstRateBp }], supply);
   }, [qty, rate, gst, supply]);

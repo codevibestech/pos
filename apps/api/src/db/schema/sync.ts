@@ -1,4 +1,5 @@
-import { bigint, index, jsonb, pgTable, smallint, uuid, varchar } from "drizzle-orm/pg-core";
+import type { SyncOperation } from "@pos/contracts";
+import { bigint, index, integer, jsonb, pgTable, uuid, varchar } from "drizzle-orm/pg-core";
 import { businessId, createdAt, id } from "./_shared.ts";
 
 /**
@@ -17,8 +18,8 @@ export const syncLog = pgTable(
     seq: bigint("seq", { mode: "number" }).notNull(),
     entity: varchar("entity", { length: 32 }).notNull(),
     entityId: uuid("entity_id").notNull(),
-    op: varchar("op", { length: 8 }).notNull(),
-    version: smallint("version").default(1).notNull(),
+    op: varchar("op", { length: 8 }).notNull().$type<SyncOperation>(),
+    version: integer("version").default(1).notNull(),
     payload: jsonb("payload"),
     /** The device that made the change, so it can skip its own echo. */
     deviceId: uuid("device_id"),

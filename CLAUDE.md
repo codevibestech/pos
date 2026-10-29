@@ -121,19 +121,35 @@ Check in this order, stop at the first that works: does this need to exist at
 all → is it already in the repo → does the standard library do it → does a
 platform feature cover it → does a dependency we already have solve it.
 
-A new dependency in a shared package is a decision for all three developers,
-not one. Raise it rather than adding it.
+Reuse existing dependencies when moving their shared behavior. An unrelated new
+dependency outside the authorized task remains a team decision; do not add one
+merely to avoid using existing shared code.
 
-## Before you create a new package under `packages/`
+## Shared-first implementation is mandatory
 
-Only if **two or more apps must agree on it exactly** — tax logic, the sync
-protocol, API types, validation rules.
+The user's standing requirement applies to all existing and new code. Read
+`docs/shared-code.md`. Before writing app logic, search `packages/`. Reuse an
+existing export; if missing, implement reusable cross-app behavior in the common
+package first and update all existing consumers in the same change. Never ask
+another developer/AI to remove duplicates later.
 
-Not for code that is merely similar in two apps. Near-identical is not
-identical, and a shared thing that fits neither app is worse than two honest
-copies. The test is agreement, not reuse.
+- `@pos/contracts` owns portable validation, inferred API types, catalogs, roles,
+  endpoint definitions, and pure cross-field consistency checks.
+- `@pos/domain` owns pure domain calculations, exact numeric input scaling and
+  shared invoice/financial-year formatting; it stays dependency-free.
+- `@pos/api-client` owns typed transport with injected URL/storage/fetch adapters.
 
-`@pos/ui` is the second real instance of this, alongside `@pos/domain`:
+Apps import package names using `workspace:*`. Do not import another app or copy
+schemas/DTO interfaces locally. Keep server secrets, authorization, database/native
+operations, and platform UI/storage adapters in their apps. Share the rules that
+adapters call. Zod schemas are the source for transport types and OpenAPI.
+
+Create a shared module/package when the current behavior is used or clearly
+needed across backend/clients, even if another client is still being built. Avoid
+forcing unrelated platform code into a generic utility. Routine shared extraction
+and reuse under the task's authorization are approved by this standing instruction.
+
+`@pos/ui` is another shared package, alongside the domain and API packages:
 `apps/web` and `apps/desktop` render the identical design system and auth
 flow (design tokens, `Drawer`/`Toaster`, `LoginDrawer` and its pieces), so
 that code was extracted rather than copied. Pages themselves stay per-app —
@@ -144,6 +160,7 @@ already shipped or is about to; a screen built twice drifts within a month.
 ## Verifying a change
 
 ```bash
+pnpm check:shared                      # shared boundaries / duplicate canonical names
 pnpm turbo run typecheck test          # what CI runs
 pnpm --filter @pos/domain test         # if you touched shared money logic
 ```
@@ -160,15 +177,15 @@ Do not report work as done without running these.
 
 ## When to stop and ask
 
-Decide yourself: anything inside your own app that doesn't change a shared
-contract.
+Decide yourself: app-local work and routine shared extraction/reuse that preserve
+the agreed behavior within the authorized task. Touching `packages/` alone is not
+a reason to stop; keeping reusable code there is required.
 
 Ask the human first:
 
-- changing anything in `packages/`, which affects the other three apps
-- changing a database schema other apps read
-- changing an API request or response shape
-- adding a dependency to a shared package
-- anything touching invoice numbering, the sync protocol, or the ledger
+- changing a database schema other apps read beyond the approved task
+- breaking or changing an API request/response shape beyond the approved task
+- adding unrelated new dependencies outside the approved task
+- changing invoice-numbering, sync or ledger semantics beyond the approved task
 
 These are cheap to discuss and expensive to get wrong after data exists.

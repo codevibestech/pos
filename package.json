@@ -10,7 +10,8 @@
     "test": "turbo run test",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "affected": "turbo run build test --filter=...[origin/main]"
+    "affected": "turbo run build test --filter=...[origin/main]",
+    "check:shared": "node scripts/check-shared.mjs"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

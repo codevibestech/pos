@@ -50,3 +50,12 @@ totals for identical input — that is the entire reason the package exists.
 - Do not sync stock levels or party balances. Sync the movements.
 - Do not write a second sync engine. Sync logic is shared with mobile; if it
   needs changing, change the shared code.
+
+## Shared-code responsibility
+
+Follow root AGENTS.md/CLAUDE.md and docs/shared-code.md. Search packages before
+writing a rule, schema, DTO, catalog, formatter or transport helper. If missing,
+put reusable code in the common package first, then import it; do not create an
+app-local copy. Use @pos/contracts, @pos/domain and @pos/api-client as appropriate.
+Keep app-specific security/database/native/UI adapters here. Update all consumers
+and run shared checks. Routine extraction is authorized; team review still applies.

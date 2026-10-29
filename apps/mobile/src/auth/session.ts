@@ -1,19 +1,23 @@
-import { api } from "../api/client";
+import type { SessionResponse } from "@pos/contracts";
+import { client } from "../api/client";
 import { db } from "../db/client";
 import { newId } from "../lib/ids";
 import { clearTokens, getRefreshToken, saveTokens } from "./storage";
 
-export interface BusinessSummary {
-  id: string;
-  name: string;
-  role: "owner" | "manager" | "staff";
+export function getAuthConfig() {
+  return client.auth.config();
 }
 
-interface SessionResponse {
-  accessToken: string;
-  refreshToken: string;
-  businessId: string | null;
-  businesses: BusinessSummary[];
+export async function signInWithPassword(phone: string, password: string, register = false): Promise<SessionResponse> {
+  const input = { phone, password, deviceId: deviceId(), platform: "android" as const };
+  const session = await (register ? client.auth.register(input) : client.auth.login(input));
+  await persist(session);
+  return session;
+}
+
+export async function createFirstBusiness(name: string, stateCode: number): Promise<SessionResponse> {
+  const { business } = await client.account.createBusiness({ id: newId(), name, stateCode });
+  return switchBusiness(business.id);
 }
 
 /**
@@ -33,38 +37,22 @@ export function deviceId(): string {
 }
 
 export async function requestOtp(phone: string): Promise<void> {
-  await api("/auth/otp/request", {
-    method: "POST",
-    body: JSON.stringify({ phone }),
-    auth: false,
-  });
+  await client.auth.requestOtp(phone);
 }
 
 export async function verifyOtp(phone: string, code: string): Promise<SessionResponse> {
-  const session = await api<SessionResponse>("/auth/otp/verify", {
-    method: "POST",
-    body: JSON.stringify({
-      phone,
-      code,
-      deviceId: deviceId(),
-      platform: "android",
-    }),
-    auth: false,
-  });
+  const session = await client.auth.verifyOtp({ phone, code, deviceId: deviceId(), platform: "android" });
 
   await persist(session);
   return session;
 }
 
 export async function switchBusiness(businessId: string): Promise<SessionResponse> {
+  assertLocalBusiness(businessId);
   const refreshToken = await getRefreshToken();
   if (!refreshToken) throw new Error("Not signed in");
 
-  const session = await api<SessionResponse>("/auth/switch-business", {
-    method: "POST",
-    body: JSON.stringify({ refreshToken, businessId }),
-    auth: false,
-  });
+  const session = await client.auth.switchBusiness({ refreshToken, businessId, deviceId: deviceId(), platform: "android" });
 
   await persist(session);
   return session;
@@ -75,21 +63,27 @@ export async function signOut(): Promise<void> {
   if (refreshToken) {
     // Best effort: if the device is offline the server keeps the token until it
     // expires, but the credential is gone from this device either way.
-    await api("/auth/logout", {
-      method: "POST",
-      body: JSON.stringify({ refreshToken }),
-      auth: false,
-    }).catch(() => {});
+    await client.auth.logout(refreshToken).catch(() => {});
   }
   await clearTokens();
 }
 
-export const isSignedIn = async (): Promise<boolean> => (await getRefreshToken()) !== null;
+const localBusiness = () => db.getFirstSync<{ business_id: string | null }>(
+  "SELECT business_id FROM sync_state WHERE id = 1",
+)?.business_id ?? null;
+
+export const isSignedIn = async (): Promise<boolean> => (await getRefreshToken()) !== null && localBusiness() !== null;
+export const needsBusinessSetup = async (): Promise<boolean> => (await getRefreshToken()) !== null && localBusiness() === null;
+
+function assertLocalBusiness(businessId: string | null): void {
+  const local = localBusiness();
+  if (local && local !== businessId) {
+    throw new Error("This installation has another business's local data. Business switching needs a separate local database.");
+  }
+}
 
 async function persist(session: SessionResponse): Promise<void> {
-  // A brand-new user has no business yet and gets no tokens until they create one.
-  if (!session.accessToken) return;
-
+  assertLocalBusiness(session.businessId);
   await saveTokens(session.accessToken, session.refreshToken);
-  db.runSync("UPDATE sync_state SET business_id = ? WHERE id = 1", [session.businessId]);
+  db.runSync("UPDATE sync_state SET business_id = ?, counter_code = ? WHERE id = 1", [session.businessId, session.counterCode]);
 }
