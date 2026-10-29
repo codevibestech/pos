@@ -10,15 +10,16 @@ member to remove a duplicate later.
 
 | Package | Owns | Consumers |
 | --- | --- | --- |
+| `@pos/ui` | Existing shared React design system and mock auth presentation | Web and desktop |
 | `@pos/contracts` | Phone/password/OTP/GSTIN/PAN validators, roles/platforms, auth and profile request/response schemas and inferred types, classification catalogs, registration consistency, item contracts, sync limits/envelopes, errors and route definitions | API, mobile, and future web/desktop |
 | `@pos/domain` | Integer money/GST calculations, exact decimal-input scaling, financial-year tag and invoice-number formatting | API and all clients as needed |
 | `@pos/api-client` | Typed calls for implemented endpoints, response validation, HTTP errors and coordinated token refresh | Mobile now; web/desktop through their own storage/config adapters |
 
 Packages export source through their package names. Apps declare dependencies
 with `workspace:*`; `pnpm install` links them to the same source. Never copy the
-files into an app or import `apps/api` from a client. Web and desktop currently
-have no implementation/manifests; add the appropriate workspace dependencies
-when scaffolding them. Each app must be rebuilt/released to receive a shared
+files into an app or import `apps/api` from a client. Web and desktop scaffolds from main use `@pos/ui` and mock login. They are not
+wired to the real auth/profile API yet; adopt these packages through explicit
+platform adapters when integrating that flow. Each app must be rebuilt/released to receive a shared
 change; sharing source does not update already shipped installations.
 
 ## Required workflow for every AI change
@@ -105,3 +106,14 @@ The checks catch structural mistakes, not all semantic duplication. Every AI
 agent is still responsible for finding equivalent rules with different names,
 choosing the right package, and keeping all consumers aligned. Passing CI does
 not authorize changing financial calculations, public contracts or security policy.
+
+## Existing web scaffold discovered during PR integration
+
+New main-branch work contains `apps/web/src/utils/taxCalculator.ts`, a decimal
+legacy calculator with different `SupplyType`/`InvoiceTotals` shapes, plus mock
+UI roles and a browser invoice queue. This backend PR preserves that work; it
+does not imply those paths satisfy the root architecture or real API contract.
+The duplicate-name guard records only the two known legacy type collisions as
+explicit warnings until the calculator is replaced by a tested @pos/domain
+adapter. No new collisions in that file or other files are exempt. Replacing
+financial semantics and wiring mock UI roles need a separate integration review.

@@ -87,8 +87,12 @@ source as work changes; older README sections contradict newer code.
   by API and mobile. API OpenAPI imports these schemas.
 - `packages/api-client`: typed portable client used by mobile; configured with
   platform storage/URL adapters and tested against the API.
-- `apps/web` and `apps/desktop`: planning documentation; no app manifests/source
-  appeared in this review. Verify again before starting work there.
+- `apps/web`, `apps/desktop`, and `packages/ui` were added on main by teammates
+  after the initial backend review and incorporated while preparing this PR.
+  They have working UI scaffolds and shared mock auth; they are not yet connected
+  to the new auth/profile API. Web's legacy decimal tax helper and offline invoice
+  queue conflict with root target rules and need a separate integration decision.
+  Preserve teammate work; do not silently map mock UI roles to API permissions.
 
 ## Verification
 

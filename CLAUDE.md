@@ -96,7 +96,7 @@ belongs behind an API call instead.
 Getting this consistent once keeps everyone's commands short.
 
 - **Apps** take their folder name, no prefix: `api`, `mobile`, `desktop`, `web`.
-- **Shared packages** are `@pos/<name>`: `@pos/domain`, `@pos/sync`.
+- **Shared packages** are `@pos/<name>`: `@pos/domain`, `@pos/ui`, `@pos/sync`.
   The prefix means "shared library, imported by apps" — that is its only job,
   so never put it on an app.
 - Everything here is `"private": true`. Nothing in this repo is published.
@@ -148,6 +148,14 @@ Create a shared module/package when the current behavior is used or clearly
 needed across backend/clients, even if another client is still being built. Avoid
 forcing unrelated platform code into a generic utility. Routine shared extraction
 and reuse under the task's authorization are approved by this standing instruction.
+
+`@pos/ui` is another shared package, alongside the domain and API packages:
+`apps/web` and `apps/desktop` render the identical design system and auth
+flow (design tokens, `Drawer`/`Toaster`, `LoginDrawer` and its pieces), so
+that code was extracted rather than copied. Pages themselves stay per-app —
+see `packages/ui/CLAUDE.md` for exactly where that line sits. Before building
+a screen in one app, check `packages/ui` and check what the other app has
+already shipped or is about to; a screen built twice drifts within a month.
 
 ## Verifying a change
 

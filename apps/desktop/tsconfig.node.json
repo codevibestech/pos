@@ -1,0 +1,13 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
+  // @electron-toolkit/tsconfig doesn't turn these on, but the root CLAUDE.md
+  // requires them repo-wide, so they're re-applied here (same pattern as
+  // apps/mobile/tsconfig.json).
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "composite": true,
+    "types": ["electron-vite/node"]
+  },
+  "include": ["electron.vite.config.*", "src/main/**/*", "src/preload/**/*"]
+}

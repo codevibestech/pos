@@ -24,7 +24,8 @@ pos/
 ├── packages/             code shared BETWEEN apps
 │   ├── domain/           pure money/GST, input scaling and invoice formatting
 │   ├── contracts/        shared validation, schemas, types, catalogs and paths
-│   └── api-client/       typed HTTP calls with platform adapters
+│   ├── api-client/       typed HTTP calls with platform adapters
+│   └── ui/               design system + auth flow (web + desktop)
 │
 ├── .github/
 │   ├── CODEOWNERS        who reviews which folder

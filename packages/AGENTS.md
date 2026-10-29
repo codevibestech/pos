@@ -6,7 +6,9 @@ and updating all consumers are required, not optional cleanup.
 
 Use @pos/contracts for portable validation/transport/types/catalogs,
 @pos/domain for pure domain rules/calculations/formatting, and @pos/api-client
-for portable HTTP calls with injected adapters. Never import apps, server/native
+for portable HTTP calls with injected adapters. @pos/ui owns the existing shared
+React presentation used by web/desktop; read its CLAUDE.md before editing it.
+Never import apps, server/native
 libraries or secrets into these packages. Tests may use Node's test helpers.
 
 Run shared checks, affected package tests, consumer type checks/builds and API

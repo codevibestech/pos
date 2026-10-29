@@ -26,6 +26,12 @@ for (const file of await files(path.join(root, "packages"))) {
   }
 }
 const failures = [];
+// Existing main-branch web scaffold uses a different decimal presentation model.
+// Keep this exact baseline visible until a reviewed @pos/domain adapter replaces
+// it. Do not exempt new files, names, or transport schema duplication.
+const legacyTypeNames = new Map([
+  ["apps/web/src/utils/taxCalculator.ts", new Set(["SupplyType", "InvoiceTotals"])],
+]);
 for (const file of [...await files(path.join(root, "apps")), ...await files(path.join(root, "packages"))]) {
   const relative = path.relative(root, file);
   if (!relative.includes(`${path.sep}src${path.sep}`) || /\.test\./.test(file)) continue;
@@ -35,7 +41,11 @@ for (const file of [...await files(path.join(root, "apps")), ...await files(path
   const portable = relative.startsWith(`packages${path.sep}`);
   for (const statement of source.statements) {
     if (app) for (const name of declarations(statement)) {
-      if (exported.has(name)) failures.push(`${relative}: '${name}' already exists in packages; import it instead of declaring a local copy.`);
+      if (exported.has(name)) {
+        if (legacyTypeNames.get(relative.split(path.sep).join("/"))?.has(name)) {
+          console.warn(`${relative}: known legacy '${name}' requires a future domain-adapter migration (see docs/shared-code.md).`);
+        } else failures.push(`${relative}: '${name}' already exists in packages; import it instead of declaring a local copy.`);
+      }
     }
     if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) || !statement.moduleSpecifier ||
         !ts.isStringLiteral(statement.moduleSpecifier)) continue;

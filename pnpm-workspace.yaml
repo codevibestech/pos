@@ -6,6 +6,17 @@ allowBuilds:
   # drizzle-kit runs on esbuild, which needs its postinstall to fetch a binary.
   esbuild: true
 
+  # electron-vite/electron-builder need electron's postinstall to download
+  # the Electron binary for the current platform.
+  electron: true
+
+  # electron-builder's optional dep for the Windows Squirrel installer
+  # (we ship NSIS instead, see apps/desktop/electron-builder.yml). Its
+  # install script only picks a 7-Zip binary for the current arch — harmless,
+  # and setting this to `false` instead makes `pnpm install` exit non-zero
+  # here (unlike @scarf/scarf below), so `true` it is.
+  electron-winstaller: true
+
   # Analytics that phones home from a postinstall script, pulled in by
   # swagger-ui-express. Declined deliberately — swagger-ui works without it.
   #
