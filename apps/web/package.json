@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@pos/ui": "workspace:*",
+    "@pos/contracts": "workspace:*",
+    "@pos/domain": "workspace:*",
     "@tanstack/react-query": "^5.103.0",
     "@tanstack/react-virtual": "^3.14.13",
     "axios": "^1.20.0",

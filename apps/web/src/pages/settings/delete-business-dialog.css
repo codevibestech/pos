@@ -1,0 +1,21 @@
+.delete-business-dialog { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--color-border-strong); border-radius: 8px; background: white; color: var(--color-ink-body); box-shadow: 0 20px 70px #0003; overflow: hidden; font-size: 13px; }
+.delete-business-dialog[open] { display: flex; flex-direction: column; }
+.delete-business-dialog::backdrop { background: rgb(26 26 26 / .4); }
+.delete-business-dialog .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px; flex-shrink: 0; color: var(--color-ink); }
+.delete-business-dialog .modal-header h2 { font-size: 17px; font-weight: 500; }
+.delete-business-dialog .modal-header button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; cursor: pointer; }
+.delete-business-scroll { overflow-y: auto; min-height: 0; }
+.delete-business-warning { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px 16px 36px; background: #d51010; color: white; text-align: center; }
+.delete-business-warning h3 { font-size: 25px; font-weight: 700; letter-spacing: .5px; }
+.delete-business-warning p { font-size: 19px; line-height: 1.5; font-weight: 600; }
+.delete-business-content { padding: 17px 16px 16px; line-height: 1.7; }
+.delete-business-content strong { font-weight: 600; }
+.delete-business-name { display: table; max-width: 100%; margin-top: 16px; padding: 2px 10px; border-radius: 4px; background: #d51010; color: white; font-weight: 700; overflow-wrap: anywhere; }
+.delete-business-agreement { display: flex; align-items: center; gap: 9px; margin: 24px 0; cursor: pointer; }
+.delete-business-agreement input { width: 15px; height: 15px; accent-color: #d51010; flex-shrink: 0; }
+.delete-business-confirm { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 42px; border-radius: 4px; background: #d51010; color: white; font-weight: 600; cursor: pointer; }
+.delete-business-confirm:disabled { opacity: .5; cursor: default; }
+.delete-business-status { margin-bottom: 12px; padding: 8px; background: var(--color-bg); font-size: 12px; }
+.delete-business-dialog :is(button, input):focus-visible { outline: 2px solid var(--color-danger); outline-offset: 3px; }
+@media (max-height: 650px) { .delete-business-warning { padding: 18px 16px; gap: 12px; } .delete-business-warning svg { width: 54px; height: 54px; } .delete-business-warning p { font-size: 17px; } }
+@media (max-width: 400px) { .delete-business-linebreak { display: none; } }

@@ -1,20 +1,53 @@
-import { Route, Routes } from 'react-router-dom'
-import { Toaster } from '@pos/ui'
+import { useEffect, useRef } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Toaster, toast, useAppStore } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
 import CreateAccount from './pages/CreateAccount'
 import Dashboard from './pages/Dashboard'
+import Parties from './pages/Parties'
 import Landing from './pages/Landing'
 import CompanySettings from './pages/settings/CompanySettings'
+import AccountSettings from './pages/settings/AccountSettings'
+import TallyExport from './pages/settings/TallyExport'
+import ManageUsers from './pages/settings/ManageUsers'
+import AuditVoucher from './pages/reports/AuditVoucher'
+
+function LandingRoute() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const setCurrentUser = useAppStore((state) => state.setCurrentUser)
+  const handled = useRef(false)
+  useEffect(() => {
+    if (!location.state?.logout || handled.current) return
+    handled.current = true
+    setCurrentUser(null)
+    toast.success('Logged out')
+    void navigate('/', { replace: true, state: null })
+  }, [location.state, navigate, setCurrentUser])
+  return <Landing />
+}
+
+function ManageUsersRedirect() {
+  const location = useLocation()
+  return <Navigate to={'/app/settings/users' + location.search} replace />
+}
 
 function App() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<LandingRoute />} />
         <Route path="/create-account" element={<CreateAccount />} />
         <Route path="/app" element={<AppLayout />}>
+          <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="parties" element={<Parties />} />
+          <Route path="parties/new" element={<Parties />} />
+          <Route path="settings/account" element={<AccountSettings />} />
           <Route path="settings/company" element={<CompanySettings />} />
+          <Route path="settings/tally-export" element={<TallyExport />} />
+          <Route path="settings/users" element={<ManageUsers />} />
+          <Route path="settings/user-management" element={<ManageUsersRedirect />} />
           <Route path="*" element={null} />
         </Route>
       </Routes>
