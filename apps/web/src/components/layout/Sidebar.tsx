@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
-import { useAppStore, toast } from '@pos/ui'
+import { useAppStore } from '@pos/ui'
 import { CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../../config/navigation'
 
 function ProfileBlock() {
@@ -194,13 +194,8 @@ export function MainSidebar() {
 export function SettingsSidebar() {
   const location = useLocation()
   const navigate = useNavigate()
-  const setCurrentUser = useAppStore((state) => state.setCurrentUser)
 
-  const logout = () => {
-    setCurrentUser(null)
-    toast.success('Logged out')
-    navigate('/')
-  }
+  const logout = () => navigate('/', { state: { logout: true } })
 
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
@@ -218,7 +213,7 @@ export function SettingsSidebar() {
 
       <nav className="flex-1 overflow-y-auto py-1.5">
         {SETTINGS_NAV.map((item) => {
-          const active = location.pathname === item.path
+          const active = location.pathname === item.path || (item.path === SETTINGS_ENTRY.path && location.pathname === '/app/settings/tally-export')
           const Icon = item.icon
           return (
             <button

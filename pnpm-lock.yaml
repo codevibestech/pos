@@ -182,6 +182,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@pos/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@pos/ui':
         specifier: workspace:*
         version: link:../../packages/ui

@@ -148,3 +148,13 @@ Keep app-specific UI/storage adapters here. Do not create local copies or treat
 mock UI roles as the server permission model. Routine extraction is authorized;
 normal shared-code team review still applies. The current web/desktop mock login
 has not been connected to the new backend by this backend-focused PR.
+
+## Unsaved changes UI policy
+
+Unless the user explicitly requests another behavior, dirty Cancel/Close/Escape
+flows must use `@pos/ui`'s `useUnsavedClose` and the existing
+`UnsavedChangesDialog` (Don't Save / Save Changes). Escape keeps the draft;
+Don't Save discards it; Save Changes validates and saves before continuing.
+Clean forms close directly. Account and business page navigation use
+`UnsavedNavigation` with the data router, including sidebar links and browser
+Back. Refresh/tab close uses the browser's native unsaved-changes warning.

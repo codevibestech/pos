@@ -1,0 +1,18 @@
+.create-business-dialog { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--color-border-strong); border-radius: 9px; background: white; color: var(--color-ink-body); box-shadow: 0 20px 70px #0003; font-size: 12px; overflow: visible; }
+.create-business-dialog[open] { display: flex; flex-direction: column; }
+.create-business-dialog::backdrop { background: rgb(26 26 26 / .4); }
+.create-business-dialog .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 17px; background: var(--color-bg); border-bottom: 1px solid var(--color-border-strong); border-radius: 9px 9px 0 0; flex-shrink: 0; }
+.create-business-dialog .modal-header h2 { font-size: 19px; font-weight: 600; color: var(--color-ink); }
+.create-business-dialog .modal-header button { display: grid; place-items: center; width: 35px; height: 35px; background: white; border: 1px solid var(--color-border-strong); border-radius: 5px; cursor: pointer; }
+.create-business-body { display: flex; flex-direction: column; gap: 12px; padding: 16px 12px 20px; overflow-y: auto; }
+.create-business-caption { text-align: center; color: var(--color-ink-muted); line-height: 1.5; margin: 2px 0 8px; }
+.create-business-field { display: block; color: var(--color-ink-muted); }
+.create-business-required { color: var(--color-danger); }
+.create-business-field :is(input, select) { display: block; margin-top: 6px; width: 100%; height: 40px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 8px 11px; background: white; color: var(--color-ink-body); font-size: 12px; }
+.create-business-dialog :is(input, select, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.create-business-footer { display: flex; justify-content: flex-end; gap: 16px; border-top: 1px solid var(--color-border-strong); padding: 13px 12px; flex-shrink: 0; }
+.create-business-footer button { min-width: 86px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 10px 18px; cursor: pointer; }
+.create-business-footer .create-business-submit { background: var(--color-primary); border-color: var(--color-primary); color: white; font-weight: 600; }
+.create-business-footer button:disabled { opacity: .4; cursor: default; }
+.create-business-preview { padding: 10px; border-radius: 4px; background: var(--color-primary-tint); color: var(--color-primary-deep); font-size: 11px; }
+@media (max-height: 650px) { .create-business-caption { margin: 0; } }

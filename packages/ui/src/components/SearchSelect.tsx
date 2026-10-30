@@ -1,0 +1,52 @@
+import { useCallback, useId, useRef, useState } from "react";
+import { ChevronDown, Search } from "lucide-react";
+import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
+
+interface SearchSelectProps {
+  label: string;
+  options: readonly { readonly id: string; readonly label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}
+
+export function SearchSelect({ label, options, value, onChange, required = false }: SearchSelectProps) {
+  const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const close = useCallback(() => { setOpen(false); setQuery(""); setActive(-1); }, []);
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close);
+  const selected = options.find((option) => option.id === value);
+  const filtered = options.filter((option) => option.label.toLowerCase().includes(query.toLowerCase()));
+  const choose = (option: (typeof options)[number]) => { onChange(option.id); close(); inputRef.current?.focus(); };
+
+  return <div ref={rootRef} className="flex min-w-0 flex-col gap-1.5 text-xs text-ink-muted">
+    <label htmlFor={id}>{label}{required && <span className="text-danger"> *</span>}</label>
+    <div ref={anchorRef} className="relative">
+      <Search size={15} className="pointer-events-none absolute top-3 left-3" />
+      <input ref={inputRef} id={id} type="text" autoComplete="off" required={required} role="combobox" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
+        placeholder="Type to search" value={open ? query : selected?.label ?? ""}
+        className="h-10 w-full rounded border border-border-strong bg-white pr-9 pl-9 text-xs text-ink-body outline-none focus:border-primary focus:ring-2 focus:ring-primary-tint"
+        onClick={() => { setQuery(""); setOpen(true); }}
+        onChange={(event) => { setQuery(event.target.value); onChange(""); setActive(-1); setOpen(true); }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault(); setOpen(true);
+            const next = filtered.length ? (active + (event.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length : -1;
+            setActive(next);
+            requestAnimationFrame(() => document.getElementById(`${id}-option-${next}`)?.scrollIntoView({ block: "nearest" }));
+          }
+          if (event.key === "Enter" && open) { event.preventDefault(); if (active >= 0 && filtered[active]) choose(filtered[active]); }
+          if (event.key === "Tab") close();
+        }} />
+      <button type="button" aria-label={`Show ${label} options`} className="absolute inset-y-0 right-0 px-3 text-ink-muted" onClick={() => { setQuery(""); setActive(-1); setOpen((current) => !current); }}><ChevronDown size={15} /></button>
+    </div>
+    {open && <div ref={menuRef} popover="manual" id={`${id}-options`} role="listbox" aria-label={label} style={{ position: "fixed", margin: 0, overflowY: "auto", ...position }} className="overflow-y-auto rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg">
+      {filtered.length ? filtered.map((option, index) => <button key={option.id} id={`${id}-option-${index}`} type="button" role="option" aria-selected={value === option.id} tabIndex={-1}
+        className={`block w-full rounded px-3 py-2 text-left text-xs hover:bg-primary-tint focus:bg-primary-tint focus:outline-none ${active === index ? "bg-primary-tint" : ""}`}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => choose(option)}>{option.label}</button>) : <p className="px-3 py-2 text-xs text-ink-muted">No matching options</p>}
+    </div>}
+  </div>;
+}
