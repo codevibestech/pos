@@ -284,6 +284,12 @@ importers:
 
   packages/ui:
     dependencies:
+      '@pos/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@pos/domain':
+        specifier: workspace:*
+        version: link:../domain
       lucide-react:
         specifier: ^1.46.0
         version: 1.47.0(react@19.3.0)
@@ -300,6 +306,9 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)
     devDependencies:
+      '@types/node':
+        specifier: ^22.19.1
+        version: 22.20.3
       '@types/react':
         specifier: ^19.2.7
         version: 19.3.0

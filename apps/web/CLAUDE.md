@@ -158,3 +158,9 @@ Don't Save discards it; Save Changes validates and saves before continuing.
 Clean forms close directly. Account and business page navigation use
 `UnsavedNavigation` with the data router, including sidebar links and browser
 Back. Refresh/tab close uses the browser's native unsaved-changes warning.
+
+## Shared workspace views
+
+All implemented workspace presentation now lives in `@pos/ui`, shared with desktop.
+Route files remain local wrappers. Supply web behavior through
+`src/platform/workspaceAdapter.ts`; see root `docs/desktop-shared-ui.md`.

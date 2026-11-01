@@ -27,11 +27,11 @@ drifts.
 
 ## What does not
 
-- **Pages.** `Landing`, `CreateAccount`, `Dashboard` stay per-app — they're
-  route-level compositions of these pieces, and per decision #10 in
-  `apps/web/docs/decision.md`, screens are "presentation only," which cuts
-  both ways: the shared logic lives in the extracted hook, the screen-specific
-  shell does not move here just because two apps happen to have one.
+- **App route compositions.** Route files, layouts, routers and platform adapters
+  stay per-app. The user requested identical web/desktop UI with injectable
+  behavior: presentation now lives in `src/workspace`, including settings,
+  parties and reports. `WorkspaceUIProvider` accepts app-owned data/callbacks;
+  auth accepts `AuthUIAdapter`. See root `docs/desktop-shared-ui.md`.
 - **Money and tax math.** That is `@pos/domain`, full stop — see the root
   `CLAUDE.md`. Nothing in here should ever compute a rupee figure itself.
 - **Persistence.** Dexie (web) and better-sqlite3 (desktop, per
@@ -51,8 +51,8 @@ extensions. Consumers need `allowImportingTsExtensions: true`.
 
 `react`, `react-dom` and `react-router-dom` are peer dependencies — they must
 resolve to the same instance as the app's own copy, or hooks/context (and
-`useNavigate`) break. Each app supplies its own router (`BrowserRouter` for
-web, `HashRouter` for desktop — Electron loads its renderer from `file://`,
+`useNavigate`) break. Each app supplies its own data router (`createBrowserRouter` for
+web, `createHashRouter` for desktop — Electron loads its renderer from `file://`,
 where `BrowserRouter`'s history API assumptions don't hold).
 
 Each consuming app's own entry CSS must do, in this order:
@@ -60,6 +60,7 @@ Each consuming app's own entry CSS must do, in this order:
 ```css
 @import "tailwindcss";
 @import "@pos/ui/theme.css";
+/* Also add @source pointing from the entry CSS to packages/ui/src. */
 ```
 
 ## Changing this package

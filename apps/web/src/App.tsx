@@ -46,6 +46,7 @@ function App() {
           <Route path="settings/account" element={<AccountSettings />} />
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />
+          <Route path="manage-users" element={<ManageUsersRedirect />} />
           <Route path="settings/users" element={<ManageUsers />} />
           <Route path="settings/user-management" element={<ManageUsersRedirect />} />
           <Route path="*" element={null} />

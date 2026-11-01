@@ -1,11 +1,17 @@
+export interface SidebarProps {
+  currentUser: UserProfile | null
+  pathname: string
+  onNavigate: (path: string) => void
+  onLogout: () => void
+  onCreateInvoice: () => void
+}
 import { useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import type { UserProfile } from '../../types.ts'
 import { ArrowLeft, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
-import { useAppStore } from '@pos/ui'
-import { CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../../config/navigation'
 
-function ProfileBlock() {
-  const currentUser = useAppStore((state) => state.currentUser)
+import { CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
+
+function ProfileBlock({ currentUser }: { currentUser: UserProfile | null }) {
   const name = currentUser?.name ?? 'My Business'
 
   return (
@@ -21,15 +27,13 @@ function ProfileBlock() {
   )
 }
 
-export function MainSidebar() {
-  const location = useLocation()
-  const navigate = useNavigate()
+export function MainSidebar({ currentUser, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
   const navRef = useRef<HTMLDivElement>(null)
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [showScrollHint, setShowScrollHint] = useState(true)
 
   const goTo = (item: NavItem) => {
-    navigate(item.children?.length ? item.children[0].path : item.path)
+    navigate(item.children?.[0]?.path ?? item.path)
   }
 
   const updateScrollHint = () => {
@@ -55,11 +59,12 @@ export function MainSidebar() {
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="relative border-b border-border px-3 py-3">
-        <ProfileBlock />
+        <ProfileBlock currentUser={currentUser} />
 
         <div className="mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
           <button
             type="button"
+            onClick={onCreateInvoice}
             className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-l-[10px] py-2 pl-3 text-[12px] font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <Plus className="size-3.5" />
@@ -113,7 +118,7 @@ export function MainSidebar() {
               </p>
             )}
             {section.items.map((item) => {
-              const expanded = location.pathname.startsWith(item.path)
+              const expanded = pathname.startsWith(item.path)
               const Icon = item.icon
               return (
                 <div key={item.path}>
@@ -139,7 +144,7 @@ export function MainSidebar() {
                   {item.children && expanded && (
                     <div className="mt-0.5 flex flex-col gap-0.5">
                       {item.children.map((child) => {
-                        const active = location.pathname === child.path
+                        const active = pathname === child.path
                         return (
                           <button
                             key={child.path}
@@ -191,16 +196,12 @@ export function MainSidebar() {
   )
 }
 
-export function SettingsSidebar() {
-  const location = useLocation()
-  const navigate = useNavigate()
-
-  const logout = () => navigate('/', { state: { logout: true } })
+export function SettingsSidebar({ currentUser, pathname, onNavigate: navigate, onLogout: logout }: SidebarProps) {
 
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="border-b border-border px-3 py-3">
-        <ProfileBlock />
+        <ProfileBlock currentUser={currentUser} />
         <button
           type="button"
           onClick={() => navigate('/app/dashboard')}
@@ -213,7 +214,7 @@ export function SettingsSidebar() {
 
       <nav className="flex-1 overflow-y-auto py-1.5">
         {SETTINGS_NAV.map((item) => {
-          const active = location.pathname === item.path || (item.path === SETTINGS_ENTRY.path && location.pathname === '/app/settings/tally-export')
+          const active = pathname === item.path || (item.path === SETTINGS_ENTRY.path && pathname === '/app/settings/tally-export')
           const Icon = item.icon
           return (
             <button

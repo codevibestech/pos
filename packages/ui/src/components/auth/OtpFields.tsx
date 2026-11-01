@@ -3,6 +3,7 @@ import { DEMO_OTP } from "../../hooks/useOtpStep.ts";
 import { authFieldClass, authFieldLabelClass } from "./fieldStyles.ts";
 
 interface OtpFieldsProps {
+  demo?: boolean;
   idPrefix: string;
   phone: string;
   /** True once the phone number is locked in and the OTP field is showing. */
@@ -24,6 +25,7 @@ interface OtpFieldsProps {
  * when `phoneReadOnly` is true, so a caller in the editable phase can omit them.
  */
 export function OtpFields({
+  demo = true,
   idPrefix,
   phone,
   phoneReadOnly,
@@ -101,9 +103,9 @@ export function OtpFields({
               </button>
             )}
           </p>
-          <p className="mt-2 text-center text-xs text-ink-faint">
+          {demo && <p className="mt-2 text-center text-xs text-ink-faint">
             Demo build — use OTP <span className="font-semibold text-ink-muted">{DEMO_OTP}</span>
-          </p>
+          </p>}
         </div>
       )}
     </>

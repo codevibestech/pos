@@ -35,9 +35,9 @@ export function useOtpStep({ active = true }: UseOtpStepOptions = {}) {
     return () => clearTimeout(timer);
   }, [secondsLeft]);
 
+  const startCountdown = () => { setOtpValue(""); setSecondsLeft(RESEND_SECONDS); };
   const sendOtp = () => {
-    setOtpValue("");
-    setSecondsLeft(RESEND_SECONDS);
+    startCountdown();
     toast.success("OTP sent successfully");
   };
 
@@ -50,5 +50,5 @@ export function useOtpStep({ active = true }: UseOtpStepOptions = {}) {
     return true;
   };
 
-  return { otp, setOtp, secondsLeft, ref, sendOtp, verifyOtp, reset };
+  return { otp, setOtp, secondsLeft, ref, sendOtp, verifyOtp, reset, startCountdown };
 }

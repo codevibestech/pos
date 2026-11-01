@@ -8,8 +8,8 @@ import { QrLoginPanel } from "./QrLoginPanel.tsx";
 import { usePhoneField } from "../../hooks/usePhoneField.ts";
 import { useOtpStep } from "../../hooks/useOtpStep.ts";
 import { usePasswordSetup } from "../../hooks/usePasswordSetup.ts";
-import { useMockAuthStore } from "../../store/mockAuthStore.ts";
-import { useAppStore } from "../../store/appStore.ts";
+import { useMockAuthAdapter, type AuthUIAdapter } from "../../workspace/authAdapter.ts";
+import { useUIAction } from "../../hooks/useUIAction.ts";
 import { toast } from "../../store/toastStore.ts";
 
 // 'otp' and 'set-password' are shared by two journeys that need the same two steps:
@@ -53,17 +53,17 @@ function LockedPhone({ phone, onEdit }: { phone: string; onEdit?: () => void }) 
 }
 
 interface LoginDrawerProps {
+  auth?: AuthUIAdapter;
+  onSuccess?: () => void;
   open: boolean;
   onClose: () => void;
 }
 
-export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
+export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: LoginDrawerProps) {
   const navigate = useNavigate();
-  const setCurrentUser = useAppStore((state) => state.setCurrentUser);
-  const hasAccount = useMockAuthStore((state) => state.hasAccount);
-  const verifyPassword = useMockAuthStore((state) => state.verifyPassword);
-  const setAccountPassword = useMockAuthStore((state) => state.setPassword);
-
+  const mockAuth = useMockAuthAdapter();
+  const auth = suppliedAuth ?? mockAuth;
+  const action = useUIAction();
   const [step, setStep] = useState<Step>("phone");
   // True when 'otp'/'set-password' were reached because the number had no account
   // (register-in-place); false when reached via "Forgot password?" on an existing one.
@@ -91,17 +91,6 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
               : "Reset password"
             : "Login with QR Code";
 
-  const loginAs = (phone: string) => {
-    setCurrentUser({
-      id: "demo-user",
-      name: "Demo User",
-      email: "",
-      phone: `+91 ${phone}`,
-      role: "ADMIN",
-      permissionState: { permissions: ["CREATE_INVOICES", "MANAGE_PRODUCTS", "VIEW_REPORTS"], isLoading: false },
-    });
-  };
-
   const closeAndReset = () => {
     setStep("phone");
     setCreatingAccount(false);
@@ -121,49 +110,51 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
     setLoginPassword("");
   };
 
-  const submit = () => {
+  const sendOtp = async () => { await auth.sendOtp(phoneField.phone); otpStep.startCountdown(); };
+  const completeLogin = async () => {
+    await auth.onAuthenticated(phoneField.phone);
+    closeAndReset();
+    if (onSuccess) onSuccess(); else void navigate("/app/dashboard");
+  };
+  const submit = async () => {
     if (step === "phone") {
       if (!phoneField.validate()) return;
-      if (hasAccount(phoneField.phone)) {
+      if (await auth.hasAccount(phoneField.phone)) {
         setStep("password");
       } else {
         setCreatingAccount(true);
-        otpStep.sendOtp();
+        await sendOtp();
         setStep("otp");
       }
       return;
     }
 
     if (step === "password") {
-      if (!verifyPassword(phoneField.phone, loginPassword)) {
+      if (!await auth.verifyPassword(phoneField.phone, loginPassword)) {
         toast.error("Incorrect password.");
         return;
       }
-      loginAs(phoneField.phone);
-      closeAndReset();
-      navigate("/app/dashboard");
+      await completeLogin();
       return;
     }
 
     if (step === "otp") {
-      if (!otpStep.verifyOtp()) return;
+      if (!await auth.verifyOtp(phoneField.phone, otpStep.otp)) return;
       setStep("set-password");
       return;
     }
 
     // set-password
     if (!passwordSetup.validate()) return;
-    setAccountPassword(phoneField.phone, passwordSetup.password);
-    loginAs(phoneField.phone);
+    await auth.setPassword(phoneField.phone, passwordSetup.password);
     toast.success(creatingAccount ? "Account created" : "Password reset. Logged in.");
-    closeAndReset();
-    navigate("/app/dashboard");
+    await completeLogin();
   };
 
   return (
     <Drawer
       open={open}
-      onClose={closeAndReset}
+      onClose={() => { if (!action.pending) closeAndReset(); }}
       title={title}
       footer={
         <div className="flex items-center justify-center text-xs font-medium text-ink-muted">
@@ -185,10 +176,10 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
           </button>
         </div>
       ) : (
-        <form
+        <form inert={action.pending}
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            void action.run(submit);
           }}
           className="space-y-5"
         >
@@ -216,10 +207,7 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
 
               <button
                 type="button"
-                onClick={() => {
-                  otpStep.sendOtp();
-                  setStep("otp");
-                }}
+                onClick={() => { void action.run(async () => { await sendOtp(); setStep("otp"); }); }}
                 className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
               >
                 Forgot password?
@@ -236,7 +224,8 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
               onOtpChange={otpStep.setOtp}
               otpRef={otpStep.ref}
               secondsLeft={otpStep.secondsLeft}
-              onResend={otpStep.sendOtp}
+              demo={auth.demo ?? false}
+              onResend={() => void action.run(sendOtp)}
               onEditPhone={backToPhone}
             />
           )}
@@ -264,7 +253,7 @@ export function LoginDrawer({ open, onClose }: LoginDrawerProps) {
             </>
           )}
 
-          <button type="submit" className={primaryButtonClass}>
+          <button type="submit" disabled={action.pending} className={primaryButtonClass}>
             {step === "phone" && "Continue"}
             {step === "password" && "Login"}
             {step === "otp" && "Verify OTP"}

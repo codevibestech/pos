@@ -1,0 +1,35 @@
+import { createContext } from 'react'
+import type { UserProfile } from '../types.ts'
+import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
+
+/** App-owned data and effects. UI drafts/filter state stay inside the views. */
+export interface WorkspaceUIAdapter {
+  preview: boolean
+  subscription: { name: string; endsOn: string }
+  currentUser: UserProfile | null
+  account: AccountPreview | null
+  saved: SettingsPreview | null
+  parties: readonly PartyRow[]
+  partySummary: { count: string; collect: string; pay: string }
+  users: readonly WorkspaceUser[]
+  activities: readonly ActivityRow[]
+  voucherLines: Readonly<Record<string, VoucherLine>>
+  billing: readonly BillingPayment[]
+  saveAccount: (value: AccountPreview) => ActionResult
+  save: (value: SettingsPreview) => ActionResult
+  createBusiness: (value: NewBusinessInput) => ActionResult
+  deleteBusiness: () => ActionResult
+  addUser: (value: UserInput) => ActionResult
+  updateUser: (id: string, value: UserInput) => ActionResult
+  deleteUser: (id: string) => ActionResult
+  exportParties: (rows: readonly PartyRow[]) => ActionResult
+  exportTally: (value: TallyExportInput) => ActionResult
+  applyReferral: (code: string) => ActionResult
+  support: () => ActionResult
+  closeFinancialYear: () => ActionResult
+  upgradePlan: () => ActionResult
+  downloadReceipt: (payment: BillingPayment) => ActionResult
+}
+
+export const WorkspaceContext = createContext<WorkspaceUIAdapter | null>(null)
+

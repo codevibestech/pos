@@ -7,3 +7,5 @@
 
 /* Self-hosted Inter + Poppins — see assets/fonts/fonts.css for why. */
 @import "./assets/fonts/fonts.css";
+
+@source "../../../../../packages/ui/src";

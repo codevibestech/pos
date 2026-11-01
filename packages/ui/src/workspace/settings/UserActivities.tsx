@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { SAMPLE_ACTIVITIES } from './activityPreview'
-import { DescriptionSelect } from '@pos/ui'
+import { useWorkspaceUI } from '../useWorkspaceUI.ts'
+import { DescriptionSelect } from '../../components/DescriptionSelect.tsx'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { CalendarDays, ArrowDownUp } from 'lucide-react'
@@ -14,18 +14,18 @@ const TRANSACTION_FILTERS = [
   { id: 'created', label: 'Created Transaction' },
 ] as const
 
-export const SAMPLE_ACTIVITY_COUNT = SAMPLE_ACTIVITIES.length
 const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
 
 export default function UserActivities({ query, users, searchControl }: { searchControl: ReactNode; query: string; users: readonly { id: string; name: string; roleLabel: string }[] }) {
   const navigate = useNavigate()
+  const { activities } = useWorkspaceUI()
   const [userId, setUserId] = useState('all')
   const [kind, setKind] = useState('all')
   const [period, setPeriod] = useState('30')
   const [ascending, setAscending] = useState(false)
   const now = Date.now()
-  const visible = SAMPLE_ACTIVITIES.filter((activity) => {
+  const visible = activities.filter((activity) => {
     const user = users.find((item) => item.id === activity.userId)
     const date = new Date(activity.at)
     const inPeriod = period === 'all' || (date.getTime() <= now && date.getTime() >= now - Number(period) * 24 * 60 * 60 * 1000)

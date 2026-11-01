@@ -29,3 +29,22 @@ export { UserRolesDialog } from "./components/UserRolesDialog.tsx";
 export { PREVIEW_USER_ROLE_OPTIONS } from "./referenceUserRoles.ts";
 export { useUnsavedClose } from "./hooks/useUnsavedClose.tsx";
 export { UnsavedNavigation } from "./components/UnsavedNavigation.tsx";
+
+// Shared presentation; route composition and platform adapters remain in each app.
+export { default as LandingView } from './workspace/Landing.tsx';
+export { default as CreateAccountView } from './workspace/CreateAccount.tsx';
+export { default as DashboardView } from './workspace/Dashboard.tsx';
+export { default as PartiesView } from './workspace/Parties.tsx';
+export { default as AccountSettingsView } from './workspace/settings/AccountSettings.tsx';
+export { default as CompanySettingsView } from './workspace/settings/CompanySettings.tsx';
+export { default as ManageUsersView } from './workspace/settings/ManageUsers.tsx';
+export { default as TallyExportView } from './workspace/settings/TallyExport.tsx';
+export { default as AuditVoucherView } from './workspace/reports/AuditVoucher.tsx';
+export { MainSidebar, SettingsSidebar } from './workspace/layout/Sidebar.tsx';
+export type { SidebarProps } from './workspace/layout/Sidebar.tsx';
+export { WorkspaceUIProvider } from './workspace/WorkspaceUI.tsx';
+export type { WorkspaceUIAdapter } from './workspace/WorkspaceContext.ts';
+export { usePreviewWorkspace } from './workspace/usePreviewWorkspace.ts';
+export { useMockAuthAdapter } from './workspace/authAdapter.ts';
+export type { AuthUIAdapter } from './workspace/authAdapter.ts';
+export type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './workspace/types.ts';

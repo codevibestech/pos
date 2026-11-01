@@ -177,3 +177,17 @@
 .user-roles-scroll .role-reference-yes { background: #bfdfd1; }
 .user-roles-scroll .role-reference-conditional { background: #ffeadb; }
 .user-roles-dialog :is(button, .user-roles-scroll):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
+/* Thin scrollbars everywhere in this app, instead of per-component overrides. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-heavy) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-heavy);
+  border-radius: 9999px;
+}
