@@ -1,0 +1,14 @@
+{
+  "originalTimestamp": true,
+  "temporaryTimestamp": false,
+  "finalTimestamp": true,
+  "temporaryChangedSettingsPaths": [
+    "/invoice/show_timestamp_on_voucher"
+  ],
+  "restoreResponseTimestampMatchesBaseline": true,
+  "restoreResponseSettingsChangedPaths": [
+    "/godown_enabled_date"
+  ],
+  "reloadedSettingsMatchBaseline": true,
+  "finalSaveButtonDisabled": true
+}

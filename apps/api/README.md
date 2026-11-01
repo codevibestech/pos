@@ -4,6 +4,15 @@ Express 5 · Drizzle · PostgreSQL
 
 ## Setup
 
+Recommended: from the repo root run `pnpm docker:setup`, then
+`pnpm dev:backend`. Root Compose starts PostgreSQL with a non-superuser app role,
+applies generated migrations and manual security SQL, and starts the API on port
+3000. See [Docker development](../../docs/docker-development.md).
+
+The older app-local Compose below is retained for existing developers/volumes.
+It creates a superuser; do not use that connection to verify RLS isolation.
+Prefer the root setup for new environments.
+
 ```bash
 cp .env.example .env                      # then set JWT_SECRET
 docker compose up -d                      # local Postgres on :5432

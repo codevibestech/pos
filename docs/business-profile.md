@@ -170,3 +170,14 @@ stored state with a patch. Client forms can apply the same function to full form
 state. Do not recreate these rules locally. `@pos/api-client` exposes
 `client.businesses.current()`, `.patch()` and `.catalogs()` with the same schemas.
 See [the mandatory AI shared-code workflow](shared-code.md).
+
+## Current team boundary
+
+The user assigned Business Settings UI and integration to the other team members.
+They should consume the existing shared contracts/client methods. Media assets
+(business logo and signature) remain dummy UI placeholders until AWS S3 is
+implemented in a later task. The current API does not claim to upload/store media;
+do not persist invented S3 URLs or add credentials in clients. Dummy previews do
+not require an upload service. Terms and signature presentation preferences remain
+backend gaps to settle alongside the document settings contract; UI ownership
+does not imply those fields already exist in the profile API.

@@ -4,6 +4,13 @@ Expo with **development builds**, not Expo Go.
 
 ## Setup
 
+To work with the Docker backend, from the repo root run `pnpm docker:setup` and
+`pnpm dev:mobile` (Android emulator), or `pnpm dev:mobile -- --device ios`.
+A physical phone uses `--device phone --host <computer-LAN-IP>`.
+Optional `pnpm dev:mobile:docker` runs Metro in Docker too. Build/install the
+native development client with the commands below first. See
+[Docker development](../../docs/docker-development.md).
+
 ```bash
 cp .env.example .env
 pnpm --filter mobile run android     # or: run ios

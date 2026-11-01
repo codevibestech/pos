@@ -11,7 +11,17 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "affected": "turbo run build test --filter=...[origin/main]",
-    "check:shared": "node scripts/check-shared.mjs"
+    "check:shared": "node scripts/check-shared.mjs",
+    "docker:setup": "node scripts/dev.mjs setup",
+    "docker:db": "node scripts/dev.mjs db",
+    "dev:backend": "node scripts/dev.mjs backend",
+    "dev:web": "node scripts/dev.mjs web",
+    "dev:mobile": "node scripts/dev.mjs mobile",
+    "dev:mobile:docker": "node scripts/dev.mjs mobile:docker",
+    "dev:desktop": "node scripts/dev.mjs desktop",
+    "docker:down": "node scripts/dev.mjs down",
+    "docker:status": "node scripts/dev.mjs status",
+    "docker:logs": "node scripts/dev.mjs logs"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

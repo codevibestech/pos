@@ -10,6 +10,17 @@
   the user separately requests it. Normal tool-managed caches are not project files.
 - The team has three members. The user owns the backend primarily and the mobile
   app; the other developers own Windows desktop and web.
+- The user explicitly assigned Business Settings UI and integration to teammates.
+  Keep this chat focused on backend/common contracts; do not edit their settings
+  screens as part of the next module without a new request.
+- Business Settings media assets are placeholders for now. AWS S3 implementation
+  is deferred by the user: do not add storage credentials, upload endpoints,
+  buckets, presigned URLs or pretend placeholder media was uploaded.
+- Invoice Settings investigation and implementation are paused at the user's
+  request on 2026-10-29 until they activate a paid myBillBook subscription and
+  resume the task. Preserve `docs/investigations/invoice-settings/`; no Invoice
+  Settings API has been implemented. On resumption, recheck the account's actual
+  entitlements, capture the missing behavior, then build the module.
 - Development authentication is phone + password, as explicitly chosen by the
   user on 2026-10-29. Production may later choose password or OTP; see
   `docs/auth-development.md` for the implemented contract and limitations.
@@ -95,6 +106,14 @@ source as work changes; older README sections contradict newer code.
   Preserve teammate work; do not silently map mock UI roles to API permissions.
 
 ## Verification
+
+Local development orchestration lives in root `compose.yaml`,
+`docker/Dockerfile.dev`, and `scripts/dev.mjs`; see `docs/docker-development.md`.
+Use selectable root `dev:*` commands rather than starting every app. Native
+mobile builds/emulators and Electron run on the host; Metro can optionally run
+in Docker. Never mount/inject API secrets into client services or share host
+`node_modules` with Linux containers. Root setup preserves data volumes and
+applies generated/manual migrations using a non-superuser, non-bypass-RLS role.
 
 Use the existing repository checks: `pnpm turbo run typecheck test`. For changes
 in shared calculations, also follow `packages/domain/CLAUDE.md` test requirements.

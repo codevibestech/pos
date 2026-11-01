@@ -9,6 +9,137 @@ written once.
 See [why-monorepo.pdf](./why-monorepo.pdf) for the reasoning behind this layout,
 and the per-app READMEs for what each one still has to decide.
 
+## Team quick start — Docker development
+
+Run commands from the repository root: the folder containing this README,
+`package.json` and `compose.yaml`.
+
+### 1. Install the tools once
+
+- Docker Desktop on macOS/Windows, or Docker Engine with Compose v2 on Linux.
+  Start it before running a development command. On Windows use Linux containers.
+- Node.js 22.18 or newer in the Node 22 line (`.nvmrc` selects Node 22).
+- pnpm 11.0.0, matching `packageManager` in `package.json`:
+
+```sh
+npm install --global pnpm@11.0.0
+```
+
+Mobile developers also need Android Studio/Android SDK and a supported JDK for
+Android builds, or Xcode on macOS for iOS builds. Docker runs the backend; your
+computer/device runs native build tools, emulators and the mobile app. Electron
+also opens on your computer, not inside a Linux container.
+
+### 2. Prepare your checkout
+
+After cloning the repository:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm docker:setup
+```
+
+Setup creates missing per-app `.env` files and generates unique local API/database
+credentials. Existing configuration is preserved; missing Docker passwords are
+added to `apps/api/.env`. There is no root `.env`, and clients receive no database
+or JWT secrets. Do not commit or exchange `.env` files.
+
+Each teammate gets a separate local PostgreSQL database on their own computer.
+This does not connect everyone to one shared/cloud database or copy another
+person's accounts/data. The first database is empty; create a development account
+and business through the mobile flow or the API docs.
+
+### 3. Start the part you work on
+
+| Your work | Command | What runs in Docker | What runs on your computer |
+| --- | --- | --- | --- |
+| Backend only | `pnpm dev:backend` | PostgreSQL + API | Editor/API client |
+| Backend + React Native | `pnpm dev:mobile` | PostgreSQL + API | Metro + Android emulator/installed app |
+| React Native with iOS simulator | `pnpm dev:mobile -- --device ios` | PostgreSQL + API | Metro + iOS simulator/installed app |
+| Web | `pnpm dev:web` | PostgreSQL + API + Vite | Browser |
+| Windows desktop / Electron | `pnpm dev:desktop` | PostgreSQL + API | Electron window |
+| Database only | `pnpm docker:db` | PostgreSQL | Your chosen host tools; migrations/API are not started |
+
+For **backend + React Native**, build and install the development client once:
+
+```sh
+pnpm --filter mobile run android
+# Or on macOS with Xcode:
+pnpm --filter mobile run ios
+```
+
+These native commands may start Metro themselves. Stop that Metro process, then
+use `pnpm dev:mobile` (Android) or the iOS command in the table for daily work.
+Open the installed development build. This project uses development builds,
+not Expo Go. Rebuild the native app after native dependencies/plugins change.
+
+For a **physical phone**, connect it and your computer to the same Wi-Fi, replace
+the example with your computer's Wi-Fi IPv4 address, then run:
+
+```sh
+pnpm dev:mobile -- --device phone --host 192.168.1.20
+```
+
+This selects the address the phone can reach for both API and Metro. A phone's
+`localhost` is the phone itself. Android emulator uses `10.0.2.2`; iOS simulator
+uses `127.0.0.1`. The phone option makes the development API reachable on your
+LAN; default emulator/web commands bind the Docker API to this computer only.
+
+If you prefer Metro inside Docker too, use `pnpm dev:mobile:docker`, with the same
+`--device`/`--host` options. Native compilation and the app still run outside
+Docker. Read [the mobile networking details](docs/docker-development.md#react-native-is-still-a-native-app)
+before choosing this option; host Metro is the recommended native-debugging path.
+
+The first start downloads/builds the selected images. Later starts reuse the
+cache. Commands add the requested services; they do not stop a previous stack.
+Run `pnpm docker:down` before switching if you want only the newly selected apps.
+
+### 4. Open, check and stop
+
+| Service | Address |
+| --- | --- |
+| API documentation / try requests | [localhost:3000/docs](http://localhost:3000/docs) |
+| API readiness | [localhost:3000/health](http://localhost:3000/health) |
+| Web app | [localhost:5173](http://localhost:5173) |
+| Metro | Port 8081; open the installed mobile development build |
+| PostgreSQL | `localhost:5432`, database `pos_dev`; credentials in `apps/api/.env` |
+
+```sh
+pnpm docker:status         # running containers
+pnpm docker:logs api       # recent backend logs
+pnpm docker:logs web       # recent web logs
+pnpm docker:logs mobile    # Docker Metro logs/connection URL, if selected
+pnpm docker:down           # stop containers; keep database data
+```
+
+Stop host Metro/Electron with Ctrl+C or close the app separately. Stopping Metro
+does not stop the Docker backend. The normal stop command never deletes database
+data. If an older app-local PostgreSQL stack occupies port 5432, stop it before
+starting this stack; its old volume is not automatically migrated or deleted.
+
+### What happens behind your command
+
+1. The root launcher selects the requested service and its dependencies.
+2. Docker starts PostgreSQL. On its first run, it creates a restricted application
+   database account.
+3. A short migration job creates/updates tables and applies tenant isolation and
+   append-only policies. The API starts only after this succeeds.
+4. The API becomes ready, then the selected web/Metro service or host application
+   starts. Backend-only work does not start web, mobile or Electron.
+
+Your source stays in this checkout. The relevant source folders are mounted into
+containers, so ordinary edits reload the running app. Container dependencies are
+separate from host `node_modules`. After changing dependencies or an unmounted
+configuration file, rerun your dev command to rebuild. PostgreSQL data lives in
+a persistent Docker volume, so rebuilding the API does not erase your records.
+
+Web requests beginning with `/api` go through Vite's development proxy to the
+backend. Web/desktop screens still have existing mock authentication: running
+this stack does not implement their pending real-API integration.
+
+For port changes, host API development, direct Compose commands and troubleshooting,
+see [the full Docker development guide](docs/docker-development.md).
+
 ---
 
 ## Layout
@@ -59,14 +190,8 @@ Each folder has a README with the decisions already made and the ones still
 open. Read yours before you start — some of them are load-bearing for the other
 apps (tenant isolation, integer money, the sync log).
 
-**To start your app:**
-
-```bash
-cd apps/<yours>
-pnpm init
-# add your deps, then add build / test / typecheck / dev scripts
-# to package.json so Turborepo and CI pick the app up
-```
+All four apps already have package manifests and scripts. Use the team quick-start
+commands above; do not run `pnpm init` again inside an existing app.
 
 ---
 
@@ -346,19 +471,15 @@ three people's Claude sessions drifting apart.
 
 ---
 
-## Getting started
+## Workspace commands and checks
 
-```bash
-pnpm install
-pnpm test
-```
-
-Node 22.18 or newer (`nvm use` picks it up from `.nvmrc`).
+Use the Docker quick start at the top for a complete local development stack.
+The lower-level workspace commands below run host tools only; they do not start
+PostgreSQL, apply migrations or wait for the API.
 
 ### Running just your app
 
-You do not have to run everything. The simplest way is to ignore the monorepo
-entirely and work in your own folder:
+To start only a host app when its dependencies are already running:
 
 ```bash
 cd apps/mobile
