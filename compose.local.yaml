@@ -1,0 +1,31 @@
+# Optional disposable/local development only. Default team startup uses Neon.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: pos_dev
+      POSTGRES_PASSWORD: ${POS_DB_ADMIN_PASSWORD:?Run pnpm docker:setup first}
+      POS_DB_PASSWORD: ${POS_DB_PASSWORD:?Run pnpm docker:setup first}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/10-pos-app.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d pos_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://pos_app:${POS_DB_PASSWORD:?Run local setup}@db:5432/pos_dev
+      DATABASE_URL_UNPOOLED: postgresql://pos_app:${POS_DB_PASSWORD:?Run local setup}@db:5432/pos_dev
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    environment:
+      DATABASE_PROVIDER: local
+      DATABASE_URL: postgresql://pos_app:${POS_DB_PASSWORD:?Run local setup}@db:5432/pos_dev

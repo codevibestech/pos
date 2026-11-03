@@ -10,14 +10,17 @@ member to remove a duplicate later.
 
 | Package | Owns | Consumers |
 | --- | --- | --- |
-| `@pos/ui` | Existing shared React design system and mock auth presentation | Web and desktop |
-| `@pos/contracts` | Phone/password/OTP/GSTIN/PAN validators, roles/platforms, auth and profile request/response schemas and inferred types, classification catalogs, registration consistency, item contracts, sync limits/envelopes, errors and route definitions | API, mobile, and future web/desktop |
+| `@pos/ui` | Shared React design system, workspace views and injectable UI/auth adapters | Web and desktop |
+| `@pos/contracts` | Phone/password/OTP/GSTIN/PAN validators, roles/platforms, auth/profile/invoice-settings schemas and inferred types, catalogs, invoice preference defaults/merge/terms resolution, registration consistency, item and Manage Users contracts, fixed role catalog, invitation/activity filters, sync limits/envelopes, errors and route definitions | API, mobile, and future web/desktop |
 | `@pos/domain` | Integer money/GST calculations, exact decimal-input scaling, financial-year tag and invoice-number formatting | API and all clients as needed |
 | `@pos/api-client` | Typed calls for implemented endpoints, response validation, HTTP errors and coordinated token refresh | Mobile now; web/desktop through their own storage/config adapters |
+| `@pos/payments` | Pure validated static UPI URI and actual QR SVG encoding, without provider access or payment execution | API and clients that need offline QR generation |
 
 Packages export source through their package names. Apps declare dependencies
 with `workspace:*`; `pnpm install` links them to the same source. Never copy the
-files into an app or import `apps/api` from a client. Web and desktop scaffolds from main use `@pos/ui` and mock login. They are not
+files into an app or import `apps/api` from a client. Web and desktop compose `@pos/ui` workspace views through platform-owned adapters;
+see [the shared UI guide](desktop-shared-ui.md). Their default adapters still use
+preview data and mock login. They are not
 wired to the real auth/profile API yet; adopt these packages through explicit
 platform adapters when integrating that flow. Each app must be rebuilt/released to receive a shared
 change; sharing source does not update already shipped installations.

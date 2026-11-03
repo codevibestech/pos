@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -35,14 +35,14 @@ try {
   for (const entry of journal.entries) {
     await app.query(await readFile(new URL(`../drizzle/${entry.tag}.sql`, import.meta.url), "utf8"));
   }
-  for (const name of ["0001_rls_and_append_only.sql", "0002_auth_system_tables.sql"]) {
+  for (const name of (await readdir(new URL("../drizzle/manual/", import.meta.url))).filter(name => name.endsWith(".sql")).sort()) {
     await app.query(await readFile(new URL(`../drizzle/manual/${name}`, import.meta.url), "utf8"));
   }
   await app.end(); app = undefined;
   await admin.end(); admin = undefined;
   console.log("Testing against disposable PostgreSQL with a non-superuser, non-bypass-RLS application role.");
   const status = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--test", "src/modules/auth/auth.integration.test.ts", "src/modules/auth/otp.integration.test.ts", "src/modules/businesses/businesses.integration.test.ts", "src/db/tenant.test.ts"], {
+    const child = spawn(process.execPath, ["--test", "src/modules/auth/auth.integration.test.ts", "src/modules/auth/otp.integration.test.ts", "src/modules/businesses/businesses.integration.test.ts", "src/modules/invoice-settings/invoice-settings.integration.test.ts", "src/modules/bank-accounts/bank-accounts.integration.test.ts", "src/modules/manage-users/manage-users.integration.test.ts", "src/db/tenant.test.ts"], {
       cwd, stdio: "inherit", env: { ...process.env, NODE_ENV: "test", AUTH_METHOD: "password",
         DATABASE_URL: databaseUrl, AUTH_TEST_DATABASE_URL: databaseUrl, JWT_SECRET: randomBytes(32).toString("hex") },
     });

@@ -16,19 +16,84 @@
 - Business Settings media assets are placeholders for now. AWS S3 implementation
   is deferred by the user: do not add storage credentials, upload endpoints,
   buckets, presigned URLs or pretend placeholder media was uploaded.
-- Invoice Settings investigation and implementation are paused at the user's
-  request on 2026-10-29 until they activate a paid myBillBook subscription and
-  resume the task. Preserve `docs/investigations/invoice-settings/`; no Invoice
-  Settings API has been implemented. On resumption, recheck the account's actual
-  entitlements, capture the missing behavior, then build the module.
+- The user resumed Invoice Settings investigation on 2026-11-02 after reporting
+  a premium myBillBook account. A fresh selected-business save/restore capture
+  succeeded; findings are consolidated in `docs/invoice-settings.md`.
+  This verifies the tested display-setting writes, not every plan/role/feature.
+  Invoice Settings GET/PATCH, shared catalogs/contracts/client, mutation replay
+  and atomic sync are implemented; see `docs/invoice-settings.md` and its retained field mappings. This is preference persistence, not completed
+  invoice rendering/full bank ledger/AI/printing. Preserve the findings and their
+  limitations; the UI automatically materialized qty/rate column defaults. Temporary
+  analysis artifacts follow the cleanup policy below.
 - Development authentication is phone + password, as explicitly chosen by the
   user on 2026-10-29. Production may later choose password or OTP; see
   `docs/auth-development.md` for the implemented contract and limitations.
 - Extend the existing implementation module by module. Check what exists before
   scaffolding, replacing a stack, or describing a module as unimplemented.
+- The user selected shared Neon for the backend database on 2026-11-03.
+  `docs/neon-development.md` is the canonical setup guide. Default Compose starts
+  migrations/API without a local DB. Preserve mobile offline SQLite. Keep pg and
+  Drizzle, pooled runtime URLs and direct migration URLs. Never use the Neon owner
+  role as the API: both migrations and startup reject superuser/BYPASSRLS roles.
+  Root `.env.local` is the authorized, ignored CLI provisioning exception to the
+  root-env rule; API/runtime secrets still belong only in `apps/api/.env`.
+  Test destructive fixtures on disposable databases/branches, never shared
+  production. Do not invite teammates without explicit recipient authorization.
+- The single backlog for **every current and future module** is
+  `docs/settings-backlog.md`. Read it before module work; add a section for each
+  new module and update its items before finishing. Record unfinished features,
+  dependencies, deferred work, bugs and unverified reference behavior there.
+  Keep stable IDs and statuses; do not create separate module TODO/backlog files.
+- Current user direction (2026-11-03): implement Manage Users APIs now and defer
+  detailed cross-module permissions. Fourteen shared-contract/client/OpenAPI
+  operations are implemented; see docs/manage-users.md and USERS-01..13.
+  Management reads/writes are current-owner only except own membership and
+  matching-account invitation acceptance. Protected owner cannot be assigned,
+  edited or revoked here. Role labels are stored but do not enforce detailed
+  item/report/sync visibility yet. Preserve the user-requested deferral.
+  Manual invitation capability delivery only; no SMS/email/CA reports or seat
+  enforcement. Production enrollment remains the existing auth dependency.
+  Online middleware resolves live membership/current role/session epoch;
+  revocation prevents old access/refresh sessions from reviving after re-add.
+  New tenant tables have FORCE RLS, immutable management audit and sanitized
+  sync invalidations. Apply generated0007 and manual0003 before starting the API.
+  Read research with REA is complete; reference successful writes/other-role
+  enforcement remain unverified. Preserve the original user-supplied private HAR.
 - REA is for investigating supplied myBillBook artifacts and runtime evidence.
   Use ordinary source tools for this repository. Distinguish observed reference-app
   behavior from inferred behavior and our proposed implementation.
+
+## Investigation notes and cleanup
+
+The user's standing instruction is to remove temporary analysis documents and
+captures after their useful findings have been recorded. Apply this to every
+future module and investigation, not just settings.
+
+- Use ignored, task-specific scratch directories inside this repository for
+  working notes, raw captures, intermediate screenshots, one-off scripts and logs.
+  Never commit raw credentials, cookies, personal data or unredacted traffic.
+- Before cleanup, move remaining work, decisions, verified facts, limitations and
+  necessary provenance into `docs/settings-backlog.md`. Keep finalized endpoint,
+  request/response and integration documentation in the relevant API guide.
+  Preserve useful conclusions; do not leave them only in disposable notes.
+- Keep documentation small: one current API/integration guide per implemented
+  module, practical setup guides and the single backlog. Update those rather than
+  creating per-pass reports, duplicate coverage ledgers, status inventories or
+  permanent REA/export manifests. Useful future reference facts belong in the
+  module guide; unfinished work belongs in the backlog. The user explicitly
+  requested removal of redundant documents on 2026-11-03.
+- Before ending the task, delete the task's temporary notes/reports, raw captures,
+  duplicate analysis documents, scratch scripts, intermediate screenshots and logs.
+  Check that cleanup does not leave broken references. Do not keep an artifact
+  merely because an AI produced it or it might be convenient later.
+- Retain application code, tests, migrations, canonical API/user guides and explicit
+  user deliverables. Retain original user-supplied material unless deletion was
+  requested. When revisiting older investigation records, consolidate their useful
+  findings before removing superseded analysis and update all references. Do not
+  bulk-delete unrelated records or another team member's work.
+- If temporary evidence is deleted, state that fact with any retained provenance;
+  an Evidence ID or digest alone does not mean the original capture is still
+  available or that an unverified behavior has been proved.
 
 ## Mandatory shared-first workflow for every AI agent
 
@@ -43,6 +108,8 @@ to another team member. Infer public types from shared schemas.
 - `@pos/domain`: integer calculations, exact input scaling and domain formatting.
 - `@pos/api-client`: typed HTTP calls and refresh coordination; platform adapters
   inject public configuration and secure storage.
+- `@pos/payments`: portable static UPI URI and QR encoding with shared input
+  validation; no payment execution, provider/network access or ownership claims.
 - App-specific database/security/native/UI implementations remain in apps. Never
   share secrets or server/native imports into browser/mobile code.
 - Routine shared extraction/reuse within an authorized task is pre-authorized;
@@ -84,6 +151,14 @@ source as work changes; older README sections contradict newer code.
   catalogs, owner writes, actor-bound mutation replay, version checks and atomic
   business sync events. See `docs/business-profile.md` for the contract/backfill.
 - `apps/api/src/modules/sync`: cursor-based pull exists; push is explicitly absent.
+- `apps/api/src/modules/invoice-settings`: tenant GET/PATCH with logical version-0
+  defaults, owner writes, actor-bound replay, full settings sync events and FORCE
+  RLS. Bank/QR selectors now validate active tenant-owned accounts; signature
+  assets remain null and rendering/media/AI capabilities stay disabled.
+- `apps/api/src/modules/bank-accounts`: metadata CRUD, archive/restore, optional
+  immutable signed opening entries, owner writes, replay and atomic sync. Local
+  UPI QR generation is unverified payment identity, not bank verification or a
+  payment provider. See `docs/bank-accounts.md` for restrictions and evidence gaps.
 - `apps/api/src/http/openapi.ts`: generated OpenAPI and development Swagger UI.
 - `apps/mobile`: Expo SDK 57 / React Native, SQLite migrations, SecureStore tokens,
   login screen, API refresh/retry client, and QuickBill calculation demo. Expo is
@@ -100,7 +175,9 @@ source as work changes; older README sections contradict newer code.
   platform storage/URL adapters and tested against the API.
 - `apps/web`, `apps/desktop`, and `packages/ui` were added on main by teammates
   after the initial backend review and incorporated while preparing this PR.
-  They have working UI scaffolds and shared mock auth; they are not yet connected
+  Workspace/settings/party/report views now live in @pos/ui with app-owned route
+  wrappers and WorkspaceUIProvider adapters (docs/desktop-shared-ui.md). Defaults
+  still use preview data/shared mock auth; they are not yet connected
   to the new auth/profile API. Web's legacy decimal tax helper and offline invoice
   queue conflict with root target rules and need a separate integration decision.
   Preserve teammate work; do not silently map mock UI roles to API permissions.
@@ -124,8 +201,13 @@ manual SQL; skipped database tests do not verify deployed tenant isolation.
 
 Auth now has a Docker-based disposable PostgreSQL integration suite using a
 non-superuser, non-bypass-RLS role. `pnpm --filter api test:integration` applies
-all generated migrations and both manual SQL files to an isolated database,
+all generated migrations and sorted manual SQL files to an isolated database,
 runs auth/onboarding/refresh/OTP and tenant tests, and removes its container.
-Ordinary tests skip database cases unless explicitly configured. Existing
-development databases still need pending migrations through 0004 applied. Profile
-integration cases run in the same disposable database suite.
+Ordinary tests skip database cases unless explicitly configured. Migrations through
+0007 and all three manual security migrations are applied to the requested Neon
+production branch. Other databases must still be checked separately. All 87 auth,
+profile, invoice, bank, Manage Users and tenant integration tests passed with zero
+skips on disposable local PostgreSQL and an isolated Neon verification clone on
+2026-11-03. The clone was deleted after verification. Shared Neon checks pass with
+TLS, restricted pos_app and sixteen FORCE-RLS tables. All eighteen Turbo checks,
+shared boundaries and all four builds pass. See docs/manage-users.md.

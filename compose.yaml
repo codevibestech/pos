@@ -2,45 +2,27 @@ name: pos-dev
 
 # Run through the root pnpm commands or use:
 # docker compose --env-file apps/api/.env up -d --build api
+# Default database: shared Neon. Local PostgreSQL is an explicit optional override.
 # Secrets are selected explicitly; client containers never load the API env file.
 x-api-build: &api-build
   context: .
   dockerfile: docker/Dockerfile.dev
   target: api
-x-database-url: &database-url postgresql://pos_app:${POS_DB_PASSWORD:?Run pnpm docker:setup first}@db:5432/pos_dev
+x-database-url: &database-url ${DATABASE_URL:?Configure apps/api/.env with restricted Neon credentials}
 x-domain-source: &domain-source ./packages/domain/src:/workspace/packages/domain/src:ro
 x-contracts-source: &contracts-source ./packages/contracts/src:/workspace/packages/contracts/src:ro
 x-client-source: &client-source ./packages/api-client/src:/workspace/packages/api-client/src:ro
+x-payments-source: &payments-source ./packages/payments/src:/workspace/packages/payments/src:ro
 x-ui-source: &ui-source ./packages/ui/src:/workspace/packages/ui/src:ro
 
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_DB: pos_dev
-      POSTGRES_PASSWORD: ${POS_DB_ADMIN_PASSWORD:?Run pnpm docker:setup first}
-      POS_DB_PASSWORD: ${POS_DB_PASSWORD:?Run pnpm docker:setup first}
-    ports:
-      - "127.0.0.1:${DB_PORT:-5432}:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/10-pos-app.sql:ro
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d pos_dev"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-
   migrate:
     build: *api-build
     init: true
     environment:
       DATABASE_URL: *database-url
+      DATABASE_URL_UNPOOLED: ${DATABASE_URL_UNPOOLED:?Configure the direct Neon migration URL}
     command: [node, scripts/db-migrate.mjs]
-    depends_on:
-      db:
-        condition: service_healthy
     volumes:
       - ./apps/api/drizzle:/workspace/apps/api/drizzle:ro
       - ./apps/api/scripts:/workspace/apps/api/scripts:ro
@@ -52,6 +34,7 @@ services:
       NODE_ENV: development
       PORT: 3000
       DATABASE_URL: *database-url
+      DATABASE_PROVIDER: ${DATABASE_PROVIDER:-neon}
       JWT_SECRET: ${JWT_SECRET:?Run pnpm docker:setup first}
       AUTH_METHOD: ${AUTH_METHOD:-password}
     ports:
@@ -63,6 +46,7 @@ services:
       - ./apps/api/src:/workspace/apps/api/src:ro
       - *domain-source
       - *contracts-source
+      - *payments-source
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
       interval: 3s

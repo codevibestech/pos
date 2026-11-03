@@ -1,8 +1,7 @@
 # Business Profile API
 
 Implemented 2026-10-29. Portable contracts/rules/catalogs live in
-`packages/contracts`; server adapters live in `apps/api`. This is the POS contract, informed by the
-[reference investigation](investigations/business-settings/network-findings.md).
+`packages/contracts`; server adapters live in `apps/api`. This is the POS contract; the reference findings are summarized below.
 It does not duplicate myBillBook's broad settings PUT.
 
 ## Routes and access
@@ -10,15 +9,15 @@ It does not duplicate myBillBook's broad settings PUT.
 | Route | Access | Result |
 | --- | --- | --- |
 | GET `/businesses/catalogs` | Any authenticated account, including one without a business | `{ version, businessTypes, industryTypes, registrationTypes }` |
-| GET `/businesses/current` | Selected-business owner, manager or staff token | `{ business }` |
+| GET `/businesses/current` | Any active selected-business membership | `{ business }` |
 | PATCH `/businesses/current` | Selected-business owner token | `{ business }` |
 
 All routes return `Cache-Control: no-store`. The selected business and actor come
 from verified token claims. Body/query IDs cannot select another tenant; unknown
 query fields and patch fields are rejected. `x-business-id` has no authority.
-The existing access-token policy applies: role/membership changes take effect
-when access expires/refreshed; refresh checks current membership. This module
-does not add immediate token revocation or a new permission matrix.
+Online authentication now checks the current membership, role and session version.
+Revocation takes effect on the next online request and old sessions remain invalid
+after re-add. Granular permissions remain deferred; see [Manage Users](manage-users.md).
 
 `POST /account/businesses`, `/account/me`, login, refresh and business switching
 keep their existing request/response shapes. A new minimal profile starts at
@@ -144,7 +143,8 @@ New clients should always use GET current for initial profile state; a historic
 sync cursor alone cannot supply a profile that has never been published. Mobile
 and Windows still need local profile storage and adapters for the new business
 entity. This backend delivery does not implement their profile screens or sync
-loops. No existing development/production database was selected or migrated here.
+loops. Normal setup applies the migrations; shared Neon is configured as described in
+[the setup guide](neon-development.md).
 
 ## Verification and remaining scope
 
@@ -155,9 +155,10 @@ initial publication, legacy backfill and versions beyond the former smallint
 range. Schema tests cover catalog IDs, field bounds, clearing and normalization.
 OpenAPI uses the same request/response schemas as the implementation.
 
-Deferred: signature/logo assets, TDS/TCS calculations, e-invoicing, staff grants,
-subscription rules, financial-year closing, Tally export, bank/payment workflows
-and destructive business operations. Reference validation cases and platform
+Deferred profile-adjacent work: real signature/logo assets, TDS/TCS calculations,
+e-invoicing, subscription rules, financial-year closing, Tally export and business
+deletion. Manage Users and bank metadata/QR APIs are now implemented in their own
+modules; granular staff permissions and the complete bank ledger remain open. Reference validation cases and platform
 parity remain investigation gaps.
 
 ## Common imports
@@ -178,6 +179,31 @@ They should consume the existing shared contracts/client methods. Media assets
 (business logo and signature) remain dummy UI placeholders until AWS S3 is
 implemented in a later task. The current API does not claim to upload/store media;
 do not persist invented S3 URLs or add credentials in clients. Dummy previews do
-not require an upload service. Terms and signature presentation preferences remain
-backend gaps to settle alongside the document settings contract; UI ownership
-does not imply those fields already exist in the profile API.
+not require an upload service. Terms and signature presentation preferences use [Invoice Settings](invoice-settings.md);
+they are not fields in the profile PATCH. Actual signature assets remain deferred.
+
+## Reference findings retained for future work
+
+myBillBook web9.25.1,2026-10-29: a controlled City edit, save, restore and reload
+confirmed GET `/api/web/companies` and PUT `/api/web/companies/{id}`. Both PUTs
+returned200 even though the user reported an expired plan. Only City persistence
+was verified; server validation, conditional GST fields, other roles/plans and
+Android/Windows behavior remain open in BIZ-01 and VERIFY-01/05.
+
+The reference PUT carries `id,name,gst_number,address,business_type,industry_type,
+mobile_number,pan_number,company_settings,email,incorporation_type,user_id`.
+Address has street_address/state/city/pincode; pincode was numeric in that sample.
+POS deliberately uses text pincodes and a bounded profile PATCH. The City save
+also automatically changed godown_enabled_date: restoration confirmed City,
+not byte-for-byte rollback of all metadata. No fiscal/user/financial-year/deletion
+operation was performed. Profile catalogs expose POS-owned IDs rather than
+claiming unverified reference wire enums.
+
+The company list includes profile/settings plus role, permissions,
+disabled_via_subscription and feature_limits. Broader settings groups include
+item,party,loyalty,invoice,online_store,reports,print,mbb_pay,serialisation,cpp,
+barcode. Their presence is not permission enforcement or a finished module.
+TDS/TCS, e-invoicing, Close Financial Year, Tally export and Delete Business were
+visible; do not add them to an unrestricted settings bag. Generated recordings,
+REA summaries and superseded design reports were deleted after these findings
+and the backlog were consolidated.

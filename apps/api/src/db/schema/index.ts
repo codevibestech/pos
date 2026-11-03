@@ -5,3 +5,6 @@ export * from "./items.ts";
 export * from "./invoices.ts";
 export * from "./ledger.ts";
 export * from "./sync.ts";
+export * from "./invoice-settings.ts";
+export * from "./bank-accounts.ts";
+export * from "./manage-users.ts";

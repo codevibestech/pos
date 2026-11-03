@@ -4,27 +4,28 @@ Express 5 · Drizzle · PostgreSQL
 
 ## Setup
 
-Recommended: from the repo root run `pnpm docker:setup`, then
-`pnpm dev:backend`. Root Compose starts PostgreSQL with a non-superuser app role,
-applies generated migrations and manual security SQL, and starts the API on port
-3000. See [Docker development](../../docs/docker-development.md).
+From the repo root run `pnpm docker:setup`, configure the restricted Neon URLs
+in `apps/api/.env`, then `pnpm dev:backend`. Root Compose applies generated and
+manual migrations to shared Neon and starts only the API on port 3000. It starts
+no local PostgreSQL. See [Neon setup](../../docs/neon-development.md) for initial
+provisioning and teammate credentials, and
+[Docker development](../../docs/docker-development.md) for selectable app stacks.
 
-The older app-local Compose below is retained for existing developers/volumes.
-It creates a superuser; do not use that connection to verify RLS isolation.
-Prefer the root setup for new environments.
+For host-only development, after the env is configured, from the repo root:
 
 ```bash
-cp .env.example .env                      # then set JWT_SECRET
-docker compose up -d                      # local Postgres on :5432
-pnpm db:migrate                           # create tables
-psql "$DATABASE_URL" -f drizzle/manual/0001_rls_and_append_only.sql
-psql "$DATABASE_URL" -f drizzle/manual/0002_auth_system_tables.sql
-pnpm dev
+pnpm --filter api db:prepare
+pnpm neon:check
+pnpm --filter api dev
 ```
 
-The manual SQL is a separate step because drizzle-kit does not manage RLS
-policies or triggers. **Run it.** Without it there is no tenant isolation and
-no append-only enforcement.
+`db:prepare` applies both generated migrations and journaled manual security SQL
+using the direct connection and a session lock. Runtime uses the pooled URL;
+startup and migrations reject superuser/BYPASSRLS roles. Never use the Neon owner
+URL as runtime credentials. Root CLI provisioning env is not an API env source.
+For optional local PostgreSQL use the explicit root `compose.local.yaml` workflow
+in the Neon guide. The legacy app-local Compose file is not the default and its
+superuser credentials cannot pass API startup checks.
 
 ## Structure
 
@@ -169,3 +170,15 @@ financial formatting/calculations live in `@pos/domain`. `@pos/api-client` is us
 as a dev dependency to verify real client/API compatibility. See
 [shared-code policy](../../docs/shared-code.md); every AI must search common code
 before writing a local rule. `pnpm check:shared` runs in CI.
+
+## Manage Users
+
+Fourteen backend operations now cover memberships, assigned roles, manual
+invitations/acceptance/resend/cancel, edit/revoke/re-add and immutable management
+activity. See [payloads, endpoints and integration](../../docs/manage-users.md).
+The guide includes an [existing-screen integration map](../../docs/manage-users.md#frontend-integration-with-the-existing-ui), role label/ID mapping, pending invitation behavior and unsupported preview controls.
+All43 registered API operations are covered by Swagger, including all14 in Manage Users.
+User management is owner-only; the user deferred detailed cross-module permissions.
+Apply generated0007 plus manual0003 using the normal db:prepare/Docker flow.
+Automated notifications, subscription limits, CA report delivery and client UI
+integration remain in the single backlog.

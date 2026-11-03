@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { parseEnv } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const apiEnv = new URL('../apps/api/.env', import.meta.url);
@@ -18,21 +19,23 @@ if (!allowed.has(action)) {
 async function setup() {
   if (!existsSync(apiEnv)) {
     const template = await readFile(new URL('../apps/api/.env.example', import.meta.url), 'utf8');
-    const appPassword = randomBytes(24).toString('hex');
-    const text = template
-      .replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=postgresql://pos_app:${appPassword}@localhost:5432/pos_dev`)
-      .replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${randomBytes(32).toString('hex')}`);
-    await writeFile(apiEnv, text + `\n# Local Docker database credentials; never ship to clients.\nPOS_DB_PASSWORD=${appPassword}\nPOS_DB_ADMIN_PASSWORD=${randomBytes(24).toString('hex')}\n`, { flag: 'wx', mode: 0o600 });
-    console.log('Created apps/api/.env with unique local credentials.');
-  } else {
-    // Preserve an existing host/remote database configuration. Docker uses its
-    // own URL assembled in Compose; only missing Docker passwords are added.
+    const text = template.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${randomBytes(32).toString('hex')}`);
+    await writeFile(apiEnv, text, { flag: 'wx', mode: 0o600 });
+    console.log('Created apps/api/.env. Configure its Neon URLs before starting the API.');
+  }
+  if (process.env.DATABASE_PROVIDER === 'local') {
     let text = await readFile(apiEnv, 'utf8');
+    const passwords = {};
     for (const key of ['POS_DB_PASSWORD', 'POS_DB_ADMIN_PASSWORD']) {
-      if (!new RegExp(`^${key}=`, 'm').test(text)) text += `\n${key}=${randomBytes(24).toString('hex')}\n`;
+      passwords[key] = parseEnv(text)[key] || randomBytes(24).toString('hex');
+      if (new RegExp(`^${key}=`, 'm').test(text)) text = text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${passwords[key]}`);
+      else text += `\n${key}=${passwords[key]}\n`;
+    }
+    const local = `postgresql://pos_app:${passwords.POS_DB_PASSWORD}@localhost:5432/pos_dev`;
+    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'local', DATABASE_URL: local, DATABASE_URL_UNPOOLED: local })) {
+      text = new RegExp(`^${key}=.*$`, 'm').test(text) ? text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`) : text + `\n${key}=${value}\n`;
     }
     await writeFile(apiEnv, text, { mode: 0o600 });
-    console.log('Preserved existing API configuration; ensured local Docker credentials exist.');
   }
   for (const app of ['mobile', 'web', 'desktop']) {
     const destination = new URL(`../apps/${app}/.env`, import.meta.url);
@@ -94,7 +97,17 @@ try {
     process.exit(0);
   }
   if (!existsSync(apiEnv)) throw new Error('Run pnpm docker:setup first.');
-  const compose = ['compose', '--env-file', 'apps/api/.env', '-f', 'compose.yaml'];
+  const configured = parseEnv(await readFile(apiEnv, 'utf8'));
+  const provider = process.env.DATABASE_PROVIDER ?? configured.DATABASE_PROVIDER ?? 'neon';
+  if (!['neon','local'].includes(provider)) throw new Error('DATABASE_PROVIDER must be neon or local');
+  if (action === 'db' && provider === 'neon') throw new Error('Neon is selected; no local database is needed. Use pnpm dev:backend.');
+  if (!['down','status','logs'].includes(action) && provider === 'neon') {
+    for (const key of ['DATABASE_URL','DATABASE_URL_UNPOOLED']) {
+      const value = process.env[key] ?? configured[key];
+      if (!value || !new URL(value).hostname.endsWith('.neon.tech')) throw new Error('Configure restricted Neon URLs with pnpm neon:configure first.');
+    }
+  }
+  const compose = ['compose', '--env-file', 'apps/api/.env', '-f', 'compose.yaml', ...(provider === 'local' ? ['-f','compose.local.yaml'] : [])];
   if (['down', 'status', 'logs'].includes(action)) {
     if (action !== 'logs' && args.length) throw new Error('Unexpected arguments');
     await run('docker', [...compose, '--profile', '*', action === 'status' ? 'ps' : action,
@@ -113,7 +126,8 @@ try {
     const service = action === 'web' ? 'web' : action === 'mobile:docker' ? 'mobile' : action === 'db' ? 'db' : 'api';
     await run('docker', [...compose, 'up', '-d', '--build', '--wait', service], env);
     if (action === 'db') console.log(`PostgreSQL only: localhost:${env.DB_PORT ?? '5432'}. Run the migration command before starting a host API.`);
-    else console.log(`Backend: http://${mobile?.host ?? 'localhost'}:${env.API_PORT ?? '3000'} (docs at /docs).`);
+    else console.log(`Database: ${provider === 'neon' ? 'shared Neon (no local PostgreSQL)' : 'local PostgreSQL'}.`);
+    if (action !== 'db') console.log(`Backend: http://${mobile?.host ?? 'localhost'}:${env.API_PORT ?? '3000'} (docs at /docs).`);
     if (action === 'web') console.log(`Web: http://localhost:${env.WEB_PORT ?? '5173'} (API requests use /api).`);
     if (action === 'mobile:docker') console.log('Metro: port 8081. Open the installed development build; use pnpm docker:logs mobile for the connection URL. Native compilation/emulators run on your host.');
     if (action === 'mobile') {

@@ -5,8 +5,10 @@ import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 
-if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const migrationUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+if (!migrationUrl) throw new Error('DATABASE_URL_UNPOOLED or DATABASE_URL is required');
+if (new URL(migrationUrl).hostname.includes('-pooler.')) throw new Error('Migrations require the direct DATABASE_URL_UNPOOLED connection');
+const client = new pg.Client({ connectionString: migrationUrl, enableChannelBinding: true });
 const directory = fileURLToPath(new URL('../drizzle/', import.meta.url));
 await client.connect();
 try {

@@ -53,7 +53,7 @@ export const accountContextResponseSchema = z.object({
   role: roleSchema.nullable(), deviceId: z.string().uuid().nullable(),
 });
 // Decoded shape only. Signature, expiry, issuer and audience verification stay server-side.
-const claimIdentity = z.object({ sub: z.string().min(1), did: z.string().nullable() });
+const claimIdentity = z.object({ sub: z.string().min(1), did: z.string().nullable(), mv: z.number().int().positive().optional() });
 export const accessClaimsSchema = z.union([
   claimIdentity.extend({ biz: z.null(), role: z.null() }),
   claimIdentity.extend({ biz: z.string().min(1), role: roleSchema }),

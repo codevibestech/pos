@@ -6,6 +6,16 @@ import {
   requestOtpSchema, sessionResponseSchema, switchBusinessSchema, verifyOtpSchema,
   type CreateBusinessInput, type CreateItemRequest, type LoginInput, type PatchBusinessInput,
   type RegisterInput, type SwitchBusinessInput, type UpdateItemInput, type VerifyOtpInput, updateItemSchema,
+  invoiceSettingsResponseSchema, invoiceSettingsCatalogsSchema, patchInvoiceSettingsSchema, type PatchInvoiceSettingsInput,
+  bankAccountPath, bankAccountsQuerySchema, bankAccountsResponseSchema, bankAccountResponseSchema,
+  createBankAccountSchema, patchBankAccountSchema, archiveBankAccountSchema, paymentQrResponseSchema,
+  type BankAccountsQuery, type CreateBankAccountInput, type PatchBankAccountInput, type ArchiveBankAccountInput,
+  userManagementPath, acceptInvitationPath, membersQuerySchema, invitationsQuerySchema, userActivitiesQuerySchema, userActivityFiltersSchema,
+  memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
+  userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
+  createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema,
+  type MembersQuery, type InvitationsQuery, type UserActivitiesQuery, type UserActivityFilters,
+  type CreateUserInvitationInput, type PatchMemberInput, type MemberMutationInput, type AcceptUserInvitationInput,
 } from "@pos/contracts";
 
 export interface TokenStorage {
@@ -105,6 +115,39 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       catalogs: () => api(apiPath(apiRoutes.businesses, "catalogs"), { responseSchema: businessCatalogsResponseSchema }),
       patch: (input: PatchBusinessInput) => jsonRequest(apiPath(apiRoutes.businesses, "current"), "PATCH", patchBusinessSchema.parse(input), businessProfileResponseSchema),
     },
+    invoiceSettings: {
+      current: () => api(apiPath(apiRoutes.businesses, "invoiceSettings"), { responseSchema: invoiceSettingsResponseSchema }),
+      catalogs: () => api(apiPath(apiRoutes.businesses, "invoiceSettingsCatalogs"), { responseSchema: invoiceSettingsCatalogsSchema }),
+      patch: (input: PatchInvoiceSettingsInput) => jsonRequest(apiPath(apiRoutes.businesses, "invoiceSettings"), "PATCH", patchInvoiceSettingsSchema.parse(input), invoiceSettingsResponseSchema),
+    },
+    bankAccounts: {
+      list: (input: BankAccountsQuery = {}) => {
+        const query = bankAccountsQuerySchema.parse(input);
+        return api(apiPath(apiRoutes.bankAccounts, "collection") + (query.includeArchived === undefined ? "" : `?includeArchived=${query.includeArchived}`), { responseSchema: bankAccountsResponseSchema });
+      },
+      get: (id: string) => api(bankAccountPath(id), { responseSchema: bankAccountResponseSchema }),
+      create: (input: CreateBankAccountInput) => jsonRequest(apiPath(apiRoutes.bankAccounts, "collection"), "POST", createBankAccountSchema.parse(input), bankAccountResponseSchema),
+      patch: (id: string, input: PatchBankAccountInput) => jsonRequest(bankAccountPath(id), "PATCH", patchBankAccountSchema.parse(input), bankAccountResponseSchema),
+      archive: (id: string, input: ArchiveBankAccountInput) => jsonRequest(bankAccountPath(id, "archive"), "POST", archiveBankAccountSchema.parse(input), bankAccountResponseSchema),
+      restore: (id: string, input: ArchiveBankAccountInput) => jsonRequest(bankAccountPath(id, "restore"), "POST", archiveBankAccountSchema.parse(input), bankAccountResponseSchema),
+      paymentQr: (id: string) => api(bankAccountPath(id, "paymentQr"), { responseSchema: paymentQrResponseSchema }),
+    },
+    manageUsers: {
+      self: () => api(userManagementPath("self"), { responseSchema: memberResponseSchema }),
+      list: (input: MembersQuery = {}) => api(userManagementPath("users") + queryString(membersQuerySchema.parse(input)), { responseSchema: membersResponseSchema }),
+      get: (id: string) => api(userManagementPath("member", id), { responseSchema: memberResponseSchema }),
+      roles: () => api(userManagementPath("roles"), { responseSchema: userRolesResponseSchema }),
+      summary: () => api(userManagementPath("summary"), { responseSchema: userManagementSummarySchema }),
+      patch: (id: string, input: PatchMemberInput) => jsonRequest(userManagementPath("member", id), "PATCH", patchMemberSchema.parse(input), memberResponseSchema),
+      revoke: (id: string, input: MemberMutationInput) => jsonRequest(userManagementPath("revoke", id), "POST", memberMutationSchema.parse(input), memberResponseSchema),
+      invitations: (input: InvitationsQuery = {}) => api(userManagementPath("invitations") + queryString(invitationsQuerySchema.parse(input)), { responseSchema: invitationsResponseSchema }),
+      invite: (input: CreateUserInvitationInput) => jsonRequest(userManagementPath("invitations"), "POST", createUserInvitationSchema.parse(input), invitationDeliveryResponseSchema),
+      resend: (id: string, input: MemberMutationInput) => jsonRequest(userManagementPath("resend", id), "POST", memberMutationSchema.parse(input), invitationDeliveryResponseSchema),
+      cancel: (id: string, input: MemberMutationInput) => jsonRequest(userManagementPath("cancel", id), "POST", memberMutationSchema.parse(input), invitationResponseSchema),
+      accept: (id: string, input: AcceptUserInvitationInput) => jsonRequest(acceptInvitationPath(id), "POST", acceptUserInvitationSchema.parse(input), acceptUserInvitationResponseSchema),
+      activities: (input: UserActivitiesQuery = {}) => api(userManagementPath("activities") + queryString(userActivitiesQuerySchema.parse(input)), { responseSchema: userActivitiesResponseSchema }),
+      activityStats: (input: UserActivityFilters = {}) => api(userManagementPath("activityStats") + queryString(userActivityFiltersSchema.parse(input)), { responseSchema: userActivityStatsResponseSchema }),
+    },
     items: {
       list: () => api(apiPath(apiRoutes.items, "collection"), { responseSchema: itemsResponseSchema }),
       create: (input: CreateItemRequest) => jsonRequest(apiPath(apiRoutes.items, "collection"), "POST", createItemSchema.parse(input), itemResponseSchema),
@@ -118,4 +161,10 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       },
     },
   };
+}
+
+function queryString(input: Record<string, unknown>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) if (value !== undefined) query.set(key, String(value));
+  return query.size ? `?${query}` : "";
 }

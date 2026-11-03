@@ -11,6 +11,7 @@ COPY apps/desktop/package.json apps/desktop/package.json
 COPY packages/domain/package.json packages/domain/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/payments/package.json packages/payments/package.json
 COPY packages/ui/package.json packages/ui/package.json
 
 FROM base AS api
@@ -20,6 +21,7 @@ COPY --chown=node:node tsconfig.base.json ./
 COPY --chown=node:node packages/domain packages/domain
 COPY --chown=node:node packages/contracts packages/contracts
 COPY --chown=node:node packages/api-client packages/api-client
+COPY --chown=node:node packages/payments packages/payments
 COPY --chown=node:node apps/api apps/api
 USER node
 WORKDIR /workspace/apps/api

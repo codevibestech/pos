@@ -52,8 +52,19 @@ test("business profiles over HTTP with real PostgreSQL and FORCE RLS", { skip: !
     assert.deepEqual(Object.keys(created.data.business).sort(), ["id", "name", "role"]);
   }
   await pool.query("insert into memberships(id,user_id,business_id,role) values($1,$2,$3,'owner')", [uuidv7(), secondOwner.userId, a]);
-  const token = async (id: string, role: "owner" | "manager" | "staff" = "owner", user = account.userId) =>
-    signAccessToken({ sub: user, biz: id, role, did: null });
+  const roleUsers = new Map<string, string>();
+  const token = async (id: string, role: "owner" | "manager" | "staff" = "owner", user = account.userId) => {
+    if (role !== "owner" && user === account.userId) {
+      const key = `${id}:${role}`;
+      if (!roleUsers.has(key)) {
+        const member = await register();
+        await pool.query("insert into memberships(id,user_id,business_id,role) values($1,$2,$3,$4)", [uuidv7(), member.userId, id, role]);
+        roleUsers.set(key, member.userId);
+      }
+      user = roleUsers.get(key)!;
+    }
+    return signAccessToken({ sub: user, biz: id, role, did: null });
+  };
   const ownerA = await token(a); const ownerB = await token(b);
   const current = async (auth = ownerA) => {
     const result = await call("/businesses/current", auth); assert.equal(result.status, 200);
@@ -205,6 +216,7 @@ test("business profiles over HTTP with real PostgreSQL and FORCE RLS", { skip: !
       await tx.insert(businesses).values({ id: legacy, name: "Legacy profile", stateCode: 29, gstin: "29abcde1234f1z5", version: 40_000 });
       await tx.delete(syncCounters).where(eq(syncCounters.businessId, legacy));
     });
+    await pool.query("insert into memberships(id,user_id,business_id,role) values($1,$2,$3,'owner')", [uuidv7(), account.userId, legacy]);
     const initial = await current(legacyToken); assert.equal(initial.gstRegistered, null);
     assert.equal(initial.updatedByUserId, null); assert.equal(initial.gstin, "29abcde1234f1z5");
     const results = await Promise.all([publishLegacyBusinessProfile(legacy), publishLegacyBusinessProfile(legacy)]);
