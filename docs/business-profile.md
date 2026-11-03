@@ -130,7 +130,7 @@ creation paths did not publish profiles. After migration, publish each known
 legacy business explicitly, from `apps/api`, using the intended environment:
 
 ```bash
-node --env-file=.env scripts/backfill-business-profiles.mjs <business-uuid> [<another-business-uuid> ...]
+node ../../scripts/with-env.mjs api node scripts/backfill-business-profiles.mjs <business-uuid> [<another-business-uuid> ...]
 ```
 
 The script uses the normal tenant transaction and business lock. It initializes

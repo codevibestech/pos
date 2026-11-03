@@ -1,14 +1,14 @@
 name: pos-dev
 
 # Run through the root pnpm commands or use:
-# docker compose --env-file apps/api/.env up -d --build api
+# docker compose --env-file .env up -d --build api
 # Default database: shared Neon. Local PostgreSQL is an explicit optional override.
 # Secrets are selected explicitly; client containers never load the API env file.
 x-api-build: &api-build
   context: .
   dockerfile: docker/Dockerfile.dev
   target: api
-x-database-url: &database-url ${DATABASE_URL:?Configure apps/api/.env with restricted Neon credentials}
+x-database-url: &database-url ${DATABASE_URL:?Configure root .env with restricted Neon credentials}
 x-domain-source: &domain-source ./packages/domain/src:/workspace/packages/domain/src:ro
 x-contracts-source: &contracts-source ./packages/contracts/src:/workspace/packages/contracts/src:ro
 x-client-source: &client-source ./packages/api-client/src:/workspace/packages/api-client/src:ro
@@ -31,7 +31,7 @@ services:
     build: *api-build
     init: true
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       DATABASE_URL: *database-url
       DATABASE_PROVIDER: ${DATABASE_PROVIDER:-neon}
@@ -62,7 +62,8 @@ services:
       target: web
     init: true
     environment:
-      VITE_API_URL: /api
+      VITE_API_URL: ${WEB_API_URL:-/api}
+      VITE_SENTRY_DSN: ${WEB_SENTRY_DSN:-${CLIENT_SENTRY_DSN:-}}
       API_PROXY_TARGET: http://api:3000
       DEV_POLLING: "true"
     ports:
@@ -95,6 +96,8 @@ services:
     stdin_open: true
     tty: true
     environment:
+      EXPO_NO_DOTENV: "1"
+      EXPO_PUBLIC_SENTRY_DSN: ${MOBILE_SENTRY_DSN:-${CLIENT_SENTRY_DSN:-}}
       EXPO_PUBLIC_API_URL: ${MOBILE_API_URL:-http://10.0.2.2:3000}
       REACT_NATIVE_PACKAGER_HOSTNAME: ${MOBILE_DEV_HOST:-10.0.2.2}
       EXPO_NO_TELEMETRY: "1"

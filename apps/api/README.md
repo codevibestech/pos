@@ -5,7 +5,7 @@ Express 5 · Drizzle · PostgreSQL
 ## Setup
 
 From the repo root run `pnpm docker:setup`, configure the restricted Neon URLs
-in `apps/api/.env`, then `pnpm dev:backend`. Root Compose applies generated and
+in `.env`, then `pnpm dev:backend`. Root Compose applies generated and
 manual migrations to shared Neon and starts only the API on port 3000. It starts
 no local PostgreSQL. See [Neon setup](../../docs/neon-development.md) for initial
 provisioning and teammate credentials, and

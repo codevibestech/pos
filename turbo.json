@@ -2,12 +2,53 @@
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "build/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "build/**",
+        "out/**"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.env"
+      ],
+      "env": [
+        "VITE_API_URL",
+        "VITE_SENTRY_DSN",
+        "VITE_UPDATE_FEED_URL",
+        "EXPO_PUBLIC_API_URL",
+        "EXPO_PUBLIC_SENTRY_DSN",
+        "WEB_API_URL",
+        "DESKTOP_API_URL",
+        "MOBILE_API_URL",
+        "CLIENT_SENTRY_DSN",
+        "WEB_SENTRY_DSN",
+        "DESKTOP_SENTRY_DSN",
+        "MOBILE_SENTRY_DSN",
+        "DESKTOP_UPDATE_FEED_URL"
+      ]
     },
-    "test": { "dependsOn": ["^build"] },
-    "typecheck": { "dependsOn": ["^build"] },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
     "lint": {},
-    "dev": { "cache": false, "persistent": true }
-  }
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  },
+  "globalDependencies": [
+    "scripts/environment.mjs",
+    "scripts/with-env.mjs"
+  ]
 }

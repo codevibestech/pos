@@ -1,7 +1,6 @@
 # Run only the apps you need
 
-The default backend database is shared **Neon**, configured in server-only
-apps/api/.env. Docker runs the API/migration job and selected clients; it does
+The default backend database is shared **Neon**, configured in the root `.env` shared by all app commands. Docker runs the API/migration job and selected clients; it does
 not start local PostgreSQL. See [the Neon setup guide](neon-development.md) for
 project access, restricted roles, connection URLs and verification.
 
@@ -11,18 +10,19 @@ and run commands from the repository root.
 ## First setup
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm docker:setup
-# Configure the restricted Neon pooled/direct URLs in apps/api/.env.
-# Initial maintainers can follow neon init/deploy + pnpm neon:configure.
+# Configure the restricted Neon pooled/direct URLs in the root .env.
+# Maintainers: see neon-development.md for provisioning with --no-env-pull.
 pnpm dev:backend
 ```
 
-Setup preserves existing configuration, creates missing per-app env files and
-an API JWT secret, but cannot invent a Neon role password for a new teammate.
+Setup preserves existing configuration, migrates/removes old env files and creates
+one root .env plus a missing API JWT secret. It cannot invent a Neon role password
+for a new teammate. Docker installs container dependencies; host pnpm install is
+needed only when using host tools/tests/native apps.
 Obtain the restricted URLs securely from the maintainer. The Neon Console owner
-connection bypasses RLS and must not be the API runtime. The ignored root
-.env.local created by Neon CLI is provisioning-only, never a client env file.
+connection bypasses RLS and must not be the API runtime. Use Neon --no-env-pull to avoid overwriting runtime URLs. The optional root
+NEON_ADMIN_DATABASE_URL is used only by the role provisioning command.
 
 ## Choose your work
 
@@ -98,7 +98,7 @@ pnpm --filter api db:prepare
 pnpm --filter api dev
 ```
 
-The local migration command loads apps/api/.env if present; explicitly injected
+The local migration command loads root .env if present; explicitly injected
 environment variables take precedence. The migration runner uses
 DATABASE_URL_UNPOOLED, rejects a pooled migration hostname, serializes jobs with
 a session advisory lock and journals generated/manual SQL. Both migration and
@@ -109,10 +109,11 @@ waits until migrations succeed. A failed migration blocks API startup.
 
 Relevant source folders are read-only bind mounts into their containers;
 API/Vite/Metro watch source edits. Host and Linux node_modules stay separate.
-Rerun a dev command after dependencies, lockfile or unmounted config changes.
+Rerun a dev command after dependencies, lockfile or root .env changes.
 The new payments shared package is included in the API image and source mounts.
 
-Database/JWT variables are injected into API services only. Client containers
+The root .env is the single source, but Database/JWT variables are injected into
+API services only. Host clients use the same public projection as Docker clients. Client containers
 receive public URLs, and the image build context excludes all env files,
 private captures, Git history and native output. Never paste full Compose config
 or docker inspect output into a chat because it may contain server secrets.
@@ -126,3 +127,12 @@ that historical result does not prove the new Neon wiring. Current Neon
 verification and remaining issues are recorded in docs/neon-development.md and
 [the shared backlog](settings-backlog.md). Automated disposable database tests
 remain available and must never be pointed at the shared production branch.
+
+Root-env migration verification: all22 workspace typecheck/test/build tasks pass,
+including all client exports. The3 environment boundary tests pass; all87
+disposable PostgreSQL integration tests pass with zero skips. API migrations/Neon
+checks and Docker API/web startup pass using only the root file. Client process
+projections/Compose configuration and built outputs were checked for server
+credentials. Legacy app envs/.env.local are removed; the actual root .env remains
+ignored with mode0600 and its credentials/JWT preserved. Native packaged Windows
+and physical-device execution remain outside this check.

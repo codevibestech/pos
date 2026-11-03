@@ -144,9 +144,9 @@ for the format validation source.
 ## Migration, sync and verification
 
 Apply migration 0006 using normal Docker startup or `pnpm --filter api db:prepare`.
-The local command reads apps/api/.env when present; an explicitly injected
+The local command reads root .env when present; an explicitly injected
 DATABASE_URL takes precedence. Docker continues to inject its database URL and
-does not copy the API environment file into images.
+does not copy the shared root environment file into images.
 It adds `bank_accounts`, `bank_opening_entries` and nullable selection columns on
 existing settings. Both new tables have FORCE RLS. The opening table has a
 safe-integer amount constraint, unique account entry and append-only trigger.

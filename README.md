@@ -35,26 +35,29 @@ also opens on your computer, not inside a Linux container.
 After cloning the repository:
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm docker:setup
 ```
 
-Setup creates missing per-app environment files and a local API JWT secret.
+Setup creates one root `.env` from `.env.example` and a unique API JWT secret.
+It also migrates/removes legacy per-app env files. Host `pnpm install --frozen-lockfile`
+is needed for host tools/tests/native apps; Docker installs its own dependencies.
 The backend database is **shared Neon**, not local PostgreSQL. Follow
-[Neon setup](docs/neon-development.md) to link the existing project, pull its
-provisioning variables and configure the restricted runtime role. Owners can run:
+[Neon setup](docs/neon-development.md) for the one-time maintainer provisioning.
+Maintainers can link without overwriting the shared file:
 
 ```sh
-neon init -y --no-agent-setup --org-id org-frosty-fog-88870636 --project-id nameless-flower-42791963 --branch production --services postgres
-neon deploy
+neon link -y --no-env-pull --org-id org-frosty-fog-88870636 --project-id nameless-flower-42791963 --branch production
+neon deploy --no-env-pull
+# Optional initial role provisioning: set NEON_ADMIN_DATABASE_URL in root .env.
 pnpm neon:configure
 ```
 
 Other teammates obtain the restricted pooled/direct URLs securely from the
-maintainer and put them only in apps/api/.env. Each teammate logs into Neon with
+maintainer and put them only in the root .env. Each teammate logs into Neon with
 an invited project account to inspect the same data. Never copy the database
-owner credential into client apps or use it as the API connection. The ignored
-root .env.local is Neon CLI provisioning output only, not a client/runtime file.
+owner credential into client apps or use it as the API connection. The optional
+NEON_ADMIN_DATABASE_URL field is used only by the provisioning command; normal
+API processes receive restricted credentials and clients receive public settings.
 
 ### 3. Start the part you work on
 
@@ -109,7 +112,7 @@ Run `pnpm docker:down` before switching if you want only the newly selected apps
 | API readiness | [localhost:3000/health](http://localhost:3000/health) |
 | Web app | [localhost:5173](http://localhost:5173) |
 | Metro | Port 8081; open the installed mobile development build |
-| Database | Neon Console; restricted connection URLs in `apps/api/.env` |
+| Database | Neon Console; restricted connection URLs in `.env` |
 
 ```sh
 pnpm docker:status         # running containers
@@ -426,35 +429,33 @@ on somebody's tax filing.
 
 ## Environment variables
 
-Each app has its own `.env`, seeded from the `.env.example` next to it:
+All four apps use **one root `.env`** and **one root `.env.example`**:
 
-```bash
-cp apps/api/.env.example apps/api/.env
+```sh
+pnpm docker:setup
+# Edit .env at the repository root; no app-local env files are needed.
 ```
 
-**There is no shared root runtime env file.** Neon CLI's ignored root `.env.local`
-(or existing `.env`) is a provisioning-only exception; `pnpm neon:configure`
-uses it to create the restricted API role. Never load that owner env into apps
-or containers. See [Neon setup](docs/neon-development.md).
+| Root field | Consumer |
+| --- | --- |
+| DATABASE_URL / DATABASE_URL_UNPOOLED / JWT_SECRET / AUTH_METHOD | Backend and migration commands only |
+| WEB_API_URL | Web VITE_API_URL (default /api, through the Vite proxy) |
+| DESKTOP_API_URL | Windows/Electron VITE_API_URL |
+| MOBILE_API_URL | Expo EXPO_PUBLIC_API_URL; device-specific commands override it |
+| CLIENT_SENTRY_DSN / DESKTOP_UPDATE_FEED_URL | Public client telemetry/update settings |
+| NEON_ADMIN_DATABASE_URL | Optional one-time Neon role provisioning only |
 
-Three of the four apps bundle
-their environment into the artifact they ship — an APK, an installer, browser
-JavaScript — so anything in those files is readable by anyone who has the app.
-A single shared file is how a production database URL ends up inside an APK.
+`scripts/environment.mjs` is the common loader used by each app's dev/build
+commands. It passes only public settings to client tools; server secrets remain
+excluded from their process environments and bundles. Docker selects environment
+keys per service and excludes .env from image builds. Never inject the entire
+root file into a client or prefix a database/provider secret with VITE_/EXPO_PUBLIC_.
 
-| App | Holds | Prefix |
-|---|---|---|
-| `api` | real secrets — DB, JWT, S3, GSP keys | none |
-| `mobile` | public values only | `EXPO_PUBLIC_` |
-| `desktop` | public values only | `VITE_` |
-| `web` | public values only | `VITE_` |
-
-Only public values may use client prefixes. Keep server env files out of client
-builds; prefixes alone do not protect secrets imported or injected by other code.
-
-When apps gain build steps, declare the variables they read in `turbo.json`
-under each task's `env` key — otherwise Turborepo can serve a cached build that
-was made with a different API URL.
+Setup preserves credentials and the JWT when migrating old files. After editing
+root configuration, restart the relevant command/container; release clients need
+a rebuild. Turbo includes the root env/build settings in its build cache inputs.
+The actual .env is ignored; commit only .env.example. Use Neon `--no-env-pull`
+so its owner URLs cannot replace the restricted runtime URLs.
 
 ---
 

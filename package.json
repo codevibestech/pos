@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "test": "turbo run test",
+    "test": "node --test scripts/environment.test.mjs && turbo run test",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "affected": "turbo run build test --filter=...[origin/main]",
@@ -22,8 +22,9 @@
     "docker:down": "node scripts/dev.mjs down",
     "docker:status": "node scripts/dev.mjs status",
     "docker:logs": "node scripts/dev.mjs logs",
-    "neon:configure": "node --env-file-if-exists=.env.local --env-file-if-exists=.env apps/api/scripts/neon-configure.mjs",
-    "neon:check": "pnpm --filter api run db:check"
+    "neon:configure": "node scripts/with-env.mjs provision node apps/api/scripts/neon-configure.mjs",
+    "neon:check": "pnpm --filter api run db:check",
+    "test:env": "node --test scripts/environment.test.mjs"
   },
   "devDependencies": {
     "@neon/config": "^1.10.0",

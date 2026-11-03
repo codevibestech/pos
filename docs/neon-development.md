@@ -17,8 +17,9 @@ access automatically. Never share a Neon login or add SQL credentials to a clien
 npm install --global neon@latest
 pnpm install --frozen-lockfile
 pnpm docker:setup
-neon init -y --no-agent-setup --org-id org-frosty-fog-88870636 --project-id nameless-flower-42791963 --branch production --services postgres
-neon deploy
+neon link -y --no-env-pull --org-id org-frosty-fog-88870636 --project-id nameless-flower-42791963 --branch production
+neon deploy --no-env-pull
+# For first role setup only, securely set NEON_ADMIN_DATABASE_URL in root .env.
 pnpm neon:configure
 pnpm --filter api db:prepare
 pnpm neon:check
@@ -26,8 +27,7 @@ pnpm neon:check
 
 If the CLI requests authentication, complete `neon login` in your browser. If
 global installation is unavailable, use `npx neon@latest` for CLI commands. The
-initial requested init command tried agent integration setup automatically; the
-repeat command above avoids reinstalling unrelated agent integrations.
+link/deploy commands preserve the shared root file by disabling automatic env pull.
 
 `neon.ts` declares only implicit Postgres. Existing Express authentication,
 Drizzle/node-postgres, deferred S3 and local mobile SQLite are preserved. No Neon
@@ -35,13 +35,14 @@ Auth, Functions, Data API, Storage, AI Gateway or Realtime is provisioned. The A
 still runs locally/in Docker; `neon deploy` here configures the database services,
 not an externally hosted Express server or frontend.
 
-The CLI writes the ignored `.neon` project link and pulls provisioning variables
-into root `.env.local` (or existing root `.env`). These owner URLs are used only
-for provisioning. They must never be mounted into client services or copied into
-`apps/api/.env` as runtime credentials. This user-requested CLI output is the
-explicit exception to the usual no-root-secrets rule; it is not a shared env file.
+The CLI writes the ignored `.neon` project link. Always use `--no-env-pull`
+with link/checkout/deploy: its default owner URLs must not replace restricted
+DATABASE_URL/DATABASE_URL_UNPOOLED in the single root .env. For first role setup,
+put the direct owner URL in the optional NEON_ADMIN_DATABASE_URL field of that
+same file; existing teammates need only restricted URLs from their maintainer.
+There is no separate .env.local or per-app env file.
 
-`pnpm neon:configure` loads that provisioning env, creates a SQL role `pos_app`
+`pnpm neon:configure` loads only server/provisioning settings from root .env and creates a SQL role `pos_app`
 with NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS, and grants
 database CONNECT/CREATE plus public-schema USAGE/CREATE for this repository's
 migration model. The role owns the tables/migrations it creates, but FORCE RLS
@@ -49,7 +50,7 @@ still applies. The supplied owner role has BYPASSRLS and is never used by the AP
 Runtime startup and migrations reject a superuser or BYPASSRLS connection.
 
 The configure command writes restricted pooled/direct URLs only to
-`apps/api/.env`, retains an existing JWT secret and other settings, and uses mode
+`.env`, retains an existing JWT secret and other settings, and uses mode
 0600. Repeating setup against this configured endpoint reuses its password. If
 the role exists but its runtime credentials are not present, setup refuses to
 rotate an unknown password: obtain the existing URLs securely from the maintainer.
@@ -59,15 +60,14 @@ same privileges: Neon-managed roles can receive administrative membership.
 ## Other teammates
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm docker:setup
 # Put the restricted connection URLs received securely from the maintainer
-# in apps/api/.env. Do not use neondb_owner as the runtime role.
+# in the root .env. Do not use neondb_owner as the runtime role.
 pnpm dev:backend
 # Or: pnpm dev:web / pnpm dev:mobile / pnpm dev:desktop
 ```
 
-The relevant server-only variables are:
+The server-only fields in the shared root .env are:
 
 ```dotenv
 DATABASE_PROVIDER=neon

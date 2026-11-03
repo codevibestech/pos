@@ -4,17 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file=.env src/server.ts",
+    "dev": "node ../../scripts/with-env.mjs api node --watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js",
+    "start": "node ../../scripts/with-env.mjs api node dist/server.js",
     "test": "node --test \"src/**/*.test.ts\"",
     "test:integration": "node scripts/test-auth-integration.mjs",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:prepare": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
-    "db:studio": "drizzle-kit studio",
-    "db:check": "node --env-file=.env scripts/neon-check.mjs"
+    "db:generate": "node ../../scripts/with-env.mjs api drizzle-kit generate",
+    "db:migrate": "node ../../scripts/with-env.mjs api node scripts/db-migrate.mjs",
+    "db:prepare": "node ../../scripts/with-env.mjs api node scripts/db-migrate.mjs",
+    "db:studio": "node ../../scripts/with-env.mjs api drizzle-kit studio",
+    "db:check": "node ../../scripts/with-env.mjs api node scripts/neon-check.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",

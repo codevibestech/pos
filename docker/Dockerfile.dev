@@ -18,6 +18,7 @@ FROM base AS api
 RUN --mount=type=cache,id=pos-pnpm,target=/pnpm/store \
     pnpm --filter 'api...' install --frozen-lockfile
 COPY --chown=node:node tsconfig.base.json ./
+COPY --chown=node:node scripts scripts
 COPY --chown=node:node packages/domain packages/domain
 COPY --chown=node:node packages/contracts packages/contracts
 COPY --chown=node:node packages/api-client packages/api-client
@@ -31,6 +32,7 @@ FROM base AS web
 RUN --mount=type=cache,id=pos-pnpm,target=/pnpm/store \
     pnpm --filter 'web...' install --frozen-lockfile
 COPY --chown=node:node tsconfig.base.json ./
+COPY --chown=node:node scripts scripts
 COPY --chown=node:node packages/domain packages/domain
 COPY --chown=node:node packages/contracts packages/contracts
 COPY --chown=node:node packages/ui packages/ui
@@ -38,12 +40,13 @@ COPY --chown=node:node apps/web apps/web
 RUN chown -R node:node /workspace
 USER node
 WORKDIR /workspace/apps/web
-CMD ["pnpm", "exec", "vite", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+CMD ["node", "../../scripts/with-env.mjs", "web", "vite", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
 
 FROM base AS mobile
 RUN --mount=type=cache,id=pos-pnpm,target=/pnpm/store \
     pnpm --filter 'mobile...' install --frozen-lockfile
 COPY --chown=node:node tsconfig.base.json ./
+COPY --chown=node:node scripts scripts
 COPY --chown=node:node packages/domain packages/domain
 COPY --chown=node:node packages/contracts packages/contracts
 COPY --chown=node:node packages/api-client packages/api-client
@@ -51,4 +54,4 @@ COPY --chown=node:node apps/mobile apps/mobile
 RUN chown -R node:node /workspace
 USER node
 WORKDIR /workspace/apps/mobile
-CMD ["pnpm", "exec", "expo", "start", "--dev-client", "--host", "lan", "--port", "8081"]
+CMD ["node", "../../scripts/with-env.mjs", "mobile", "expo", "start", "--dev-client", "--host", "lan", "--port", "8081"]

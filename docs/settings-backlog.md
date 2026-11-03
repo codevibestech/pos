@@ -340,6 +340,15 @@ with evidence for the tested role/platform; never infer full parity from a test 
 - [Shared Neon setup](neon-development.md)
 - [Shared-code responsibilities](shared-code.md)
 
+## Shared root environment
+
+Implemented by user request: one root .env and .env.example, common tooling
+loader/projections, Docker and host commands, migration/provisioning scripts and
+client builds. Legacy files are migrated and removed. Existing credentials/JWT
+are preserved; API and admin credentials never reach client processes/bundles.
+Rebuild/restart after root config changes. See Docker/Neon guides for usage.
+Native Android/iOS and packaged Windows execution remain NEON-04/USERS-13 work.
+
 ## Documentation cleanup —2026-11-03
 
 Superseded business/invoice/bank investigation proposals, duplicate coverage

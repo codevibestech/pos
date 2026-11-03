@@ -35,8 +35,11 @@
   migrations/API without a local DB. Preserve mobile offline SQLite. Keep pg and
   Drizzle, pooled runtime URLs and direct migration URLs. Never use the Neon owner
   role as the API: both migrations and startup reject superuser/BYPASSRLS roles.
-  Root `.env.local` is the authorized, ignored CLI provisioning exception to the
-  root-env rule; API/runtime secrets still belong only in `apps/api/.env`.
+  The user now requires one root .env and root .env.example for every app.
+  scripts/environment.mjs + with-env.mjs supply explicit server/public projections.
+  Never copy the root file into clients/images or recreate per-app env files.
+  NEON_ADMIN_DATABASE_URL is provisioning-only. Use Neon --no-env-pull to avoid
+  overwriting restricted runtime URLs. Setup migrates/removes old env files.
   Test destructive fixtures on disposable databases/branches, never shared
   production. Do not invite teammates without explicit recipient authorization.
 - The single backlog for **every current and future module** is

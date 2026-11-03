@@ -120,3 +120,13 @@ The duplicate-name guard records only the two known legacy type collisions as
 explicit warnings until the calculator is replaced by a tested @pos/domain
 adapter. No new collisions in that file or other files are exempt. Replacing
 financial semantics and wiring mock UI roles need a separate integration review.
+
+## Shared environment tooling
+
+The root .env/.env.example are the only app configuration files. Node-only
+loading/filtering lives in scripts/environment.mjs and with-env.mjs, outside client
+packages. Each app command uses that loader. Root WEB_API_URL/DESKTOP_API_URL/
+MOBILE_API_URL become VITE_API_URL or EXPO_PUBLIC_API_URL for the selected client;
+CLIENT_SENTRY_DSN and DESKTOP_UPDATE_FEED_URL are public too. API and provisioning
+keys never enter client process environments or bundles. Docker injects explicit
+service keys. Use injected platform storage with @pos/api-client as before.

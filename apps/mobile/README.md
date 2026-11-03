@@ -12,7 +12,9 @@ native development client with the commands below first. See
 [Docker development](../../docs/docker-development.md).
 
 ```bash
-cp .env.example .env
+# From repository root; use MOBILE_API_URL in the shared root .env.
+pnpm docker:setup
+pnpm install --frozen-lockfile
 pnpm --filter mobile run android     # or: run ios
 ```
 

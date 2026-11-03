@@ -6,7 +6,7 @@ no myBillBook API behavior is claimed by this document.
 
 ## Configuration
 
-`AUTH_METHOD=password` is the default; set it explicitly in `apps/api/.env` for
+`AUTH_METHOD=password` is the default; set it explicitly in `.env` for
 clarity. `AUTH_METHOD=otp` enables the retained OTP entrypoints instead. The
 unselected method's signup/login endpoints return 403. Existing refresh sessions
 remain valid until expiry/revocation. Never store passwords in client local storage.

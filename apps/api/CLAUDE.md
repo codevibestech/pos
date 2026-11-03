@@ -8,8 +8,8 @@ backend.
 The default team database is shared Neon. Use pooled `DATABASE_URL` for requests
 and direct `DATABASE_URL_UNPOOLED` for migrations/session advisory locks, with
 verified TLS/channel binding. Both use restricted `pos_app`, never the supplied
-owner role. Startup/migrations enforce non-superuser/non-BYPASSRLS. Root Neon CLI
-owner env is provisioning-only, not an API env source. See
+owner role. Startup/migrations enforce non-superuser/non-BYPASSRLS. Root .env is shared configuration;
+NEON_ADMIN_DATABASE_URL is provisioning-only and excluded by the API loader. See
 `docs/neon-development.md` and keep destructive fixtures off shared production.
 
 Keep raw SQL in `db/queries/` rather than scattered through services, so

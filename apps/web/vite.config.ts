@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  envDir: false, // root env is projected by scripts/with-env.mjs
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {

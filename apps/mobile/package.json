@@ -4,10 +4,10 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "dev": "expo start --dev-client",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "build": "expo export --platform all",
+    "dev": "node ../../scripts/with-env.mjs mobile expo start --dev-client",
+    "android": "node ../../scripts/with-env.mjs mobile expo run:android",
+    "ios": "node ../../scripts/with-env.mjs mobile expo run:ios",
+    "build": "node ../../scripts/with-env.mjs mobile expo export --platform all",
     "test": "echo 'no tests yet'",
     "typecheck": "tsc --noEmit"
   },

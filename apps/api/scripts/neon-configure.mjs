@@ -4,7 +4,7 @@ import pg from 'pg';
 
 // Provision only the restricted SQL role. The CLI owns project/branch services.
 // The owner URL is injected for this command, never copied to the API runtime.
-const ownerUrl = process.env.NEON_ADMIN_DATABASE_URL || process.env.DATABASE_URL_UNPOOLED;
+const ownerUrl = process.env.NEON_ADMIN_DATABASE_URL;
 if (!ownerUrl) throw new Error('NEON_ADMIN_DATABASE_URL is required for initial role setup');
 const admin = new URL(ownerUrl);
 if (!admin.hostname.endsWith('.neon.tech')) throw new Error('Expected a Neon database endpoint');
@@ -12,7 +12,7 @@ admin.hostname = admin.hostname.replace('-pooler.', '.');
 admin.searchParams.set('sslmode', 'verify-full');
 const role = 'pos_app';
 const client = new pg.Client({ connectionString: admin.href, enableChannelBinding: true, connectionTimeoutMillis: 15000 });
-const envFile = new URL(process.env.NEON_RUNTIME_ENV_FILE ?? '../.env', import.meta.url);
+const envFile = new URL('../../../.env', import.meta.url);
 const existing = await readFile(envFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
 const savedUrl = existing.match(/^DATABASE_URL=['"]?([^\r\n'"]+)/m)?.[1];
 const saved = savedUrl ? new URL(savedUrl) : null;
@@ -44,9 +44,9 @@ try {
   if (!/^AUTH_METHOD=/m.test(next)) values.AUTH_METHOD = 'password';
   for (const [key, value] of Object.entries(values)) {
     const line = `${key}=${value}`;
-    next = new RegExp(`^${key}=.*$`, 'm').test(next) ? next.replace(new RegExp(`^${key}=.*$`, 'm'), line) : next.trimEnd() + '\n' + line + '\n';
+    next = new RegExp(`^${key}=.*$`, 'm').test(next) ? next.replace(new RegExp(`^${key}=.*$`, 'm'), () => line) : next.trimEnd() + '\n' + line + '\n';
   }
   await writeFile(envFile, next, { mode: 0o600 });
   await chmod(envFile, 0o600);
-  console.log('Configured apps/api/.env: restricted pooled runtime, direct migrations, Neon provider. Owner credentials were not copied.');
+  console.log('Configured root .env: restricted pooled runtime, direct migrations, Neon provider. Runtime URLs use the restricted role; admin URL remains provisioning-only.');
 } finally { await client.end(); }
