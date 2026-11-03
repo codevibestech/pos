@@ -13,10 +13,9 @@ import { toast } from '../store/toastStore.ts'
 import './parties.css'
 import CreatePartyDialog from './parties/CreatePartyDialog.tsx'
 import { PartySettingsDialog } from './parties/PartySettingsDialog.tsx'
+import { PARTY_REPORT_OPTIONS } from './reports/partyReports.ts'
 
-const REPORTS = ['Partywise Outstanding', 'Item Report By Party', 'Receivable Ageing Report'] as const
-
-export default function PartiesView({ basePath = '/app/parties', onOpenParty }: { basePath?: string; onOpenParty?: (id: string) => void }) {
+export default function PartiesView({ basePath = '/app/parties', onOpenParty, onOpenReport }: { basePath?: string; onOpenParty?: (id: string) => void; onOpenReport?: (report: typeof PARTY_REPORT_OPTIONS[number]['id']) => void }) {
   const navigate = useNavigate()
   const { parties, partySummary, exportParties, createParty: saveParty, updateParty, deleteParty, partyCategories, preview } = useWorkspaceUI()
   const action = useUIAction()
@@ -53,7 +52,7 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty }: 
         <div className="parties-title"><h1 id="parties-title">Parties</h1>{preview && <span>Preview</span>}</div>
         <div className="parties-header-actions">
           <button type="button" className="parties-ledger" onClick={() => unavailable('SharedLedger Portal')}><Link2 size={16} />SharedLedger Portal</button>
-          <ActionMenu label="Reports" menuWidth={216} triggerClassName="parties-reports" trigger={<><FileChartColumn size={16} />Reports<ChevronDown size={16} /></>} actions={REPORTS.map((label) => ({ label, onClick: () => unavailable(label) }))} />
+          <ActionMenu label="Reports" menuWidth={216} triggerClassName="parties-reports" trigger={<><FileChartColumn size={16} />Reports<ChevronDown size={16} /></>} actions={PARTY_REPORT_OPTIONS.map(({ id, label }) => ({ label, onClick: () => onOpenReport ? onOpenReport(id) : unavailable(label) }))} />
           <button type="button" className="parties-icon" aria-label="Party settings" onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
           <button type="button" className="parties-icon" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></button>
         </div>

@@ -55,3 +55,9 @@ Use compact, centered responsive modals with constrained width/height, scrollabl
 content and reachable actions. Keep the existing Don't Save / Save Changes
 confirmation unless the user explicitly requests different behavior. Verify
 desktop and narrow/short browser viewports and remove temporary verification files.
+
+Reports default to compact density: about 15px titles, 12px body text, 32px
+desktop controls and 8px vertical table-cell padding. Reuse shared report density
+variables across report screens; keep mobile controls reachable and preserve
+sticky header offsets when changing grouped table heights. Do not use browser
+zoom or CSS transforms to make oversized screens appear smaller.

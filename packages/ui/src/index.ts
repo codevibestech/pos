@@ -41,6 +41,9 @@ export { default as CompanySettingsView } from './workspace/settings/CompanySett
 export { default as ManageUsersView } from './workspace/settings/ManageUsers.tsx';
 export { default as TallyExportView } from './workspace/settings/TallyExport.tsx';
 export { default as AuditVoucherView } from './workspace/reports/AuditVoucher.tsx';
+export { default as PartyOutstandingView } from './workspace/reports/PartyOutstanding.tsx';
+export { default as ItemReportByPartyView } from './workspace/reports/ItemReportByParty.tsx';
+export { default as AgeingReportView } from './workspace/reports/AgeingReport.tsx';
 export { MainSidebar, SettingsSidebar } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceNavigation } from './workspace/layout/WorkspaceNavigation.tsx';
 export { useFormValidation } from './hooks/useFormValidation.ts';

@@ -12,7 +12,9 @@ import AccountSettings from './pages/settings/AccountSettings'
 import TallyExport from './pages/settings/TallyExport'
 import ManageUsers from './pages/settings/ManageUsers'
 import AuditVoucher from './pages/reports/AuditVoucher'
-import { PARTIES_PATH } from './config'
+import PartyReport from './pages/reports/PartyReport'
+import AgeingReport from './pages/reports/AgeingReport'
+import { AGEING_REPORT_PATH, PARTIES_PATH } from './config'
 
 function LandingRoute() {
   const location = useLocation()
@@ -47,6 +49,8 @@ function App() {
         <Route path="/create-account" element={<CreateAccount />} />
         <Route path="/app" element={<AppLayout />}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
+          <Route path="reports/show" element={<PartyReport />} />
+          <Route path={AGEING_REPORT_PATH} element={<AgeingReport />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path={PARTIES_PATH} element={<Parties />} />
           <Route path={`${PARTIES_PATH}/new`} element={<Parties />} />

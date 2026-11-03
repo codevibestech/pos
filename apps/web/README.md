@@ -36,6 +36,32 @@ durable backend persistence. App routes are not yet auth-protected.
 
 ### Parties routes and table loading
 
+Parties → Reports → Receivable Ageing Report opens `/app/reports/ageing-report`.
+It includes grouped Not yet due/Overdue columns, party-name search, a total row
+and the shared report export controls. Only positive saved To Collect balances
+are shown in Total Amount; search also limits that total. Due/overdue bucket
+cells and totals remain unavailable (`—`) because the current preview has no
+invoice due dates. Opening balances must not be assigned invented ageing buckets.
+Email/download/print remain UI-only actions.
+
+Parties → Reports → Item Report By Party opens
+`/app/reports/show?report_type=item%20report%20by%20party&source=parties`.
+Its category filter limits the available party list and clears an incompatible
+party selection. Date range defaults to This Week. The six report columns and
+empty state match the party-detail item report; item transactions are not yet
+connected, so choosing a party/date does not manufacture sales or purchase rows.
+Both report pages reuse the same header, favourite control and back-link handling.
+
+Parties → Reports → Partywise Outstanding opens
+`/app/reports/show?report_type=party%20wise%20outstanding&source=parties`.
+The report uses the current session's saved preview party balances, category
+filters and All/To Collect/To Pay views. Header/filters stay above the scrollable
+table. Today is the only available report date; historical balances, email,
+Excel/PDF exports and printing are not implemented. Favourite is a local toggle.
+Directions are labelled explicitly rather than inferring the reference app's
+positive/negative balance convention. The back link restores the source Parties
+URL, including its query parameters.
+
 Row actions provide Edit and Delete. Edit reuses the validated party form and
 unsaved-changes confirmation; Delete requires confirmation. Preview edits and
 deletions update the table and summary only for the mounted workspace session.
