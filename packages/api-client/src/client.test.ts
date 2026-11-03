@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createApiClient, ApiError, type TokenStorage } from "./index.ts";
+import { defaultInvoiceSettingsValues, invoiceSettingsCatalogs } from "@pos/contracts";
 
 function storage() {
   let access: string | null = "old-access";
@@ -18,6 +19,31 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const session = { accessToken: "new-access", refreshToken: "new-refresh-token-long-enough", expiresIn: 3600,
   businessId: null, businesses: [], deviceId: null, counterCode: null };
+
+test("invoice settings validate requests before transport and retain a mutation across auth retry", async () => {
+  const state = storage(); const bodies: unknown[] = []; let rotations = 0;
+  const result = { invoiceSettings: {
+    businessId: "00000000-0000-0000-0000-000000000002", schemaVersion: 1, version: 1,
+    updatedAt: "2026-11-02T00:00:00.000Z", updatedByUserId: "00000000-0000-0000-0000-000000000001",
+    values: defaultInvoiceSettingsValues(), bankAccountId: null, paymentQrBankAccountId: null, signatureAsset: null,
+  } };
+  const client = createApiClient({ baseUrl: "https://example.test/", tokens: state.tokens, fetch: async (url, init) => {
+    if (String(url).endsWith("/auth/refresh")) { rotations++; return json(session); }
+    if (String(url).endsWith("/invoice-settings/catalogs")) return json(invoiceSettingsCatalogs);
+    if (init?.method === "PATCH") {
+      bodies.push(JSON.parse(String(init.body)));
+      if (new Headers(init.headers).get("authorization") === "Bearer old-access") return json({ error: { code: "unauthorized" } }, 401);
+    }
+    return json(result);
+  } });
+  const input = { mutationId: "019a3f35-622e-7d72-bc65-716e54ed16f6", baseVersion: 0, changes: { general: { showTimestamp: true } } };
+  await assert.rejects(async () => client.invoiceSettings.patch({ ...input, baseVersion: -1 }));
+  assert.equal(bodies.length, 0);
+  assert.deepEqual(await client.invoiceSettings.catalogs(), invoiceSettingsCatalogs);
+  assert.deepEqual(await client.invoiceSettings.patch(input), result);
+  assert.deepEqual(bodies, [input, input]); assert.equal(rotations, 1);
+  assert.deepEqual(await client.invoiceSettings.current(), result);
+});
 
 test("concurrent 401s rotate once and validate responses through shared contracts", async () => {
   const state = storage(); let rotations = 0;

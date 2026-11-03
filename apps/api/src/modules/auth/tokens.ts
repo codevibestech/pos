@@ -19,7 +19,7 @@ export const ACCESS_TTL_SECONDS = 60 * 60; // 1 hour
 export const REFRESH_TTL_DAYS = 90;
 
 export async function signAccessToken(claims: AccessClaims): Promise<string> {
-  return new SignJWT({ biz: claims.biz, role: claims.role, did: claims.did })
+  return new SignJWT({ biz: claims.biz, role: claims.role, did: claims.did, ...(claims.mv === undefined ? {} : { mv: claims.mv }) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(claims.sub)
     .setIssuedAt()

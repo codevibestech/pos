@@ -1,0 +1,91 @@
+{
+  "invoiceSettings": {
+    "businessId": "00000000-0000-0000-0000-000000000002",
+    "schemaVersion": 1,
+    "version": 0,
+    "updatedAt": null,
+    "updatedByUserId": null,
+    "values": {
+      "general": {
+        "showPartyBalance": false,
+        "enableFreeQuantity": false,
+        "showItemDescription": true,
+        "showAlternateUnit": false,
+        "showPhoneNumber": true,
+        "showTimestamp": false,
+        "enablePriceHistory": false,
+        "autoApplyLuxuryForSharing": false,
+        "showItemImage": false,
+        "showPurchasePrice": false,
+        "shareAsImage": false
+      },
+      "invoiceDetails": {
+        "showPoNumber": false,
+        "showEwayBillNumber": false,
+        "showVehicleNumber": false,
+        "customFields": []
+      },
+      "partyDetails": {
+        "customFields": []
+      },
+      "itemTable": {
+        "columns": [
+          {
+            "key": "quantity",
+            "label": "Quantity",
+            "visible": true
+          },
+          {
+            "key": "rate",
+            "label": "Price / Item",
+            "visible": true
+          },
+          {
+            "key": "batch-number",
+            "label": "Batch No.",
+            "visible": false
+          },
+          {
+            "key": "expiry-date",
+            "label": "Expiry Date",
+            "visible": false
+          },
+          {
+            "key": "manufacturing-date",
+            "label": "Manufacturing Date",
+            "visible": false
+          }
+        ],
+        "customColumns": []
+      },
+      "appearance": {
+        "theme": "luxury",
+        "sharingTheme": "luxury",
+        "colorDark": "#CD9D23",
+        "colorLight": "#F1E7CF"
+      },
+      "terms": {
+        "defaultText": "",
+        "documents": {
+          "sales-invoice": null,
+          "credit-note": null,
+          "debit-note": null,
+          "delivery-challan": null,
+          "proforma-invoice": null,
+          "purchase-invoice": null,
+          "purchase-return": null,
+          "quotation": null,
+          "sales-return": null,
+          "purchase-order": null
+        }
+      },
+      "signature": {
+        "mode": "none",
+        "showReceiverSignature": false
+      }
+    },
+    "bankAccountId": null,
+    "paymentQrBankAccountId": null,
+    "signatureAsset": null
+  }
+}

@@ -12,8 +12,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@pos/api-client": "workspace:*",
+    "@pos/contracts": "workspace:*",
     "@pos/domain": "workspace:*",
     "expo": "^57.0.0",
+    "expo-dev-client": "~57.0.20",
     "expo-secure-store": "~57.0.4",
     "expo-sqlite": "~57.0.3",
     "expo-status-bar": "~57.0.1",
@@ -21,9 +24,7 @@
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
     "react-native-web": "^0.21.2",
-    "uuidv7": "^1.2.1",
-    "@pos/contracts": "workspace:*",
-    "@pos/api-client": "workspace:*"
+    "uuidv7": "^1.2.1"
   },
   "devDependencies": {
     "@types/react": "~19.0.0",

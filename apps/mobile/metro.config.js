@@ -10,6 +10,9 @@ const workspaceRoot = path.resolve(projectRoot, "../..");
 
 const config = getDefaultConfig(projectRoot);
 
+// expo-sqlite's web worker imports its shipped WebAssembly asset.
+if (!config.resolver.assetExts.includes("wasm")) config.resolver.assetExts.push("wasm");
+
 // Watch the whole workspace, so editing packages/domain hot-reloads the app.
 config.watchFolders = [workspaceRoot];
 

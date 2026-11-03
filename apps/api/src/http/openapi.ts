@@ -13,6 +13,13 @@ import {
   createBusinessSchema, refreshSchema, requestOtpSchema, switchBusinessSchema,
   verifyOtpSchema, loginSchema, registerSchema, createItemSchema, updateItemSchema,
   businessCatalogsResponseSchema, businessProfileResponseSchema, patchBusinessSchema,
+  invoiceSettingsResponseSchema, invoiceSettingsCatalogsSchema, patchInvoiceSettingsSchema,
+  bankAccountResponseSchema, bankAccountsResponseSchema, createBankAccountSchema, patchBankAccountSchema,
+  archiveBankAccountSchema, bankAccountIdParamsSchema, bankAccountsQuerySchema, paymentQrResponseSchema,
+  membersQuerySchema, invitationsQuerySchema, userActivitiesQuerySchema, userActivityFiltersSchema,
+  memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
+  userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
+  createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema, memberIdParamsSchema,
 } from "@pos/contracts";
 
 /**
@@ -50,6 +57,107 @@ const failures = {
   401: { description: "Not authenticated", content: json(errorResponse) },
   403: { description: "Business required or method disabled", content: json(errorResponse) },
 };
+
+const userFailures = { ...failures,
+  404: { description: "Business, member or invitation not found", content: json(errorResponse) },
+  409: { description: "Stale version, duplicate membership/invitation, protected owner, expired invitation or replay conflict", content: json(errorResponse) },
+};
+for (const route of [
+  { key: "users", query: membersQuerySchema, response: membersResponseSchema, summary: "Search and paginate business memberships" },
+  { key: "self", response: memberResponseSchema, summary: "Read your current membership (any active member)" },
+  { key: "member", params: memberIdParamsSchema, response: memberResponseSchema, summary: "Read a member including revoked state" },
+  { key: "roles", response: userRolesResponseSchema, summary: "Read assignable roles; detailed permission enforcement deferred" },
+  { key: "summary", response: userManagementSummarySchema, summary: "Active members, pending invitations and configured capabilities" },
+  { key: "invitations", query: invitationsQuerySchema, response: invitationsResponseSchema, summary: "List invitations without bearer tokens" },
+  { key: "activities", query: userActivitiesQuerySchema, response: userActivitiesResponseSchema, summary: "Read immutable user-management activity history" },
+  { key: "activityStats", query: userActivityFiltersSchema, response: userActivityStatsResponseSchema, summary: "Count activities using the same actor/action/time filters as the list" },
+] as const) registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.manageUsers, route.key), tags: ["manage-users"], security: secured, summary: route.summary,
+  description: "Owner only except own membership. Tenant comes from the verified access JWT. Activity from is inclusive, to exclusive RFC3339; no date bounds means all recorded user-management events. Financial transaction events and subscription policy are separate modules.",
+  request: { ...("query" in route ? { query: route.query } : {}), ...("params" in route ? { params: route.params } : {}) },
+  responses: { 200: { description: "Result", content: json(route.response) }, ...userFailures },
+});
+for (const route of [
+  { key: "invitations", method: "post", input: createUserInvitationSchema, response: invitationDeliveryResponseSchema, summary: "Create a seven-day, phone-bound manual invitation", created: true },
+  { key: "resend", method: "post", input: memberMutationSchema, response: invitationDeliveryResponseSchema, summary: "Rotate an invitation token and renew expiry" },
+  { key: "cancel", method: "post", input: memberMutationSchema, response: invitationResponseSchema, summary: "Cancel a pending or expired invitation" },
+  { key: "member", method: "patch", input: patchMemberSchema, response: memberResponseSchema, summary: "Update business-local display name/email or assigned non-owner role" },
+  { key: "revoke", method: "post", input: memberMutationSchema, response: memberResponseSchema, summary: "Revoke a non-owner membership and its online business sessions" },
+] as const) registry.registerPath({
+  method: route.method, path: openApiPath(apiRoutes.manageUsers, route.key), tags: ["manage-users"], security: secured, summary: route.summary,
+  description: "Current owner only, rechecked under the business lock. Strict shared schemas; client UUID mutationId, optimistic baseVersion on updates. Identical actor/request retries return the original response. Owner memberships cannot be edited/revoked/promoted through these endpoints. Writes, immutable audit, replay and sanitized sync invalidation commit together. Invitation token is returned only for create/resend, never stored in replay/sync/audit. Manual delivery; no SMS/email is sent. Role labels do not implement granular restrictions yet.",
+  request: { body: body(route.input), ...(route.key === "invitations" ? {} : { params: memberIdParamsSchema }) },
+  responses: { ["created" in route ? 201 : 200]: { description: "Saved result or original replay", content: json(route.response) }, ...userFailures },
+});
+registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.accountInvitations, "accept"), tags: ["manage-users"], security: secured,
+  summary: "Accept a signed invitation as its authenticated phone account",
+  description: "Account authentication, including biz=null, plus a valid capability bound to invitation ID/business/version. No caller-selected tenant. Does not register accounts or change credentials. New users use the configured auth enrollment first. Re-add reuses a revoked membership; old access/refresh tokens remain invalid. Switch business after accepting to obtain its session.",
+  request: { params: memberIdParamsSchema, body: body(acceptUserInvitationSchema) },
+  responses: { 200: { description: "Accepted invitation and active membership", content: json(acceptUserInvitationResponseSchema) }, ...userFailures },
+});
+
+const bankFailures = { ...failures, 404: { description: "Business or account not found", content: json(errorResponse) },
+  409: { description: "Version, mutation ID, account ID or selected-account conflict", content: json(errorResponse) } };
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.bankAccounts, "collection"), tags: ["bank-accounts"], security: secured,
+  summary: "List the selected business's bank accounts", request: { query: bankAccountsQuerySchema },
+  description: "All business roles may read. Active accounts by default; includeArchived=true includes recoverably archived accounts. No running balance is stored or returned.",
+  responses: { 200: { description: "Accounts", content: json(bankAccountsResponseSchema) }, ...bankFailures },
+});
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.bankAccounts, "byId"), tags: ["bank-accounts"], security: secured,
+  summary: "Read a bank account, including archived metadata", request: { params: bankAccountIdParamsSchema },
+  responses: { 200: { description: "Account", content: json(bankAccountResponseSchema) }, ...bankFailures },
+});
+registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.bankAccounts, "collection"), tags: ["bank-accounts"], security: secured,
+  summary: "Create a bank account and optional immutable opening entry", request: { body: body(createBankAccountSchema) },
+  description: "Owner only. Client UUIDs identify account, mutation and optional opening entry. Signed integer paise and an explicit calendar date are preserved as one immutable opening fact. Metadata, opening entry, replay and sync events commit together. Details and UPI are independently optional; neither is verified with a bank or PSP. Replay returns the original 201 response.",
+  responses: { 201: { description: "Created account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
+});
+registry.registerPath({
+  method: "patch", path: openApiPath(apiRoutes.bankAccounts, "byId"), tags: ["bank-accounts"], security: secured,
+  summary: "Edit active bank account metadata", request: { params: bankAccountIdParamsSchema, body: body(patchBankAccountSchema) },
+  description: "Owner only, optimistic version and actor-bound mutation replay. Omitted fields survive; details replaces the whole details object. Opening entry cannot be edited. Clear Invoice Settings selection before removing its required details or UPI ID.",
+  responses: { 200: { description: "Updated account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
+});
+for (const operation of ["archive", "restore"] as const) registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.bankAccounts, operation), tags: ["bank-accounts"], security: secured,
+  summary: operation === "archive" ? "Recoverably archive a bank account" : "Restore an archived bank account",
+  request: { params: bankAccountIdParamsSchema, body: body(archiveBankAccountSchema) },
+  description: "Owner only. Versioned and replay-safe. Clear both Invoice Settings selectors before archiving. Historical opening entries remain intact. Publishes a bank-account update with archivedAt state.",
+  responses: { 200: { description: "Account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
+});
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.bankAccounts, "paymentQr"), tags: ["bank-accounts"], security: secured,
+  summary: "Generate a static UPI payment URI and scannable SVG QR", request: { params: bankAccountIdParamsSchema },
+  description: "Active account with UPI required. Generates locally from its UPI ID and holder name (or account name). Contains no amount or transaction reference. No bank verification, payment execution, payment status or external QR service. No-store response includes accountVersion for cache freshness.",
+  responses: { 200: { description: "Unverified payment identity with encoded QR", content: json(paymentQrResponseSchema) }, ...bankFailures },
+});
+
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.businesses, "invoiceSettingsCatalogs"), tags: ["invoice-settings"],
+  summary: "Invoice Settings catalogs, limits and implementation capabilities", security: secured,
+  description: "Account sessions may read. IDs are POS-owned. Disabled capabilities identify dependent modules, not plan entitlements.",
+  responses: { 200: { description: "Catalogs", content: json(invoiceSettingsCatalogsSchema) }, ...failures },
+});
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.businesses, "invoiceSettings"), tags: ["invoice-settings"],
+  summary: "Read the selected business's Invoice Settings", security: secured,
+  description: "All business roles may read. A business without stored settings gets explicit schema-v1 defaults, version 0 and null audit metadata. GET performs no write. Bank and QR selections are independent tenant-owned account IDs; media stays null.",
+  responses: { 200: { description: "Complete settings", content: json(invoiceSettingsResponseSchema) },
+    404: { description: "Business not found", content: json(errorResponse) }, ...failures },
+});
+registry.registerPath({
+  method: "patch", path: openApiPath(apiRoutes.businesses, "invoiceSettings"), tags: ["invoice-settings"],
+  summary: "Update Invoice Settings with version checks and safe retries", security: secured,
+  description: "Owner only. Use the last settings version, including 0 on first save, and a fresh UUID mutationId. Group fields merge; arrays replace in order. Terms document maps merge by document type: null inherits defaultText, empty string suppresses terms. bankAccountId requires an active account with bank details; paymentQrBankAccountId requires an active account with UPI, both in this business. Null clears either selection. No invoice recalculation or historical-document mutation. Settings, original actor-bound replay response and one invoice-settings sync event commit together. Retrying an identical mutation returns its original response even after later edits. Rejects unknown financial/tax/asset controls.",
+  request: { body: body(patchInvoiceSettingsSchema) },
+  responses: { 200: { description: "Saved settings or original replay response", content: json(invoiceSettingsResponseSchema) },
+    404: { description: "Business not found", content: json(errorResponse) },
+    409: { description: "Stale version or mutation ID conflict", content: json(errorResponse) }, ...failures },
+});
 
 /* ---------------------------------------------------------------- */
 /* Auth                                                              */
@@ -205,7 +313,7 @@ registry.registerPath({
     "even after later edits. Changed payloads/actors using that ID conflict. Unknown fields are rejected. " +
     "gstRegistered=true requires a GSTIN; false requires gstin=null. Format checks do not verify registration. " +
     "Profile version, mutation result and one business sync event commit together. " +
-    "Rights follow the existing signed access-token lifetime; refresh rechecks membership.",
+    "Online requests resolve the current membership and role; revocation invalidates its access and refresh sessions.",
   request: { body: body(patchBusinessSchema) },
   responses: { 200: { description: "Updated profile or original replay result", content: json(businessProfileResponseSchema) },
     404: { description: "Business not found", content: json(errorResponse) },
@@ -340,6 +448,9 @@ export function buildOpenApiDocument() {
       { name: "auth", description: "Phone + password in development. OTP is an explicitly selected alternative." },
       { name: "account", description: "The user, and the businesses they can open." },
       { name: "businesses", description: "Selected-business profile and classification catalogs." },
+      { name: "invoice-settings", description: "Versioned invoice preferences and tenant-owned bank selections." },
+      { name: "bank-accounts", description: "Bank metadata, immutable opening entries and static UPI QR." },
+      { name: "manage-users", description: "Business memberships, manual invitations and immutable management activity. Granular permissions deferred." },
       { name: "items", description: "Product catalogue." },
       { name: "sync", description: "Offline change feed." },
       { name: "ops", description: "Health." },

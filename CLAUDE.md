@@ -61,10 +61,15 @@ sync, and GST records cannot be destroyed anyway.
 A query that forgets the tenant filter must return zero rows, not another
 shop's data. See `apps/api/CLAUDE.md` for the exact pattern.
 
-### 6. Secrets live in `apps/api/.env` and nowhere else
+### 6. Runtime secrets live only in `apps/api/.env`
 
 Each app has its own `.env`, seeded from its `.env.example`. There is no shared
-root `.env`, and adding one would be a security bug, not a convenience.
+root runtime env file. The user-authorized Neon CLI workflow is the one
+provisioning exception: `neon deploy` writes owner credentials to ignored root
+`.env.local` (or an existing `.env`). Only `pnpm neon:configure` consumes these
+for role provisioning; never load them into apps, client builds or containers.
+The API uses the restricted `pos_app` URLs in `apps/api/.env`. See
+`docs/neon-development.md`. Never commit any of these secret files.
 
 `mobile`, `desktop` and `web` **bundle their environment into the artifact they
 ship**. Anyone can unzip an APK or read the JS served to their browser. Those

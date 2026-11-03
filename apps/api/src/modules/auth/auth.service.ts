@@ -142,6 +142,11 @@ export async function refresh(rawToken: string, switchTo?: string, deviceInput: 
     const targetId = switchTo ?? existing.businessId ?? owned[0]?.id ?? null;
     const target = targetId === null ? null : owned.find((business) => business.id === targetId);
     if (targetId !== null && !target) return denied("No longer a member of that business");
+    if (target && existing.businessId === target.id) {
+      const [membership] = await tx.select({ sessionVersion: memberships.sessionVersion }).from(memberships)
+        .where(and(eq(memberships.businessId, target.id), eq(memberships.userId, existing.userId), isNull(memberships.revokedAt)));
+      if (!membership || membership.sessionVersion !== existing.membershipSessionVersion) return denied("Business session was revoked; sign in again");
+    }
     // Devices belong to a business. A different business must not inherit the
     // old business's device identity. A caller may provide its new device ID.
     const sameBusiness = existing.businessId === null || existing.businessId === targetId;
@@ -232,15 +237,18 @@ async function issueSession(tx: Tx, args: {
   userId: string; businessId: string | null; role: Role | null; deviceId: string | null;
   counterCode: string | null; businesses: BusinessSummary[]; familyId?: string;
 }): Promise<Session> {
+  const [membership] = args.businessId === null ? [] : await tx.select({ sessionVersion: memberships.sessionVersion }).from(memberships)
+    .where(and(eq(memberships.businessId, args.businessId), eq(memberships.userId, args.userId), isNull(memberships.revokedAt)));
+  if (args.businessId !== null && !membership) throw unauthorized("No longer a member of that business");
   const rawRefresh = generateRefreshToken();
   await tx.insert(refreshTokens).values({
     id: uuidv7(), familyId: args.familyId ?? uuidv7(), userId: args.userId,
-    businessId: args.businessId, deviceId: args.deviceId,
+    businessId: args.businessId, deviceId: args.deviceId, membershipSessionVersion: membership?.sessionVersion ?? 1,
     tokenHash: hashRefreshToken(rawRefresh), expiresAt: refreshExpiryFrom(),
   });
   const claims = args.businessId === null
     ? { sub: args.userId, biz: null, role: null, did: args.deviceId } as const
-    : { sub: args.userId, biz: args.businessId, role: args.role!, did: args.deviceId };
+    : { sub: args.userId, biz: args.businessId, role: args.role!, did: args.deviceId, mv: membership!.sessionVersion };
   return {
     accessToken: await signAccessToken(claims), refreshToken: rawRefresh,
     expiresIn: ACCESS_TTL_SECONDS, businessId: args.businessId, businesses: args.businesses,

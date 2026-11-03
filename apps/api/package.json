@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:prepare": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
+    "db:studio": "drizzle-kit studio",
+    "db:check": "node --env-file=.env scripts/neon-check.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
@@ -24,7 +26,8 @@
     "swagger-ui-express": "^5.0.1",
     "uuidv7": "^1.0.2",
     "zod": "^3.24.0",
-    "@pos/contracts": "workspace:*"
+    "@pos/contracts": "workspace:*",
+    "@pos/payments": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
