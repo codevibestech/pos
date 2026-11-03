@@ -30,8 +30,8 @@ live in `packages/ui` and are shared with `apps/web` verbatim. Import them —
 do not fork a duplicate under `src/renderer/src/components/`.
 
 `Landing.tsx`, `CreateAccount.tsx` and `Dashboard.tsx` are this app's own thin
-compositions of those shared pieces (routing here is `HashRouter`, not
-`BrowserRouter` — see `packages/ui/CLAUDE.md`). Before building a screen
+compositions of those shared pieces (routing here is `createHashRouter`, not
+`createBrowserRouter` — see `packages/ui/CLAUDE.md`). Before building a screen
 `apps/web` doesn't have yet, check whether it's about to get one there too —
 raise it rather than building the same thing twice in parallel PRs.
 
@@ -59,3 +59,9 @@ put reusable code in the common package first, then import it; do not create an
 app-local copy. Use @pos/contracts, @pos/domain and @pos/api-client as appropriate.
 Keep app-specific security/database/native/UI adapters here. Update all consumers
 and run shared checks. Routine extraction is authorized; team review still applies.
+
+## Shared workspace views
+
+All implemented web views now render from `@pos/ui` through local route wrappers.
+Supply desktop behavior in `src/renderer/src/platform/workspaceAdapter.ts`; see
+root `docs/desktop-shared-ui.md`. Keep native services out of shared views.

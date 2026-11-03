@@ -5,16 +5,8 @@
    tailwind.config.js anywhere in this repo. */
 @import '@pos/ui/theme.css';
 
-/* Thin scrollbars everywhere in this app, instead of per-component overrides. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-heavy) transparent;
-}
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-*::-webkit-scrollbar-thumb {
-  background-color: var(--color-border-heavy);
-  border-radius: 9999px;
+@source "../../../packages/ui/src";
+
+@media (max-width: 1023px) {
+  .web-workspace { --workspace-height: calc(100dvh - 56px); }
 }

@@ -1,0 +1,66 @@
+.audit-voucher { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
+.audit-voucher-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--color-border-strong); flex-shrink: 0; }
+.audit-voucher-header h1 { font-size: 17px; color: var(--color-ink); }
+.audit-voucher-header > span { margin-left: auto; color: var(--color-ink-muted); font-size: 10px; background: var(--color-bg); padding: 3px 7px; border-radius: 4px; }
+.audit-voucher-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(255px, 1fr); flex: 1; min-height: 0; }
+.audit-voucher-scroll { overflow: auto; padding: 22px; background: linear-gradient(90deg, white 18px, #f3f3f3 18px, #f3f3f3 52px, white 52px, white calc(100% - 52px), #f3f3f3 calc(100% - 52px), #f3f3f3 calc(100% - 18px), white calc(100% - 18px)); }
+.voucher-paper { position: relative; margin: 8px auto; width: calc(100% - 64px); min-width: 550px; min-height: 1060px; display: flex; flex-direction: column; border: 1px solid #c9aa49; color: #204477; background: white; }
+.voucher-paper::before, .voucher-paper::after { content: '✧'; position: absolute; left: 5px; right: 5px; color: #c9aa49; font-size: 24px; pointer-events: none; }
+.voucher-paper::before { top: -2px; }
+.voucher-paper::after { bottom: -2px; transform: rotate(180deg); }
+.voucher-company { min-height: 190px; padding: 26px 24px; border-bottom: 1px solid #d6bb67; }
+.voucher-kind { display: block; text-align: right; font-size: 17px; margin-bottom: 18px; }
+.voucher-brand { display: flex; gap: 24px; align-items: center; }
+.voucher-brand h2 { font-family: Georgia, serif; font-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.voucher-brand p { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.voucher-brand p svg { color: #c9aa49; }
+.voucher-brand img { width: 110px; max-height: 80px; object-fit: contain; }
+.voucher-brand-placeholder { display: grid; place-items: center; width: 76px; height: 64px; flex-shrink: 0; background: var(--color-primary-tint); color: var(--color-primary); border-radius: 7px; font-size: 30px; font-weight: 700; }
+.voucher-meta { display: flex; gap: 58px; padding: 18px 22px; border-bottom: 1px solid #d6bb67; }
+.voucher-meta dd { margin-top: 4px; }
+.voucher-party { padding: 22px; }
+.voucher-party h3 { font-size: 14px; font-weight: 500; }
+.voucher-lines { flex: 1; min-height: 430px; }
+.voucher-lines table { width: 100%; border-collapse: collapse; }
+.voucher-lines th { background: #f8f3e3; font-weight: 400; }
+.voucher-lines :is(th, td) { padding: 9px; text-align: right; }
+.voucher-lines :is(th, td):nth-child(2) { text-align: left; width: 40%; }
+.voucher-lines :is(th, td):first-child { width: 10%; text-align: center; }
+.voucher-subtotal { display: grid; grid-template-columns: 1fr 70px 160px; gap: 12px; align-items: center; padding: 9px; background: #f8f3e3; text-align: right; }
+.voucher-subtotal > span:first-child { text-align: left; padding-left: 12%; }
+.voucher-footer { display: grid; grid-template-columns: 1.2fr 1fr; gap: 30px; padding: 26px 22px 32px; }
+.voucher-terms h3 { font-size: 13px; margin-bottom: 8px; }
+.voucher-terms p { font-size: 10px; line-height: 1.5; }
+.voucher-totals > div { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; }
+.voucher-totals > div:first-child { border-block: 1px solid #d6bb67; }
+.voucher-totals h3 { margin-top: 24px; font-weight: 500; }
+.voucher-totals p { font-size: 10px; margin-top: 4px; }
+.voucher-history { overflow-y: auto; padding: 22px 18px; border-left: 1px solid var(--color-border-strong); }
+.voucher-history-panel { min-height: 100%; border: 1px solid var(--color-border-strong); border-radius: 4px; }
+.voucher-history-panel h2 { padding: 15px; border-bottom: 1px solid var(--color-border-strong); font-size: 13px; }
+.voucher-history-entry { display: flex; align-items: center; gap: 12px; margin: 16px; padding: 14px; border: 1px solid var(--color-border-strong); border-radius: 4px; cursor: pointer; line-height: 1.5; }
+.voucher-version { color: var(--color-primary); background: var(--color-primary-tint); padding: 5px 8px; border-radius: 4px; font-size: 10px; }
+.voucher-history-entry small { display: block; font-size: 10px; margin-top: 4px; }
+.voucher-history-entry small span { color: #7189a2; }
+.voucher-history-entry input { margin-left: auto; flex-shrink: 0; accent-color: var(--color-primary); }
+.audit-voucher-missing { padding: 30px; }
+.audit-voucher-missing a { display: inline-block; margin-top: 15px; color: var(--color-primary); }
+.audit-voucher :is(a, input, .audit-voucher-scroll):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 1050px) { .audit-voucher-layout { grid-template-columns: minmax(0, 1fr) 240px; } .voucher-history { padding: 14px 10px; } .voucher-history-entry { margin: 10px; padding: 10px; gap: 8px; flex-wrap: wrap; } .voucher-paper { width: 550px; margin-inline: 32px; } }
+@media (max-width: 800px) { .audit-voucher-layout { display: flex; flex-direction: column-reverse; } .voucher-history { flex-shrink: 0; max-height: 175px; border-left: 0; border-bottom: 1px solid var(--color-border-strong); } .audit-voucher-scroll { flex: 1; min-height: 0; } }
+.manage-activity-row { cursor: pointer; }
+.manage-activity-row:hover { background: var(--color-primary-tint-weak); }
+.manage-activity-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.manage-activity-row a { color: inherit; text-decoration: none; }
+.manage-activity-row a:hover { text-decoration: underline; }
+
+@media (max-width: 1023px) {
+  .audit-voucher { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .audit-voucher-header { padding: 12px; gap: 8px; }
+ .audit-voucher-scroll { padding: 12px; background: var(--color-bg); }
+ .voucher-paper { margin: 0; }
+ .voucher-history { max-height: 165px; padding: 10px; }
+}

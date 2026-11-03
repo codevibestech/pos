@@ -1,0 +1,70 @@
+.account-settings { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
+.account-settings-header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--color-border-strong); flex-shrink: 0; background: white; z-index: 5; }
+.account-settings-header h1 { color: var(--color-ink); font-size: 18px; }
+.account-settings-header p { font-size: 11px; color: var(--color-ink-muted); margin-top: 2px; }
+.account-settings-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.account-settings button { cursor: pointer; }
+.account-settings-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 32px; padding: 7px 22px; border: 1px solid var(--color-border-strong); border-radius: 4px; font-size: 11px; }
+.account-settings-actions .account-chat { background: var(--color-primary-tint); color: var(--color-primary-deep); border-color: transparent; padding-inline: 12px; }
+.account-settings-actions .account-save, .account-referral button { color: white; background: var(--color-primary); border-color: var(--color-primary); font-weight: 600; }
+.account-settings button:disabled { cursor: default; opacity: .4; }
+.account-keyboard { position: relative; }
+.account-keyboard > button { border-color: transparent; padding-inline: 10px; color: #71869c; }
+.account-keyboard [role=tooltip] { position: absolute; top: calc(100% + 8px); right: 0; background: #273440; color: white; padding: 9px 12px; border-radius: 4px; white-space: nowrap; visibility: hidden; pointer-events: none; }
+.account-keyboard:hover [role=tooltip], .account-keyboard:focus-within [role=tooltip] { visibility: visible; }
+.account-settings-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.account-section-heading { padding: 12px 16px; border-block: 1px solid var(--color-border-strong); background: var(--color-surface-alt); font-size: 13px; font-weight: 400; }
+.account-general-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 5vw, 110px); padding: 36px 22px 22px; }
+.account-general-fields label { font-size: 10px; color: #898d91; }
+.account-general-fields label > span { color: var(--color-danger); }
+.account-general-fields input, .account-referral input { display: block; width: 100%; min-width: 0; height: 39px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 8px 12px; font-size: 12px; color: var(--color-ink-body); }
+.account-general-fields input:disabled { background: var(--color-bg); color: var(--color-ink-faint); }
+.account-referral { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 17px 24px; }
+.account-referral input { width: 195px; }
+.account-referral button { min-width: 170px; min-height: 37px; border-radius: 4px; }
+.account-referral > span { font-size: 11px; color: var(--color-primary-deep); }
+.account-plan { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 16px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 18px 16px; }
+.account-plan svg { color: #13b88f; }
+.account-plan h3 { margin-top: 10px; color: var(--color-ink); font-size: 25px; font-weight: 600; }
+.account-plan-preview { color: var(--color-ink-muted); font-size: 10px; }
+.account-plan-expiry { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+.account-plan-expiry p { font-size: 17px; }
+.account-plan-expiry strong { font-size: 16px; }
+.account-plan-expiry button { margin-top: 15px; min-width: 170px; padding: 9px 16px; background: #d99c3c; border-radius: 4px; color: white; font-weight: 600; font-size: 11px; }
+.account-billing { padding: 24px 22px; overflow-x: auto; }
+.account-billing table { width: 100%; min-width: 780px; border-collapse: collapse; border: 1px solid var(--color-border-strong); }
+.account-billing th { padding: 16px 12px; font-size: 10px; font-weight: 400; text-align: left; background: #f7f7f7; color: #898d91; }
+.account-billing td { padding: 15px 12px; text-align: left; color: var(--color-ink-body); border-top: 1px solid var(--color-border-strong); }
+.account-settings :is(input, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 1050px) { .account-settings-header { gap: 12px; } .account-settings-actions { width: 100%; justify-content: flex-end; } .account-general-fields { gap: 20px; } }
+@media (max-width: 800px) { .account-general-fields { grid-template-columns: 1fr; padding: 22px; } .account-plan { flex-wrap: wrap; } .account-plan-expiry { align-items: flex-start; text-align: left; } }
+
+.account-billing td { white-space: nowrap; }
+.account-billing td:last-child { text-align: right; }
+.account-billing td button { display: inline-flex; align-items: center; gap: 9px; padding: 3px 2px; border-radius: 3px; }
+.account-billing td button svg { color: #7189a2; }
+.account-billing td button:hover { color: var(--color-primary-deep); }
+.account-billing-preview { margin-left: 8px; font-size: 10px; color: var(--color-ink-muted); }
+
+@media (max-width: 1023px) {
+  .account-settings { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .account-settings-header { padding: 12px; gap: 10px; }
+ .account-settings-actions { justify-content: flex-start; gap: 8px; }
+ .account-settings-actions button { min-height: 40px; padding-inline: 12px; }
+ .account-general-fields { padding: 20px 12px; }
+ .account-referral { padding: 16px 12px; }
+ .account-referral input { flex: 1 1 150px; width: auto; }
+ .account-referral button { flex: 1 1 100px; min-width: 0; min-height: 40px; }
+ .account-plan { margin: 12px; padding: 16px 12px; gap: 18px; }
+ .account-plan h3 { font-size: 22px; }
+ .account-billing { padding: 16px 12px; }
+ .account-keyboard [role=tooltip] { white-space: normal; width: min(270px, calc(100vw - 48px)); left: 0; right: auto; }
+}
+
+@media (max-width: 600px) {
+ .account-settings-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+ .account-keyboard { width: fit-content; }
+}

@@ -1,5 +1,11 @@
 # POS Monorepo Reviewed System Blueprint
 
+> Root AGENTS.md/CLAUDE.md and docs/shared-code.md govern this document.
+> Earlier browser offline billing/write queues and local tax-helper guidance
+> are superseded: web is back-office with offline reading only. Offline-first
+> billing belongs to desktop/mobile. Use @pos/domain for money, @pos/contracts
+> for portable schemas, @pos/api-client for transport and @pos/ui for common UI.
+
 ## Architecture review and corrected execution plan
 
 **Version 4.0 | 28 October 2026**

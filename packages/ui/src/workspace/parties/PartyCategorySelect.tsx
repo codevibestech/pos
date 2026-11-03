@@ -1,0 +1,61 @@
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Pencil, Plus } from 'lucide-react'
+import { partyCategoryDraftSchema } from '@pos/contracts'
+import { Modal } from '../../components/Modal.tsx'
+import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
+import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
+import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
+import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
+import { useFormValidation } from '../../hooks/useFormValidation.ts'
+import { useUIAction } from '../../hooks/useUIAction.ts'
+import { useWorkspaceUI } from '../useWorkspaceUI.ts'
+import { PartyInput } from './PartyFields.tsx'
+
+export function CategoryDialog({ initial, onClose, onSaved, onDeleted }: { initial: string | null; onClose: () => void; onSaved: (name: string) => void; onDeleted: () => void }) {
+  const { savePartyCategory, deletePartyCategory } = useWorkspaceUI()
+  const [name, setName] = useState(initial ?? '')
+  const value = useMemo(() => ({name}),[name])
+  const validation = useFormValidation(partyCategoryDraftSchema,value)
+  const [deleting, setDeleting] = useState(false)
+  const action = useUIAction()
+  const deleteIntent = useRef({})
+  const save = async () => {
+    const result = validation.validate()
+    if (!result) return false
+    const saved = await action.run(() => savePartyCategory(initial, result.name), value)
+    if (saved) onSaved(result.name)
+    return saved
+  }
+  const guard = useUnsavedClose({ dirty: name !== (initial ?? ''), onClose, onSave: save, savingDisabled: action.pending })
+  return <UnsavedDraftScope dirty={name !== (initial ?? '')} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title={initial === null ? 'Create Category' : `Edit ${initial}`} className="party-shipping-dialog party-category-dialog" onClose={() => { if (!action.pending) guard.requestClose() }}>
+    <form onBlurCapture={validation.onBlur} noValidate inert={action.pending} onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
+      <div className="party-category-body"><PartyInput name="name" label="Category Name" autoFocus maxLength={200} value={name} onChange={(event) => { setName(event.target.value) }} error={validation.errors.name} /></div>
+      <footer className="party-dialog-footer">{initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>Delete Category</button>}<div><button type="button" onClick={guard.requestClose}>Cancel</button><button type="submit" className="party-dialog-save">Add</button></div></footer>
+    </form>
+  </Modal>{guard.confirmation}{deleting && initial !== null && <ConfirmationDialog title="Delete category?" description="Parties using this category will become uncategorised in this preview." confirmLabel="Delete Category" onClose={() => { if (!action.pending) setDeleting(false) }} onConfirm={() => { void action.run(() => deletePartyCategory(initial), deleteIntent.current).then((deleted) => { if (deleted) { onDeleted(); onClose() } }) }} />}</UnsavedDraftScope>
+}
+
+export function PartyCategorySelect({ value, onChange, onEditCategory }: { value: string; onChange: (value: string) => void; onEditCategory: (initial: string | null) => void }) {
+  const { partyCategories } = useWorkspaceUI()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const close = useCallback(() => setOpen(false), [])
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 240)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const id = useId()
+  const filtered = partyCategories.filter((category) => category.toLowerCase().includes(query.toLowerCase()))
+  const choose = (name: string) => { onChange(name); close(); inputRef.current?.focus() }
+  return <><div ref={rootRef} className="party-form-field party-category-select">
+    <label htmlFor={id}>Party Category</label>
+    <div ref={anchorRef} className="party-category-anchor"><input ref={inputRef} id={id} role="combobox" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} placeholder="Search Categories" value={open ? query : value} onClick={() => { setQuery(''); setOpen(true) }} onChange={(event) => { setQuery(event.target.value); setOpen(true) }} onKeyDown={(event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()) }
+      if (event.key === 'Enter' && open) { event.preventDefault(); if (filtered[0]) choose(filtered[0]) }
+    }} /><button type="button" aria-label="Show party categories" aria-expanded={open} onClick={() => { setQuery(''); setOpen(!open) }}><ChevronDown size={16} /></button></div>
+    {open && <div ref={menuRef} id={`${id}-options`} popover="manual" role="dialog" aria-label="Party categories" className="party-category-options" style={{ position: 'fixed', margin: 0, overflowY: 'auto', ...position }}>
+      {value && <div className="party-category-row"><button type="button" onClick={() => choose('')}>No category</button></div>}
+      {filtered.map((name) => <div className="party-category-row" key={name}><button type="button" aria-pressed={value === name} onClick={() => choose(name)}>{name}</button><button type="button" aria-label={`Edit category ${name}`} onClick={() => { close(); onEditCategory(name) }}><Pencil size={18} /></button></div>)}
+      {!filtered.length && <p>No categories found.</p>}
+      <button type="button" className="party-add-shipping" onClick={() => { close(); onEditCategory(null) }}><Plus size={16} />Create Category</button>
+    </div>}
+  </div></>
+}
