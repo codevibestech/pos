@@ -41,3 +41,36 @@ test('separate consumers execute their own callbacks without sharing a pending l
   assert.equal(await waiting, true)
   assert.deepEqual(effects, ['web HTTP', 'desktop IPC'])
 })
+
+test('rapid resubmits of an accepted draft cannot create additional records after pending clears', async () => {
+  const run = createUIActionRunner(() => {}, (error) => assert.fail(String(error)))
+  const draft = { name: 'Sample Party' }
+  const records: object[] = []
+  const save = () => { records.push(draft) }
+  assert.equal(await run(save, draft), true)
+  assert.equal(await run(save, draft), false)
+  assert.equal(await run(save, draft), false)
+  assert.equal(records.length, 1)
+  // Save & New or an intentional edit supplies a new immutable revision.
+  const nextDraft = { name: 'Sample Party' }
+  assert.equal(await run(() => { records.push(nextDraft) }, nextDraft), true)
+  assert.equal(records.length, 2)
+})
+
+test('draft protection rejects concurrent submits but permits retries after false or rejected saves', async () => {
+  const errors: unknown[] = []
+  const run = createUIActionRunner(() => {}, (error) => errors.push(error))
+  const draft = {}
+  let calls = 0
+  let release!: () => void
+  assert.equal(await run(() => false, draft), false)
+  const failure = new Error('Save failed')
+  assert.equal(await run(() => { throw failure }, draft), false)
+  const saving = run(() => new Promise<void>((resolve) => { calls++; release = resolve }), draft)
+  assert.equal(await run(() => { calls++ }, draft), false)
+  release()
+  assert.equal(await saving, true)
+  assert.equal(await run(() => { calls++ }, draft), false)
+  assert.equal(calls, 1)
+  assert.deepEqual(errors, [failure])
+})

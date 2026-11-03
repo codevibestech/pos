@@ -45,3 +45,26 @@
 .account-billing td button svg { color: #7189a2; }
 .account-billing td button:hover { color: var(--color-primary-deep); }
 .account-billing-preview { margin-left: 8px; font-size: 10px; color: var(--color-ink-muted); }
+
+@media (max-width: 1023px) {
+  .account-settings { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .account-settings-header { padding: 12px; gap: 10px; }
+ .account-settings-actions { justify-content: flex-start; gap: 8px; }
+ .account-settings-actions button { min-height: 40px; padding-inline: 12px; }
+ .account-general-fields { padding: 20px 12px; }
+ .account-referral { padding: 16px 12px; }
+ .account-referral input { flex: 1 1 150px; width: auto; }
+ .account-referral button { flex: 1 1 100px; min-width: 0; min-height: 40px; }
+ .account-plan { margin: 12px; padding: 16px 12px; gap: 18px; }
+ .account-plan h3 { font-size: 22px; }
+ .account-billing { padding: 16px 12px; }
+ .account-keyboard [role=tooltip] { white-space: normal; width: min(270px, calc(100vw - 48px)); left: 0; right: auto; }
+}
+
+@media (max-width: 600px) {
+ .account-settings-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+ .account-keyboard { width: fit-content; }
+}

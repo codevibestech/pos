@@ -80,7 +80,7 @@ function InvoicePreview() {
 
   return (
     <div className="rounded-2xl border border-border bg-white p-5 shadow-xl shadow-ink/5 sm:p-6">
-      <div className="flex items-start justify-between gap-4 border-b border-dashed border-border pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border pb-4">
         <div>
           <p className="text-sm font-semibold text-ink">Tax Invoice</p>
           <p className="mt-0.5 text-xs text-ink-muted">INV-2026-0418 · Sharma Kirana Store</p>
@@ -170,7 +170,7 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin }: 
             <span className="font-display text-lg font-bold tracking-tight text-ink">{BRAND}</span>
           </a>
 
-          <ul className="hidden items-center gap-8 text-sm md:flex">
+          <ul className="hidden items-center gap-8 text-sm lg:flex">
             {navLinks.map((link) => (
               <li key={link.href}>
                 <a href={link.href} className="transition hover:text-ink">
@@ -180,7 +180,7 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin }: 
             ))}
           </ul>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             {currentUser ? (
               <span className="rounded-xl bg-primary-tint px-3 py-2 text-sm font-semibold text-primary-deep">
                 {currentUser.phone}
@@ -209,14 +209,14 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin }: 
             aria-label="Toggle menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
-            className="grid size-9 place-items-center rounded-lg text-ink-body transition hover:bg-surface-sunken md:hidden"
+            className="grid size-9 place-items-center rounded-lg text-ink-body transition hover:bg-surface-sunken lg:hidden"
           >
             {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </nav>
 
         {menuOpen && (
-          <div className="border-t border-border bg-white px-4 py-3 md:hidden">
+          <div className="border-t border-border bg-white px-4 py-3 lg:hidden">
             <ul className="space-y-1 text-sm">
               {navLinks.map((link) => (
                 <li key={link.href}>

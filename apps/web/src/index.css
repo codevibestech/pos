@@ -6,3 +6,7 @@
 @import '@pos/ui/theme.css';
 
 @source "../../../packages/ui/src";
+
+@media (max-width: 1023px) {
+  .web-workspace { --workspace-height: calc(100dvh - 56px); }
+}

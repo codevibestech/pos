@@ -4,10 +4,11 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog.tsx";
 import { useUIAction } from "../hooks/useUIAction.ts";
 
 /** Requires a data router. Protects links, sidebar navigation and browser Back. */
-export function UnsavedNavigation({ dirty, onSave, onDiscard, savingDisabled = false }: {
+export function UnsavedNavigation({ dirty, onSave, onDiscard, onSaved, savingDisabled = false }: {
   dirty: boolean;
   onSave: () => boolean | Promise<boolean>;
   onDiscard: () => void;
+  onSaved?: () => void;
   savingDisabled?: boolean;
 }) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty &&
@@ -22,7 +23,7 @@ export function UnsavedNavigation({ dirty, onSave, onDiscard, savingDisabled = f
       setValidating(true);
       requestAnimationFrame(() => {
         void action.run(onSave).then((saved) => {
-          if (saved) blocker.proceed(); else blocker.reset();
+          if (saved) { onSaved?.(); blocker.proceed(); } else blocker.reset();
           setValidating(false);
         });
       });

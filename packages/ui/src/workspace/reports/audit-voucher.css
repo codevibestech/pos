@@ -53,3 +53,14 @@
 .manage-activity-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .manage-activity-row a { color: inherit; text-decoration: none; }
 .manage-activity-row a:hover { text-decoration: underline; }
+
+@media (max-width: 1023px) {
+  .audit-voucher { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .audit-voucher-header { padding: 12px; gap: 8px; }
+ .audit-voucher-scroll { padding: 12px; background: var(--color-bg); }
+ .voucher-paper { margin: 0; }
+ .voucher-history { max-height: 165px; padding: 10px; }
+}

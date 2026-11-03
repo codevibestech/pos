@@ -68,3 +68,29 @@
 .business-logo-actions button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: white; background: rgb(255 255 255 / .2); }
 .business-logo-actions button:hover { background: rgb(255 255 255 / .35); }
 @media (hover: none) { .business-logo-actions { opacity: 1; pointer-events: auto; } }
+
+@media (max-width: 1023px) {
+  .business-settings { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 700px) {
+ .business-columns { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 18px 12px; }
+ .business-header { gap: 10px; padding: 12px; }
+ .business-header-actions { margin-left: 0; width: 100%; gap: 8px; }
+ .business-header-actions > button { flex: 1 1 auto; }
+ .business-header button { min-height: 40px; }
+ .business-identity { grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
+ .business-logo img { max-width: 80px; }
+ .business-field-row { gap: 12px; }
+ .business-registration { width: 100%; }
+ .business-company-actions { padding: 12px; gap: 12px; }
+ .business-company-actions button { min-width: 0; width: 100%; }
+ .business-detail-row { grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr); gap: 8px; }
+ .business-detail-row button { grid-column: 1 / -1; min-height: 40px; }
+ .business-shortcut [role=tooltip] { transform: none; white-space: normal; width: min(270px, calc(100vw - 48px)); left: 0; right: auto; }
+}
+@media (max-width: 400px) {
+ .business-field-row:not(.business-gst .business-field-row) { grid-template-columns: minmax(0, 1fr); }
+ .business-identity { grid-template-columns: minmax(0, 1fr); }
+ .business-logo { align-self: flex-start; width: 90px; }
+}

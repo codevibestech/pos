@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { PartyPreviewDraft, PartySettingsPreview } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
 
@@ -10,6 +11,11 @@ export interface WorkspaceUIAdapter {
   account: AccountPreview | null
   saved: SettingsPreview | null
   parties: readonly PartyRow[]
+  partyCategories: readonly string[]
+  partySettings: PartySettingsPreview
+  savePartyCategory: (previous: string | null, name: string) => ActionResult
+  deletePartyCategory: (name: string) => ActionResult
+  savePartySettings: (value: PartySettingsPreview) => ActionResult
   partySummary: { count: string; collect: string; pay: string }
   users: readonly WorkspaceUser[]
   activities: readonly ActivityRow[]
@@ -18,6 +24,9 @@ export interface WorkspaceUIAdapter {
   saveAccount: (value: AccountPreview) => ActionResult
   save: (value: SettingsPreview) => ActionResult
   createBusiness: (value: NewBusinessInput) => ActionResult
+  createParty: (value: PartyPreviewDraft) => ActionResult
+  updateParty: (id: string, value: PartyPreviewDraft) => ActionResult
+  deleteParty: (id: string) => ActionResult
   deleteBusiness: () => ActionResult
   addUser: (value: UserInput) => ActionResult
   updateUser: (id: string, value: UserInput) => ActionResult

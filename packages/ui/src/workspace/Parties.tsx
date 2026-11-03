@@ -1,76 +1,119 @@
-import { useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, ArrowUpDown, Download, Plus, Search, Users, Wallet, X } from 'lucide-react'
-import { Drawer } from '../components/Drawer.tsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDownLeft, ArrowUpRight, ArrowUpDown, ChevronDown, FileChartColumn, Keyboard, Layers, Link2, Plus, Search, Settings, Users, Wallet, X } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { ActionMenu } from '../components/ActionMenu.tsx'
+import { Drawer } from '../components/Drawer.tsx'
+import { ConfirmationDialog } from '../components/ConfirmationDialog.tsx'
+import { KeyboardShortcuts } from '../components/KeyboardShortcuts.tsx'
+import { BUSINESS_SHORTCUT_GROUPS } from './config/keyboardShortcuts.ts'
 import type { PartyRow } from './types.ts'
 import { useWorkspaceUI } from './useWorkspaceUI.ts'
 import { useUIAction } from '../hooks/useUIAction.ts'
+import { toast } from '../store/toastStore.ts'
+import './parties.css'
+import CreatePartyDialog from './parties/CreatePartyDialog.tsx'
+import { PartySettingsDialog } from './parties/PartySettingsDialog.tsx'
 
-const control = 'rounded-lg border border-border-strong bg-surface px-3 py-2.5 text-[13px] text-ink-body outline-none transition focus-visible:ring-2 focus-visible:ring-primary hover:border-border-heavy'
+const REPORTS = ['Partywise Outstanding', 'Item Report By Party', 'Receivable Ageing Report'] as const
 
-export default function PartiesView() {
+export default function PartiesView({ basePath = '/app/parties', onOpenParty }: { basePath?: string; onOpenParty?: (id: string) => void }) {
   const navigate = useNavigate()
-  const { parties, partySummary, exportParties, preview } = useWorkspaceUI()
+  const { parties, partySummary, exportParties, createParty: saveParty, updateParty, deleteParty, partyCategories, preview } = useWorkspaceUI()
   const action = useUIAction()
   const location = useLocation()
+  const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [category, setCategory] = useState('all')
   const [filter, setFilter] = useState('all')
   const [descending, setDescending] = useState(false)
   const [selected, setSelected] = useState<PartyRow | null>(null)
+  const [editing, setEditing] = useState<PartyRow | null>(null)
+  const [deleting, setDeleting] = useState<PartyRow | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const creating = location.pathname.endsWith('/new')
+  const firstVisit = parties.length === 0
+  const categories = partyCategories
+  // Category names can change in nested dialogs. Never retain a removed filter.
+  const activeCategory = categories.includes(category) ? category : 'all'
+  useEffect(() => { if (category !== activeCategory) setCategory(activeCategory) }, [category, activeCategory])
   const rows = useMemo(() => parties.filter((party) =>
     `${party.name} ${party.phone}`.toLowerCase().includes(query.trim().toLowerCase()) &&
-    (category === 'all' || party.category === category) &&
+    (activeCategory === 'all' || party.category === activeCategory) &&
     (filter === 'all' || party.direction === filter),
-  ).sort((a, b) => a.name.localeCompare(b.name) * (descending ? -1 : 1)), [parties, query, category, filter, descending])
+  ).sort((a, b) => a.name.localeCompare(b.name) * (descending ? -1 : 1)), [parties, query, activeCategory, filter, descending])
+  const createParty = () => navigate(`${basePath}/new`)
+  const openParty = (party: PartyRow) => onOpenParty ? onOpenParty(party.id) : setSelected(party)
+  const unavailable = (label: string) => toast.warning(`${label} will be available in a later update.`)
 
-
-  return (
-    <section className="m-2 ml-0 flex min-h-[calc(100dvh-1rem)] flex-col rounded-2xl border border-border bg-surface p-5 text-ink-body shadow-sm lg:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><h1 className="font-display text-xl font-semibold text-ink">Parties</h1>{preview && <span className="rounded-md bg-warning-bg px-2 py-1 text-[10px] font-semibold text-warning-text">Demo data</span>}</div>
-        <button onClick={() => void action.run(() => exportParties(rows))} disabled={action.pending} className={`${control} flex cursor-pointer items-center gap-2`}><Download className="size-4" />Export report</button>
+  return <section className="parties-page" aria-labelledby="parties-title">
+    <div className="parties-top">
+      <header className="parties-header">
+        <div className="parties-title"><h1 id="parties-title">Parties</h1>{preview && <span>Preview</span>}</div>
+        <div className="parties-header-actions">
+          <button type="button" className="parties-ledger" onClick={() => unavailable('SharedLedger Portal')}><Link2 size={16} />SharedLedger Portal</button>
+          <ActionMenu label="Reports" menuWidth={216} triggerClassName="parties-reports" trigger={<><FileChartColumn size={16} />Reports<ChevronDown size={16} /></>} actions={REPORTS.map((label) => ({ label, onClick: () => unavailable(label) }))} />
+          <button type="button" className="parties-icon" aria-label="Party settings" onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
+          <button type="button" className="parties-icon" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></button>
+        </div>
       </header>
-
-      <div className="mt-7 grid gap-3 sm:grid-cols-3">
+      <div className="parties-stats" aria-label="Party summary">
         {[
-          { key: 'all', label: 'All Parties', value: partySummary.count, icon: Users, color: 'text-primary-deep' },
-          { key: 'collect', label: 'To Collect', value: partySummary.collect, icon: ArrowDownLeft, color: 'text-primary-deep' },
-          { key: 'pay', label: 'To Pay', value: partySummary.pay, icon: ArrowUpRight, color: 'text-danger' },
-        ].map(({ key, label, value, icon: Icon, color }) => (
-          <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} className={`cursor-pointer rounded-xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-primary ${filter === key ? 'border-primary bg-primary-tint' : 'border-border-strong hover:bg-surface-alt'}`}>
-            <span className={`flex items-center gap-2 text-[13px] ${color}`}><Icon className="size-4" />{label}</span>
-            <span className="mt-2 block text-2xl font-medium tabular-nums text-ink">{value}</span>
-          </button>
-        ))}
+          { key: 'all', label: 'All Parties', value: partySummary.count, icon: Users },
+          { key: 'collect', label: 'To Collect', value: partySummary.collect, icon: ArrowDownLeft },
+          { key: 'pay', label: 'To Pay', value: partySummary.pay, icon: ArrowUpRight },
+        ].map(({ key, label, value, icon: Icon }) => <button key={key} type="button" className={`parties-stat parties-stat-${key}`} onClick={() => setFilter(key)} aria-pressed={filter === key}>
+          <span><Icon size={16} />{label}</span><strong>{value}</strong>
+        </button>)}
       </div>
+      {!firstVisit && <div className="parties-filters">
+        <div className="parties-search">
+          <button type="button" className="parties-icon" aria-label="Search parties" aria-expanded={searchOpen} onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()) }}><Search size={18} /></button>
+          {searchOpen && <><input ref={searchRef} aria-label="Search parties by name or mobile" placeholder="Search name or mobile" value={query} onChange={(event) => setQuery(event.target.value)} /><button type="button" className="parties-icon" aria-label="Close search" onClick={() => { setQuery(''); setSearchOpen(false) }}><X size={16} /></button></>}
+        </div>
+        <select aria-label="Filter parties by category" value={activeCategory} onChange={(event) => setCategory(event.target.value)}><option value="all">Search Categories</option>{categories.map((value) => <option key={value}>{value}</option>)}</select>
+        <div className="parties-filter-actions">
+          <ActionMenu label="Bulk Action" menuWidth={180} triggerClassName="parties-bulk" trigger={<><Layers size={17} />Bulk Action<ChevronDown size={15} /></>} actions={[{ label: 'Export Parties', onClick: () => { if (!action.pending) void action.run(() => exportParties(rows)) } }]} />
+          <button type="button" className="parties-primary" onClick={createParty}>Create Party</button>
+        </div>
+      </div>}
+    </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <label className={`${control} flex items-center gap-2 focus-within:ring-2 focus-within:ring-primary`}><Search className="size-4 text-ink-muted" /><input aria-label="Search parties by name or mobile" placeholder="Search name or mobile" value={query} onChange={(e) => setQuery(e.target.value)} className="w-44 bg-transparent outline-none placeholder:text-ink-faint" />{query && <button aria-label="Clear search" onClick={() => setQuery('')}><X className="size-3.5" /></button>}</label>
-        <select aria-label="Filter by category" value={category} onChange={(e) => setCategory(e.target.value)} className={control}><option value="all">All categories</option><option>Retail</option><option>Wholesale</option></select>
-        <button onClick={() => navigate('/app/parties/new')} className="ml-auto flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><Plus className="size-4" />Create Party</button>
-      </div>
-
-      <div className="mt-4 overflow-auto rounded-xl border border-border-strong">
-        <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
-          <thead className="bg-surface-sunken text-ink"><tr>
-            <th scope="col" aria-sort={descending ? 'descending' : 'ascending'} className="w-[27%] px-4 py-3 font-medium"><button onClick={() => setDescending(!descending)} className="flex cursor-pointer items-center gap-2">Party Name<ArrowUpDown className="size-3.5" /></button></th>
-            {['Category', 'Mobile Number', 'Party Type', 'Balance'].map((label) => <th scope="col" key={label} className="border-l border-border-strong px-4 py-3 font-medium">{label}</th>)}
+    {firstVisit ? <div className="parties-empty">
+      <div className="parties-empty-icon"><Users size={42} strokeWidth={1.5} /></div>
+      <h2>Add your first party</h2>
+      <p>Keep your customers and suppliers in one place.<br />Create a party to get started.</p>
+      <button type="button" className="parties-primary" onClick={createParty}><Plus size={17} />Create Party</button>
+    </div> : <>
+      <div className="parties-table-scroll" role="region" aria-label="Parties table, scroll for more rows and columns" tabIndex={0}>
+        <table className="parties-table"><caption className="sr-only">Business parties</caption>
+          <thead><tr>
+            <th scope="col" aria-sort={descending ? 'descending' : 'ascending'}><button type="button" onClick={() => setDescending(!descending)}>Party Name<ArrowUpDown size={15} /></button></th>
+            {['Category', 'Mobile Number', 'Party type', 'Balance'].map((label) => <th scope="col" key={label}>{label}</th>)}
+            <th scope="col"><span className="sr-only">Actions</span></th>
           </tr></thead>
-          <tbody>{rows.map((party) => <tr key={party.id} className="border-t border-border transition hover:bg-primary-tint-weak">
-            <td className="px-4 py-5"><button onClick={() => setSelected(party)} className="cursor-pointer text-left font-medium text-ink hover:text-primary-deep hover:underline">{party.name}</button></td>
-            <td className="border-l border-border px-4 py-5 text-ink-muted">{party.category}</td>
-            <td className="border-l border-border px-4 py-5 tabular-nums">{party.phone}</td>
-            <td className="border-l border-border px-4 py-5">{party.type}</td>
-            <td className="border-l border-border px-4 py-5"><span className="flex items-center gap-1.5 tabular-nums">{party.direction !== 'settled' && (party.direction === 'collect' ? <ArrowDownLeft aria-label="To collect" className="size-4 text-primary" /> : <ArrowUpRight aria-label="To pay" className="size-4 text-danger" />)}₹ {party.displayBalance}</span></td>
-          </tr>)}{rows.length === 0 && <tr><td colSpan={5} className="py-16 text-center"><Users className="mx-auto mb-3 size-8 text-ink-faint" /><p className="font-medium text-ink">No parties found</p><p className="mt-1 text-ink-muted">Try another name, mobile number or filter.</p></td></tr>}</tbody>
+          <tbody>{rows.map((party) => <tr key={party.id} className={onOpenParty ? 'parties-clickable-row' : undefined} tabIndex={onOpenParty ? 0 : undefined} aria-label={onOpenParty ? `Open ${party.name}` : undefined} onClick={(event) => { if (onOpenParty && !(event.target instanceof Element && event.target.closest('button,a,input,select'))) openParty(party) }} onKeyDown={(event) => { if (onOpenParty && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openParty(party) } }}>
+            <td><button type="button" onClick={() => openParty(party)} className="parties-name">{party.name}</button></td>
+            <td>{party.category || '—'}</td><td>{party.phone || '—'}</td><td>{party.type}</td>
+            <td><span className={`parties-balance parties-balance-${party.direction}`}>{party.direction !== 'settled' && (party.direction === 'collect' ? <ArrowDownLeft aria-label="To collect" size={17} /> : <ArrowUpRight aria-label="To pay" size={17} />)}₹ {party.displayBalance}</span></td>
+            <td><ActionMenu label={`Actions for ${party.name}`} actions={[
+              { label: 'Edit', onClick: () => setEditing(party) },
+              { label: 'Delete', danger: true, onClick: () => setDeleting(party) },
+            ]} /></td>
+          </tr>)}</tbody>
         </table>
+        {rows.length === 0 && <div className="parties-no-results" role="status"><Search size={26} /><h2>No parties found</h2><p>Try a different search or filter.</p><button type="button" onClick={() => { setQuery(''); setCategory('all'); setFilter('all') }}>Clear filters</button></div>}
       </div>
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-ink-muted"><span>Showing {rows.length} of {parties.length} parties</span>{preview && <span>Sample balances · Backend connection pending</span>}</footer>
-      <Drawer open={selected !== null || creating} onClose={() => { setSelected(null); if (creating) navigate('/app/parties') }} title={creating ? 'Create Party' : selected?.name ?? 'Party details'}>
-        {creating ? <div className="space-y-4 text-sm text-ink-body"><p>Party creation will be connected in the next step. This preview uses sample data.</p><button onClick={() => navigate('/app/parties')} className={control}>Back to parties</button></div> : selected && <dl className="space-y-5 text-sm">{[['Mobile number', selected.phone], ['Category', selected.category], ['Party type', selected.type], ['Balance', `₹ ${selected.displayBalance}`], ['Balance status', selected.direction === 'collect' ? 'To collect' : selected.direction === 'pay' ? 'To pay' : 'Settled']].map(([label, value]) => <div key={label}><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 font-medium text-ink">{value}</dd></div>)}{preview && <p className="flex items-center gap-2 text-xs text-ink-muted"><Wallet className="size-4" />Demo party · Sample balance</p>}</dl>}
-      </Drawer>
-    </section>
-  )
+      <footer className="parties-footer">Showing {rows.length} of {parties.length} parties</footer>
+    </>}
+    <Drawer open={selected !== null} onClose={() => setSelected(null)} title={selected?.name ?? 'Party details'}>
+      {selected && <dl className="space-y-5 text-sm">{[['Mobile number', selected.phone || '—'], ['Category', selected.category || '—'], ['Party type', selected.type], ['Balance', `₹ ${selected.displayBalance}`], ['Balance status', selected.direction === 'collect' ? 'To collect' : selected.direction === 'pay' ? 'To pay' : 'Settled']].map(([label, value]) => <div key={label}><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 font-medium text-ink">{value}</dd></div>)}{preview && <p className="flex items-center gap-2 text-xs text-ink-muted"><Wallet className="size-4" />Preview only</p>}</dl>}
+    </Drawer>
+    {creating && <CreatePartyDialog onSave={saveParty} onClose={() => { setQuery(''); setCategory('all'); setFilter('all'); navigate(basePath) }} />}
+    {editing && <CreatePartyDialog key={editing.id} initial={editing} onSave={(draft) => updateParty(editing.id, draft)} onClose={() => setEditing(null)} />}
+    {deleting && <ConfirmationDialog title="Delete Party?" description={`Are you sure you want to delete ${deleting.name}?${preview ? ' This only changes the current preview.' : ''}`} confirmLabel={action.pending ? 'Deleting…' : 'Yes, Delete'} onClose={() => { if (!action.pending) setDeleting(null) }} onConfirm={() => { if (!action.pending) void action.run(() => deleteParty(deleting.id), deleting).then((saved) => { if (saved) setDeleting(null) }) }} />}
+    {settingsOpen && <PartySettingsDialog onClose={() => setSettingsOpen(false)} />}
+    <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen((open) => !open)} enabled={!creating && !editing && !deleting && selected === null} groups={BUSINESS_SHORTCUT_GROUPS} />
+  </section>
 }

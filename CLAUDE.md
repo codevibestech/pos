@@ -152,8 +152,8 @@ and reuse under the task's authorization are approved by this standing instructi
 `@pos/ui` is another shared package, alongside the domain and API packages:
 `apps/web` and `apps/desktop` render the identical design system and auth
 flow (design tokens, `Drawer`/`Toaster`, `LoginDrawer` and its pieces), so
-that code was extracted rather than copied. Pages themselves stay per-app —
-see `packages/ui/CLAUDE.md` for exactly where that line sits. Before building
+that code was extracted rather than copied. Common workspace presentation also lives in @pos/ui; route wrappers,
+layouts and platform adapters stay per-app. See packages/ui/CLAUDE.md. Before building
 a screen in one app, check `packages/ui` and check what the other app has
 already shipped or is about to; a screen built twice drifts within a month.
 

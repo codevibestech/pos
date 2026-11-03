@@ -8,6 +8,7 @@ export {
   splitHalf,
   formatINR,
   formatQty,
+  sumPaise,
 } from "./money.ts";
 
 export { calcLine, calcInvoice } from "./gst.ts";

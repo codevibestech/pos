@@ -1,6 +1,6 @@
 import type { NewBusinessInput, ActionResult } from '../types.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
@@ -17,6 +17,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false 
   const [industry, setIndustry] = useState('')
   const [registration, setRegistration] = useState('')
   const [saved, setSaved] = useState(false)
+  const value = useMemo(() => ({ name: name.trim(), businessType, industry, registration }), [name, businessType, industry, registration])
 
 
   const saveBusiness = async () => {
@@ -24,7 +25,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false 
     nameInput?.setCustomValidity(name.trim() ? '' : 'Enter the business name.')
     if (!formRef.current?.reportValidity()) return false
     if (!registration) { toast.warning('Select an incorporation type.'); return false }
-    if (!await action.run(() => onSave({ name: name.trim(), businessType, industry, registration }))) return false
+    if (!await action.run(() => onSave(value), value)) return false
     setSaved(true)
     return true
   }

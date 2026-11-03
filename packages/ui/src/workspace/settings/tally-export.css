@@ -25,3 +25,14 @@
 .tally-export-status { padding: 12px; border-radius: 4px; background: var(--color-primary-tint); color: var(--color-primary-deep); }
 .tally-export :is(a, input, select, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 @media (max-width: 1000px) { .tally-export-body { grid-template-columns: 1fr; gap: 30px; } .tally-export-form { max-width: 500px; } .tally-export-guide { max-width: 680px; } }
+
+@media (max-width: 1023px) {
+  .tally-export { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .tally-export-body { padding: 20px 12px; grid-template-columns: minmax(0, 1fr); }
+ .tally-export-form, .tally-export-guide { min-width: 0; }
+ .tally-export-dates { grid-template-columns: minmax(0, 1fr); }
+ .tally-export-video { aspect-ratio: auto; min-height: 220px; }
+}

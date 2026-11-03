@@ -116,15 +116,15 @@ Checked at **375px**, **768px** and **1280px** before the work is called finishe
 
 - **Two uses means extract.** The second time a pattern appears, it moves to a shared component or
   hook. Not the third.
-- **Look before writing.** Check `src/components/ui/`, `src/hooks/`, and `src/utils/` first.
+- **Look before writing.** Search `packages/` first; common React UI belongs in @pos/ui.
   Re-implementing something that already exists two folders over is the most common defect here.
-- **One home per concern.** All GST maths lives in `src/utils/taxCalculator.ts`. All offline writes
-  go through the Dexie layer. All HTTP goes through `apiClient`. If you are writing a second
-  implementation of something, you are writing a bug.
+- **One home per concern.** Money/tax logic belongs in @pos/domain, portable
+  schemas/types in @pos/contracts and transport in @pos/api-client. Browser
+  storage adapters stay local; web supports offline reading only.
 - **Shared utilities are pure.** No component imports, no store reads, no side effects — so they
   stay testable and reusable.
-- **Domain types live in `src/types/index.ts`.** Extend it; do not declare a local variant of a type
-  that already exists.
+- **Portable API types come from @pos/contracts schemas.** Local UI fixture
+  types do not define backend contracts or permissions.
 
 ---
 
@@ -134,9 +134,9 @@ Correct first, then fast. But do not ship the obviously slow thing.
 
 - **Virtualize long lists.** Item catalogues and invoice lists use `@tanstack/react-virtual`.
   Rendering 5,000 rows to the DOM is not acceptable on counter hardware.
-- **Never compute money in render.** Totals come from `taxCalculator`, memoized on the line items.
-- **No network call on the billing hot path.** Tax, search, and totals resolve locally against
-  IndexedDB. The counter cannot wait on a round trip.
+- **Never compute money in render.** Totals come from @pos/domain using integer paise and scaled inputs.
+- **Respect browser scope.** Offline reading may use an approved tenant-scoped
+  cache. Offline billing belongs to desktop/mobile.
 - **Debounce search input**, but never debounce a barcode scan.
 - **Memo deliberately.** `useMemo` / `useCallback` where a real re-render cost or a dependency
   identity demands it — not sprinkled everywhere.
