@@ -67,3 +67,22 @@
 .manage-users-role-help [role=tooltip] { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; white-space: nowrap; padding: 7px 10px; border-radius: 4px; background: #273440; color: white; font-size: 12px; visibility: hidden; pointer-events: none; }
 .manage-users-role-help [role=tooltip]::before { content: ''; position: absolute; right: 10px; bottom: 100%; border: 6px solid transparent; border-bottom-color: #273440; }
 .manage-users-role-help:hover [role=tooltip], .manage-users-role-help:focus-within [role=tooltip] { visibility: visible; }
+
+@media (max-width: 1023px) {
+  .manage-users { margin: 0 8px; min-width: 0; height: calc(var(--workspace-height, 100dvh) - 16px); }
+}
+
+@media (max-width: 600px) {
+ .manage-users-header { padding: 14px 12px; }
+ .manage-users-heading { min-width: 0; flex-wrap: wrap; gap: 5px 8px; }
+ .manage-users-body { padding: 0 12px 18px; }
+ .manage-users-toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
+ .manage-users-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+ .manage-users-actions button { min-width: 0; padding-inline: 8px; min-height: 40px; }
+ .manage-users-search input { width: 100%; }
+ .manage-users-activity-filters { gap: 10px; }
+ .manage-users-activity-filters > :not(.manage-users-search) { flex: 1 1 100%; min-width: 0; }
+ .manage-users-activity-filters select { width: 100%; min-width: 0; }
+ .manage-users-activity-filters .description-select { min-width: 0; }
+ .manage-users-table-wrap { max-width: 100%; }
+}

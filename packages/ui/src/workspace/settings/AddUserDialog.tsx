@@ -1,6 +1,6 @@
 import type { ActionResult } from '../types.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, CircleHelp } from 'lucide-react'
 import { contactPhoneSchema } from '@pos/contracts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
@@ -25,6 +25,7 @@ export default function AddUserDialog({ businessName, onClose, onSave, editingUs
   const [name, setName] = useState(editingUser?.name ?? '')
   const [phone, setPhone] = useState(editingUser?.phone ?? '')
   const [role, setRole] = useState(editingUser?.roleLabel ?? '')
+  const revision = useMemo(() => ({}), [name, phone, role])
   const [phoneTouched, setPhoneTouched] = useState(false)
   const [showRoleHelp, setShowRoleHelp] = useState(false)
   const roleOptions = editingUser
@@ -39,7 +40,7 @@ export default function AddUserDialog({ businessName, onClose, onSave, editingUs
     const nameInput = formRef.current?.querySelector<HTMLInputElement>('input[autocomplete="name"]')
     if (!editingUser) nameInput?.setCustomValidity(name.trim() ? '' : 'Enter the user’s name.')
     if (!formRef.current?.reportValidity() || !valid) return false
-    if (!await action.run(() => onSave({ name: name.trim(), phone: editingUser ? editingUser.phone : parsedPhone.success ? parsedPhone.data : '', roleLabel: role }))) return false
+    if (!await action.run(() => onSave({ name: name.trim(), phone: editingUser ? editingUser.phone : parsedPhone.success ? parsedPhone.data : '', roleLabel: role }), revision)) return false
     return true
   }
   const dirty = name !== (editingUser?.name ?? '') || phone !== (editingUser?.phone ?? '') || role !== (editingUser?.roleLabel ?? '')

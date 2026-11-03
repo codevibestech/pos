@@ -65,6 +65,12 @@ Each consuming app's own entry CSS must do, in this order:
 
 ## Changing this package
 
+Every mutation form must prevent duplicate submission, including after a fast
+save resolves but before close/reset. Reuse useUIAction with a stable immutable
+draft revision/confirmation intent; share the guarded save handler across Submit,
+Enter and unsaved-change prompts. Keep failures retryable and new drafts usable.
+See apps/web/AGENTS.md for the standing policy and required regression scenarios.
+
 Affects both apps that render these screens. If you're changing what a
 screen *does* (not just craft/responsiveness — see decision #9), that's a
 product question, raise it rather than deciding it in a PR, same as any other

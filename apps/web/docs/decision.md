@@ -1,5 +1,11 @@
 # Decisions
 
+> Root AGENTS.md/CLAUDE.md and docs/shared-code.md govern this document.
+> Earlier browser offline billing/write queues and local tax-helper guidance
+> are superseded: web is back-office with offline reading only. Offline-first
+> billing belongs to desktop/mobile. Use @pos/domain for money, @pos/contracts
+> for portable schemas, @pos/api-client for transport and @pos/ui for common UI.
+
 Choices already made, why, and what they cost. Append new entries at the bottom; do not silently
 reverse one — supersede it with a new entry.
 
@@ -223,3 +229,10 @@ component, which is the point.
 **Mock boundary.** `mockAuthStore.ts` is the only place a "backend" is faked for auth. Replace its
 three methods (`hasAccount`, `setPassword`, `verifyPassword`) with real API calls and every screen
 that calls them is untouched.
+
+## Root-policy alignment — 2026-11-02
+
+This entry supersedes earlier decisions requiring browser offline financial
+writes, app-local tax math or duplicated presentation. The root-policy notice
+above is authoritative. Legacy files remain pending scoped integration; this
+documentation change does not approve or implement those legacy paths.

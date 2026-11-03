@@ -2,7 +2,7 @@ import { useUIAction } from '../../hooks/useUIAction.ts'
 import { emptyBusinessSettings } from '../types.ts'
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
 import { useNavigate } from 'react-router-dom'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { CalendarDays, ImagePlus, Keyboard, MessageCircle, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
@@ -48,22 +48,27 @@ export default function CompanySettingsView() {
   const [savedDetails, setSavedDetails] = useState(initial.details)
   const [detailLabel, setDetailLabel] = useState('Website')
   const [detailValue, setDetailValue] = useState('')
+  const revision = useMemo(() => ({}), [draft, types, logo, signature, details])
+  const detailRevision = useMemo(() => ({}), [detailLabel, detailValue])
   const dirty = JSON.stringify({ draft, types, logo, signature, details }) !== JSON.stringify({ draft: saved, types: savedTypes, ...savedImages, details: savedDetails })
   const update = (key: keyof typeof draft, value: string | boolean) => setDraft((current) => ({ ...current, [key]: value }))
   const textInput = (key: keyof typeof draft, placeholder: string, type = 'text') => <input type={type} value={String(draft[key])} placeholder={placeholder} onChange={(event) => update(key, event.target.value)} />
   const addDetail = () => {
     if (!detailLabel.trim() || !detailValue.trim()) return
-    setDetails((current) => [...current, { id: Date.now(), label: detailLabel.trim(), value: detailValue.trim() }])
-    setDetailValue('')
+    void action.run(() => {
+      setDetails((current) => [...current, { id: Date.now(), label: detailLabel.trim(), value: detailValue.trim() }])
+      setDetailValue('')
+    }, detailRevision)
   }
   const goToExport = (email: string) => navigate('/app/settings/tally-export', { state: { email } })
   const saveDraft = async () => {
+    if (!dirty && !imagePending && !detailValue.trim()) return true
     if (imagePending || !formRef.current?.reportValidity()) return false
     if (detailValue.trim()) {
       toast.warning('Add the pending business detail before saving.')
       return false
     }
-    if (!await action.run(() => preview.save({ draft: { ...draft }, types: [...types], images: { logo, signature }, details: [...details] }))) return false
+    if (!await action.run(() => preview.save({ draft: { ...draft }, types: [...types], images: { logo, signature }, details: [...details] }), revision)) return false
     setSaved({ ...draft }); setSavedTypes([...types]); setSavedImages({ logo, signature }); setSavedDetails([...details])
     return true
   }

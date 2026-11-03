@@ -1,26 +1,68 @@
 import { useRef, useState } from 'react'
+import { formatINR, parseScaledDecimal, sumPaise } from '@pos/domain'
+import { partyCategoryNameSchema, partySettingsPreviewSchema, type PartySettingsPreview, type PartyPreviewDraft } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import { toast } from '../store/toastStore.ts'
 import type { WorkspaceUIAdapter } from './WorkspaceContext.ts'
-import type { AccountPreview, SettingsPreview, WorkspaceUser } from './types.ts'
+import type { AccountPreview, SettingsPreview, WorkspaceUser, PartyRow } from './types.ts'
 import { BILLING_PREVIEW, DEMO_PARTIES, SAMPLE_USERS, SAMPLE_ACTIVITIES, PREVIEW_VOUCHER_LINES } from './previewData.ts'
 
 /** Explicitly opt-in mock adapter. No API calls, native IO or authorization. */
-export function usePreviewWorkspace(currentUser: UserProfile | null): WorkspaceUIAdapter {
+export function usePreviewWorkspace(currentUser: UserProfile | null, options?: { emptyParties?: boolean }): WorkspaceUIAdapter {
   const [account, saveAccount] = useState<AccountPreview | null>(null)
   const [saved, save] = useState<SettingsPreview | null>(null)
   const [users, setUsers] = useState<WorkspaceUser[]>(SAMPLE_USERS)
   const nextId = useRef(0)
+  const [storedParties, setParties] = useState<PartyRow[]>(() => options?.emptyParties ? [] : [...DEMO_PARTIES])
+  const [deletedPartyIds, setDeletedPartyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const parties = storedParties.filter((party) => !deletedPartyIds.has(party.id))
+  const partyRow = (id: string, value: PartyPreviewDraft): PartyRow => {
+    const balancePaise = parseScaledDecimal(value.openingBalance, 2)
+    if (balancePaise === null || balancePaise < 0) throw new Error('Enter a valid opening balance.')
+    sumPaise([...parties.filter((party) => party.id !== id).map((party) => party.balancePaise ?? 0), balancePaise])
+    return { id, name: value.name, phone: value.phone, category: value.category, type: value.type, direction: balancePaise === 0 ? 'settled' : value.openingDirection, balancePaise, displayBalance: formatINR(balancePaise).replace('₹', '').trim(), details: value }
+  }
+  const [partyCategories, setPartyCategories] = useState<string[]>(() => options?.emptyParties ? [] : [...new Set(DEMO_PARTIES.map((party) => party.category))])
+  const [partySettings, setPartySettings] = useState<PartySettingsPreview>({ milestonesEnabled: false, milestoneTemplate: 'thanks', birthdayEnabled: false, birthdayTemplate: 'smiles', customFields: [] })
   const unavailable = () => toast.warning('This action will be available in a later update.')
   return {
     preview: true, subscription: { name: 'Enterprise Plan', endsOn: '04 Jul 2027' },
-    currentUser, account, saved, parties: DEMO_PARTIES,
-    partySummary: { count: '8', collect: '₹ 32,787', pay: '₹ 8,956' },
+    currentUser, account, saved, parties, partyCategories, partySettings,
+    savePartyCategory: (previous, input) => {
+      const name = partyCategoryNameSchema.parse(input)
+      if (partyCategories.some((item) => item !== previous && item.toLowerCase() === name.toLowerCase())) throw new Error('A category with this name already exists.')
+      setPartyCategories((current) => previous === null ? [...current, name] : current.map((item) => item === previous ? name : item))
+      if (previous !== null) setParties((current) => current.map((party) => party.category === previous ? { ...party, category: name, ...(party.details ? { details: { ...party.details, category: name } } : {}) } : party))
+      toast.success('Category saved (preview).')
+    },
+    deletePartyCategory: (name) => {
+      setPartyCategories((current) => current.filter((item) => item !== name))
+      setParties((current) => current.map((party) => party.category === name ? { ...party, category: '', ...(party.details ? { details: { ...party.details, category: '' } } : {}) } : party))
+      toast.success('Category deleted (preview).')
+    },
+    savePartySettings: (value) => { setPartySettings(partySettingsPreviewSchema.parse(value)); toast.success('Party settings saved (preview). No messages have been scheduled.') },
+    partySummary: { count: String(parties.length), collect: formatINR(sumPaise(parties.filter((party) => party.direction === 'collect').map((party) => party.balancePaise ?? 0))), pay: formatINR(sumPaise(parties.filter((party) => party.direction === 'pay').map((party) => party.balancePaise ?? 0))) },
     users: [{ id: 'demo-admin', name: currentUser?.name ?? 'My Business', phone: currentUser?.phone ?? '—', roleLabel: 'Admin', status: '', admin: true }, ...users],
     activities: SAMPLE_ACTIVITIES, voucherLines: PREVIEW_VOUCHER_LINES, billing: BILLING_PREVIEW,
     saveAccount: (value) => { saveAccount(value); toast.success('Profile updated successfully (preview).') },
     save: (value) => { save(value); toast.success('Profile updated successfully (preview).') },
     createBusiness: () => { toast.success('Business details saved for preview.') },
+    createParty: (value) => {
+      nextId.current += 1
+      const row = partyRow(`preview-party-${nextId.current}`, value)
+      setParties((current) => [...current, row])
+      toast.success('Party created successfully (preview).')
+    },
+    updateParty: (id, value) => {
+      if (!parties.some((party) => party.id === id)) throw new Error('Party could not be found.')
+      const row = partyRow(id, value)
+      setParties((current) => current.map((party) => party.id === id ? row : party))
+      toast.success('Party updated successfully (preview).')
+    },
+    deleteParty: (id) => {
+      setDeletedPartyIds((current) => new Set([...current, id]))
+      toast.success('Party deleted successfully (preview).')
+    },
     deleteBusiness: () => {},
     addUser: (value) => {
       nextId.current += 1

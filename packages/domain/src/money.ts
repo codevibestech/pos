@@ -21,6 +21,17 @@ export const RUPEE = 100;
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
+/** Exact sum of integer paise, rejecting unsafe inputs and results. */
+export function sumPaise(values: Iterable<number>): number {
+  let total = 0n;
+  for (const value of values) {
+    if (!Number.isSafeInteger(value)) throw new TypeError('sumPaise: expected safe integer paise');
+    total += BigInt(value);
+  }
+  if (total > MAX_SAFE || total < -MAX_SAFE) throw new RangeError('sumPaise: result exceeds safe integer range');
+  return Number(total);
+}
+
 /**
  * (a * b) / d in exact integer arithmetic, rounded half away from zero.
  *

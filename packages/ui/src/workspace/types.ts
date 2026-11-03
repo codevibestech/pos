@@ -1,3 +1,5 @@
+import type { PartyPreviewDraft } from '@pos/contracts'
+
 export function emptyBusinessSettings(name: string, phone: string) {
   return {
     draft: { name, phone, email: '', address: '', state: '', pincode: '', city: '', pan: '', gstin: '', gst: 'no', industry: '', registration: '', tds: false, tcs: false },
@@ -14,6 +16,8 @@ export type PartyRow = { id: string; name: string; phone: string } & {
   type: 'Customer' | 'Supplier'
   direction: 'collect' | 'pay' | 'settled'
   displayBalance: string
+  balancePaise?: number
+  details?: PartyPreviewDraft
 }
 
 

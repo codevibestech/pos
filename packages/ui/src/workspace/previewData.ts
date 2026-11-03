@@ -1,14 +1,14 @@
 import type { PartyRow, WorkspaceUser, ActivityRow } from './types.ts'
 // Presentation fixtures only. Live balances must come from the transaction ledger.
 export const DEMO_PARTIES: PartyRow[] = [
-  { id: '1', name: 'Abc', phone: '9693568177', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '115' },
-  { id: '2', name: 'Amazing India', phone: '7857014852', category: 'Wholesale', type: 'Customer', direction: 'settled', displayBalance: '0' },
-  { id: '3', name: 'ardh sainik canteen', phone: '8792305932', category: 'Retail', type: 'Customer', direction: 'settled', displayBalance: '0' },
-  { id: '4', name: 'AZAD TRADERS', phone: '9661727707', category: 'Wholesale', type: 'Customer', direction: 'collect', displayBalance: '5,236' },
-  { id: '5', name: 'bala ji', phone: '9031049558', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '1,000' },
-  { id: '6', name: 'Bala Ji', phone: '9199272749', category: 'Retail', type: 'Customer', direction: 'settled', displayBalance: '0' },
-  { id: '7', name: 'Gupta Distributors', phone: '9810012345', category: 'Wholesale', type: 'Supplier', direction: 'pay', displayBalance: '8,956' },
-  { id: '8', name: 'Sharma Stores', phone: '9876543210', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '26,436' },
+  { id: '1', name: 'Abc', phone: '9693568177', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '115', balancePaise: 11500 },
+  { id: '2', name: 'Amazing India', phone: '7857014852', category: 'Wholesale', type: 'Customer', direction: 'settled', displayBalance: '0', balancePaise: 0 },
+  { id: '3', name: 'ardh sainik canteen', phone: '8792305932', category: 'Retail', type: 'Customer', direction: 'settled', displayBalance: '0', balancePaise: 0 },
+  { id: '4', name: 'AZAD TRADERS', phone: '9661727707', category: 'Wholesale', type: 'Customer', direction: 'collect', displayBalance: '5,236', balancePaise: 523600 },
+  { id: '5', name: 'bala ji', phone: '9031049558', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '1,000', balancePaise: 100000 },
+  { id: '6', name: 'Bala Ji', phone: '9199272749', category: 'Retail', type: 'Customer', direction: 'settled', displayBalance: '0', balancePaise: 0 },
+  { id: '7', name: 'Gupta Distributors', phone: '9810012345', category: 'Wholesale', type: 'Supplier', direction: 'pay', displayBalance: '8,956', balancePaise: 895600 },
+  { id: '8', name: 'Sharma Stores', phone: '9876543210', category: 'Retail', type: 'Customer', direction: 'collect', displayBalance: '26,436', balancePaise: 2643600 },
 ]
 /** Presentation fixtures only. These labels do not grant API permissions. */
 export const SAMPLE_USERS: WorkspaceUser[] = [
