@@ -4,6 +4,7 @@ import { formatINR, parseScaledDecimal } from '@pos/domain'
 import type { PartyRow } from '../types.ts'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { toast } from '../../store/toastStore.ts'
+import { PARTY_ITEM_REPORT_COLUMNS } from '../reports/partyReports.ts'
 
 export type PartyDetailTab = 'transactions' | 'profile' | 'ledger' | 'items'
 const unavailable = () => toast.warning('This action will be available in a later update.')
@@ -38,7 +39,7 @@ export function PartyDetailTables({ party, tab }: { party: PartyRow; tab: Exclud
     {tab === 'transactions' && <>
       <Table headers={['Date', 'Transaction Type', 'Transaction Number', 'Amount', 'Status']} sort={sort} onSort={(key) => setSort((current) => ({ key, descending: current.key === key ? !current.descending : false }))} empty="No transactions yet" />
     </>}
-    {tab === 'items' && <Table headers={['Item Name', 'Item Code', 'Sales Quantity', 'Sales Amount', 'Purchase Quantity', 'Purchase Amount']} empty="No item transactions yet" />}
+    {tab === 'items' && <Table headers={PARTY_ITEM_REPORT_COLUMNS} empty="No item transactions yet" />}
     {tab === 'ledger' && <>
       <p className="party-report-note">Opening balance preview. Transaction history and overdue details are not available yet.</p>
       <Table headers={['Date', 'Voucher', 'Sr No', 'Payment Mode', 'Credit', 'Debit', 'Balance', 'Due Date (Overdue by)']}>
