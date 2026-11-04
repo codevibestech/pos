@@ -1,0 +1,194 @@
+.invoice-settings { height: calc(var(--workspace-height, 100dvh) - 16px); margin: 8px; background: #fff; border: 1px solid var(--color-border, #e5e7eb); border-radius: 10px; display: flex; flex-direction: column; min-width: 0; color: #273247; overflow: hidden; }
+.invoice-settings button, .invoice-settings input, .invoice-settings select, .invoice-settings textarea { font: inherit; }
+.invoice-settings button { cursor: pointer; }
+.invoice-settings button:disabled { cursor: default; opacity: .4; }
+.invoice-settings button:focus-visible, .invoice-settings input:focus-visible, .invoice-settings select:focus-visible, .invoice-settings textarea:focus-visible { outline: 2px solid #7463d7; outline-offset: 2px; }
+.invoice-settings-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px 16px; gap: 12px; }
+.invoice-settings h1 { font-size: 19px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 10px; }
+.invoice-settings h1 span { font-size: 10px; letter-spacing: .04em; color: #7161ba; background: #f0ecfa; border-radius: 4px; padding: 3px 6px; }
+.invoice-settings-header p { font-size: 12px; color: #7b8190; margin: 5px 0 0; }
+.invoice-header-actions { display: flex; gap: 8px; }
+.invoice-header-actions button { border: 1px solid #dddfe7; border-radius: 5px; background: white; padding: 9px 14px; font-size: 12px; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.invoice-header-actions .invoice-primary { background: var(--color-primary, #6254c7); border-color: transparent; color: #fff; }
+.invoice-session-note { padding: 9px 24px; font-size: 11px; color: #716d81; background: #faf9fd; border-block: 1px solid #f0edf7; }
+.invoice-settings-header, .invoice-session-note, .invoice-mobile-tabs { flex-shrink: 0; }
+.invoice-editor { display: grid; grid-template-columns: 168px minmax(240px, 1fr) minmax(280px, 340px); flex: 1; min-height: 0; }
+.invoice-section-nav { padding: 16px 10px; display: flex; flex-direction: column; gap: 5px; border-right: 1px solid #eeedf3; overflow: auto; }
+.invoice-section-nav > button { background: transparent; border: 0; border-radius: 6px; padding: 12px 10px; display: flex; gap: 9px; align-items: center; text-align: left; font-size: 12px; color: #667085; }
+.invoice-section-nav > button.active { color: #6453bd; background: #eeebfa; font-weight: 600; }
+.invoice-nav-tip { margin: auto 7px 4px; padding-top: 24px; color: #8f91a1; font-size: 11px; }
+.invoice-nav-tip strong { display: block; margin-top: 8px; color: #626779; font-weight: 500; }
+.invoice-nav-tip p { line-height: 1.7; margin-top: 5px; }
+.invoice-preview-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: #f3f3f6; }
+.invoice-preview-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; font-size: 11px; color: #777d8b; gap: 8px; }
+.invoice-preview-toolbar > span, .invoice-preview-toolbar > div { display: flex; align-items: center; gap: 7px; }
+.invoice-preview-toolbar button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #dfdfe7; color: #6e7281; background: white; border-radius: 5px; padding: 6px; }
+.invoice-preview-scroll { overflow: auto; padding: 6px 20px 28px; flex: 1; container-type: inline-size; }
+.invoice-preview-caption { font-size: 10px; color: #858796; text-align: center; padding: 10px; }
+.invoice-controls { padding: 22px 20px; overflow: auto; min-width: 0; font-size: 12px; border-left: 1px solid #eeedf3; }
+.invoice-controls-heading { margin-bottom: 25px; }
+.invoice-section-eyebrow { font-size: 9px; letter-spacing: .14em; color: #9994ab; }
+.invoice-controls h2 { font-size: 17px; font-weight: 600; margin: 7px 0; }
+.invoice-controls-heading p { color: #8a8d9a; line-height: 1.6; margin: 0; }
+.invoice-controls h3 { font-size: 12px; font-weight: 600; margin: 22px 0 10px; }
+.invoice-controls h3 small { font-weight: 400; color: #999; margin-left: 5px; }
+.invoice-controls label:not(.invoice-check), .invoice-controls fieldset { display: block; margin-bottom: 16px; color: #697083; }
+.invoice-controls input:not([type=checkbox]):not([type=radio]):not([type=range]), .invoice-controls select, .invoice-controls textarea { display: block; width: 100%; margin-top: 7px; border: 1px solid #dedee8; border-radius: 5px; padding: 9px 10px; background: white; color: #364054; min-width: 0; box-sizing: border-box; }
+.invoice-controls textarea { resize: vertical; min-height: 85px; }
+.invoice-controls input[type=color] { height: 37px; padding: 4px !important; }
+.invoice-controls input[type=range] { display: block; width: 100%; margin-top: 10px; accent-color: #7463d7; }
+.invoice-control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.invoice-controls .invoice-check { display: flex; align-items: center; gap: 9px; padding-block: 8px; margin-bottom: 8px; color: #3f485c; }
+.invoice-controls input[type=checkbox], .invoice-controls input[type=radio] { accent-color: #7463d7; width: 15px; height: 15px; flex-shrink: 0; }
+.invoice-swatches { border: 0; padding: 0; margin-top: 8px; display: flex !important; gap: 4px; flex-wrap: wrap; }
+.invoice-swatches legend { margin-bottom: 12px; }
+.invoice-swatches button { width: 29px; height: 29px; border: 2px solid transparent; border-radius: 4px; color: #fff; }
+.invoice-swatches button[aria-pressed=true] { outline: 2px solid #b6a5ed; outline-offset: 2px; }
+.invoice-note { padding: 12px; background: #f6f4fb; border: 1px solid #ece7f7; border-radius: 6px; font-size: 11px; line-height: 1.7; color: #7a728e; margin-bottom: 18px; }
+.invoice-help { color: #8a8d9a; font-size: 11px; line-height: 1.7; margin: 8px 0 15px; }
+.invoice-help a { color: #7463d7; text-decoration: underline; }
+.invoice-layout-options { display: flex !important; gap: 8px; border: 0; padding: 0; }
+.invoice-layout-options legend { margin-bottom: 12px; }
+.invoice-controls .invoice-layout-options label { flex: 1; border: 1px solid #e3dfee; border-radius: 5px; padding: 9px 5px; font-size: 10px; text-align: center; }
+.invoice-layout-options label.active { background: #f6f3ff; border-color: #7463d7; }
+.invoice-layout-options input { width: 12px !important; height: 12px !important; }
+.invoice-layout-sketch { display: flex; gap: 3px; height: 34px; margin: 8px 0; }
+.invoice-layout-sketch i { background: #e7e1f3; border: 1px solid #cfc5e6; flex: 1; }
+.invoice-layout-sketch.stacked { flex-direction: column; }
+.invoice-layout-sketch.compact i:first-child { flex: 2; }
+.invoice-field-list { margin-top: 20px; padding-top: 10px; border-top: 1px solid #ecebf2; }
+.invoice-panel-title { display: flex; align-items: baseline; justify-content: space-between; }
+.invoice-panel-title span { color: #a2a0af; font-size: 10px; }
+.invoice-field { padding: 5px 0; border-bottom: 1px solid #f0eff4; }
+.invoice-field-row { display: flex; align-items: center; gap: 4px; }
+.invoice-controls .invoice-field-row input:not([type=checkbox]) { flex: 1; margin: 0; border-color: transparent; padding: 8px 4px; font-size: 11px; }
+.invoice-field-row button { border: 0; background: transparent; padding: 4px 1px; color: #8a849d; }
+.invoice-field-style { padding: 10px; border-radius: 5px; background: #f7f6fb; }
+.invoice-controls .invoice-field-style label { font-size: 10px; }
+.invoice-add { color: #7463d7; background: none; border: 0; padding: 15px 0; font-size: 12px; }
+.invoice-custom-kind { font-size: 11px; }
+.invoice-history { font-size: 10px; background: #f8f7fc; border: 1px solid #e9e4f3; border-radius: 5px; padding: 10px; margin-bottom: 15px; }
+.invoice-history summary { cursor: pointer; font-weight: 600; }
+.invoice-history table { width: 100%; text-align: left; border-collapse: collapse; }
+.invoice-history td, .invoice-history th { padding: 6px 3px; border-bottom: 1px solid #e9e4f3; }
+.invoice-history p { color: #8a829b; line-height: 1.7; }
+.invoice-error, .invoice-error-summary { color: #b42318; font-size: 11px; }
+.invoice-error-summary { background: #fff5f3; padding: 10px; margin-bottom: 15px; }
+.invoice-controls [aria-invalid=true] { border-color: #b42318 !important; }
+.invoice-paper { --invoice-pt: 1pt; --invoice-mm: 1mm; width: 210mm; min-height: 297mm; font-size: calc(var(--invoice-text-size) * var(--invoice-pt)); padding: calc(var(--margin-top) * var(--invoice-mm)) calc(var(--margin-right) * var(--invoice-mm)) calc(var(--margin-bottom) * var(--invoice-mm)) calc(var(--margin-left) * var(--invoice-mm)); box-sizing: border-box; background: white; box-shadow: 0 2px 10px #25243a0c; position: relative; color: #303443; overflow-wrap: anywhere; }
+.invoice-fit-page .invoice-paper { --invoice-pt: min(.168cqw, 1pt); --invoice-mm: min(.476cqw, 1mm); width: min(100%, 210mm); min-height: min(141.43cqw, 297mm); }
+.invoice-fit-page .invoice-paper th { padding: .7em .35em; }
+.invoice-fit-page .invoice-paper td { padding: 1em .35em; }
+.invoice-fit-page .invoice-density-compact td { padding-block: .5em; }
+.invoice-fit-page .invoice-density-comfortable td { padding-block: 1.6em; }
+.invoice-fit-page .invoice-preview-field { gap: .7em; padding: .3em 0; }
+.invoice-fit-page .invoice-top-blocks { gap: 1.5em; margin-block: 1.3em; }
+.invoice-fit-page .invoice-preview-region { padding: .55em; }
+.invoice-fit-page .invoice-document-heading { font-size: .6em; padding-bottom: .8em; }
+.invoice-fit-page .invoice-table-region { margin-block: 1.4em; }
+.invoice-fit-page .invoice-page-footer { margin-top: 2em; padding-top: .8em; }
+.invoice-fit-page .invoice-watermark { font-size: 7cqw; }
+.invoice-paper-content { position: relative; z-index: 1; }
+.invoice-document-heading { display: flex; justify-content: space-between; letter-spacing: .12em; font-size: 8px; color: #9b9aa7; padding-bottom: 12px; border-bottom: 2px solid var(--invoice-accent); }
+.invoice-top-blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-block: 18px; }
+.invoice-layout-stacked .invoice-top-blocks { grid-template-columns: 1fr; }
+.invoice-layout-compact .invoice-top-blocks { grid-template-columns: 1.5fr 1fr; gap: 10px; }
+.invoice-preview-region { padding: 8px; border: 1px solid transparent; }
+.invoice-preview-region.selected { border-color: color-mix(in srgb, var(--invoice-accent) 40%, transparent); background: color-mix(in srgb, var(--invoice-accent) 2%, transparent); }
+.invoice-preview-field { display: flex; gap: 10px; justify-content: space-between; white-space: pre-line; padding: 4px 0; }
+.invoice-preview-field span { color: inherit; opacity: .75; }
+.invoice-preview-field strong { font-weight: 500; text-align: inherit; }
+.business-company { display: block; font-size: 1.6em; color: var(--invoice-accent); margin-bottom: 8px; }
+.business-company > span { display: none; }
+.business-slogan { font-style: italic; }
+.invoice-title { font-size: 1.4em; color: var(--invoice-accent); font-weight: 700; }
+.invoice-copy { font-size: .75em; text-transform: uppercase; color: #8a8d9a; }
+.invoice-business-logo { object-fit: contain; max-height: 25mm; margin-bottom: 10px; }
+.invoice-paper table { border-collapse: collapse; width: 100%; font-size: .85em; table-layout: fixed; }
+.invoice-paper th { color: var(--invoice-accent); text-align: left; background: color-mix(in srgb, var(--invoice-accent) 8%, white); padding: 10px 5px; border-block: 1px solid color-mix(in srgb, var(--invoice-accent) 25%, white); }
+.invoice-paper td { padding: 14px 5px; vertical-align: top; border-bottom: 1px solid #efedf4; }
+.invoice-paper td small { display: block; color: #8a8d9a; margin-top: 5px; font-size: .8em; }
+.invoice-density-compact td { padding-block: 7px; }
+.invoice-density-comfortable td { padding-block: 22px; }
+.invoice-table-region { margin-block: 20px; }
+.invoice-grand-total { font-size: 1.2em; font-weight: 700; border-block: 1px solid var(--invoice-accent); margin-block: 12px; padding-block: 12px; color: var(--invoice-accent); }
+.miscellaneous-notes, .miscellaneous-terms { display: block; padding-top: 12px; }
+.miscellaneous-notes strong, .miscellaneous-terms strong { display: block; margin-top: 7px; font-size: .9em; }
+.invoice-signature { text-align: right; font-size: .8em; padding-top: 25px; }
+.invoice-signature img { max-width: 35mm; max-height: 20mm; }
+.invoice-page-header { padding-bottom: 15px; color: #7b8190; }
+.invoice-page-footer { margin-top: 30px; padding-top: 12px; border-top: 1px solid #e7e4ee; color: #8a8d9a; font-size: .8em; display: flex; justify-content: space-between; gap: 12px; }
+.invoice-watermark { position: absolute; top: 40%; left: 10%; right: 10%; text-align: center; opacity: .07; font-size: 60px; transform: rotate(-30deg); pointer-events: none; }
+.invoice-mobile-tabs { display: none; }
+.invoice-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Match the existing account/business settings gutter beside the 224px sidebar. */
+@media (min-width: 1024px) { .invoice-settings { margin-left: -16px; } }
+@media (max-width: 1250px) { .invoice-editor { grid-template-columns: 145px minmax(200px, 1fr) 285px; } .invoice-controls { padding: 18px 14px; } .invoice-section-nav > button { font-size: 11px; } }
+@media (max-width: 1000px) { .invoice-editor { grid-template-columns: 1fr 320px; } .invoice-section-nav { grid-column: 1 / -1; flex-direction: row; padding: 8px; border-bottom: 1px solid #eee; } .invoice-section-nav > button { white-space: nowrap; padding: 9px; } .invoice-nav-tip { display: none; } .invoice-editor { grid-template-rows: auto minmax(0, 1fr); } }
+@media (max-width: 700px) { .invoice-settings { margin: 4px; height: calc(var(--workspace-height, 100dvh) - 8px); } .invoice-settings-header { padding: 14px 12px; flex-wrap: wrap; } .invoice-settings h1 { font-size: 17px; } .invoice-session-note { padding: 8px 12px; line-height: 1.5; } .invoice-header-actions { margin-left: auto; } .invoice-mobile-tabs { display: flex; padding: 7px 12px; gap: 5px; border-bottom: 1px solid #eee; } .invoice-mobile-tabs button { flex: 1; text-transform: capitalize; border: 0; border-radius: 5px; padding: 8px; background: #f6f5fa; color: #777; font-size: 12px; } .invoice-mobile-tabs button[aria-selected=true] { color: #6453bd; background: #eeebfa; } .invoice-editor { grid-template-columns: minmax(0, 1fr); } .invoice-controls { border: 0; padding: 20px; } .invoice-show-settings .invoice-preview-pane, .invoice-show-preview .invoice-controls { display: none; } .invoice-section-nav { min-width: 0; } .invoice-preview-scroll { padding: 10px; } .invoice-preview-toolbar { padding: 10px; } }
+@media (max-height: 550px) { .invoice-settings-header { padding-block: 9px; } .invoice-session-note { padding-block: 5px; } .invoice-controls { padding-top: 12px; } }
+
+/* The settings overview and full-page customizer share controls, not their layout. */
+.invoice-page-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.invoice-back { display: inline-flex; padding: 7px; color: #4a5264; border-radius: 5px; flex-shrink: 0; }
+.invoice-back:focus-visible, .invoice-customize-link:focus-visible { outline: 2px solid #7463d7; outline-offset: 2px; }
+.invoice-settings.invoice-customize-page { margin-left: 8px; }
+.invoice-overview-page .invoice-editor { grid-template-columns: minmax(240px, 1fr) minmax(300px, 360px); grid-template-rows: minmax(0, 1fr); }
+.invoice-overview-page .invoice-controls { padding: 0; }
+.invoice-overview-theme, .invoice-overview-block { padding: 20px; border-bottom: 1px solid #ecebf2; }
+.invoice-active-template { display: flex; align-items: center; gap: 14px; padding: 16px; margin-bottom: 18px; border: 1px solid #e7e2f3; border-radius: 6px; color: #7161ba; background: #faf9fd; }
+.invoice-active-template strong { font-size: 12px; font-weight: 600; color: #444b5d; }
+.invoice-active-template p { margin: 5px 0 0; font-size: 10px; color: #92909d; }
+.invoice-customize-link { display: block; padding: 11px 14px; text-align: center; border-radius: 4px; color: white; background: #6254c7; font-size: 12px; font-weight: 600; text-decoration: none; }
+.invoice-overview-block > h2 { font-size: 13px; margin: 0 0 12px; }
+.invoice-overview-summary { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: white; color: #354054; padding: 18px 20px; font-size: 12px; font-weight: 600; text-align: left; }
+.invoice-overview-summary[aria-expanded=true] svg { transform: rotate(180deg); }
+.invoice-overview-group { border-bottom: 1px solid #ecebf2; }
+.invoice-overview-group-body { padding: 0 20px 16px; }
+.invoice-overview-group-body .invoice-field-list { margin: 0; padding: 0; border: 0; }
+.invoice-overview-group-body .invoice-field-row { min-height: 35px; gap: 9px; }
+.invoice-overview-group-body .invoice-field-row > span { flex: 1; font-size: 12px; }
+.invoice-overview-page .invoice-error-summary { margin: 15px; }
+.invoice-misc-section { padding-block: 14px; border-bottom: 1px solid #ecebf2; }
+.invoice-misc-section:first-child { padding-top: 0; }
+.invoice-asset-select { margin-bottom: 16px; }
+.invoice-controls .invoice-asset-select > label { margin-bottom: 7px; }
+.invoice-asset-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 10px; width: 100%; border: 1px solid #dedee8; border-radius: 5px; background: white; color: #697083; text-align: left; }
+.invoice-asset-trigger[aria-expanded=true] { border-color: #7463d7; box-shadow: 0 0 0 2px #7463d722; }
+.invoice-asset-menu { box-sizing: border-box; overflow: auto; padding: 6px; border: 1px solid #dedee8; border-radius: 4px; background: white; box-shadow: 0 3px 8px #26233b22; color: #697083; font: 12px Arial, sans-serif; }
+.invoice-asset-menu button { display: block; width: 100%; padding: 11px 10px; text-align: left; cursor: pointer; border: 0; background: white; color: inherit; }
+.invoice-asset-menu button[aria-checked=true], .invoice-asset-menu button:hover, .invoice-asset-menu button:focus-visible { background: #f2effb; outline: 0; }
+.invoice-asset-menu .invoice-asset-create { border: 1px dashed #5daeff; color: #1688ed; text-align: center; margin-top: 4px; border-radius: 3px; }
+.invoice-controls .invoice-terms-save { margin-top: 12px; border: 1px solid #dedee8; border-radius: 4px; padding: 8px 18px; color: white; background: #6254c7; }
+.invoice-upload-signature { width: 100%; border: 1px dashed #5daeff; border-radius: 3px; color: #1688ed; background: white; padding: 10px; }
+.invoice-controls .invoice-signature-file { position: absolute; width: 1px !important; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.invoice-signature-asset { display: flex; align-items: center; gap: 12px; padding: 10px; background: #faf9fd; }
+.invoice-signature-asset img { max-height: 70px; max-width: 160px; object-fit: contain; }
+.invoice-signature-asset button { border: 0; background: transparent; color: #b42318; font-size: 11px; }
+.invoice-payment-dialog { position: fixed; inset: 0; margin: auto; width: min(720px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow: hidden; border: 1px solid #dedee8; padding: 0; border-radius: 8px; color: #3d4659; background: white; font: 13px Arial, sans-serif; }
+.invoice-payment-dialog[open] { display: flex; flex-direction: column; }
+.invoice-payment-dialog::backdrop { background: #18203055; }
+.invoice-payment-dialog .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px; background: #f7f8fa; border-bottom: 1px solid #e2e4eb; flex-shrink: 0; }
+.invoice-payment-dialog .modal-header h2 { font-size: 19px; font-weight: 600; margin: 0; }
+.invoice-payment-dialog .modal-header button { border: 1px solid #dedee8; border-radius: 4px; background: white; padding: 9px; cursor: pointer; }
+.invoice-payment-dialog form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.invoice-payment-dialog-body { padding: 20px 16px; overflow: auto; }
+.invoice-payment-dialog label { display: block; margin-bottom: 18px; color: #70829d; font-size: 13px; }
+.invoice-payment-dialog input:not([type=checkbox]) { display: block; width: 100%; border: 1px solid #dedee8; border-radius: 4px; padding: 12px; margin-top: 8px; color: #354054; box-sizing: border-box; font: inherit; }
+.invoice-payment-dialog .invoice-bank-toggle { display: flex; align-items: center; justify-content: space-between; padding-block: 15px; border-block: 1px solid #e7e8ed; color: #3d4659; }
+.invoice-bank-toggle input { accent-color: #6254c7; width: 30px; height: 19px; }
+.invoice-required { color: #c32b31; }
+.invoice-payment-dialog small { display: block; margin-top: 5px; }
+.invoice-payment-dialog footer { flex-shrink: 0; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e7e8ed; padding: 12px 16px; background: white; }
+.invoice-payment-dialog footer button { border: 1px solid #dedee8; border-radius: 4px; padding: 9px 20px; background: white; cursor: pointer; font: inherit; }
+.invoice-payment-dialog footer .invoice-primary { color: white; background: #6254c7; border-color: #6254c7; }
+.invoice-payment-dialog button:disabled { opacity: .4; cursor: default; }
+.invoice-payment-dialog :focus-visible { outline: 2px solid #7463d7; outline-offset: 2px; }
+.invoice-payment-dialog [aria-invalid=true] { border-color: #b42318 !important; }
+.invoice-payment-instructions { display: flex; justify-content: space-between; gap: 15px; font-size: .85em; margin-top: 20px; }
+.invoice-payment-instructions p { margin-top: 5px; }
+@media (max-width: 700px) {
+  .invoice-settings.invoice-customize-page { margin: 4px; }
+  .invoice-overview-page .invoice-editor { grid-template-columns: minmax(0, 1fr); }
+  .invoice-payment-dialog .invoice-control-grid { grid-template-columns: 1fr; gap: 0; }
+}

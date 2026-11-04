@@ -10,3 +10,12 @@
 @media (max-width: 1023px) {
   .web-workspace { --workspace-height: calc(100dvh - 56px); }
 }
+
+/* Full-page invoice customization has no workspace navigation bar. */
+.web-workspace.web-invoice-customize { --workspace-height: 100dvh; }
+
+/* Keep the invoice workspace within one viewport; its panels own scrolling. */
+.web-workspace.web-invoice-settings { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.web-invoice-settings > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.web-invoice-settings > main > .invoice-settings { flex: 1; min-height: 0; height: auto; }
+.web-invoice-settings .workspace-mobile-bar { flex-shrink: 0; }

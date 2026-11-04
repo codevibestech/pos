@@ -144,7 +144,7 @@ export const SETTINGS_ENTRY: NavItem = { label: 'Settings', path: SETTINGS_HOME,
 export const SETTINGS_NAV: NavItem[] = [
   { label: 'Account', path: '/app/settings/account', icon: User },
   { label: 'Manage Business', path: SETTINGS_HOME, icon: Briefcase },
-  { label: 'Invoice Settings', path: '/app/settings/invoice-settings', icon: FileCog },
+  { label: 'Invoice Settings', path: '/app/settings/invoice', icon: FileCog },
   { label: 'Print Settings', path: '/app/settings/print-settings', icon: Printer },
   { label: 'Manage Users', path: '/app/settings/users', icon: UserCog },
   { label: 'Reminders', path: '/app/settings/reminders', icon: BellRing },

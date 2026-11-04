@@ -302,6 +302,9 @@ importers:
       react-router-dom:
         specifier: ^7.0.0
         version: 7.18.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      uuidv7:
+        specifier: ^1.0.2
+        version: 1.2.1
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)

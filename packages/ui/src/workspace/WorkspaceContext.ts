@@ -1,11 +1,17 @@
 import { createContext } from 'react'
-import type { PartyPreviewDraft, PartySettingsPreview } from '@pos/contracts'
+import type { PartyPreviewDraft, PartySettingsPreview, InvoiceSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
 
 /** App-owned data and effects. UI drafts/filter state stay inside the views. */
 export interface WorkspaceUIAdapter {
   preview: boolean
+  invoiceSettingsScope: string
+  invoiceSettings: InvoiceSettings | null
+  saveInvoiceSettings: (value: InvoiceSettings) => ActionResult
+  invoiceBankAccounts: readonly InvoiceBankPreview[]
+  invoicePaymentQrs: readonly PaymentQrPreview[]
+  createInvoiceBankAccount: (id: string, value: BankAccountPreviewDraft) => ActionResult
   subscription: { name: string; endsOn: string }
   currentUser: UserProfile | null
   account: AccountPreview | null
