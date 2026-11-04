@@ -5,6 +5,13 @@ backend.
 
 **Stack: Express 5 + Drizzle + PostgreSQL.** Decided; do not swap it.
 
+The default team database is shared Neon. Use pooled `DATABASE_URL` for requests
+and direct `DATABASE_URL_UNPOOLED` for migrations/session advisory locks, with
+verified TLS/channel binding. Both use restricted `pos_app`, never the supplied
+owner role. Startup/migrations enforce non-superuser/non-BYPASSRLS. Root .env is shared configuration;
+NEON_ADMIN_DATABASE_URL is provisioning-only and excluded by the API loader. See
+`docs/neon-development.md` and keep destructive fixtures off shared production.
+
 Keep raw SQL in `db/queries/` rather than scattered through services, so
 reports and aggregates stay ORM-independent.
 
@@ -54,6 +61,14 @@ means it was captured and replayed, so the whole family is revoked. Do not
 Access tokens are 1 hour even though devices go offline for days. A device needs
 no token to work offline — it reads and writes its own SQLite. Tokens only
 matter when syncing, and a syncing device is online and can refresh.
+
+Manage Users is an authorized exception for reading/writing system memberships
+inside `withTenant`: explicitly scope every membership query to the verified
+business and actor/target keys, and recheck the current owner under the business
+lock before management mutations. Never run unrestricted identity searches from
+clients. Account invitation acceptance derives its tenant only from the verified,
+domain-separated invitation capability, with matching authenticated phone identity.
+See docs/manage-users.md. Detailed permissions are deferred by the user.
 
 ## Two things that break `pnpm dev`
 

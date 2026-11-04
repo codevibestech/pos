@@ -1,11 +1,11 @@
 import { ArrowDown, ArrowUp, SlidersHorizontal, Trash2 } from 'lucide-react'
-import type { InvoiceSettingField, InvoiceSettings, InvoiceSettingsSection } from '@pos/contracts'
+import type { InvoiceSettingField, InvoiceDesignerSettings, InvoiceSettingsSection } from '@pos/contracts'
 import { useState } from 'react'
 import { uuidv7 } from 'uuidv7'
 import { ConfirmationDialog } from '../../../components/ConfirmationDialog.tsx'
 
 export function FieldControls({ draft, section, change, errors, basic = false, visibleIds }: {
-  draft: InvoiceSettings; section: InvoiceSettingsSection; change: (value: InvoiceSettings) => void; errors: Record<string, string>; basic?: boolean; visibleIds?: readonly string[]
+  draft: InvoiceDesignerSettings; section: InvoiceSettingsSection; change: (value: InvoiceDesignerSettings) => void; errors: Record<string, string>; basic?: boolean; visibleIds?: readonly string[]
 }) {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [removing, setRemoving] = useState<InvoiceSettingField | null>(null)

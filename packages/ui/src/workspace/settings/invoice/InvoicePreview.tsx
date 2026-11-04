@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { formatINR } from '@pos/domain'
-import type { InvoiceSettingField, InvoiceSettings, InvoiceSettingsSection } from '@pos/contracts'
+import type { InvoiceSettingField, InvoiceDesignerSettings, InvoiceSettingsSection } from '@pos/contracts'
 import type { SettingsPreview } from '../../types.ts'
 import { sampleInvoiceTotals as totals, sampleItemRows, sampleAmountWords } from './previewData.ts'
 import { useWorkspaceUI } from '../../useWorkspaceUI.ts'
@@ -8,7 +8,7 @@ import { useWorkspaceUI } from '../../useWorkspaceUI.ts'
 function fieldStyle(field: InvoiceSettingField): CSSProperties | undefined {
   return field.style ? { fontSize: `calc(${Number.isFinite(field.style.size) ? field.style.size : 10} * var(--invoice-pt))`, fontWeight: field.style.bold ? 700 : 400, color: field.style.color, textAlign: field.style.align } : undefined
 }
-export function InvoicePreview({ draft, business, selected }: { draft: InvoiceSettings; business: SettingsPreview; selected: InvoiceSettingsSection }) {
+export function InvoicePreview({ draft, business, selected }: { draft: InvoiceDesignerSettings; business: SettingsPreview; selected: InvoiceSettingsSection }) {
   const adapter = useWorkspaceUI()
   const bank = adapter.invoiceBankAccounts.find((account) => account.id === draft.bankAccountId)
   const qr = adapter.invoicePaymentQrs.find((asset) => asset.id === draft.paymentQrId)

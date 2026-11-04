@@ -4,9 +4,11 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  main: {},
-  preload: {},
+  main: { envDir: false },
+  preload: { envDir: false },
   renderer: {
+    envDir: false,
+    envPrefix: "VITE_",
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src')

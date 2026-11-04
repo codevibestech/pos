@@ -4,15 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file=.env src/server.ts",
+    "dev": "node ../../scripts/with-env.mjs api node --watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js",
+    "start": "node ../../scripts/with-env.mjs api node dist/server.js",
     "test": "node --test \"src/**/*.test.ts\"",
     "test:integration": "node scripts/test-auth-integration.mjs",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:generate": "node ../../scripts/with-env.mjs api drizzle-kit generate",
+    "db:migrate": "node ../../scripts/with-env.mjs api node scripts/db-migrate.mjs",
+    "db:prepare": "node ../../scripts/with-env.mjs api node scripts/db-migrate.mjs",
+    "db:studio": "node ../../scripts/with-env.mjs api drizzle-kit studio",
+    "db:check": "node ../../scripts/with-env.mjs api node scripts/neon-check.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
@@ -24,7 +26,8 @@
     "swagger-ui-express": "^5.0.1",
     "uuidv7": "^1.0.2",
     "zod": "^3.24.0",
-    "@pos/contracts": "workspace:*"
+    "@pos/contracts": "workspace:*",
+    "@pos/payments": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

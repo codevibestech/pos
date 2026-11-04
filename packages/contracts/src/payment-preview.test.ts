@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bankAccountPreviewDraftSchema, bankAccountPaymentQrs, invoiceBankPreviewSchema, calendarDaySchema, previewImageIssue, INVOICE_SIGNATURE_IMAGE_POLICY } from './payment-preview.ts';
-import { defaultInvoiceSettings, invoiceSettingsSchema } from './invoice-settings.ts';
+import { defaultInvoiceDesignerSettings, invoiceDesignerSettingsSchema } from './invoice-designer-settings.ts';
 
 const bank = { name: '  व्यापार Account  ', openingBalance: '', asOfDate: '2026-11-03', addBankDetails: true, number: '000123456789', confirmNumber: '000123456789', holder: 'Sample Owner', ifsc: 'hdfc0000075', bank: 'Sample Bank', branch: 'Market Road' };
 test('bank preview preserves leading zeroes and accepts optional blank opening balance', () => {
@@ -33,10 +33,10 @@ test('UPI belongs to the enabled bank-details group and is omitted when switched
   assert.equal(bankAccountPreviewDraftSchema.parse({ ...bank, upi: 'sample@bank', addBankDetails: true }).upi, 'sample@bank');
 });
 test('document terms remain separate and legacy template drafts gain empty payment defaults', () => {
-  const draft = defaultInvoiceSettings(); draft.terms = 'Sales only'; draft.documentTerms.purchase = 'Purchase only';
-  const parsed = invoiceSettingsSchema.parse(draft);
+  const draft = defaultInvoiceDesignerSettings(); draft.terms = 'Sales only'; draft.documentTerms.purchase = 'Purchase only';
+  const parsed = invoiceDesignerSettingsSchema.parse(draft);
   assert.equal(parsed.terms, 'Sales only'); assert.equal(parsed.documentTerms.purchase, 'Purchase only');
   const { bankAccountId: _bank, paymentQrId: _qr, documentTerms: _terms, signatureSource: _source, signatureImage: _image, ...legacy } = draft;
-  assert.equal(invoiceSettingsSchema.parse(legacy).bankAccountId, null);
-  assert.equal(invoiceSettingsSchema.safeParse({ ...draft, signatureImage: 'https://example.test/image.png' }).success, false);
+  assert.equal(invoiceDesignerSettingsSchema.parse(legacy).bankAccountId, null);
+  assert.equal(invoiceDesignerSettingsSchema.safeParse({ ...draft, signatureImage: 'https://example.test/image.png' }).success, false);
 });

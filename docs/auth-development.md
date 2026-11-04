@@ -6,7 +6,7 @@ no myBillBook API behavior is claimed by this document.
 
 ## Configuration
 
-`AUTH_METHOD=password` is the default; set it explicitly in `apps/api/.env` for
+`AUTH_METHOD=password` is the default; set it explicitly in `.env` for
 clarity. `AUTH_METHOD=otp` enables the retained OTP entrypoints instead. The
 unselected method's signup/login endpoints return 403. Existing refresh sessions
 remain valid until expiry/revocation. Never store passwords in client local storage.
@@ -58,6 +58,22 @@ Devices remain business-scoped. When switching to a different business, provide
 its separate client-generated device ID if device registration is needed. An old
 business's device ID is not automatically attached to a new business. The existing
 invoice series format and local numbering algorithm are preserved.
+
+## Live membership and user-management integration
+
+Every online tenant request now checks the active membership, current database
+role and membership session version. Existing JWTs without the optional `mv`
+claim mean version1. New tenant sessions and refresh tokens store the current
+version. Revoke increments it and revokes the target business's refresh tokens;
+re-add cannot resurrect old sessions. Account routes strip a revoked/old selected
+business to null and remain available for switching/recovery. Tenant routes return
+403 membership_revoked. Already in-flight requests/offline cached data cannot be
+erased. Detailed permissions are deferred.
+
+Invitations require the authenticated matching-phone account and a signed
+capability; they neither create accounts nor reset credentials. New users use
+the configured enrollment first. The existing production enrollment limitation
+above still applies. See [Manage Users](manage-users.md) for all fourteen operations.
 
 ## Password storage and request budgets
 

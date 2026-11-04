@@ -6,8 +6,11 @@ export const apiRoutes = {
   auth: { base: "/auth", config: "/config", register: "/register", login: "/login", otpRequest: "/otp/request",
     otpVerify: "/otp/verify", refresh: "/refresh", switchBusiness: "/switch-business", logout: "/logout" },
   account: { base: "/account", businesses: "/businesses", me: "/me" },
-  businesses: { base: "/businesses", current: "/current", catalogs: "/catalogs" },
+  businesses: { base: "/businesses", current: "/current", catalogs: "/catalogs", invoiceSettings: "/current/invoice-settings", invoiceSettingsCatalogs: "/invoice-settings/catalogs" },
+  manageUsers: { base: "/businesses/current", users: "/users", self: "/user-membership", member: "/users/:id", revoke: "/users/:id/revoke", roles: "/user-roles", summary: "/user-management-summary", invitations: "/user-invitations", resend: "/user-invitations/:id/resend", cancel: "/user-invitations/:id/cancel", activities: "/user-activities", activityStats: "/user-activities/stats" },
+  accountInvitations: { base: "/account/user-invitations", accept: "/:id/accept" },
   items: { base: "/items", collection: "/", byId: "/:id" },
+  bankAccounts: { base: "/bank-accounts", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore", paymentQr: "/:id/payment-qr" },
   sync: { base: "/sync", pull: "/pull" },
 } as const;
 
@@ -21,4 +24,16 @@ export function openApiPath<T extends { base: string }>(routes: T, key: Exclude<
 
 export function itemPath(id: string): string {
   return apiPath(apiRoutes.items, "byId").replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+}
+
+export function bankAccountPath(id: string, operation: "byId" | "archive" | "restore" | "paymentQr" = "byId"): string {
+  return apiPath(apiRoutes.bankAccounts, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+}
+
+export function userManagementPath(operation: Exclude<keyof typeof apiRoutes.manageUsers, "base">, id?: string): string {
+  const path = apiPath(apiRoutes.manageUsers, operation);
+  return path.includes(":id") ? path.replace(":id", encodeURIComponent(uuidSchema.parse(id))) : path;
+}
+export function acceptInvitationPath(id: string): string {
+  return apiPath(apiRoutes.accountInvitations, "accept").replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }

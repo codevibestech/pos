@@ -61,21 +61,28 @@ sync, and GST records cannot be destroyed anyway.
 A query that forgets the tenant filter must return zero rows, not another
 shop's data. See `apps/api/CLAUDE.md` for the exact pattern.
 
-### 6. Secrets live in `apps/api/.env` and nowhere else
+### 6. One root environment, explicit server/client boundaries
 
-Each app has its own `.env`, seeded from its `.env.example`. There is no shared
-root `.env`, and adding one would be a security bug, not a convenience.
+The user requires a single root `.env`, seeded from root `.env.example`, for all
+apps. It is ignored by Git and Docker build context. Do not recreate per-app env
+files or `.env.local`. `pnpm docker:setup` migrates legacy files, preserves values
+and creates a missing JWT secret. Never commit the actual `.env`.
 
-`mobile`, `desktop` and `web` **bundle their environment into the artifact they
-ship**. Anyone can unzip an APK or read the JS served to their browser. Those
-files hold public values only — an API base URL, a Sentry client DSN.
+`scripts/environment.mjs` is the common tooling loader. API/provision commands
+receive their explicit server keys; web/Windows receive only public `VITE_*`
+values, mobile only public `EXPO_PUBLIC_*` values. `scripts/with-env.mjs` runs the
+existing tools with this projection. Bundlers' local dotenv loading is disabled.
+Do not import this Node tooling into a portable package or client bundle.
 
-Only `apps/api` runs on a server you control, so only it may hold a database
-URL, a JWT secret or a provider API key.
+DATABASE_URL/DATABASE_URL_UNPOOLED/JWT_SECRET/provider credentials are server-only.
+The optional NEON_ADMIN_DATABASE_URL is provisioning-only, never API/runtime/client
+configuration. Neon CLI commands must use `--no-env-pull` so owner URLs cannot
+overwrite restricted runtime URLs. `pnpm neon:configure` provisions restricted
+pos_app URLs in the same root file. See docs/neon-development.md.
 
-The `EXPO_PUBLIC_` and `VITE_` prefixes exist to mark a value as shippable.
-If you are reaching for a prefix to make a secret "work", stop — the value
-belongs behind an API call instead.
+The `VITE_` and `EXPO_PUBLIC_` names mean publicly extractable client values;
+never prefix secrets to make them available to an app. Docker explicitly selects
+service environment values; never use an entire root `env_file` on a client.
 
 ---
 

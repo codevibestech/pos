@@ -5,6 +5,8 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().url(),
+  DATABASE_URL_UNPOOLED: z.string().url().optional(),
+  DATABASE_PROVIDER: z.enum(["neon", "local"]).default("neon"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   AUTH_METHOD: authMethodSchema.default("password"),
 });

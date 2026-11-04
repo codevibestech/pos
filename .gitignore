@@ -35,3 +35,7 @@ apps/desktop/out/
 .vscode/*
 !.vscode/extensions.json
 *.log
+.neon
+
+# Raw investigation traffic can contain credentials and personal data.
+/docs/investigations/**/private/

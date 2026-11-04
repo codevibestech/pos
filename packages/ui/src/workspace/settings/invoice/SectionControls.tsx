@@ -1,25 +1,25 @@
 import { Link } from 'react-router-dom'
-import { INVOICE_FONTS, type InvoiceSettings, type InvoiceSettingsSection } from '@pos/contracts'
+import { INVOICE_FONTS, type InvoiceDesignerSettings, type InvoiceSettingsSection } from '@pos/contracts'
 import { InvoiceColorControls } from './InvoiceColorControls.tsx'
 import { InvoiceMiscellaneousControls } from './InvoiceMiscellaneousControls.tsx'
 import { FieldControls } from './FieldControls.tsx'
 import { samplePriceHistory } from './previewData.ts'
 
-export function SectionControls({ draft, section, change, errors, industry, showFields = true }: { draft: InvoiceSettings; section: InvoiceSettingsSection; change: (value: InvoiceSettings) => void; errors: Record<string, string>; industry: string; showFields?: boolean }) {
-  const set = <K extends keyof InvoiceSettings>(key: K, value: InvoiceSettings[K]) => change({ ...draft, [key]: value })
+export function SectionControls({ draft, section, change, errors, industry, showFields = true }: { draft: InvoiceDesignerSettings; section: InvoiceSettingsSection; change: (value: InvoiceDesignerSettings) => void; errors: Record<string, string>; industry: string; showFields?: boolean }) {
+  const set = <K extends keyof InvoiceDesignerSettings>(key: K, value: InvoiceDesignerSettings[K]) => change({ ...draft, [key]: value })
   const check = (label: string, key: 'description' | 'priceHistory' | 'logo' | 'signature' | 'headerEnabled' | 'footerEnabled' | 'watermarkEnabled') => <label className="invoice-check"><input type="checkbox" checked={draft[key]} onChange={(e) => set(key, e.target.checked)} />{label}</label>
   const text = (label: string, key: 'header' | 'footer' | 'watermark' | 'slogan', max: number) => <label>{label}<input name={key} value={draft[key]} maxLength={max} onChange={(e) => set(key, e.target.value)} /></label>
   return <>
     {section === 'style' && <>
-      <div className="invoice-control-grid"><label>Font family<select value={draft.font} onChange={(e) => set('font', e.target.value as InvoiceSettings['font'])}>{INVOICE_FONTS.map((font) => <option key={font}>{font}</option>)}</select></label>
+      <div className="invoice-control-grid"><label>Font family<select value={draft.font} onChange={(e) => set('font', e.target.value as InvoiceDesignerSettings['font'])}>{INVOICE_FONTS.map((font) => <option key={font}>{font}</option>)}</select></label>
         <label>Text size (pt)<input name="textSize" aria-invalid={Boolean(errors.textSize)} type="number" min={8} max={18} value={Number.isFinite(draft.textSize) ? draft.textSize : ''} onChange={(e) => set('textSize', e.target.valueAsNumber)} /></label></div>
       <InvoiceColorControls value={draft.color} onChange={(value) => set('color', value)} />
-      <div className="invoice-control-grid"><label>Region background<input type="color" value={draft.regionStyle.background} onChange={(e) => set('regionStyle', { ...draft.regionStyle, background: e.target.value })} /></label><label>Region borders<select value={draft.regionStyle.border} onChange={(e) => set('regionStyle', { ...draft.regionStyle, border: e.target.value as InvoiceSettings['regionStyle']['border'] })}><option value="none">None</option><option value="thin">Thin</option><option value="strong">Strong</option></select></label></div>
+      <div className="invoice-control-grid"><label>Region background<input type="color" value={draft.regionStyle.background} onChange={(e) => set('regionStyle', { ...draft.regionStyle, background: e.target.value })} /></label><label>Region borders<select value={draft.regionStyle.border} onChange={(e) => set('regionStyle', { ...draft.regionStyle, border: e.target.value as InvoiceDesignerSettings['regionStyle']['border'] })}><option value="none">None</option><option value="thin">Thin</option><option value="strong">Strong</option></select></label></div>
       <div className="invoice-note">Styles change presentation only. Invoice amounts always use shared domain calculations.</div>
     </>}
     {section === 'print' && <>
       <div className="invoice-note">A4 portrait · continuous screen preview. Automatic page breaks, PDF export and printer integration are not connected.</div>
-      <label>Spacing<select value={draft.spacing} onChange={(e) => set('spacing', e.target.value as InvoiceSettings['spacing'])}><option value="compact">Compact</option><option value="medium">Medium</option><option value="comfortable">Comfortable</option></select></label>
+      <label>Spacing<select value={draft.spacing} onChange={(e) => set('spacing', e.target.value as InvoiceDesignerSettings['spacing'])}><option value="compact">Compact</option><option value="medium">Medium</option><option value="comfortable">Comfortable</option></select></label>
       <h3>Page margins <small>mm</small></h3><div className="invoice-control-grid">{(['top', 'bottom', 'left', 'right'] as const).map((side) => <label key={side}>{side}<input name={`margins.${side}`} aria-invalid={Boolean(errors[`margins.${side}`])} type="number" min={0} max={30} value={Number.isFinite(draft.margins[side]) ? draft.margins[side] : ''} onChange={(e) => set('margins', { ...draft.margins, [side]: e.target.valueAsNumber })} /></label>)}</div>
       {check('Page header', 'headerEnabled')}{draft.headerEnabled && text('Header text', 'header', 200)}
       {check('Page footer', 'footerEnabled')}{draft.footerEnabled && text('Footer text', 'footer', 200)}

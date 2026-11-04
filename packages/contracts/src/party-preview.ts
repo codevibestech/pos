@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { contactPhoneSchema, gstinSchema, panNumberSchema, pincodeSchema } from './primitives.ts';
-import { bankAccountNumberSchema, bankIfscSchema, calendarDaySchema, upiIdSchema } from './payment-preview.ts';
+import { previewBankAccountNumberSchema, bankIfscSchema, calendarDaySchema, previewUpiIdSchema } from './payment-preview.ts';
 
 // UI draft validation only. These schemas do not define a party API or ledger command.
 const text = z.string().trim().max(200, 'Use no more than 200 characters.');
@@ -8,9 +8,9 @@ const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => 
 const optionalPhone = optional(contactPhoneSchema);
 const partyPan = z.string().trim().toUpperCase().refine((value) => panNumberSchema.safeParse(value).success, 'Enter a valid PAN, e.g. ABCDE1234F.');
 const partyGstin = z.string().trim().toUpperCase().refine((value) => gstinSchema.safeParse(value).success && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value), 'Enter a valid 15-character GSTIN.');
-const bankAccount = optional(bankAccountNumberSchema);
+const bankAccount = optional(previewBankAccountNumberSchema);
 const ifscCode = optional(bankIfscSchema);
-const upiId = optional(upiIdSchema);
+const upiId = optional(previewUpiIdSchema);
 const dateOfBirth = optional(calendarDaySchema);
 export const partyAddressDraftSchema = z.object({
   address: z.string().trim().max(2000), pincode: optional(pincodeSchema),

@@ -11,9 +11,11 @@ import { createdAt, id } from "./_shared.ts";
  * across businesses to answer "which shops can this person open?".
  *
  * Consequence: auth queries run through `withSystem`, not `withTenant`. That is
- * the ONE place in this codebase allowed to touch the database without a tenant
+ * the auth entry point allowed to touch the database without a tenant
  * set, and it is why the auth tables live in their own file — so that adding
- * a tenant table here, without RLS, is an obviously wrong thing to do.
+ * a tenant table here, without RLS, is an obviously wrong thing to do. Manage
+ * Users accesses memberships inside withTenant with explicit business/actor
+ * filters; invitation/audit tables live separately with FORCE RLS.
  */
 
 export const users = pgTable(
@@ -40,6 +42,11 @@ export const memberships = pgTable(
     businessId: uuid("business_id").notNull(),
     role: varchar("role", { length: 16 }).notNull().$type<Role>(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    sessionVersion: integer("session_version").default(1).notNull(),
+    displayName: text("display_name"),
+    email: varchar("email", { length: 254 }),
+    version: integer("version").default(1).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -85,6 +92,7 @@ export const refreshTokens = pgTable(
     userId: uuid("user_id").notNull(),
     // A real account session exists before the first business is created.
     businessId: uuid("business_id"),
+    membershipSessionVersion: integer("membership_session_version").default(1).notNull(),
     deviceId: uuid("device_id"),
     tokenHash: varchar("token_hash", { length: 64 }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

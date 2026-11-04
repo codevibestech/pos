@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { PartyPreviewDraft, PartySettingsPreview, InvoiceSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
+import type { PartyPreviewDraft, PartySettingsPreview, InvoiceDesignerSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
 
@@ -7,8 +7,8 @@ import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInpu
 export interface WorkspaceUIAdapter {
   preview: boolean
   invoiceSettingsScope: string
-  invoiceSettings: InvoiceSettings | null
-  saveInvoiceSettings: (value: InvoiceSettings) => ActionResult
+  invoiceSettings: InvoiceDesignerSettings | null
+  saveInvoiceSettings: (value: InvoiceDesignerSettings) => ActionResult
   invoiceBankAccounts: readonly InvoiceBankPreview[]
   invoicePaymentQrs: readonly PaymentQrPreview[]
   createInvoiceBankAccount: (id: string, value: BankAccountPreviewDraft) => ActionResult

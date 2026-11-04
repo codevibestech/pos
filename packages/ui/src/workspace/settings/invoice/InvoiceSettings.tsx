@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, Building2, Check, FileText, LayoutTemplate, List, Palette, Printer, Redo2, RotateCcw, Settings2, Undo2, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { defaultInvoiceSettings, invoiceSettingsSchema, INVOICE_SECTIONS, INDUSTRY_TYPES, INVOICE_SIGNATURE_IMAGE_POLICY, type InvoiceSettingsSection } from '@pos/contracts'
+import { defaultInvoiceDesignerSettings, invoiceDesignerSettingsSchema, INVOICE_SECTIONS, INDUSTRY_TYPES, INVOICE_SIGNATURE_IMAGE_POLICY, type InvoiceSettingsSection } from '@pos/contracts'
 import { useWorkspaceUI } from '../../useWorkspaceUI.ts'
 import { emptyBusinessSettings } from '../../types.ts'
 import { useUIAction } from '../../../hooks/useUIAction.ts'
@@ -34,13 +34,13 @@ export default function InvoiceSettingsView({ customize = false }: { customize?:
 
 function InvoiceEditor({ customize }: { customize: boolean }) {
   const adapter = useWorkspaceUI()
-  const state = useInvoiceSettingsDraft(invoiceSettingsSchema.parse(adapter.invoiceSettings ?? defaultInvoiceSettings()))
+  const state = useInvoiceSettingsDraft(invoiceDesignerSettingsSchema.parse(adapter.invoiceSettings ?? defaultInvoiceDesignerSettings()))
   const { draft } = state
   const action = useUIAction()
   const signatureUpload = useImagePreview(INVOICE_SIGNATURE_IMAGE_POLICY)
   const busy = action.pending || signatureUpload.pending
   const dirty = state.dirty || signatureUpload.pending
-  const validation = useFormValidation(invoiceSettingsSchema, draft)
+  const validation = useFormValidation(invoiceDesignerSettingsSchema, draft)
   const formRef = useRef<HTMLFormElement>(null)
   const [section, setSection] = useState<InvoiceSettingsSection>('style')
   const [mobileTab, setMobileTab] = useState('settings')
@@ -86,7 +86,7 @@ function InvoiceEditor({ customize }: { customize: boolean }) {
       </form>
     </div>
     <UnsavedNavigation dirty={dirty} onSave={save} onDiscard={discard} savingDisabled={busy} />{cancel.confirmation}
-    {resetOpen && <ConfirmationDialog title="Reset invoice template?" description="Restore default visibility, labels, order and styles. You can undo this change before saving." confirmLabel="Reset template" onConfirm={() => { state.edit(defaultInvoiceSettings()); setResetOpen(false); validation.reset() }} onClose={() => setResetOpen(false)} />}
+    {resetOpen && <ConfirmationDialog title="Reset invoice template?" description="Restore default visibility, labels, order and styles. You can undo this change before saving." confirmLabel="Reset template" onConfirm={() => { state.edit(defaultInvoiceDesignerSettings()); setResetOpen(false); validation.reset() }} onClose={() => setResetOpen(false)} />}
     <span className="invoice-sr-only" aria-live="polite">{state.dirty ? 'Unsaved template changes' : 'Template is saved'}</span>
   </section></InvoiceMiscContext.Provider>
 }

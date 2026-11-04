@@ -1,5 +1,8 @@
 import type { RequestHandler } from "express";
 
+import { withSystem } from "../db/system.ts";
+import { activeMembership } from "../db/queries/manage-users.ts";
+
 import type { Role } from "@pos/contracts";
 import { AppError, unauthorized } from "./errors.ts";
 import { verifyAccessToken } from "../modules/auth/tokens.ts";
@@ -10,7 +13,8 @@ import { verifyAccessToken } from "../modules/auth/tokens.ts";
  * businessId comes from the signed JWT and nowhere else — never a header, query
  * parameter or body field. A client that can name its own tenant makes Row-Level
  * Security decorative, because RLS faithfully enforces whatever tenant it is
- * given. This function is the only place that decides what that is.
+ * given. This function establishes normal tenant-request context. Account-level
+ * invitation acceptance separately verifies a signed invitation capability.
  */
 const authenticateSession = (businessRequired: boolean): RequestHandler => async (req, _res, next) => {
   const header = req.header("authorization");
@@ -25,18 +29,20 @@ const authenticateSession = (businessRequired: boolean): RequestHandler => async
     return;
   }
 
-  req.account = {
-    businessId: claims.biz,
-    userId: claims.sub,
-    role: claims.role,
-    deviceId: claims.did,
-  };
-  if (claims.biz !== null) {
-    req.ctx = { businessId: claims.biz, userId: claims.sub, role: claims.role, deviceId: claims.did };
-  } else if (businessRequired) {
-    next(new AppError(403, "business_required", "Create or select a business first"));
+  // Signed tenant identity + live membership. Revoked sessions never regain
+  // access when a membership is later re-added; tokens carry a membership epoch.
+  const membership = claims.biz === null ? undefined : await withSystem(tx => activeMembership(tx, claims.biz!, claims.sub));
+  const selected = claims.biz !== null && membership && (claims.mv ?? 1) === membership.sessionVersion;
+  if (businessRequired && !selected) {
+    next(new AppError(403, claims.biz === null ? "business_required" : "membership_revoked",
+      claims.biz === null ? "Create or select a business first" : "Business access changed; sign in or select a business again"));
     return;
   }
+  req.account = {
+    businessId: selected ? claims.biz : null, userId: claims.sub,
+    role: selected ? membership.role : null, deviceId: selected ? claims.did : null,
+  };
+  if (selected) req.ctx = { businessId: claims.biz!, userId: claims.sub, role: membership.role, deviceId: claims.did };
   next();
 };
 
@@ -44,9 +50,8 @@ export const authenticateAccount = authenticateSession(false);
 export const authenticate = authenticateSession(true);
 
 /**
- * Role check. Deliberately a short list rather than a permission matrix —
- * three roles do not need one, and a matrix nobody can hold in their head is
- * how authorisation bugs get written.
+ * Coarse role guard. Detailed cross-module permissions are deferred.
+ * authenticateSession resolves the current database role before this runs.
  */
 export const requireRole =
   (...allowed: Role[]): RequestHandler =>

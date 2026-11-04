@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { businesses } from "../../db/schema/businesses.ts";
 import { appliedMutations, syncCounters, syncLog } from "../../db/schema/sync.ts";
 import { appendSyncLog } from "../../db/sync.ts";
+import { mutationRequestHash } from "../../db/mutations.ts";
 import { withTenant } from "../../db/tenant.ts";
 import { AppError, badRequest, conflict, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
@@ -17,16 +17,6 @@ const storedMutationSchema = z.object({
   response: businessProfileResponseSchema,
 }).strict();
 
-/** JSON object key order is irrelevant; replacement-array order is significant. */
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-      .map(([key, entry]) => [key, canonical(entry)]));
-  }
-  return value;
-}
-
 export function getBusinessProfile(ctx: RequestContext) {
   return withTenant(ctx.businessId, async (tx) => {
     const [row] = await tx.select().from(businesses)
@@ -38,9 +28,9 @@ export function getBusinessProfile(ctx: RequestContext) {
 
 export function patchBusinessProfile(ctx: RequestContext, input: PatchBusinessInput) {
   if (ctx.role !== "owner") throw new AppError(403, "forbidden", "Requires role: owner");
-  const requestHash = createHash("sha256").update(JSON.stringify(canonical({
+  const requestHash = mutationRequestHash({
     operation, baseVersion: input.baseVersion, changes: input.changes,
-  }))).digest("hex");
+  });
 
   return withTenant(ctx.businessId, async (tx) => {
     // Serializes version checks and same-business mutation retries. Re-read

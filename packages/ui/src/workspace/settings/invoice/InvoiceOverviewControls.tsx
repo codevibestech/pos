@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, LayoutTemplate } from 'lucide-react'
-import type { InvoiceSettings, InvoiceSettingsSection } from '@pos/contracts'
+import type { InvoiceDesignerSettings, InvoiceSettingsSection } from '@pos/contracts'
 import { InvoiceColorControls } from './InvoiceColorControls.tsx'
 import { FieldControls } from './FieldControls.tsx'
 import { SectionControls } from './SectionControls.tsx'
@@ -18,7 +18,7 @@ const groups = [
 ] as const
 
 export function InvoiceOverviewControls({ draft, change, errors, industry, selectSection }: {
-  draft: InvoiceSettings; change: (value: InvoiceSettings) => void; errors: Record<string, string>; industry: string; selectSection: (section: InvoiceSettingsSection) => void
+  draft: InvoiceDesignerSettings; change: (value: InvoiceDesignerSettings) => void; errors: Record<string, string>; industry: string; selectSection: (section: InvoiceSettingsSection) => void
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const errorSections = Object.keys(errors).map((path) => path.startsWith('fields.') ? draft.fields[Number(path.split('.')[1])]?.section : path === 'terms' ? 'miscellaneous' : undefined).filter(Boolean).join(',')
