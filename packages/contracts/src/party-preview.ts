@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { contactPhoneSchema, gstinSchema, panNumberSchema, pincodeSchema } from './primitives.ts';
+import { previewBankAccountNumberSchema, bankIfscSchema, calendarDaySchema, previewUpiIdSchema } from './payment-preview.ts';
 
 // UI draft validation only. These schemas do not define a party API or ledger command.
 const text = z.string().trim().max(200, 'Use no more than 200 characters.');
@@ -7,13 +8,10 @@ const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => 
 const optionalPhone = optional(contactPhoneSchema);
 const partyPan = z.string().trim().toUpperCase().refine((value) => panNumberSchema.safeParse(value).success, 'Enter a valid PAN, e.g. ABCDE1234F.');
 const partyGstin = z.string().trim().toUpperCase().refine((value) => gstinSchema.safeParse(value).success && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value), 'Enter a valid 15-character GSTIN.');
-const bankAccount = optional(z.string().trim().regex(/^\d{9,34}$/, 'Bank Account Number must contain 9–34 digits.'));
-const ifscCode = optional(z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid 11-character IFSC code.'));
-const upiId = optional(z.string().trim().max(200).regex(/^[^\s@]+@[^\s@]+$/, 'Enter a valid UPI ID, e.g. name@bank.'));
-const dateOfBirth = optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD for the date.').refine((value) => {
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, 'Enter a valid calendar date.'));
+const bankAccount = optional(previewBankAccountNumberSchema);
+const ifscCode = optional(bankIfscSchema);
+const upiId = optional(previewUpiIdSchema);
+const dateOfBirth = optional(calendarDaySchema);
 export const partyAddressDraftSchema = z.object({
   address: z.string().trim().max(2000), pincode: optional(pincodeSchema),
   state: text, city: text,

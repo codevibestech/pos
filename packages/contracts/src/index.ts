@@ -11,3 +11,5 @@ export * from "./party-preview.ts";
 export * from "./invoice-settings.ts";
 export * from "./bank-accounts.ts";
 export * from "./manage-users.ts";
+export * from "./invoice-designer-settings.ts";
+export * from "./payment-preview.ts";

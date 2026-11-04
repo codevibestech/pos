@@ -9,6 +9,7 @@ import PartyDetails from './pages/PartyDetails'
 import Landing from './pages/Landing'
 import CompanySettings from './pages/settings/CompanySettings'
 import AccountSettings from './pages/settings/AccountSettings'
+import InvoiceSettings, { WebInvoiceCustomizePage } from './pages/settings/InvoiceSettings'
 import TallyExport from './pages/settings/TallyExport'
 import ManageUsers from './pages/settings/ManageUsers'
 import AuditVoucher from './pages/reports/AuditVoucher'
@@ -58,6 +59,9 @@ function App() {
           <Route path="parties" element={<LegacyPartiesRedirect />} />
           <Route path="parties/new" element={<LegacyPartiesRedirect />} />
           <Route path="settings/account" element={<AccountSettings />} />
+          <Route path="settings/invoice" element={<InvoiceSettings />} />
+          <Route path="settings/invoice/customise" element={<WebInvoiceCustomizePage />} />
+          <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace />} />
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />
           <Route path="manage-users" element={<ManageUsersRedirect />} />

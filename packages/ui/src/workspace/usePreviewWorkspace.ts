@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { formatINR, parseScaledDecimal, sumPaise } from '@pos/domain'
-import { partyCategoryNameSchema, partySettingsPreviewSchema, type PartySettingsPreview, type PartyPreviewDraft } from '@pos/contracts'
+import { bankAccountPaymentQrs, bankAccountPreviewDraftSchema, invoiceBankPreviewSchema, invoiceDesignerSettingsSchema, partyCategoryNameSchema, partySettingsPreviewSchema, type InvoiceBankPreview, type InvoiceDesignerSettings, type PartySettingsPreview, type PartyPreviewDraft } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import { toast } from '../store/toastStore.ts'
 import type { WorkspaceUIAdapter } from './WorkspaceContext.ts'
@@ -10,6 +10,10 @@ import { BILLING_PREVIEW, DEMO_PARTIES, SAMPLE_USERS, SAMPLE_ACTIVITIES, PREVIEW
 /** Explicitly opt-in mock adapter. No API calls, native IO or authorization. */
 export function usePreviewWorkspace(currentUser: UserProfile | null, options?: { emptyParties?: boolean }): WorkspaceUIAdapter {
   const [account, saveAccount] = useState<AccountPreview | null>(null)
+  // The mock has one business per signed-in demo identity; never claim a real business ID.
+  const invoiceSettingsScope = `preview-business:${currentUser?.id ?? 'guest'}`
+  const [invoiceTemplates, setInvoiceTemplates] = useState<Record<string, InvoiceDesignerSettings>>({})
+  const [bankAccounts, setBankAccounts] = useState<Record<string, InvoiceBankPreview[]>>({})
   const [saved, save] = useState<SettingsPreview | null>(null)
   const [users, setUsers] = useState<WorkspaceUser[]>(SAMPLE_USERS)
   const nextId = useRef(0)
@@ -26,6 +30,25 @@ export function usePreviewWorkspace(currentUser: UserProfile | null, options?: {
   const [partySettings, setPartySettings] = useState<PartySettingsPreview>({ milestonesEnabled: false, milestoneTemplate: 'thanks', birthdayEnabled: false, birthdayTemplate: 'smiles', customFields: [] })
   const unavailable = () => toast.warning('This action will be available in a later update.')
   return {
+    invoiceSettingsScope, invoiceSettings: invoiceTemplates[invoiceSettingsScope] ?? null,
+    invoiceBankAccounts: bankAccounts[invoiceSettingsScope] ?? [], invoicePaymentQrs: bankAccountPaymentQrs(bankAccounts[invoiceSettingsScope] ?? []),
+    createInvoiceBankAccount: (id, value) => {
+      const parsed = bankAccountPreviewDraftSchema.parse(value)
+      const openingBalancePaise = parseScaledDecimal(parsed.openingBalance || '0', 2)
+      if (openingBalancePaise === null) throw new Error('Enter an exact opening balance with up to two decimal places.')
+      const account = invoiceBankPreviewSchema.parse({ id, name: parsed.name, openingBalancePaise, asOfDate: parsed.asOfDate,
+        number: parsed.addBankDetails ? parsed.number : '', holder: parsed.addBankDetails ? parsed.holder : '',
+        ifsc: parsed.addBankDetails ? parsed.ifsc : '', bank: parsed.addBankDetails ? parsed.bank : '', branch: parsed.addBankDetails ? parsed.branch : '', upi: parsed.addBankDetails ? parsed.upi : '' })
+      setBankAccounts((current) => ({ ...current, [invoiceSettingsScope]: [...(current[invoiceSettingsScope] ?? []).filter((row) => row.id !== id), account] }))
+      toast.success('Bank account added for preview. No opening ledger entry was created.')
+    },
+    saveInvoiceSettings: (value) => {
+      const parsed = invoiceDesignerSettingsSchema.parse(value)
+      if (parsed.bankAccountId && !bankAccounts[invoiceSettingsScope]?.some((account) => account.id === parsed.bankAccountId)) throw new Error('Select a bank account from this business.')
+      if (parsed.paymentQrId && !bankAccountPaymentQrs(bankAccounts[invoiceSettingsScope] ?? []).some((qr) => qr.id === parsed.paymentQrId)) throw new Error('Select a bank account with a UPI ID from this business for Payment QR.')
+      setInvoiceTemplates((current) => ({ ...current, [invoiceSettingsScope]: parsed }))
+      toast.success('Invoice template saved for this preview session.')
+    },
     preview: true, subscription: { name: 'Enterprise Plan', endsOn: '04 Jul 2027' },
     currentUser, account, saved, parties, partyCategories, partySettings,
     savePartyCategory: (previous, input) => {

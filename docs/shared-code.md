@@ -130,3 +130,18 @@ MOBILE_API_URL become VITE_API_URL or EXPO_PUBLIC_API_URL for the selected clien
 CLIENT_SENTRY_DSN and DESKTOP_UPDATE_FEED_URL are public too. API and provisioning
 keys never enter client process environments or bundles. Docker injects explicit
 service keys. Use injected platform storage with @pos/api-client as before.
+
+## Invoice settings merge boundary
+
+`InvoiceSettings` / `invoiceSettingsSchema` describe the persisted, versioned API
+resource. `InvoiceDesignerSettings` / `invoiceDesignerSettingsSchema` describe
+the existing local preview designer, with defaults from
+`defaultInvoiceDesignerSettings`. Both contracts live in `@pos/contracts`; the
+shared web/desktop UI continues to use the designer contract.
+
+Preview document IDs (`sales`, `proforma`, `purchase`) and bank/UPI input policies
+remain explicit preview exports (`PREVIEW_INVOICE_DOCUMENT_TYPES`,
+`previewInvoiceDocumentTypeSchema`, `previewBankAccountNumberSchema`,
+`previewUpiIdSchema`). They preserve existing drafts and are not API payloads.
+Real save/load integration requires a reviewed mapping, storage migration where
+needed, and decisions for designer controls the API does not support.
