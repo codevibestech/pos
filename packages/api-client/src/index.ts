@@ -16,6 +16,13 @@ import {
   createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema,
   type MembersQuery, type InvitationsQuery, type UserActivitiesQuery, type UserActivityFilters,
   type CreateUserInvitationInput, type PatchMemberInput, type MemberMutationInput, type AcceptUserInvitationInput,
+  partyPath, partyDefinitionPath, partiesQuerySchema, partiesResponseSchema, partyResponseSchema,
+  createPartySchema, patchPartySchema, partyMutationSchema, partyBankDetailsResponseSchema,
+  setPartyBankDetailsSchema, partyBankMutationResponseSchema, partyDefinitionsQuerySchema,
+  partyDefinitionsResponseSchema, partyDefinitionResponseSchema, createPartyDefinitionSchema,
+  renamePartyDefinitionSchema, type PartiesQuery, type CreatePartyInput, type PatchPartyInput,
+  type PartyMutationInput, type SetPartyBankDetailsInput, type PartyDefinitionsQuery,
+  type CreatePartyDefinitionInput, type RenamePartyDefinitionInput,
 } from "@pos/contracts";
 
 export interface TokenStorage {
@@ -90,6 +97,15 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
   }
   const jsonRequest = <T>(path: string, method: string, input: unknown, responseSchema: ResponseParser<T>, auth = true) =>
     api(path, { method, body: JSON.stringify(input), responseSchema, auth });
+  function partyDefinitionClient(paths: typeof apiRoutes.partyCategories | typeof apiRoutes.partyCustomFields) {
+    return {
+      list: (input: PartyDefinitionsQuery = {}) => api(apiPath(paths, "collection") + queryString(partyDefinitionsQuerySchema.parse(input)), { responseSchema: partyDefinitionsResponseSchema }),
+      create: (input: CreatePartyDefinitionInput) => jsonRequest(apiPath(paths, "collection"), "POST", createPartyDefinitionSchema.parse(input), partyDefinitionResponseSchema),
+      rename: (id: string, input: RenamePartyDefinitionInput) => jsonRequest(partyDefinitionPath(paths, "byId", id), "PATCH", renamePartyDefinitionSchema.parse(input), partyDefinitionResponseSchema),
+      archive: (id: string, input: PartyMutationInput) => jsonRequest(partyDefinitionPath(paths, "archive", id), "POST", partyMutationSchema.parse(input), partyDefinitionResponseSchema),
+      restore: (id: string, input: PartyMutationInput) => jsonRequest(partyDefinitionPath(paths, "restore", id), "POST", partyMutationSchema.parse(input), partyDefinitionResponseSchema),
+    };
+  }
   return {
     api,
     health: () => api(apiPath(apiRoutes.ops, "health"), { auth: false, responseSchema: healthResponseSchema }),
@@ -131,6 +147,18 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       archive: (id: string, input: ArchiveBankAccountInput) => jsonRequest(bankAccountPath(id, "archive"), "POST", archiveBankAccountSchema.parse(input), bankAccountResponseSchema),
       restore: (id: string, input: ArchiveBankAccountInput) => jsonRequest(bankAccountPath(id, "restore"), "POST", archiveBankAccountSchema.parse(input), bankAccountResponseSchema),
       paymentQr: (id: string) => api(bankAccountPath(id, "paymentQr"), { responseSchema: paymentQrResponseSchema }),
+    },
+    parties: {
+      list: (input: PartiesQuery = {}) => api(apiPath(apiRoutes.parties, "collection") + queryString(partiesQuerySchema.parse(input)), { responseSchema: partiesResponseSchema }),
+      get: (id: string) => api(partyPath(id), { responseSchema: partyResponseSchema }),
+      create: (input: CreatePartyInput) => jsonRequest(apiPath(apiRoutes.parties, "collection"), "POST", createPartySchema.parse(input), partyResponseSchema),
+      patch: (id: string, input: PatchPartyInput) => jsonRequest(partyPath(id), "PATCH", patchPartySchema.parse(input), partyResponseSchema),
+      archive: (id: string, input: PartyMutationInput) => jsonRequest(partyPath(id, "archive"), "POST", partyMutationSchema.parse(input), partyResponseSchema),
+      restore: (id: string, input: PartyMutationInput) => jsonRequest(partyPath(id, "restore"), "POST", partyMutationSchema.parse(input), partyResponseSchema),
+      bankDetails: (id: string) => api(partyPath(id, "bankDetails"), { responseSchema: partyBankDetailsResponseSchema }),
+      setBankDetails: (id: string, input: SetPartyBankDetailsInput) => jsonRequest(partyPath(id, "bankDetails"), "PATCH", setPartyBankDetailsSchema.parse(input), partyBankMutationResponseSchema),
+      categories: partyDefinitionClient(apiRoutes.partyCategories),
+      customFields: partyDefinitionClient(apiRoutes.partyCustomFields),
     },
     manageUsers: {
       self: () => api(userManagementPath("self"), { responseSchema: memberResponseSchema }),

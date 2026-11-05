@@ -7,7 +7,7 @@ const text = z.string().trim().max(200, 'Use no more than 200 characters.');
 const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => typeof value === 'string' ? value.trim() : value, z.union([z.literal(''), schema]));
 const optionalPhone = optional(contactPhoneSchema);
 const partyPan = z.string().trim().toUpperCase().refine((value) => panNumberSchema.safeParse(value).success, 'Enter a valid PAN, e.g. ABCDE1234F.');
-const partyGstin = z.string().trim().toUpperCase().refine((value) => gstinSchema.safeParse(value).success && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value), 'Enter a valid 15-character GSTIN.');
+export const partyGstinSchema = z.string().trim().toUpperCase().refine((value) => gstinSchema.safeParse(value).success && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value), 'Enter a valid 15-character GSTIN.');
 const bankAccount = optional(previewBankAccountNumberSchema);
 const ifscCode = optional(bankIfscSchema);
 const upiId = optional(previewUpiIdSchema);
@@ -21,13 +21,15 @@ export const shippingAddressDraftSchema = partyAddressDraftSchema.extend({
   address: z.string().trim().min(1, 'Enter the shipping address.').max(2000),
 });
 const amountText = z.string().trim().max(15).regex(/^\d+(?:\.\d{1,2})?$/, 'Use a non-negative amount with up to two decimal places.');
+export const MAX_PARTY_SHIPPING_ADDRESSES = 20;
+export const MAX_PARTY_CUSTOM_FIELDS = 20;
 export const partyPreviewDraftSchema = z.object({
   type: z.enum(['Customer', 'Supplier']), category: text,
   name: text.min(1, 'Enter the party name.'), phone: optionalPhone,
-  gstin: optional(partyGstin), pan: optional(partyPan),
+  gstin: optional(partyGstinSchema), pan: optional(partyPan),
   email: optional(z.string().trim().max(254).email('Enter a valid email.')),
   openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']),
-  billing: partyAddressDraftSchema, shipping: z.array(shippingAddressDraftSchema).max(20),
+  billing: partyAddressDraftSchema, shipping: z.array(shippingAddressDraftSchema).max(MAX_PARTY_SHIPPING_ADDRESSES),
   creditPeriod: z.string().regex(/^\d{1,4}$/, 'Enter a whole-number credit period.'), creditUnit: z.enum(['days', 'weeks', 'months']).default('days'), creditLimit: amountText,
   customValues: z.record(z.string().max(2000)).default({}),
   contactName: text, dateOfBirth,
@@ -42,9 +44,15 @@ export type PartyPreviewDraft = z.infer<typeof partyPreviewDraftSchema>;
 export type PartyAddressDraft = z.infer<typeof partyAddressDraftSchema>;
 export type ShippingAddressDraft = z.infer<typeof shippingAddressDraftSchema>;
 
-/** The caller supplies its local calendar day; shared validation reads no clock. */
+/** The caller supplies its calendar day. Shared validation reads no clock. */
+export function partyDateOfBirthIssue(dateOfBirth: string | null | undefined, today: string) {
+  return dateOfBirth && dateOfBirth > today ? 'Date of birth cannot be in the future.' : null;
+}
+
+
 export const partyDraftSchemaForDate = (today: string) => partyPreviewDraftSchema.superRefine((value, context) => {
-  if (value.dateOfBirth && value.dateOfBirth > today) context.addIssue({ code: 'custom', path: ['dateOfBirth'], message: 'Date of birth cannot be in the future.' });
+  const message = partyDateOfBirthIssue(value.dateOfBirth, today);
+  if (message) context.addIssue({ code: 'custom', path: ['dateOfBirth'], message });
 });
 
 export const partyCategoryNameSchema = text.min(1, 'Enter a category name.');
@@ -52,7 +60,7 @@ export const partyCategoryDraftSchema = z.object({ name: partyCategoryNameSchema
 export const partySettingsPreviewSchema = z.object({
   milestonesEnabled: z.boolean(), milestoneTemplate: z.enum(['thanks', 'together', 'achievement']),
   birthdayEnabled: z.boolean(), birthdayTemplate: z.enum(['smiles', 'journey', 'business']),
-  customFields: z.array(z.object({ id: z.string().min(1), name: text.min(1, 'Enter the field name.') })).max(20),
+  customFields: z.array(z.object({ id: z.string().min(1), name: text.min(1, 'Enter the field name.') })).max(MAX_PARTY_CUSTOM_FIELDS),
 }).superRefine((value, context) => {
   const names = new Set<string>(); const ids = new Set<string>();
   value.customFields.forEach((field, index) => {

@@ -65,6 +65,24 @@
 - REA is for investigating supplied myBillBook artifacts and runtime evidence.
   Use ordinary source tools for this repository. Distinguish observed reference-app
   behavior from inferred behavior and our proposed implementation.
+- Parties reference investigation started on 2026-11-04. The user subsequently
+  authorized implementation. The master-data API and migration 0008 are in the
+  repository, with details in `docs/parties.md`. Findings and PART-01..15 are in the single backlog.
+  One explicitly approved synthetic party, REA Parties Test 20261104, was created
+  as Customer and edited to Supplier with zero balance and no real phone/email;
+  it was deleted with explicit user approval on 2026-11-05; list count fell from 23 to 22. Do not modify existing parties or send reminders.
+  The user-saved original Parties HAR is ignored/private; preserve it. REA verified
+  selected read/create/update/report responses, not all settings/bank/category/
+  lifecycle/import writes. Browser access was restored; follow-up UI checks verified a second shipping
+  address, default switching,2Weeks→14Days, phone search and synthetic bank
+  save/reload/mismatch. Category create/rename/assignment and custom-definition create/rename were
+  subsequently approved and UI-tested. The renamed field displayed blank after
+  reload; restoring the original name and fresh reload recovered the old value on
+  2026-11-05. Use stable IDs for POS field labels; exact reference storage remains
+  unverified. Test category
+  and definition remain for cleanup. Chrome access was subsequently restored.
+  Follow-up REA capture on 2026-11-05 verified separate party-bank update and pincode 200/400 contracts; temporary follow-up capture was deleted after consolidation. CSV/PDF samples and list/status/date checks are recorded in the backlog. The interrupted unsaved edit was cancelled by the user. Explicit input-ID rename/reopen/restore then succeeded, preserving gh. The synthetic category and REA Test Field definition remain; the test party was deleted. Empty bulk import and template columns were UI-tested. Later wire recording failed to retain requests; see backlog for exact limits and pending role/device/recipient fixtures. These newer requests are not in the original HAR. The web/desktop preview screens still require adapters to the implemented API.
+  Preserve the backlog boundaries for accounting, import, messaging and parity.
 
 ## Investigation notes and cleanup
 
@@ -214,3 +232,12 @@ skips on disposable local PostgreSQL and an isolated Neon verification clone on
 2026-11-03. The clone was deleted after verification. Shared Neon checks pass with
 TLS, restricted pos_app and sixteen FORCE-RLS tables. All eighteen Turbo checks,
 shared boundaries and all four builds pass. See docs/manage-users.md.
+
+Parties migration 0008 passed a disposable upgrade from 0007 using the normal
+migration runner. Legacy contact fields and IDs were preserved and the upgraded
+version column accepted values beyond smallint. The final API database suite
+passed 95 tests with zero skips. All 22 workspace typecheck, test and build
+tasks passed. Migration 0008 was applied to shared Neon on 2026-11-05 after
+verification on a temporary clone. Shared checks passed with TLS, restricted
+`pos_app`, and 18 FORCE-RLS tables. Two pre-existing journal entries absent from
+the repository were preserved.

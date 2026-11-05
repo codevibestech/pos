@@ -57,6 +57,13 @@
       "when": 1793722076638,
       "tag": "0007_manage_users",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793894699812,
+      "tag": "0008_parties",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import { businessesRouter } from "./modules/businesses/businesses.routes.ts";
 import { invoiceSettingsRouter } from "./modules/invoice-settings/invoice-settings.routes.ts";
 import { bankAccountsRouter } from "./modules/bank-accounts/bank-accounts.routes.ts";
 import { manageUsersRouter, accountInvitationsRouter } from "./modules/manage-users/manage-users.routes.ts";
+import { partiesRouter, partyCategoriesRouter, partyCustomFieldsRouter } from "./modules/parties/parties.routes.ts";
 import { pool } from "./db/client.ts";
 
 export function createApp(): Express {
@@ -54,6 +55,9 @@ export function createApp(): Express {
   app.use(apiRoutes.businesses.base, businessesRouter);
   app.use(apiRoutes.businesses.base, invoiceSettingsRouter);
   app.use(apiRoutes.bankAccounts.base, bankAccountsRouter);
+  app.use(apiRoutes.partyCategories.base, partyCategoriesRouter);
+  app.use(apiRoutes.partyCustomFields.base, partyCustomFieldsRouter);
+  app.use(apiRoutes.parties.base, partiesRouter);
   app.use(apiRoutes.manageUsers.base, manageUsersRouter);
   app.use(apiRoutes.accountInvitations.base, accountInvitationsRouter);
 

@@ -1,21 +1,19 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-03, Asia/Kolkata**.
+Updated: **2026-11-05, Asia/Kolkata**.
 
-Current focus: **Manage Users backend implementation; granular permissions deferred
-by the user on 2026-11-03**. The module now implements fourteen operations covering
-membership reads, role assignment, invitation lifecycle, soft revocation/re-add,
-management activity, shared client/OpenAPI and live online membership/session
-checks. Owner-only management is the interim guard. Subscription enforcement,
-automatic delivery/CA reports, financial activity producers, production enrollment
-and client integration remain open. Print Settings remains deferred. See the
-[canonical API and reference guide](manage-users.md).
+Current focus: **Parties research before API implementation**, requested on
+2026-11-04. Chrome UI inspection and an approved synthetic customer create,
+supplier edit and reload succeeded. REA inspected the exported request/response
+recording; coverage and unresolved branches are in the Parties section below.
+No Parties APIs have been implemented. Manage Users has fourteen implemented
+operations; detailed permissions remain deferred. Print Settings remains deferred.
 
 This is the **single backlog for all current and future modules**. Its initial
 inventory covers Business Settings and Invoice Settings. Add new module sections
 here as work expands; do not create another unfinished-work document per module.
-It reflects the current repository, including the pending Invoice
-Settings and bank-account implementation. Source implementation is not proof of
+It reflects the current repository, including implemented Invoice Settings and
+bank-account APIs and their remaining dependent workflows. Source implementation is not proof of
 deployment, client integration or complete myBillBook parity. Use the current module contracts linked below; superseded investigation proposals
 and generated evidence were removed after useful findings were consolidated.
 
@@ -206,6 +204,331 @@ disposable identity/exact access change before live myBillBook mutations. Preser
 the original user-supplied HAR ignored/private. No new reference mutations were
 performed during this implementation; no temporary research derivatives retained.
 
+## Parties — research before API implementation
+
+### Verified reference scope —2026-11-04
+
+Reference: the user's signed-in Chrome tab at
+`https://mybillbook.in/app/home/parties`, in the currently selected test business.
+This is web/account-specific evidence, not Android/Windows or other-role parity.
+No POS API, database migration or teammate UI was changed during this research.
+
+The user explicitly approved one synthetic party, **REA Parties Test 20261104**,
+with no real phone/email and zero opening balance. Create succeeded as Customer;
+edit changed it to Supplier, credit period from 7 to 14 days and custom value v1 to
+v2. The profile and a fresh GET after reload retained the edits. Billing address,
+one default shipping address and synthetic contact name persisted. DOB was null:
+the displayed example date in the untouched date control was not a saved default.
+Follow-up research added Warehouse B, restored Warehouse A as default, and saved
+clearly synthetic bank metadata (blank IFSC/UPI). Two shipping addresses and the
+test bank metadata remain; no payment or bank verification was attempted.
+The test record remains for cleanup, ID `24bcdbe9-cdd4-46c1-aeb8-77ec39c713b1`.
+Do not delete it without the required approval; no existing party was edited,
+no balance/payment/invoice was posted and no reminder/greeting was sent.
+
+The user completed the sanitized HAR export. Original user-supplied file is
+retained ignored/private with mode 0600 at
+`docs/investigations/parties/private/parties.har` (19,219,754 bytes, 156 records,
+SHA-256 `25a52faa23729fa1099e2864c428e5dbc4935b5788afc178b09cd3d7a69d420a`).
+REA decoded all records and selected 32 records across two evidence sets for
+focused inspection. HAR is historical producer evidence, not a live execution
+trace; request stacks include an extension wrapper. No cookies/tokens were replayed.
+No generated analysis reports or duplicate capture derivatives were retained.
+Browser access was restored on2026-11-04. Follow-up UI save/reload checks below
+were performed after restoration; their new requests have not been exported or
+analysed with REA. The original HAR covers only the earlier pass.
+
+### UI feature inventory and observed behavior
+
+| Area | Observed controls/behavior | Verification boundary |
+| --- | --- | --- |
+| List and summary | All Parties count; To Collect and To Pay totals/tabs; party name, category, mobile, Customer/Supplier type, signed balance indication; name/balance sort controls. | Both balance tabs loaded; customers can appear in To Pay. Party type must not determine the balance direction. Sort controls observed, all orderings/page transitions not exercised. |
+| Search/categories | Search by phone or name; category selection with counts; create-category dialog; existing-category action icon. Unmatched name and combined name/category returned an empty state. | Name and combined filtering verified. Phone search returned three matching parties across Customer/Supplier types. Approved REA Parties Test Category creation, rename to REA Parties Test Category Renamed and assignment to the synthetic party survived reload. Delete/duplicate rules remain unverified. Existing repeated names/phones are not proof that every duplicate create is accepted. |
+| Basic form | Customer/Supplier radio; category; required party name; optional mobile, GSTIN, PAN, email; opening amount and independent To Collect/To Pay direction. Save, Save & New, Cancel and discard-unsaved confirmation. | Customer create and zero-balance Supplier edit verified. Invalid mobile/GSTIN/PAN/email showed field errors. Save remained enabled on that invalid draft; server rejection was not tested. Save & New and nonzero opening balances untested. |
+| Billing address | Street, pincode, state selector and city; note advertising pincode auto-population. GSTIN advertises party-detail auto-population. | Synthetic street/city persisted. Actual GST/pincode lookups, state mapping and lookup failure states untested; format validation is not provider verification. |
+| Shipping addresses | Named address with required shipping name/street, pincode/state/city; Same as Billing Address; add, default radio selection and Manage Shipping Addresses. | Empty name/street errors, copy-billing behavior and one persisted default address verified. Copy disabled street/pincode/city inputs. It saved separate address records with is_shipping_same_as_billing=false; persistent linking is not established. A second synthetic shipping address saved, became default and survived reload. Switching back to Warehouse A also persisted after reload. Address edit/remove persistence remains unverified. |
+| Credit | Credit period default 30; Days/Weeks/Months menu; optional credit limit. | 7 then 14 days and explicit zero limit saved. Saving2 Weeks reloaded as14 Days in both profile and editor; wire conversion remains uncaptured. Months and whether null versus zero means unlimited require verification. No invoice credit blocking tested. |
+| Contact | Contact person name and DOB picker. | Synthetic name persisted and untouched DOB remained null. DOB limits/timezone/birthday execution untested. |
+| Party bank | Account number and repeat number marked required in that section; IFSC, holder, bank, branch and UPI. Profile has an add-bank entry point. | Synthetic account number/holder/bank/branch saved and reloaded with blank IFSC/UPI. A mismatched repeat number showed an error; Delete Account appears after saving. Nonempty wire shape, IFSC/UPI rules, clearing and ownership/provider verification remain unknown. Do not confuse a party's bank metadata with the response's virtual_account collection-provider object. |
+| Party custom fields | Business-wide definitions in Party Settings; individual party values in Create/Edit; link between the two. | Existing definition accepted v1 then v2 and reloaded. Approved synthetic definition REA Test Field saved, and its party value REA retained value survived reload. After definition rename to REA Test Field Renamed, the editor was blank and a fresh profile showed a dash. On2026-11-05, restoring the original definition name and reloading recovered REA retained value without saving a replacement party value. This demonstrates name-sensitive lookup/display in this tested flow; exact storage semantics remain uncaptured. Remove/limits/default behavior remains unverified. These are separate from Invoice Settings' party display fields. |
+| Party Settings | Smart Greetings: invoice milestones 10/25/50/100 and birthday WhatsApp template previews; enabled toggles; Custom Fields tab. | Selected business had both disabled. No settings were saved and no greetings enabled. Complete template catalog and delivery semantics unknown. |
+| Profile | General, credit, business/address, bank, contact and custom-field groups; Manage Shipping Addresses opens Edit Party. | Customer and Supplier profiles inspected. Header create action switched from Sales Invoice to Purchase Invoice after type edit. |
+| Transactions | Paginated date/type/number/amount/status table; date and amount sort controls; document navigation; create-document dropdown. | Existing sales/purchase rows and empty test-party state observed. Creation/payment/cancellation belongs to owning transaction modules and was not submitted. |
+| Transaction filters | Sales, Purchase, Payment In, Payment Out, Quotation, Delivery Challan, Proforma Invoice, Sales Return, Purchase Return, Credit Note, Debit Note, All Transactions. Status: All/Paid/Unpaid/Overdue/Cancelled. | Choices inventoried; All and fiscal-year reads captured. Each non-All type/status request and row inclusion rule remains unverified. |
+| Dates | Today, Yesterday, This Week, Last Week, Last 7 days, This Month, Previous Month, Last 30 Days, This Quarter, Previous Quarter, Current/Previous Fiscal Year, Last 365 Days, Custom Date Range. | Current fiscal year produced Apr 1–Mar 31. Custom-range validation, inclusive boundaries and timezone behavior unverified. |
+| Ledger/statement | Receivable/payable, overdue, sales and received cards; opening/closing rows; voucher/date/serial/payment mode/credit/debit/running balance/due-date columns. Excel download, Print PDF and SMS/WhatsApp share menu. | Nonempty customer and supplier reports inspected. Supplier payable ran negative; no accounting writes. Exports/print/share delivery and TDS/reference variants unverified. |
+| Item Wise Report | Item name/code, sales/purchase quantities and amounts, date range, PDF/Excel download menu and Print. | One customer result with sales and zero purchase quantity observed. Output artifacts/returns/unit conversions/large reports unverified. |
+| Report shortcuts | Partywise Outstanding, Item Report By Party, Receivable Ageing Report. Outstanding has category, as-of date, All/To Collect/To Pay, Email Excel/Download Excel/Print PDF and a note that GSTIN/address/custom fields appear in Excel. | Outstanding rows, item-report empty state and ageing rows inspected. Ageing shortcut initially landed at Reports dashboard; opening there worked. |
+| Ageing | Party search; Not yet due: By Tomorrow, Upcoming, T. Due; Overdue: 1–15, 16–30, 30+ days, T. Overdue; total amount and total row; Excel/email/PDF. | Existing balances all fell in 30+ days; bucket labels/data keys observed. Other bucket boundaries, allocations/partial payments and exports untested. |
+| Lifecycle/reminders | Edit/Delete overflow and keyboard-shortcut help; customer with balance has Send Reminder. | Edit verified on the synthetic party. Delete semantics/recovery/transaction restrictions and reminder scheduling/delivery not tested. No actual send action authorized. |
+| Bulk add | Excel-based Bulk Add Parties; Reset, Clear All Parties, Add Parties, How to Use; saved-for-later Pending Actions/Resume. | Existing sheet retrieval returned 200, but embedded spreadsheet and help content were blank. No reset/clear/upload/import performed. Permissions, validation, duplicates, progress/error/cancel behavior remain unverified. |
+| SharedLedger and extra response fields | SharedLedger navigation/portal; contacts include linked_status, loyalty, virtual_account, reminders and latest-transaction metadata. | SharedLedger page loaded a view-only counterparty ledger with date filters, Download Ledger and Convert to Purchase actions. Help advertises shared running balances and real-time updates; live synchronization was not tested. Portal dialog exposes a business-specific URL and Share Link action; no link was shared or conversion submitted. Loyalty/provider/collections behavior remains unknown. |
+
+### Confirmed reference requests and wire boundaries
+
+These are **myBillBook reference endpoints**, not routes already present in POS.
+All listed selected requests returned 200. No DELETE/category/settings/bank save
+request was captured; do not invent those methods or paths from UI labels.
+
+| Reference request | Retained contract facts |
+| --- | --- |
+| `GET /api/web/contacts` | List query page/per_page; name and ledger_category_id combination; is_receivable=true/false; sort_order. Checkpoint reads use last_checkpoint with per_page=500. Response total_count/page_no/balance_info/has_contacts/checkpoint/contacts. A checkpoint response is a delta, not a complete list: row count and total_count differed. |
+| `GET /api/web/contacts/balances_info` | to_collect, to_pay, overdue_collect, overdue_pay; both collection and payable summaries were recorded. |
+| `GET /api/web/contacts/{id}` | Identity/type, tax/contact, opening/current/closing balance, credit, custom values, selected shipping/billing address, category, reminder/provider and latest-transaction metadata. List/detail shapes differ (e.g. loyalty/is_deleted versus send_reminders/contact_person_dob). |
+| `POST /api/web/contacts` | Successful synthetic Customer create. Request name/mobile_number/email/company_contact_type/gst_number/gst_reg_type/pan_number/opening_balance/is_receivable/credit_period/credit_limit/contact_person_name/contact_person_dob/billing_address/shipping_address/is_shipping_same_as_billing/additional_fields/user_id. No category or nonempty bank values in this tested request. |
+| `PUT /api/web/contacts/{id}` | Successful Supplier edit sent the same fields plus id; full form shape rather than proven PATCH semantics. It changed type, credit and custom value. Existing shipping ID survived; billing ID changed even with the same address values. POS must specify its own stable address identity semantics. |
+| `GET /api/web/contacts/{id}/address` | address_types[]=shipping, sort_order=asc. Array includes id/customer_name/street_address/city/state/pincode/type/owner/timestamps/deleted_at/is_default. A null deleted_at in one row does not establish a restore workflow. |
+| `GET /api/web/ledger_category` | category_type=party. Response total_count and ledger_categories with id/ledger_category_name/total_ledgers/ledger_category_type. |
+| `GET /api/web/vouchers` | contact_id/start_date/end_date/voucher_type/page/per_page/sort_by/sort_order/include_cancelled=true. Response total_count/page_no/vouchers; amounts/status/remaining amount/due date/payment metadata/edit-cancel flags and document links. Non-All status wire filtering not captured. |
+| `GET /api/web/reports/` | report_type=party_ledgers with contact/date range; item_report_by_party with/without contact; all_party_balance with end_date; ageing_report. Common data/meta/params envelope; see fields below. |
+| `GET /api/web/bulk_upload/status` | Existing party-upload record, lifecycle timestamps and spreadsheet metadata; no successful import evidence. |
+| `POST /api/web/bulk_upload/get_sheet` | upload_type=party,is_new=false,blank_sheet=false,start=0,user_id; returned sheet/upload metadata. This POST occurred on opening the existing bulk workflow; it was not a party import. Treat returned sheet URLs/permission identifiers as private. |
+| `GET /api/web/templates/reminder_templates` | Selected id[] values returned template id/category/is_active/template/template_name/category_id/image_url/template_type/example for birthday and milestone WhatsApp previews. Only the two selected templates were fetched. |
+
+Amounts are inconsistent across reference resources: contacts/detail money and
+ledger rows use decimal strings; summary/report totals can be JSON numbers.
+POS will retain integer paise and scaled quantities through shared domain rules,
+not copy float transport/calculations. Tested blank mobile was null, email/GST/PAN
+were empty strings, DOB null, zero balances/limit returned "0.0". Omission, null,
+empty and zero must receive explicit POS contracts; one successful form does not
+establish universal server limits, duplicate rules or clear-field semantics.
+
+Selected-business `GET /api/web/companies` includes company_settings.party:
+birthday_reminder and invoice_milestone each have enabled/template_id;
+additional_settings has key/value/default/hide_column definitions; flags include
+prior_service_reminder, prior_birthday_reminder, view_counter_party_ledger and
+share_ledger_with_counter_party. Our selected business has both greetings disabled
+and one custom definition. Individual contacts send additional_fields=[{key,value}].
+These are distinct from company_settings.invoice.party_additional_settings.
+No Party Settings write contract is verified by this capture.
+
+Report fields worth preserving for implementation:
+
+- party_ledgers data includes voucher_type, serial_number, voucher_date, amount,
+  running_balance, credit_amount, debit_amount and document references. Meta has
+  opening/closing, debit/credit/sales/received/overdue totals and optional TDS/reference
+  display flags. Row variants and due-date/payment fields need broader examples.
+- item_report_by_party data has item_name, party_name, item_code, sales_quantity,
+  purchase_quantity, sales_amount, purchase_amount; meta has total sales/purchase
+  and exceeding_threshold. No assumption of one unit or unlimited report size.
+- all_party_balance rows include contact/category identity, contact number,
+  GSTIN/address/state/pincode and signed closing balance; meta includes to_collect,
+  to_pay, custom_fields and exceeding_threshold.
+- ageing_report rows include name/id/total_amount, due_tomorrow/due_upcoming/total_due,
+  overdue_by_15_days/overdue_by_30_days/overdue_by_30_plus_days/total_overdue.
+  Numeric keys and labels alone do not establish bucket cutoffs or rounding rules.
+
+### Latest synthetic category/custom-field checks
+
+The user explicitly approved creating/renaming one test category and one custom
+definition, with values assigned only to the synthetic party. Category creation
+showed success, rename and assignment survived reload. The custom definition
+created successfully and its party value persisted before rename. After renaming
+the definition, the refreshed editor and profile displayed no value for the new
+name. The old value's storage/rename-back behavior is unknown; do not claim it was
+deleted. Existing gh definition/value and greeting toggles were preserved.
+These are UI observations; newer save payloads are not in the original HAR.
+On2026-11-05, Chrome access was restored. Renaming the definition back to
+REA Test Field initially left the open editor blank, but a fresh reload recovered
+REA retained value without submitting any replacement party value. Thus the
+rename hid the value in this tested flow; it did not delete it. The test definition
+is now restored to its original name; the renamed test category remains assigned.
+POS design recommendation: stable field IDs independent of display labels, with
+explicit migration/rename semantics. Exact reference storage/write payloads still
+need capture; do not infer permanent data loss or universal name-key behavior.
+
+### Follow-up checks — 2026-11-05
+
+UI verification added the following, without creating financial transactions or
+sending messages:
+
+- Credit period 1 Month saved/reloaded as 30 Days; 2 Weeks previously became
+  14 Days. The test party was restored to 14 Days. Longer/calendar-month semantics
+  and credit-limit enforcement remain unknown.
+- Name sorting toggles ascending/descending. Balance-arrow sorting yielded
+  ascending displayed amounts (zeros first) and descending amounts (12000, 9816,
+  6525, 5236, 4296, 2500, 1000, 150, 115, 105, zeros). These are displayed absolute
+  amounts; do not infer signed financial order. Scrolling loaded all 23 records
+  from the initial 15; the URL still showed page=1&per_page=15. Stable tie ordering,
+  larger datasets and request pagination remain unverified.
+- To Pay returned five parties, including customers and a supplier; To Collect
+  returned five customers. Classification and balance direction are independent.
+- On the existing unpaid sales invoice, Paid/Cancelled yielded empty results;
+  Unpaid/Overdue returned the invoice. UI URL status values are paid, unpaid,
+  overdue, cancelled and all; Sales maps to transaction_type=sales_invoice in
+  the UI URL. These URL values are not newly verified API query mappings.
+- Custom range 1–5 November 2026 applied and persisted between Transactions,
+  Ledger and Item Wise Report tabs. No transactions fell inside that range;
+  ledger opening/closing still carried 12000 from earlier history, while sales,
+  received and overdue period totals were zero. Reversed-date validation and
+  individual transaction-type fixtures remain unverified.
+- Ledger Download Excel actually produced CSV, with company/party/date metadata,
+  opening/closing, debit/credit/balance/due-date/payment-status columns. Print PDF
+  produced a one-page Chrome preview with matching balances; no physical print.
+  Item report Excel also produced CSV; its PDF was downloaded and visually checked:
+  the existing row had quantity 2 PCS, sales 12000, purchases zero and matching
+  totals. This verifies these samples only, not large reports/custom fields.
+
+A temporary follow-up HAR was saved and decoded by REA: 41 records, 5824454 bytes,
+SHA256 98a536ea5124bb1e7d3f939d753c3bb15f417a1e4d7bdce3f99df1775f36a5a4.
+Zero-based records 23/24/26–28/32/33/37–39 establish:
+
+- GET /contacts/{id} has a separate bank_account object, distinct from
+  virtual_account: bank_account_id, account_number, ifsc_code, bank_name,
+  branch_name, account_holder_name, upi_name, alias_name, bank_account_type,
+  created_at and bank_logo_link. Both additional_fields entries remained intact.
+- Bank edits trigger PUT /contacts/{id}, then a separate
+  PUT /contacts/{id}/update_bank_account. The latter sends bank_account_id,
+  account_number, ifsc_code, bank_name, branch_name, account_holder_name, upi_name,
+  bank_logo_link and user_id; returns bank metadata plus active=true. Synthetic
+  branch update, GET verification, restoration and fresh GET all returned 200.
+  Repeat-account confirmation is absent from this request. Separate requests mean
+  atomicity cannot be assumed. Initial account creation/clear/delete are unverified.
+- GET /contacts/{id}/address?address_types[]=shipping&sort_order=asc returned two
+  addresses with stable distinct IDs and is_default=true/false; state could be
+  empty string or null. Warehouse A was default. Later default-switch/restore
+  succeeded in UI, but occurred after this HAR export and has no saved wire proof.
+- GET /pincodes/110001/district_state returned 200 with
+  {district: "Central Delhi", pincode: "110001", state: "Delhi"}.
+  GET /pincodes/000000/district_state returned 400 with error_code=null,
+  error="Pincode is not valid." and errors containing that message. The form
+  retained the preceding city/state; address edits were discarded without saving.
+  A short three-digit input separately showed local validation. Provider outage,
+  GST lookup and save-time invalid-pincode enforcement remain unverified.
+
+The synthetic category was renamed temporarily and restored to
+REA Parties Test Category Renamed, with success toasts. Those requests and the
+later shipping switch are outside the exported HAR. Custom-field rename capture
+was attempted: a later native inspection showed unsaved REA Test Field Captured
+text in the first row (previously gh), with REA Test Field still in the second row.
+The attempted locator therefore targeted the wrong field; no Save succeeded.
+Browser access then became disabled. No settings save succeeded;
+last verified persisted definition remains REA Test Field. On resuming, discard
+that open editor before further work. The next retry could read Chrome but page
+control reported Debugger unattached; native Cancel/Escape had no observed effect,
+then native clicking reported noWindowsAvailable. User asked to unlock/foreground
+Chrome and cancel the open form; this recovery is pending. Existing gh and greeting toggles were not
+changed. Synthetic bank branch and default shipping were restored.
+
+Temporary follow-up HAR, downloaded sample reports and rendered scratch image
+were removed after consolidation, following the standing cleanup instruction.
+The original user-supplied parties.har is preserved privately; the follow-up digest
+above records provenance, not a still-available capture. A synthetic-profile proof
+screenshot is retained as the user-facing deliverable.
+
+### Resumed verification and current blockers — 2026-11-05
+
+Chrome control recovered after the user unlocked/foregrounded it and cancelled
+Party Settings. Reopening verified original gh and REA Test Field definitions.
+Using explicit DOM input IDs fields-0/fields-1 avoided the previous wrong-row
+selection. Renaming only fields-1 to REA Test Field Captured saved successfully,
+reopening showed the new label, restoration saved successfully and a fresh party
+profile showed both original labels and values. Both greeting toggles stayed off.
+This closes the interrupted UI save test, not its missing request/response capture.
+
+Additional tested behavior:
+
+- Invalid phone 123/email invalid plus Save retained the edit form and showed
+  validation messages. Empty name disabled Save. No server rejection contract is
+  established by form blocking. A synthetic 15-character GST value with state 99
+  showed no immediate error on blur; it was cleared without saving. Do not infer
+  GST validity, lookup success or server acceptance.
+- Credit period/limit inputs stripped a negative sign: entering -1 displayed 1.
+  Restored 14/0 and discarded the form. This is local input handling, not permission
+  for negative financial data or evidence of credit-limit enforcement.
+- Renaming the synthetic category to existing hii was rejected with
+  “Party Category already exists with the same name”. Cancel/reopen confirmed the
+  original synthetic label and hii remained. Case/whitespace handling remains open.
+- The import iframe remained blank, but opening its observed Google Sheets URL in
+  a separate tab revealed the actual template. It advertises a maximum of 4000
+  parties per run and 15 columns: Party Name (mandatory), Mobile Number, GST number,
+  Shipping Address/pincode/city/state, Billing Address/pincode/city/state, Party
+  Type, Opening balance, Credit Period and Email ID. The visible rows were blank.
+  Add Parties on this empty sheet showed uploading/in-progress, then a successful
+  job with no party-count increase (23 before deletion). Nonempty imports, row
+  rejection/duplicate/partial-commit semantics and reset/clear remain unverified.
+- Outstanding Download Excel produced CSV with Name, GST, Address, State, Pincode,
+  Mob No., Bal., Party Category, Gh and Rea Test Field headers. Metadata included
+  date range and to-pay/to-collect totals. To Pay matched the five negative balances.
+  Selecting the empty synthetic category showed “No transactions available to
+  generate report” and removed export controls.
+- User explicitly approved final deletion of REA Parties Test 20261104 after the
+  product warned entries cannot be recovered. Submission showed Party deleted
+  successfully; fresh list count became 22, to-collect/to-pay totals unchanged.
+  This verifies the zero-balance/no-transactions deletion UI only. No recovery,
+  associated-address/bank cascade or transaction-linked deletion rule was proved.
+  The synthetic category now has count 0; it and the custom definition remain.
+
+Recording limitation: a fresh DevTools export opened Save but Save stayed disabled.
+After cancelling, DevTools showed an empty filtered log; switching control/attachment
+had not retained these latest requests. No new HAR was saved. Category/settings/
+import/delete wire contracts are still not verified; no successful UI result should
+be described as captured API evidence. Temporary downloaded outstanding CSV was
+removed after its useful headers/results were consolidated. Original user HAR stays.
+
+The remaining research requires more than this owner web session: another staff
+role, Android/Windows access, a valid authorized GST fixture, a test message
+recipient and controlled accounting fixtures for opening corrections, returns,
+allocation and credit enforcement. User was asked which role/device/recipient
+fixtures are available; answer pending. Other unverified owner flows still include
+nonempty import/error cases, individual shipping edit/remove, bank clear/delete,
+custom-definition/category deletion, default/visibility behavior and report limits.
+Do not mark these complete or replace runtime verification with an assumed design.
+
+### Reminder recipient setup — 2026-11-05
+
+The user supplied their own phone number specifically for the reminder test.
+Created REA Reminder Test 20261105, id 6450fbef-3ea3-46c8-befd-d216e8ec1389,
+as Customer with that number (ending 3998), zero opening balance, no transactions,
+no bank/address/tax/email details and no custom-field values. Profile verified the
+recipient and zero balance; credit defaults displayed 30 Days and no limit.
+No Send Reminder control appeared on this zero-balance customer. No reminder
+was sent. Exact eligibility rule is not proved by one missing-control example.
+The user approved a synthetic ₹1 opening receivable and one labelled test
+reminder. Saving 1 To Collect made Send Reminder available. Ledger showed
+receivable/opening/closing/debit 1 and sales/received/overdue 0. The first click
+showed no confirmation and the user reported receiving nothing. A direct click
+in a fresh Chrome session opened Share on WhatsApp for the approved recipient.
+The page displayed a generated draft with the balance, business name and short
+ledger URL. Continue to WhatsApp Web opened the same prefilled draft in the
+recipient's self chat. A TEST ONLY label was added and Send clicked once.
+WhatsApp displayed exactly one outgoing test message with status Read.
+This verifies the manual WhatsApp handoff and send. SMS, scheduled reminders,
+provider delivery tracking, ledger URL lifecycle and the wire contract remain
+unverified. The ₹1 synthetic balance and test party remain. Keep the full
+recipient number and short ledger URL out of tracked files.
+
+
+### Implementation and remaining verification
+
+The Parties master-data API is implemented with shared contracts, a typed
+client, Swagger, migration 0008, owner mutations, actor-bound replay and atomic
+sync. See [the Parties API guide](parties.md) for the current contract. Existing
+web/desktop preview UI remains available for team integration. Reference UI
+observations and POS tests have separate scopes.
+
+| Open | ID | Work remaining | Completion boundary |
+| --- | --- | --- | --- |
+| [x] | PART-01 | **Core profile APIs implemented and tested.** Create/read/update/list/archive/restore with customer/supplier classification, contact and tax metadata. | Shared contracts/client/Swagger, migration 0008, FORCE RLS, owner writes, version/replay and sync verified on disposable PostgreSQL. Names and phones can repeat. Nullable fields clear with null. |
+| [ ] | PART-02 | **POS list search, category/type filtering, sorting, pagination and counts implemented.** Balance filtering, sorting and summaries depend on the ledger. | Phone search, both name/balance sort directions and loading 23 rows are UI-tested; verify larger pagination, stable ties and filter interactions; keep derived summaries separate from editable master data. Define POS cursor/snapshot behavior alongside CLIENT-02. |
+| [ ] | PART-03 | **POS category create/rename/archive/restore, assignment and counts implemented.** Active names are unique ignoring case. Archive requires clearing active assignments. | Capture the newly tested create/rename/assignment requests; determine case/duplicate rules, removal with assigned parties, concurrency and sync. No destructive changes to existing categories. |
+| [ ] | PART-04 | **POS billing and shipping implemented.** Versioned shipping replacement supports edits, removals and one default, preserving supplied IDs. | Add-second and default-switch/reload verified in UI; capture their requests and address edit/remove on approved test party; specify stable identity, copy/link behavior, max limits and historical document snapshots. |
+| [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Corrections, balances and invoice enforcement remain. | Integrate original opening facts into the ledger, define append-only corrections and test credit enforcement against invoices. Wire the preview Days/Weeks/Months control to normalized days. |
+| [ ] | PART-06 | **POS owner-only bank metadata read/save/clear implemented.** Bank details stay out of the general profile, sync feed and replay response. | Reference synthetic save/reload/mismatch UI and separate update_bank_account request verified. Reference initial create and IFSC/UPI/clear behavior remain. distinguish provider virtual accounts and seller bank module. Never imply bank or UPI ownership verification from format validation. |
+| [ ] | PART-07 | **POS custom definitions and values implemented with stable IDs.** Automated greetings and additional definition policies remain. | Capture save/rename wire payloads; investigate why the renamed field is blank while its old-name value previously persisted. Original-name restoration plus fresh reload recovered the previous value; no data loss observed in this test. Use stable custom-field IDs in POS so label changes retain values. Remove/default/visibility rules and full template catalog remain unknown. Explicit consent/provider/scheduler/delivery/opt-out/idempotency needed before real automated WhatsApp. No greeting toggle enabled in this pass. |
+| [ ] | PART-08 | **GST/pincode lookup and validation incomplete.** | Capture valid/invalid/not-found/provider-unavailable paths and shared state mappings (BIZ-01); reference errors do not prove checksum/provider identity. Preserve portable validation in contracts. |
+| [ ] | PART-09 | **Party transactions/history missing.** | Integrate actual sales/purchase/payment/return/note workflows; verify each type/status/date/sort/page filter and historical party snapshots. No fabricated voucher or amount responses. |
+| [ ] | PART-10 | **Ledger/outstanding/ageing/item reports missing; read baselines researched.** | Shared financial rules, opening/reversal/payment allocation/returns/overdue/date boundaries, correct supplier/customer signs, real transaction producers and aggregate tests. Depends on PART-05/09 and accounting modules; retain report threshold behavior explicitly. |
+| [ ] | PART-11 | **Sample CSV/PDF output and manual WhatsApp reminder verified; POS output and messaging missing.** | Ledger CSV/print preview and item CSV/PDF checked; verify other reports, custom fields, large output and physical printing; specify authorized recipients/providers and safe retries. Requires reports/rendering (DOC-01); sending is separately authorized. |
+| [ ] | PART-12 | **Bulk template and empty job UI verified; nonempty import/API contract missing.** | Template has 15 columns and advertises 4000 rows; empty job succeeds. Verify row validation/duplicates, preview/commit atomicity, jobs/status/errors/retry/cancel/reset and resume; no broad clear/import on existing data. |
+| [ ] | PART-13 | **SharedLedger/provider/loyalty adjacent features unverified.** | Inspect portal/sharing/link lifecycle, authorization/consent, loyalty and virtual-account/collections scope before deciding what belongs to Parties versus separate modules. A field/control is not a complete requirement. |
+| [ ] | PART-14 | **Role/platform/client integration unverified.** | Add granular enforcement when USERS-05/08 resumes; preserve owner/tenant guards now. Integrate teammate adapters, mobile offline read/write/sync and test Android/Windows/web roles/plans separately. |
+| [ ] | PART-15 | **Synthetic party deleted with explicit approval; category/definition cleanup pending.** Renamed test category (0 parties), original-name test custom definition and the separate ₹1 reminder fixture remain. | Zero-balance party deletion UI verified (23→22 parties); category/definition deletion still needs exact-action approval and verification. Save & New/duplicate failures/lifecycle restrictions and server error contracts still need test coverage. |
+
+Next implementation work is the ledger and document dependency for party balances,
+credit enforcement and reports, along with client integration. The remaining
+reference checks stay open for controlled fixtures and the appropriate platforms.
+
 ## Fiscal controls seen in captured settings
 
 These remain outside the implemented profile/presentation PATCH contracts. The
@@ -261,11 +584,11 @@ implement its shared domain/backend once rather than adding duplicate toggles.
   must read local state rather than wait on HTTP. The backend sync log already
   emits these entities; client consumption and the full sync loop remain absent.
 - [ ] **ROLLOUT-01 — Intended environment migrations.** Confirm migrations through
-  0007 and all manual migrations are applied to each target database; run the existing explicit-tenant
-  legacy profile publication script where needed. The requested shared Neon
-  production branch has all eight generated migrations through 0007 and three
-  manual security migrations applied as of 2026-11-03. Other targets and legacy
-  profile publication still need their own checks.
+  0008 and all manual migrations are applied to each target database; run the existing explicit-tenant
+  legacy profile publication script where needed. Migration 0008 was applied to
+  shared Neon production on 2026-11-05, and all three manual security migrations
+  passed checksum verification. Other targets and legacy profile publication
+  still need their own checks.
 - [x] **ROLLOUT-02 — Fresh API/web Docker image build.** Verified on 2026-11-03:
   clean API/migration/web image builds succeeded, migration job exited successfully,
   API and web became healthy, and web → API → Neon returned 200. Container-side
@@ -335,6 +658,7 @@ with evidence for the tested role/platform; never infer full parity from a test 
 - [Invoice Settings and retained field mappings](invoice-settings.md)
 - [Bank metadata and payment QR](bank-accounts.md)
 - [Manage Users API and existing-UI integration](manage-users.md)
+- [Parties API and client integration](parties.md)
 - [Authentication](auth-development.md)
 - [Run selected apps with Docker](docker-development.md)
 - [Shared Neon setup](neon-development.md)
