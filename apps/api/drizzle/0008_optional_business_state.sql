@@ -1,0 +1,1 @@
+ALTER TABLE "businesses" ALTER COLUMN "state_code" DROP NOT NULL;

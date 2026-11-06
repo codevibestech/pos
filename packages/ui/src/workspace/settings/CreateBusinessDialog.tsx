@@ -9,7 +9,7 @@ import { toast } from '../../store/toastStore.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import './create-business-dialog.css'
 
-export default function CreateBusinessDialog({ onClose, onSave, preview = false }: { preview?: boolean; onClose: () => void; onSave: (value: NewBusinessInput) => ActionResult }) {
+export default function CreateBusinessDialog({ onClose, onSave, preview = false, unavailableReason }: { unavailableReason?: string; preview?: boolean; onClose: () => void; onSave: (value: NewBusinessInput) => ActionResult }) {
   const action = useUIAction()
   const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState('')
@@ -21,6 +21,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false 
 
 
   const saveBusiness = async () => {
+    if (unavailableReason) { toast.warning(unavailableReason); return false }
     const nameInput = formRef.current?.querySelector<HTMLInputElement>('input[placeholder="Enter business name"]')
     nameInput?.setCustomValidity(name.trim() ? '' : 'Enter the business name.')
     if (!formRef.current?.reportValidity()) return false
@@ -30,7 +31,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false 
     return true
   }
   const dirty = !saved && Boolean(name || businessType || industry || registration)
-  const closeGuard = useUnsavedClose({ dirty, onClose: () => { if (!action.pending) onClose() }, onSave: saveBusiness, savingDisabled: action.pending })
+  const closeGuard = useUnsavedClose({ dirty, onClose: () => { if (!action.pending) onClose() }, onSave: saveBusiness, savingDisabled: action.pending || Boolean(unavailableReason) })
   return (<>
     <Modal title="Create Business" className="create-business-dialog" onClose={closeGuard.requestClose}>
       <form inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
@@ -39,9 +40,10 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false 
         <label className="create-business-field">Business Type<select value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{BUSINESS_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <SearchSelect label="Industry Type" options={INDUSTRY_TYPES} value={industry} onChange={(value) => { setIndustry(value); setSaved(false) }} />
         <SearchSelect label="Incorporation Type" required options={REGISTRATION_TYPES} value={registration} onChange={(value) => { setRegistration(value); setSaved(false) }} />
+        {unavailableReason && <p className="create-business-preview" role="status">{unavailableReason}</p>}
         {saved && <p className="create-business-preview" role="status">{preview ? 'Business details saved for this preview.' : 'Business details saved.'}</p>}
       </form>
-      <footer className="create-business-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><button className="create-business-submit" type="submit" form="create-business-form" disabled={!name.trim() || !registration || saved || action.pending}>Save</button></footer>
+      <footer className="create-business-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><button className="create-business-submit" type="submit" form="create-business-form" disabled={Boolean(unavailableReason) || !name.trim() || !registration || saved || action.pending}>Save</button></footer>
     </Modal>{closeGuard.confirmation}</>
   )
 }

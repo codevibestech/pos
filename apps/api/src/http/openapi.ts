@@ -262,7 +262,7 @@ registry.registerPath({
   summary: "Create a business",
   description:
     "The bootstrap: a new user has a token but no tenant. The caller becomes its " +
-    "owner. Send a client-generated UUIDv7 as `id`.",
+    "owner. Send a client-generated UUIDv7 as `id`. State is optional: omitting stateCode stores null in the profile, without inferring a GST jurisdiction. Supplied codes are validated; set a known state later through business profile PATCH.",
   security: secured,
   request: { body: body(createBusinessSchema) },
   responses: {

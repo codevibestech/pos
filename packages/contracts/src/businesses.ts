@@ -50,7 +50,7 @@ export const patchBusinessSchema = z.object({
 export const businessProfileSchema = z.object({
   id: z.string().uuid(), name: z.string(), phone: z.string().nullable(),
   email: z.string().nullable(), billingAddress: z.string().nullable(),
-  stateCode: z.number().int(), pincode: z.string().nullable(), city: z.string().nullable(),
+  stateCode: z.number().int().nullable(), pincode: z.string().nullable(), city: z.string().nullable(),
   gstRegistered: z.boolean().nullable(), gstin: z.string().nullable(), panNumber: z.string().nullable(),
   businessTypes: z.array(z.string()), industryType: z.string().nullable(), registrationType: z.string().nullable(),
   customFields: z.array(z.object({ id: z.string().uuid(), label: z.string(), value: z.string() })),

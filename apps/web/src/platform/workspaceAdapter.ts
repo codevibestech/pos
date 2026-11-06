@@ -1,8 +1,13 @@
-import { usePreviewWorkspace } from '@pos/ui'
-import type { UserProfile, WorkspaceUIAdapter } from '@pos/ui'
+import { restrictPreviewWorkspace, usePreviewWorkspace } from '@pos/ui'
 
-/** App integration point. Replace callbacks/data here with this platform's services. */
-export function useWorkspaceAdapter(currentUser: UserProfile | null): WorkspaceUIAdapter {
-  const preview = usePreviewWorkspace(currentUser, { emptyParties: true })
-  return { ...preview }
+/** Creation metadata still needs existing profile API integration. */
+export function useWorkspaceAdapter() {
+  const preview = usePreviewWorkspace(null, { emptyParties: true })
+  return {
+    ...restrictPreviewWorkspace(preview),
+    businessCreationUnavailableReason: 'Business creation form integration is pending. No business will be created.',
+    createBusiness: () => {
+      throw new Error('Business creation form integration is pending. No business was created.')
+    },
+  }
 }

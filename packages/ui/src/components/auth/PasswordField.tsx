@@ -10,6 +10,9 @@ interface PasswordFieldProps {
   inputRef?: Ref<HTMLInputElement>;
   autoComplete?: string;
   placeholder?: string;
+  error?: string;
+  onBlur?: () => void;
+  name?: string;
 }
 
 /** Password input with a show/hide toggle. Used for login, set-password and reset-password. */
@@ -21,6 +24,9 @@ export function PasswordField({
   inputRef,
   autoComplete = "current-password",
   placeholder = "Password",
+  error,
+  onBlur,
+  name = id,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
 
@@ -33,6 +39,10 @@ export function PasswordField({
         <input
           ref={inputRef}
           id={id}
+          name={name}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onBlur={onBlur}
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
           placeholder={placeholder}
@@ -49,6 +59,7 @@ export function PasswordField({
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
+      {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
     </div>
   );
 }

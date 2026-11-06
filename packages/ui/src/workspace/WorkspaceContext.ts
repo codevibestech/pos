@@ -29,6 +29,7 @@ export interface WorkspaceUIAdapter {
   billing: readonly BillingPayment[]
   saveAccount: (value: AccountPreview) => ActionResult
   save: (value: SettingsPreview) => ActionResult
+  businessCreationUnavailableReason?: string
   createBusiness: (value: NewBusinessInput) => ActionResult
   createParty: (value: PartyPreviewDraft) => ActionResult
   updateParty: (id: string, value: PartyPreviewDraft) => ActionResult

@@ -1,5 +1,21 @@
 # Web agent instructions
 
+## User-directed ownership boundary (2026-11-05)
+
+Work on frontend UI and existing-API integration for web only. Read
+`docs/auth-development.md`, the module guide and backend/shared contracts before
+integration; the complete repository may be inspected. Treat `apps/api` as
+read-only, including its tests and test runners. Backend developers own API
+implementation, migrations and security behavior. Report missing contracts or
+backend defects rather than changing them. Shared frontend UI, portable client
+helpers and form validation still follow the mandatory shared-first workflow;
+preserve existing API wire contracts and desktop/mobile app source.
+
+Browser tests may launch the unmodified API against disposable fixtures. Never
+use shared Neon as a test fixture. Network fault injection belongs to web tests,
+not API middleware/routes. Changes to backend behavior require a new explicit
+request.
+
 Read root AGENTS.md, root CLAUDE.md, docs/shared-code.md and this app's CLAUDE.md.
 Root policy takes precedence. Our scope is web; do not edit apps/desktop without
 an explicit request. Keep common presentation/behavior in shared packages.
@@ -61,3 +77,17 @@ desktop controls and 8px vertical table-cell padding. Reuse shared report densit
 variables across report screens; keep mobile controls reachable and preserve
 sticky header offsets when changing grouped table heights. Do not use browser
 zoom or CSS transforms to make oversized screens appear smaller.
+
+Preserve the existing design during integration. Use existing navigation and
+actions; do not add shell/status bars or blanket-disable entire screens.
+
+2026-11-05 business-flow decision: standalone /app/setup was rejected. Reuse
+the original Create Business modal. Creation (including required State field and
+automatic first-business prompting) is deferred pending the user/backend decision;
+do not guess a state or send incomplete creation payloads. The user approved a
+business-switch dropdown in the existing sidebar business-name block.
+
+Specific backend exception authorized 2026-11-05: make State optional only for
+business creation, with nullable profile/sync representation and its migration/tests.
+This does not authorize unrelated backend changes. Do not add a State input or
+guess a jurisdiction; modal classification/profile integration remains separate.

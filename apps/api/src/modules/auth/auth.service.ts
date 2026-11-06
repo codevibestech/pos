@@ -176,7 +176,7 @@ export async function createBusiness(userId: string, input: CreateBusinessInput)
     await lockUser(tx, userId);
     await selectBusiness(tx, input.id);
     const [created] = await tx.insert(businesses).values({
-      id: input.id, name: input.name, stateCode: input.stateCode, gstin: input.gstin ?? null,
+      id: input.id, name: input.name, stateCode: input.stateCode ?? null, gstin: input.gstin ?? null,
       updatedByUserId: userId,
     }).onConflictDoNothing({ target: businesses.id }).returning();
     if (!created) throw conflict("Business already exists");

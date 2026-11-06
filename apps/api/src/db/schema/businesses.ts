@@ -6,8 +6,8 @@ export const businesses = pgTable("businesses", {
   id: id(),
   name: text("name").notNull(),
   gstin: varchar("gstin", { length: 15 }),
-  /** GST state code, e.g. 29 for Karnataka. Decides intra vs inter-state. */
-  stateCode: smallint("state_code").notNull(),
+  /** Unknown until supplied; never infer GST jurisdiction from an absent state. */
+  stateCode: smallint("state_code"),
   phone: varchar("phone", { length: 20 }),
   email: varchar("email", { length: 254 }),
   billingAddress: text("billing_address"),

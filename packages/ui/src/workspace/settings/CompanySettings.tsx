@@ -146,7 +146,7 @@ export default function CompanySettingsView() {
       <UnsavedNavigation dirty={hasUnsaved} onSave={saveDraft} onDiscard={discardDraft} savingDisabled={imagePending || action.pending} />
       {cancelGuard.confirmation}
       {deleteBusinessOpen && <DeleteBusinessDialog preview={preview.preview} onDelete={preview.deleteBusiness} businessName={saved.name} onClose={() => setDeleteBusinessOpen(false)} />}
-      {createBusinessOpen && <CreateBusinessDialog preview={preview.preview} onSave={preview.createBusiness} onClose={() => setCreateBusinessOpen(false)} />}
+      {createBusinessOpen && <CreateBusinessDialog {...(preview.businessCreationUnavailableReason ? { unavailableReason: preview.businessCreationUnavailableReason } : {})} preview={preview.preview} onSave={preview.createBusiness} onClose={() => setCreateBusinessOpen(false)} />}
     </section>
   )
 }
