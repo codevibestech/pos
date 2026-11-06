@@ -80,15 +80,21 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     assert.deepEqual(wrong.data, unknown.data);
     assert.ok((await pool.query("select attempts from password_attempts where phone=$1", [phone])).rows[0].attempts >= 3);
   });
-  await t.test("business creation and selection complete onboarding under FORCE RLS", async () => {
+  await t.test("business creation without a state and selection complete onboarding under FORCE RLS", async () => {
+    for (const stateCode of [0, 100, "29", null]) {
+      assert.equal((await call("/account/businesses", { id: uuidv7(), name: "Invalid state", stateCode }, account.accessToken)).status, 400);
+    }
     businessId = uuidv7();
-    const created = await call("/account/businesses", { id: businessId, name: "Auth integration shop", stateCode: 29 }, account.accessToken);
+    const created = await call("/account/businesses", { id: businessId, name: "Auth integration shop" }, account.accessToken);
     assert.equal(created.status, 201);
     assert.equal(created.data.business.role, "owner");
     const selected = await call("/auth/switch-business", { refreshToken: account.refreshToken, businessId });
     assert.equal(selected.status, 200);
     session = selected.data;
     assert.equal(session.businessId, businessId);
+    const profile = await call("/businesses/current", undefined, session.accessToken);
+    assert.equal(profile.status, 200);
+    assert.equal(profile.data.business.stateCode, null);
     assert.equal(session.deviceId, deviceId);
     assert.equal(session.counterCode, "C1");
     assert.equal(session.businesses.length, 1);
@@ -100,6 +106,7 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     assert.equal(changes.data.changes.length, 2);
     assert.equal(changes.data.changes[0].entity, "business");
     assert.equal(changes.data.changes[0].op, "create");
+    assert.equal(changes.data.changes[0].payload.stateCode, null);
     assert.equal(changes.data.changes[1].entity, "item");
   });
   await t.test("membership is checked for switching and access claims cannot be overridden", async () => {

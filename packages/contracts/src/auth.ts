@@ -34,8 +34,8 @@ export const switchBusinessSchema = deviceSchema.extend({
 export const createBusinessSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(BUSINESS_NAME_MAX_LENGTH),
-  /** GST state code, e.g. 29 for Karnataka. Decides intra vs inter-state supply. */
-  stateCode: stateCodeSchema,
+  /** Optional at creation; omitted means unknown, never a default GST jurisdiction. */
+  stateCode: stateCodeSchema.optional(),
   gstin: z.string().length(15).optional(),
 });
 

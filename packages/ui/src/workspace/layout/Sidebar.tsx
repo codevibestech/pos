@@ -1,5 +1,13 @@
 export interface SidebarProps {
   currentUser: UserProfile | null
+  businessLabel?: string
+  businessSelection?: {
+    selectedId: string | null
+    options: readonly { id: string; name: string }[]
+    pending: boolean
+    onSelect: (id: string) => void
+  }
+  canCreateInvoice?: boolean
   pathname: string
   onNavigate: (path: string) => void
   onLogout: () => void
@@ -11,8 +19,8 @@ import { ArrowLeft, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react
 
 import { CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 
-function ProfileBlock({ currentUser }: { currentUser: UserProfile | null }) {
-  const name = currentUser?.name ?? 'My Business'
+function ProfileBlock({ currentUser, businessLabel, businessSelection }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection'>) {
+  const name = businessLabel ?? currentUser?.name ?? 'My Business'
 
   return (
     <div className="flex items-center gap-2.5">
@@ -20,14 +28,21 @@ function ProfileBlock({ currentUser }: { currentUser: UserProfile | null }) {
         {name.charAt(0).toUpperCase()}
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink">{name}</p>
+        {businessSelection && businessSelection.options.length > 0 ? <select
+          aria-label="Switch business" value={businessSelection.selectedId ?? ''}
+          disabled={businessSelection.pending}
+          className="w-full min-w-0 cursor-pointer rounded bg-transparent text-[13px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-primary"
+          onChange={event => businessSelection.onSelect(event.target.value)}>
+          {!businessSelection.selectedId && <option value="" disabled>Select business</option>}
+          {businessSelection.options.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
+        </select> : <p className="truncate text-[13px] font-semibold text-ink">{name}</p>}
         {currentUser?.phone && <p className="truncate text-[11px] text-ink-muted">{currentUser.phone}</p>}
       </div>
     </div>
   )
 }
 
-export function MainSidebar({ currentUser, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
+export function MainSidebar({ currentUser, businessLabel, businessSelection, canCreateInvoice = true, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
   const navRef = useRef<HTMLDivElement>(null)
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [showScrollHint, setShowScrollHint] = useState(true)
@@ -59,12 +74,14 @@ export function MainSidebar({ currentUser, pathname, onNavigate: navigate, onCre
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="relative border-b border-border px-3 py-3">
-        <ProfileBlock currentUser={currentUser} />
+        <ProfileBlock currentUser={currentUser} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
 
         <div className="mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
           <button
             type="button"
             onClick={onCreateInvoice}
+            disabled={!canCreateInvoice}
+            title={canCreateInvoice ? undefined : 'Invoice creation is not connected yet'}
             className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-l-[10px] py-2 pl-3 text-[12px] font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <Plus className="size-3.5" />
@@ -74,6 +91,7 @@ export function MainSidebar({ currentUser, pathname, onNavigate: navigate, onCre
             type="button"
             onClick={() => setCreateMenuOpen((open) => !open)}
             aria-label="More invoice types"
+            disabled={!canCreateInvoice}
             className="flex cursor-pointer items-center justify-center rounded-r-[10px] border-l border-white/25 px-3 text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ChevronDown className={`size-3.5 transition-transform ${createMenuOpen ? 'rotate-180' : ''}`} />
@@ -196,12 +214,12 @@ export function MainSidebar({ currentUser, pathname, onNavigate: navigate, onCre
   )
 }
 
-export function SettingsSidebar({ currentUser, pathname, onNavigate: navigate, onLogout: logout }: SidebarProps) {
+export function SettingsSidebar({ currentUser, businessLabel, businessSelection, pathname, onNavigate: navigate, onLogout: logout }: SidebarProps) {
 
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="border-b border-border px-3 py-3">
-        <ProfileBlock currentUser={currentUser} />
+        <ProfileBlock currentUser={currentUser} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
         <button
           type="button"
           onClick={() => navigate('/app/dashboard')}

@@ -7,6 +7,7 @@ export { QrLoginPanel } from "./components/auth/QrLoginPanel.tsx";
 export { authFieldClass, authFieldLabelClass } from "./components/auth/fieldStyles.ts";
 
 export { usePhoneField } from "./hooks/usePhoneField.ts";
+export { useUIAction } from './hooks/useUIAction.ts';
 export { useOtpStep, DEMO_OTP } from "./hooks/useOtpStep.ts";
 export { usePasswordSetup } from "./hooks/usePasswordSetup.ts";
 
@@ -52,6 +53,8 @@ export type { SidebarProps } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceUIProvider } from './workspace/WorkspaceUI.tsx';
 export type { WorkspaceUIAdapter } from './workspace/WorkspaceContext.ts';
 export { usePreviewWorkspace } from './workspace/usePreviewWorkspace.ts';
+export { restrictPreviewWorkspace } from './workspace/restrictPreviewWorkspace.ts';
 export { useMockAuthAdapter } from './workspace/authAdapter.ts';
 export type { AuthUIAdapter } from './workspace/authAdapter.ts';
+export { SessionForm } from './components/auth/SessionForm.tsx';
 export type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './workspace/types.ts';

@@ -4,7 +4,7 @@ import {
   createItemSchema, errorResponseSchema, itemResponseSchema, itemsResponseSchema, loginSchema,
   patchBusinessSchema, pullQuerySchema, pullResponseSchema, refreshSchema, registerSchema,
   requestOtpSchema, sessionResponseSchema, switchBusinessSchema, verifyOtpSchema,
-  type CreateBusinessInput, type CreateItemRequest, type LoginInput, type PatchBusinessInput,
+  type SessionResponse, type CreateBusinessInput, type CreateItemRequest, type LoginInput, type PatchBusinessInput,
   type RegisterInput, type SwitchBusinessInput, type UpdateItemInput, type VerifyOtpInput, updateItemSchema,
   invoiceSettingsResponseSchema, invoiceSettingsCatalogsSchema, patchInvoiceSettingsSchema, type PatchInvoiceSettingsInput,
   bankAccountPath, bankAccountsQuerySchema, bankAccountsResponseSchema, bankAccountResponseSchema,
@@ -42,7 +42,7 @@ interface ResponseParser<T> { parse(value: unknown): T }
 export type ApiRequestOptions<T> = RequestInit & { auth?: boolean; responseSchema?: ResponseParser<T> };
 
 /** Portable transport; callers inject environment configuration and secure storage. */
-export function createApiClient(options: { baseUrl: string; tokens: TokenStorage; fetch?: typeof fetch }) {
+export function createApiClient(options: { baseUrl: string; tokens: TokenStorage; fetch?: typeof fetch; onSession?: (session: SessionResponse) => Promise<void>; beforeRefresh?: () => Promise<void>; onRefreshRejected?: () => Promise<void> }) {
   const baseUrl = options.baseUrl.replace(/\/$/, "");
   const request = options.fetch ?? fetch;
   const tokens = options.tokens;
@@ -56,6 +56,7 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
   async function refreshSession(): Promise<string | null> {
     const refreshToken = await tokens.getRefreshToken();
     if (!refreshToken) return null;
+    await options.beforeRefresh?.();
     const response = await request(baseUrl + apiPath(apiRoutes.auth, "refresh"), {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(refreshSchema.parse({ refreshToken })),
@@ -63,9 +64,13 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
     if (response.status === 401 || response.status === 403) {
       await tokens.clearTokens(); return null;
     }
-    if (!response.ok) throw await responseError(response);
+    if (!response.ok) {
+      if (response.status < 500) await options.onRefreshRejected?.();
+      throw await responseError(response);
+    }
     const session = sessionResponseSchema.parse(await response.json());
     await tokens.saveTokens(session.accessToken, session.refreshToken);
+    await options.onSession?.(session);
     return session.accessToken;
   }
   async function refreshAfter(failedToken: string | null): Promise<string | null> {
@@ -110,6 +115,7 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
     api,
     health: () => api(apiPath(apiRoutes.ops, "health"), { auth: false, responseSchema: healthResponseSchema }),
     auth: {
+      refresh: (refreshToken: string) => jsonRequest(apiPath(apiRoutes.auth, "refresh"), "POST", refreshSchema.parse({ refreshToken }), sessionResponseSchema, false),
       config: () => api(apiPath(apiRoutes.auth, "config"), { auth: false, responseSchema: authConfigResponseSchema }),
       register: (input: RegisterInput) => jsonRequest(apiPath(apiRoutes.auth, "register"), "POST", registerSchema.parse(input), sessionResponseSchema, false),
       login: (input: LoginInput) => jsonRequest(apiPath(apiRoutes.auth, "login"), "POST", loginSchema.parse(input), sessionResponseSchema, false),
@@ -196,3 +202,7 @@ function queryString(input: Record<string, unknown>): string {
   for (const [key, value] of Object.entries(input)) if (value !== undefined) query.set(key, String(value));
   return query.size ? `?${query}` : "";
 }
+
+export { createSessionController } from "./session.ts";
+export { createSessionPersistence, SessionStorageError } from './session-persistence.ts';
+export { createRotationJournal } from './rotation-journal.ts';

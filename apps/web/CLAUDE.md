@@ -19,14 +19,14 @@ npm run lint     # oxlint (not ESLint)
 npm run preview  # serve dist/
 ```
 
-There is no test runner installed. Don't reference `npm test`; if a change needs a check, propose adding one rather than assuming Vitest/Jest exists.
+Web has Node tests (pnpm --filter web test) and Playwright browser acceptance (pnpm --filter web test:browser). Browser tests build the frontend and use the existing unmodified API with disposable database fixtures; never use shared Neon as fixtures.
 
 ---
 
 # Current Reality
 
 Common workspace screens now live in @pos/ui with local route wrappers and
-platform adapters. They use mock auth and preview data, not live API integration.
+platform adapters. Web auth is API-backed; unconnected modules are read-only layouts. See docs/auth-development.md. Desktop mock adapters remain separate.
 The Dexie database remains named myBillBook; renaming it requires a data migration.
 
 **Installed versions** (package.json is the source of truth, not the stack list below): React **19.2**, Vite **8**, react-router-dom **v7** (not v6 — APIs differ), @tanstack/react-query v5, Dexie 4, Zustand 5, Tailwind v4.
@@ -40,7 +40,7 @@ Web supports offline reading only; future caches must respect tenant boundaries.
 - `src/db/index.ts` — Dexie schema (`products`, `parties`, `pendingInvoices`). Index strings here mirror fields in `src/types/index.ts`; changing indexes requires a `.version(n)` bump, not an edit to `version(1)`.
 - `src/hooks/useSyncEngine.ts` — listens to `online`/`offline`, drains `pendingInvoices` where `syncStatus === 'PENDING_SYNC'` to `POST /api/invoices/sync`, flips rows to `SYNCED`. A ref guard prevents concurrent drains. Failures currently abort the loop and leave the rest pending (retried on the next online event).
 - `src/services/api.ts` — legacy Axios instance with `baseURL: '/api'`. New real API integrations use @pos/api-client with app-owned configuration/storage adapters.
-- There is no Vite dev proxy, so `/api` assumes a same-origin backend. Add `server.proxy` in `vite.config.ts` if pointing at a separate API.
+- Vite dev and preview both proxy `/api` to API_PROXY_TARGET. Public URLs come from the root environment projection.
 
 **Money path.** @pos/domain is the only approved home for money/tax calculations:
 integer paise, quantities scaled by 1000 and basis-point rates. The existing
@@ -51,20 +51,28 @@ scaffold. Do not extend or connect it; replacement needs scoped integration and 
 
 **Styling.** Tailwind **v4** via the `@tailwindcss/vite` plugin in `vite.config.ts`. There is deliberately **no `tailwind.config.js`** — v4 is CSS-first: `src/index.css` is a single `@import 'tailwindcss'`, and theme tokens (colors, fonts, spacing, thermal print widths) go in a `@theme { }` block in that file, not in a JS config. `postcss` and `autoprefixer` were removed; v4 prefixes via Lightning CSS internally, so don't reintroduce a PostCSS chain.
 
-**State.** Three layers, don't mix them: Zustand (`useAppStore`, from `@pos/ui`) for session/user, TanStack Query (provider in `main.tsx`) for server state, future approved browser caches for offline reads. The legacy Dexie invoice queue is not an approved write path.
+**State.** Web AuthProvider owns validated session/context, persistent browser storage
+and lifecycle status. TanStack Query owns server state; browser caches are future
+read-only work. Legacy Zustand/mock stores are not proof of real web authentication.
+The Dexie invoice upload queue remains outside the approved browser write scope.
 
-src/types/index.ts contains legacy UI shapes, not canonical API contracts.
-Infer portable transport types from @pos/contracts schemas. Mock roles must
-never be silently mapped to server permissions.
+**Auth.** Read docs/auth-development.md before integration. Landing and
+/create-account use SessionForm and a web-owned actions adapter with the existing
+password/OTP APIs. Protected routes validate stored credentials, require business
+selection and clear tenant query data on session changes. The shared controller is
+platform-neutral; Web Locks/storage and route navigation remain web adapters.
+Credentials are submitted only by explicit login/signup/verify actions. Auth exit
+uses the user-approved Stay / Discard and leave confirmation; no Save Changes
+operation submits credentials. Signup is development-only when enabled by config.
+Unknown account profile fields/permissions are not fabricated, and API role IDs
+are not mapped to preview roles. Desktop's existing mock flow is unchanged.
 
-**Auth (fully mocked).** Routes: `/` (landing), `/create-account` (register — phone → OTP → set password), `/app/dashboard` (no route guard yet, see `docs/decision.md` #11). Login is phone + password by default, from `LoginDrawer`; **Forgot password?** drops into phone(known) → OTP → set new password, then logs in.
-
-**The whole auth flow now lives in `packages/ui`, shared with `apps/desktop`** (see `packages/ui/CLAUDE.md`) — `LoginDrawer`, `OtpFields`, `PasswordField`, `QrLoginPanel`, `Drawer`, `Toaster`, `useAppStore`, `useMockAuthStore`, `useToastStore`/`toast`, and the `usePhoneField`/`useOtpStep`/`usePasswordSetup` hooks are all imported from `@pos/ui`, not from local `src/store`/`src/components`/`src/hooks` files — those were deleted from this app. Import from `@pos/ui`; do not recreate a local copy.
-
-- `useMockAuthStore` — the only fake "backend": a `phone → password` map, Zustand + `persist` (localStorage), so "already registered" / "wrong password" survive a reload. The backend already implements phone/password auth; connect it through an app-owned adapter and @pos/api-client in a scoped integration.
-- `usePhoneField`, `useOtpStep`, `usePasswordSetup` — small single-purpose hooks composed per screen (2–3 each) instead of one fused "auth" hook. `useOtpStep`'s `DEMO_OTP` is `'123456'`.
-- `OtpFields` is props-driven (not tied to one hook's shape) so it serves both "editable phone → OTP" (register) and "phone already known → OTP" (forgot password).
-- `src/pages/Landing.tsx`, `CreateAccount.tsx`, `Dashboard.tsx` stay local — they're thin, app-specific compositions of the shared pieces, not shared themselves.
+Common validation is in @pos/contracts, portable session transport/persistence in
+@pos/api-client and common form presentation in @pos/ui. Unconnected mutation callbacks reject fake writes/exports; screens are not blanket-disabled.
+Business switching uses the approved dropdown in the existing sidebar name block.
+The original Create Business modal is restored; creation awaits the user/backend
+State-field decision. No standalone setup screen or guessed state is used.
+API files, tests and test runners are read-only for this frontend task.
 
 ## TypeScript config gotchas
 
@@ -77,7 +85,7 @@ never be silently mapped to server permissions.
 ## Not yet wired up
 
 - **Unused deps** — `react-hook-form`, `zod`, `@tanstack/react-virtual`, `clsx`, `tailwind-merge` are installed but unreferenced. (`lucide-react` is now used throughout auth/landing.)
-- **Not built at all** — `usePermission()`, client-side UUID generation for invoices, print/thermal layouts, and a route guard on `/app/dashboard`. The Conventions below specify these; none exist yet.
+- **Not built yet** — `usePermission()`, client-side UUID generation for invoices and print/thermal layouts. The auth route guard already exists; the remaining conventions are target behavior.
 - `README.md` is still the stock Vite template.
 
 ---
@@ -140,7 +148,7 @@ transport is @pos/api-client; financial calculations are @pos/domain. Search
 packages first, add missing reusable code there, and update consumers together.
 Keep app-specific UI/storage adapters here. Do not create local copies or treat
 mock UI roles as the server permission model. Routine extraction is authorized;
-normal shared-code team review still applies. The current web/desktop mock login
+normal shared-code team review still applies. The desktop mock login
 has not been connected to the new backend by this backend-focused PR.
 
 ## Unsaved changes UI policy

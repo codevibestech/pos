@@ -79,6 +79,7 @@ services:
       - *domain-source
       - *contracts-source
       - *ui-source
+      - *client-source
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:5173').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
       interval: 3s

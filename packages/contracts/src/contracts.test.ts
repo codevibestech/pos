@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   apiPath, apiRoutes, openApiPath, businessRegistrationIssue, phoneSchema, normalizeLoginPhone,
   passwordSchema, loginPasswordSchema, otpCodeSchema, registerSchema, loginSchema,
-  stateCodeInputSchema, sessionResponseSchema, createItemSchema, pullQuerySchema, MAX_PULL,
+  createBusinessSchema, stateCodeInputSchema, sessionResponseSchema, createItemSchema, pullQuerySchema, MAX_PULL,
 } from "./index.ts";
 
 test("form and server validators use the same canonical phone/password/OTP rules", () => {
@@ -39,3 +39,11 @@ test("wire responses and request defaults remain explicit", () => {
   assert.equal(apiPath(apiRoutes.items, "collection"), "/items");
   assert.equal(openApiPath(apiRoutes.items, "byId"), "/items/{id}");
 });
+
+ test("business creation permits omitted state but validates any supplied jurisdiction", () => {
+   const input = { id: "01900000-0000-7000-8000-000000000001", name: "No state yet" };
+   const parsed = createBusinessSchema.parse(input);
+   assert.equal(Object.hasOwn(parsed, "stateCode"), false);
+   assert.equal(createBusinessSchema.parse({ ...input, stateCode: 29 }).stateCode, 29);
+   for (const stateCode of [0, 100, "29", null]) assert.equal(createBusinessSchema.safeParse({ ...input, stateCode }).success, false);
+ });

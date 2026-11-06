@@ -1,13 +1,52 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-05, Asia/Kolkata**.
+Updated: **2026-11-06, Asia/Kolkata**.
 
-Current focus: **Parties research before API implementation**, requested on
-2026-11-04. Chrome UI inspection and an approved synthetic customer create,
-supplier edit and reload succeeded. REA inspected the exported request/response
-recording; coverage and unresolved branches are in the Parties section below.
-No Parties APIs have been implemented. Manage Users has fourteen implemented
-operations; detailed permissions remain deferred. Print Settings remains deferred.
+## Web authentication integration
+
+Merge resolution (2026-11-06): retained deployed `0008_parties` unchanged and
+sequenced optional business state as `0009_optional_business_state`, with a combined
+snapshot. The SQL only drops NOT NULL and can safely run after the earlier local
+optional-state migration. Drizzle orders migrations by journal timestamp; the new
+entry follows Parties, so databases with either branch history receive the missing
+changes. No shared/development database was changed as part of this merge resolution.
+Verification: journal/snapshot chain and shared-boundary checks passed; all 96
+API integration tests passed with zero skips on disposable PostgreSQL, and the
+container was removed. Full workspace typecheck/test was blocked by pnpm registry
+fetch failures; it is not verified by this pass.
+
+Resolved 2026-11-05: local root `WEB_API_URL` had been set to the absolute API
+origin, bypassing Vite's working proxy and producing browser CORS failures. Restored
+`WEB_API_URL=/api` and recreated only web; API code/service left unchanged. Keep
+this public URL distinction in auth-development.md when configuring new machines.
+
+User approved auth-first implementation after planning. Password login is the
+current mode; preserve future OTP support. Login must survive browser restart.
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [x] | WAUTH-01 | **Password web flow implemented/Chromium verified.** Shared schemas/client/UI; no account-existence lookup. Shared password/confirmation validation; OTP UI is server-mode driven without demo fallback. OTP UI transport is stubbed in the browser test, not proof of SMS delivery. Recovery/QR and production enrollment remain backend dependencies; desktop mock auth is preserved. |
+| [x] | WAUTH-02 | **Persistent session implemented/Chromium verified.** One localStorage envelope, same-origin Web Locks and durable rotation journal. Browser relaunch, two-tab refresh/logout and page termination after committed rotation tested. Ambiguous rotation requires fresh login instead of old-token replay. Browser-readable storage remains distinct from HttpOnly cookies. |
+| [ ] | WAUTH-03 | **Auth and sidebar switching integrated; product business creation deferred.** Standalone setup page removed; legacy URL redirects to existing Business Settings. Original Create Business modal restored. User authorized the backend optional-state correction: create accepts omitted stateCode, stores null, returns null in profile/sync; migration 0009 preserves existing values. No State field/default/automatic onboarding added. Modal save remains blocked for unfinished classification/profile integration. Business Type/Industry/Incorporation metadata mapping and partial-failure recovery remain open. Existing sidebar business-name dropdown is approved and uses real memberships/API switching with dirty-navigation guard. |
+| [ ] | WAUTH-04 | **Chromium acceptance complete; broader coverage open.** All 14 updated Chromium scenarios pass against production frontend assets and an unmodified API/disposable PostgreSQL. Covers signup/login, deferred creation modal, dirty switching/discard, switch failure/retry, rapid selection, narrow-screen keyboard selection, pending SPA Back, multi-tab rotation/logout, browser relaunch, interrupted response, denied storage, offline retry, OTP UI focus/countdown and 360x520 layout. Narrow login error screenshot inspected; artifacts/profiles removed after recording findings. Firefox/Safari, assistive-technology/manual accessibility and production enrollment/provider behavior remain unverified. Current authorized optional-state correction passes 88 disposable-database integration tests with zero skips, 35 contract tests and 15 client tests. The original optional-state migration 0008 was applied to the configured development DB before the merge; it is now sequenced as 0009 after Parties. Target databases still need the merged migration runner applied; live OpenAPI requires only id/name. Full Turbo rerun is blocked by pnpm registry fetch failure. |
+| [ ] | WAUTH-05 | **Backend-owner dependency; frontend task edit reverted.** On 2026-11-04 an unhandled Connection terminated unexpectedly pool event crashed Node while its container stayed up/unhealthy. The user required all API-side task changes reverted on 2026-11-05, including the pool listener, extra auth integration test and API test-runner refactor. `apps/api` is read-only for this web task. Backend owner handles connection resilience; web exposes retry/reauthentication without changing backend semantics. |
+| [x] | WAUTH-06 | **Review fixes verified.** Portable client retains created-membership persistence and explicit reload; shared tests cover lost responses/storage failures. Earlier standalone-onboarding UI was removed after the user rejected that design. Current browser coverage verifies sidebar switching/discard, session persistence and retry; product creation is deferred under WAUTH-03. API-side test edits were reverted at the user's request. |
+| [x] | WAUTH-07 | **Web auth refinement implemented; creation remains WAUTH-03.** Separate business/role from missing account profile and legacy roles; disable unconnected writes/exports; explicit coalesced auth lifecycle; shared form validation; user-approved auth-only Stay/Discard; injected platform/UI throttle; verified domestic state catalog preserving wire contracts; lazy routes and web browser tests. Mobile/desktop source has no diff; API changes are limited to the user-authorized optional-state correction. Test infrastructure launches the unmodified API and injects network faults in a frontend-only proxy. Largest shared UI chunk remains about 443 KB uncompressed; route splitting alone does not establish an end-user latency improvement. |
+
+Live planning checks also verified unauthenticated account/me returns 401 and
+empty login/register bodies return validation_failed 400. No account/business
+records were changed on shared Neon. Local API/web images were rebuilt and both
+services became healthy; web auth proxy and transformed session module returned
+200. Browser screenshots, generated profiles and failure contexts from the web
+verification were temporary; findings are retained above and raw artifacts are
+removed. No original user-supplied evidence was deleted.
+
+Current focus: **Parties backend implemented; client adapters and remaining parity work open**.
+Shared contracts/client, APIs and migration 0008 are implemented; see [the Parties guide](parties.md).
+Reference coverage and unresolved branches remain in the Parties section below.
+Manage Users has fourteen implemented operations; detailed permissions remain
+deferred. Web authentication integration status is retained above. Print Settings
+remains deferred.
 
 This is the **single backlog for all current and future modules**. Its initial
 inventory covers Business Settings and Invoice Settings. Add new module sections

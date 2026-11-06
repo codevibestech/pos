@@ -1,8 +1,117 @@
 # Development authentication
 
-Updated 2026-10-29. The user selected phone + password during development.
+Updated 2026-11-05. The user selected phone + password during development.
 Production's final password/OTP choice remains open. This is our implementation;
 no myBillBook API behavior is claimed by this document.
+
+## Web integration (2026-11-05)
+
+Scope: frontend UI and existing-API integration for web. `apps/api` is read-only except
+the user-authorized 2026-11-05 fix making creation state optional (contract,
+nullable storage/migration, OpenAPI and focused regression tests);
+backend developers own routes, services, migrations, security and API test runners.
+Earlier task edits to the API pool, auth integration test and test runner were
+reverted at the user's request. Only the optional-state correction below is an authorized backend change.
+
+For local web development, set root `WEB_API_URL=/api`. Vite proxies same-origin
+requests to the existing backend. `WEB_API_URL=http://localhost:3000` bypasses that
+proxy and causes cross-origin requests from port 5173; the existing API does not
+enable that browser CORS flow. After changing root configuration, recreate/restart
+the web service so Vite receives the updated public value. Backend CORS changes
+are not required for the local proxy integration.
+
+Landing and `/create-account` use the shared real-session form and portable
+`@pos/api-client`. `/auth/config` selects password/OTP and development signup
+availability. Shared schemas validate phone, password and confirmation; passwords
+are never trimmed or persisted. OTP UI has no demo-code fallback. Recovery and QR
+login remain unavailable. Auth exit uses the user-approved **Stay / Discard and
+leave** confirmation; navigation never submits credentials. Pending requests
+cannot be discarded. Public landing remains available if authentication is offline.
+
+The provider uses explicit checking/signed-out/needs-business/ready/unavailable
+states, coalesces reloads and revalidates token and membership-metadata changes.
+Protected content waits for `/account/me`; this response is token context, not an
+account profile. Unknown name/email/phone and permissions are not manufactured.
+The existing sidebar displays the selected business. Logout stays in its original
+settings-sidebar location; no added status/sign-out bar is shown. The original
+Create new business button opens its original modal. Screens are not blanket-disabled;
+sample users are removed and client callbacks reject unconnected writes/exports.
+Other modules still require their own integration work.
+
+Web persists one validated bearer-session envelope under `pos.web.session.v1` in
+localStorage, with Web Locks across same-origin tabs. This is browser-readable
+storage, not HttpOnly cookie authentication. No password or server secret enters
+it. Use the same origin; localhost and 127.0.0.1 have different storage. HTTPS is
+required outside localhost. Denied storage produces an actionable retry state.
+Platform is injected into the portable controller; desktop/mobile app code is
+unchanged. Future session operations must use the coordinated controller.
+
+A durable `pos.web.rotation.v1` journal stores only a SHA-256 token fingerprint
+while refresh/switch is pending. If a page terminates before persisting a replacement,
+the next owner clears local credentials and requires fresh login instead of
+replaying the old token. If replacement tokens were persisted, a stale marker can
+be cleared safely. Ambiguous network/server failures during rotation may require
+reauthentication; this does not weaken the existing one-use backend refresh policy.
+Ordinary temporary read failures preserve credentials. Logout clears local state
+unless storage itself is unavailable; failed remote revocation is reported honestly.
+Existing access tokens are not claimed to be immediately revoked by logout.
+
+The standalone setup page was removed at the user's request. Old /app/setup links
+redirect to existing Business Settings. Accounts without a selected business can
+open that screen and its existing Logout/Create new business controls. No new
+onboarding page or automatic modal opening is introduced.
+
+The user approved business switching through the existing sidebar business-name
+block. A native, keyboard-accessible dropdown uses actual membership summaries;
+desktop's default adapter remains unchanged. Selection navigates first so existing
+dirty-form blockers run before tenant rotation. Pending switching hides module
+content, disables the selector and uses existing refresh/switch coordination.
+Failures retain the old context where the existing API/session policy permits it;
+success clears tenant query data through AuthProvider and opens the dashboard.
+
+The user authorized a narrow backend exception: business creation no longer
+requires State. POST /account/businesses accepts omitted stateCode; a supplied
+value must still be an integer in 1–99. Explicit null is not a valid supplied
+creation code. Migration 0009_optional_business_state drops only the NOT NULL
+constraint; existing state values are preserved. Unknown state is stored and
+returned as null in profile reads and sync. Profile PATCH can supply a known state
+later; omitted patch state retains null/current state, and explicit clearing via
+PATCH remains unsupported. No tax jurisdiction is inferred from null.
+
+This backend correction does not yet wire the original modal's classification
+fields to the profile API. Its Business Type/Industry/Incorporation inputs need
+existing profile PATCH integration with partial-failure recovery. The original
+modal is retained and its web save remains blocked until that integration, rather
+than discarding entered metadata or pretending it was saved. No new State field,
+standalone page or automatic modal is introduced.
+
+Browser session/switch fixtures create businesses explicitly through the existing
+API on disposable databases; this is not proof of product creation integration.
+
+Checks: shared schemas/client tests, web return-destination tests and all affected
+consumer typechecks/builds. `pnpm --filter web test:browser` builds the web client,
+launches the unmodified API with a restricted role on disposable PostgreSQL and
+runs Chromium acceptance on ports 3105–3107. Fault injection is a web-test network
+proxy, not API middleware. Shared Neon is never a test fixture; the additive development migration is run
+separately through the existing restricted migration service.
+The OTP UI test stubs transport; it does not verify SMS delivery. Test profiles,
+screenshots and failure logs are disposable and removed after findings are recorded.
+Current acceptance results and remaining limitations live in WAUTH-04/07.
+
+Verified 2026-11-05: all 14 updated Chromium scenarios pass against built web assets
+and the unmodified API/disposable database. They cover the restored/deferred
+creation modal, dirty switching/discard, failed switch/retry, rapid selection,
+narrow-screen keyboard selection, actual browser relaunch, multi-tab sessions,
+interrupted rotation, offline/storage failures and auth/OTP UI. The OTP transport
+remains stubbed. Test profiles/screenshots/failure contexts and fixture containers
+were removed after recording findings.
+
+Web and shared UI typechecks, desktop consumer checks with no emit, web unit/shared
+UI tests, production web build and shared-boundary checks pass. The full Turbo
+rerun remains blocked by pnpm registry fetch failure. Firefox/Safari, assistive
+technology and real SMS/provider/production enrollment remain unverified.
+Mobile/desktop source has no diff. Backend edits are limited to the explicitly
+authorized optional-state correction.
 
 ## Configuration
 
@@ -28,9 +137,13 @@ The changes are additive except that refresh-token business IDs become nullable:
   schema accidentally mapped both creation and last-seen to `created_at`, which
   made device INSERTs fail. Historical last-seen timestamps remain unknown/null.
 
-Fresh databases also need both manual SQL files, as described in the API README.
-No existing development or production database was migrated by this coding task;
-only disposable test databases were initialized.
+Fresh databases need every sorted manual SQL migration, as described in the API README.
+The 2026-11-05 optional-state correction was originally applied as
+0008_optional_business_state to the configured development database through the
+existing migration service. The merge now sequences it as
+0009_optional_business_state after the deployed 0008_parties migration. Apply the
+merged migration runner on each target; the repeated DROP NOT NULL is safe. It only drops state_code NOT NULL. Regression fixtures use disposable
+databases; no test account/business was written to shared Neon.
 
 ## HTTP contract
 
@@ -116,7 +229,7 @@ and shared money calculations were not changed.
 ## Verification
 
 `pnpm --filter api test:integration` uses Docker to create an isolated PostgreSQL 16
-container, applies every generated migration and both manual SQL files, connects
+container, applies every generated migration and all sorted manual SQL files, connects
 as a non-superuser/non-bypass-RLS app role, runs tests, and removes its container.
 It never points at an existing application database.
 
@@ -133,7 +246,7 @@ and the Android app bundles. Full mobile web export still encounters the existin
 expo-sqlite WASM asset-resolution issue; native UI interaction was not tested.
 Use a supported Node runtime (22.18+) on the command PATH when running pnpm tasks.
 
-Final results: 32 unit tests and 17 disposable-database integration tests passed.
+Historical 2026-10-29 results: 32 unit tests and 17 disposable-database integration tests passed.
 All six Turbo typecheck/test tasks completed successfully; API compilation and
 Android export passed. Normal test runs intentionally skip database cases; the
 separate integration run executed them without skips.

@@ -3,6 +3,8 @@ dist/
 build/
 .turbo/
 coverage/
+apps/web/test-results/
+apps/web/playwright-report/
 
 # env
 .env

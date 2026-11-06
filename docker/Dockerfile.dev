@@ -36,6 +36,7 @@ COPY --chown=node:node scripts scripts
 COPY --chown=node:node packages/domain packages/domain
 COPY --chown=node:node packages/contracts packages/contracts
 COPY --chown=node:node packages/ui packages/ui
+COPY --chown=node:node packages/api-client packages/api-client
 COPY --chown=node:node apps/web apps/web
 RUN chown -R node:node /workspace
 USER node

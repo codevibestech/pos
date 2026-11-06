@@ -264,4 +264,24 @@ test("business profiles over HTTP with real PostgreSQL and FORCE RLS", { skip: !
     assert.equal(changes.changes.length, 3);
     assert.equal(typeof changes.changes[0]!.createdAt, "string");
   });
+  await t.test("unknown state stays null through profile reads and unrelated patches until explicitly supplied", async () => {
+    const id = uuidv7();
+    assert.equal((await call("/account/businesses", account.accessToken, { id, name: "Unknown state business" }, "POST")).status, 201);
+    const auth = await token(id);
+    let profile = await current(auth);
+    assert.equal(profile.stateCode, null);
+    const metadata = await call("/businesses/current", auth, patch({ city: "Test City" }, profile.version));
+    assert.equal(metadata.status, 200);
+    profile = businessProfileResponseSchema.parse(metadata.data).business;
+    assert.equal(profile.stateCode, null);
+    const updated = await call("/businesses/current", auth, patch({ stateCode: 29 }, profile.version));
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.business.stateCode, 29);
+    assert.equal((await current(auth)).stateCode, 29);
+    const changes = await feed(auth);
+    assert.equal(changes[0].payload.stateCode, null);
+    assert.equal(changes[1].payload.stateCode, null);
+    assert.equal(changes[2].payload.stateCode, 29);
+  });
+
 });

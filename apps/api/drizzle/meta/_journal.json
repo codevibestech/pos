@@ -64,6 +64,13 @@
       "when": 1793894699812,
       "tag": "0008_parties",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793894699813,
+      "tag": "0009_optional_business_state",
+      "breakpoints": true
     }
   ]
 }

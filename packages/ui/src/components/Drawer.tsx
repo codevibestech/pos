@@ -11,13 +11,14 @@ interface DrawerProps {
   /** Sticky strip pinned to the bottom edge — trust badges, actions. */
   footer?: ReactNode;
   widthClass?: string;
+  dismissDisabled?: boolean;
 }
 
 /**
  * Right-side drawer built on native <dialog>, which gives us the focus trap,
  * Esc-to-close, background inerting and focus restore for free. See docs/rules.md.
  */
-export function Drawer({ open, onClose, title, children, footer, widthClass = "w-full max-w-md" }: DrawerProps) {
+export function Drawer({ open, onClose, title, children, footer, widthClass = "w-full max-w-md", dismissDisabled = false }: DrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const setModalOpen = useToastStore((state) => state.setModalOpen);
   const titleId = useId();
@@ -38,7 +39,8 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => { if (!dismissDisabled) onClose(); }}
+      onCancel={event => { event.preventDefault(); if (!dismissDisabled) onClose(); }}
       // Close only on a genuine backdrop click. Testing `event.target === dialog`
       // is not enough: anything painted over the dialog reports the dialog as the
       // target, so a click on an overlay would close the drawer underneath it.
@@ -47,7 +49,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
         const { top, bottom, left, right } = event.currentTarget.getBoundingClientRect();
         const outside =
           event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right;
-        if (outside) onClose();
+        if (outside && !dismissDisabled) onClose();
       }}
       className={`drawer my-0 mr-0 ml-auto h-dvh max-h-dvh ${widthClass} overflow-hidden border-0 bg-transparent p-0 text-ink-body`}
     >
@@ -59,6 +61,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
           <button
             type="button"
             onClick={onClose}
+            disabled={dismissDisabled}
             aria-label="Close"
             className="-mt-1 grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
           >

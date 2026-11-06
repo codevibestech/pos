@@ -1,36 +1,24 @@
-import { useEffect, useRef } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Toaster, toast, useAppStore } from '@pos/ui'
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Toaster } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
-import CreateAccount from './pages/CreateAccount'
-import Dashboard from './pages/Dashboard'
-import Parties from './pages/Parties'
-import PartyDetails from './pages/PartyDetails'
-import Landing from './pages/Landing'
-import CompanySettings from './pages/settings/CompanySettings'
-import AccountSettings from './pages/settings/AccountSettings'
-import InvoiceSettings, { WebInvoiceCustomizePage } from './pages/settings/InvoiceSettings'
-import TallyExport from './pages/settings/TallyExport'
-import ManageUsers from './pages/settings/ManageUsers'
-import AuditVoucher from './pages/reports/AuditVoucher'
-import PartyReport from './pages/reports/PartyReport'
-import AgeingReport from './pages/reports/AgeingReport'
 import { AGEING_REPORT_PATH, PARTIES_PATH } from './config'
+import { AuthGate } from './platform/AuthGate'
 
-function LandingRoute() {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const setCurrentUser = useAppStore((state) => state.setCurrentUser)
-  const handled = useRef(false)
-  useEffect(() => {
-    if (!location.state?.logout || handled.current) return
-    handled.current = true
-    setCurrentUser(null)
-    toast.success('Logged out')
-    void navigate('/', { replace: true, state: null })
-  }, [location.state, navigate, setCurrentUser])
-  return <Landing />
-}
+const CreateAccount = lazy(() => import('./pages/CreateAccount'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Parties = lazy(() => import('./pages/Parties'))
+const PartyDetails = lazy(() => import('./pages/PartyDetails'))
+const Landing = lazy(() => import('./pages/Landing'))
+const CompanySettings = lazy(() => import('./pages/settings/CompanySettings'))
+const AccountSettings = lazy(() => import('./pages/settings/AccountSettings'))
+const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'))
+const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
+const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
+const ManageUsers = lazy(() => import('./pages/settings/ManageUsers'))
+const AuditVoucher = lazy(() => import('./pages/reports/AuditVoucher'))
+const PartyReport = lazy(() => import('./pages/reports/PartyReport'))
+const AgeingReport = lazy(() => import('./pages/reports/AgeingReport'))
 
 function ManageUsersRedirect() {
   const location = useLocation()
@@ -42,16 +30,18 @@ function LegacyPartiesRedirect() {
   return <Navigate to={PARTIES_PATH + (location.pathname.endsWith('/new') ? '/new' : '') + location.search + location.hash} state={location.state} replace />
 }
 
+
 function App() {
   return (
     <>
-      <Routes>
-        <Route path="/" element={<LandingRoute />} />
+      <Suspense fallback={<div role="status" className="p-6">Loading page…</div>}><Routes>
+        <Route path="/" element={<Landing />} />
         <Route path="/create-account" element={<CreateAccount />} />
-        <Route path="/app" element={<AppLayout />}>
+        <Route path="/app" element={<AuthGate><AppLayout /></AuthGate>}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="reports/show" element={<PartyReport />} />
           <Route path={AGEING_REPORT_PATH} element={<AgeingReport />} />
+          <Route path="setup" element={<Navigate to="/app/settings/company" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path={PARTIES_PATH} element={<Parties />} />
           <Route path={`${PARTIES_PATH}/new`} element={<Parties />} />
@@ -59,7 +49,7 @@ function App() {
           <Route path="parties" element={<LegacyPartiesRedirect />} />
           <Route path="parties/new" element={<LegacyPartiesRedirect />} />
           <Route path="settings/account" element={<AccountSettings />} />
-          <Route path="settings/invoice" element={<InvoiceSettings />} />
+          <Route path="settings/invoice" element={<InvoiceSettingsPage />} />
           <Route path="settings/invoice/customise" element={<WebInvoiceCustomizePage />} />
           <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace />} />
           <Route path="settings/company" element={<CompanySettings />} />
@@ -67,9 +57,9 @@ function App() {
           <Route path="manage-users" element={<ManageUsersRedirect />} />
           <Route path="settings/users" element={<ManageUsers />} />
           <Route path="settings/user-management" element={<ManageUsersRedirect />} />
-          <Route path="*" element={null} />
+          <Route path="*" element={<div className="p-6">This page is not connected yet.</div>} />
         </Route>
-      </Routes>
+      </Routes></Suspense>
       <Toaster />
     </>
   )
