@@ -20,6 +20,10 @@ import {
   memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
   userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
   createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema, memberIdParamsSchema,
+  createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
+  partyMutationSchema, partyIdParamsSchema, partyDefinitionsQuerySchema, partyDefinitionsResponseSchema,
+  createPartyDefinitionSchema, renamePartyDefinitionSchema, partyDefinitionResponseSchema,
+  partyBankDetailsResponseSchema, partyBankMutationResponseSchema, setPartyBankDetailsSchema,
 } from "@pos/contracts";
 
 /**
@@ -96,6 +100,46 @@ registry.registerPath({
   request: { params: memberIdParamsSchema, body: body(acceptUserInvitationSchema) },
   responses: { 200: { description: "Accepted invitation and active membership", content: json(acceptUserInvitationResponseSchema) }, ...userFailures },
 });
+
+const partyFailures = {
+  ...failures,
+  404: { description: "Business, party or definition not found", content: json(errorResponse) },
+  409: { description: "Stale version, duplicate name or ID, lifecycle restriction or mutation replay conflict", content: json(errorResponse) },
+};
+const partyWriteDescription = "Current owner only. Send a client-generated mutationId and the last baseVersion for edits. Identical retries return the original response. Data, replay result and sync commit together.";
+const partyParams = { params: partyIdParamsSchema };
+for (const route of [
+  { key: "collection", method: "get", summary: "Search and paginate parties", request: { query: partiesQuerySchema }, response: partiesResponseSchema },
+  { key: "byId", method: "get", summary: "Read the party profile and original opening entry", request: partyParams, response: partyResponseSchema },
+  { key: "collection", method: "post", summary: "Create a party with an optional immutable opening entry", request: { body: body(createPartySchema) }, response: partyResponseSchema },
+  { key: "byId", method: "patch", summary: "Update a party profile, shipping selection or custom values", request: { ...partyParams, body: body(patchPartySchema) }, response: partyResponseSchema },
+  { key: "archive", method: "post", summary: "Archive a party without accounting history", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
+  { key: "restore", method: "post", summary: "Restore an archived party", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
+  { key: "bankDetails", method: "get", summary: "Read a party's bank details as current owner", request: partyParams, response: partyBankDetailsResponseSchema },
+  { key: "bankDetails", method: "patch", summary: "Replace or clear party bank metadata as current owner", request: { ...partyParams, body: body(setPartyBankDetailsSchema) }, response: partyBankMutationResponseSchema },
+] as const) registry.registerPath({
+  method: route.method, path: openApiPath(apiRoutes.parties, route.key), tags: ["parties"], security: secured,
+  summary: route.summary, request: route.request,
+  description: route.method === "get"
+    ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
+    : partyWriteDescription,
+  responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
+});
+for (const paths of [apiRoutes.partyCategories, apiRoutes.partyCustomFields]) {
+  const kind = paths === apiRoutes.partyCategories ? "party category" : "party custom field";
+  for (const route of [
+    { key: "collection", method: "get", summary: `List ${kind} definitions`, request: { query: partyDefinitionsQuerySchema }, response: partyDefinitionsResponseSchema },
+    { key: "collection", method: "post", summary: `Create a ${kind} definition`, request: { body: body(createPartyDefinitionSchema) }, response: partyDefinitionResponseSchema },
+    { key: "byId", method: "patch", summary: `Rename a ${kind} definition`, request: { ...partyParams, body: body(renamePartyDefinitionSchema) }, response: partyDefinitionResponseSchema },
+    { key: "archive", method: "post", summary: `Archive a ${kind} definition`, request: { ...partyParams, body: body(partyMutationSchema) }, response: partyDefinitionResponseSchema },
+    { key: "restore", method: "post", summary: `Restore a ${kind} definition`, request: { ...partyParams, body: body(partyMutationSchema) }, response: partyDefinitionResponseSchema },
+  ] as const) registry.registerPath({
+    method: route.method, path: openApiPath(paths, route.key), tags: ["parties"], security: secured,
+    summary: route.summary, request: route.request,
+    description: route.method === "get" ? "Selected-business definitions. Archived definitions are optional." : partyWriteDescription,
+    responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
+  });
+}
 
 const bankFailures = { ...failures, 404: { description: "Business or account not found", content: json(errorResponse) },
   409: { description: "Version, mutation ID, account ID or selected-account conflict", content: json(errorResponse) } };
@@ -449,6 +493,7 @@ export function buildOpenApiDocument() {
       { name: "account", description: "The user, and the businesses they can open." },
       { name: "businesses", description: "Selected-business profile and classification catalogs." },
       { name: "invoice-settings", description: "Versioned invoice preferences and tenant-owned bank selections." },
+      { name: "parties", description: "Customer and supplier profiles, addresses, definitions and bank metadata." },
       { name: "bank-accounts", description: "Bank metadata, immutable opening entries and static UPI QR." },
       { name: "manage-users", description: "Business memberships, manual invitations and immutable management activity. Granular permissions deferred." },
       { name: "items", description: "Product catalogue." },

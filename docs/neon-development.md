@@ -154,3 +154,12 @@ pass, including iOS/Android/web exports. Physical mobile execution, hosted brows
 SQLite, teammate access and historical local-data transfer remain open in
 [the backlog](settings-backlog.md). [Manage Users](manage-users.md) documents the
 current session/invitation integration and deferred granular permissions.
+
+On 2026-11-05, Parties migration `0008_parties` passed on a temporary clone of
+production. A rerun confirmed it applied only once. The clone was deleted, then
+the migration was applied and its checksum verified on shared Neon. Two earlier
+entries in the shared migration journal have no matching SQL in this checkout.
+Both entries were preserved, and the migration left the existing
+`registration_challenges` table intact on the clone. The shared check passed with
+TLS, restricted `pos_app`, 18 FORCE-RLS tables, a rolled-back pooled read/write
+transaction, and zero rows without a tenant context.

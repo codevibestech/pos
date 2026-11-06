@@ -72,7 +72,7 @@ success clears tenant query data through AuthProvider and opens the dashboard.
 The user authorized a narrow backend exception: business creation no longer
 requires State. POST /account/businesses accepts omitted stateCode; a supplied
 value must still be an integer in 1–99. Explicit null is not a valid supplied
-creation code. Migration 0008_optional_business_state drops only the NOT NULL
+creation code. Migration 0009_optional_business_state drops only the NOT NULL
 constraint; existing state values are preserved. Unknown state is stored and
 returned as null in profile reads and sync. Profile PATCH can supply a known state
 later; omitted patch state retains null/current state, and explicit clearing via
@@ -138,9 +138,11 @@ The changes are additive except that refresh-token business IDs become nullable:
   made device INSERTs fail. Historical last-seen timestamps remain unknown/null.
 
 Fresh databases need every sorted manual SQL migration, as described in the API README.
-The 2026-11-05 optional-state correction adds 0008_optional_business_state and was
-applied to the configured development database through the existing migration
-service. It only drops state_code NOT NULL. Regression fixtures use disposable
+The 2026-11-05 optional-state correction was originally applied as
+0008_optional_business_state to the configured development database through the
+existing migration service. The merge now sequences it as
+0009_optional_business_state after the deployed 0008_parties migration. Apply the
+merged migration runner on each target; the repeated DROP NOT NULL is safe. It only drops state_code NOT NULL. Regression fixtures use disposable
 databases; no test account/business was written to shared Neon.
 
 ## HTTP contract

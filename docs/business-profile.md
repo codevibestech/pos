@@ -23,7 +23,7 @@ after re-add. Granular permissions remain deferred; see [Manage Users](manage-us
 keep their existing request/response shapes. A new minimal profile starts at
 version 1 with unknown optional metadata and empty classification/custom arrays.
 As of 2026-11-05, creation may omit stateCode. Migration
-0008_optional_business_state permits SQL NULL; profile/sync stateCode is then null,
+0009_optional_business_state permits SQL NULL; profile/sync stateCode is then null,
 with no inferred GST jurisdiction. Existing supplied codes are preserved. An owner
 may set a known state later via the existing versioned PATCH; omitting stateCode
 from other patches preserves the unknown/current value. PATCH still rejects null.

@@ -593,7 +593,7 @@ generated/manual migrations through the normal setup flow before starting the AP
 
 ## Team documentation
 
-Swagger at `http://localhost:3000/docs` contains all43 current API operations.
+Swagger at `http://localhost:3000/docs` documents the current API.
 Use these guides for setup and frontend integration; remaining work stays in one backlog.
 
 | Need | Guide |
@@ -604,6 +604,7 @@ Use these guides for setup and frontend integration; remaining work stays in one
 | Business Settings integration | [Business Profile](docs/business-profile.md) |
 | Invoice Settings integration and field mappings | [Invoice Settings](docs/invoice-settings.md) |
 | Bank accounts and payment QR | [Bank APIs](docs/bank-accounts.md) |
+| Party profiles, categories, custom fields and bank metadata | [Parties API](docs/parties.md) |
 | Shared web/desktop UI and platform adapters | [Shared UI guide](docs/desktop-shared-ui.md) |
 | Manage Users integration with existing screens | [Manage Users](docs/manage-users.md#frontend-integration-with-the-existing-ui) |
 | What remains in every module | [Single project backlog](docs/settings-backlog.md) |

@@ -177,8 +177,15 @@ Fourteen backend operations now cover memberships, assigned roles, manual
 invitations/acceptance/resend/cancel, edit/revoke/re-add and immutable management
 activity. See [payloads, endpoints and integration](../../docs/manage-users.md).
 The guide includes an [existing-screen integration map](../../docs/manage-users.md#frontend-integration-with-the-existing-ui), role label/ID mapping, pending invitation behavior and unsupported preview controls.
-All43 registered API operations are covered by Swagger, including all14 in Manage Users.
+Swagger covers all fourteen Manage Users operations.
 User management is owner-only; the user deferred detailed cross-module permissions.
 Apply generated0007 plus manual0003 using the normal db:prepare/Docker flow.
 Automated notifications, subscription limits, CA report delivery and client UI
 integration remain in the single backlog.
+
+## Parties
+
+Eighteen operations cover party profiles, search, billing and shipping addresses,
+credit settings, an optional original opening entry, contact bank metadata,
+categories and custom fields. See [the shared client and API guide](../../docs/parties.md).
+Apply migration 0008 through the normal `db:prepare` or Docker startup workflow.

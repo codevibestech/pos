@@ -11,6 +11,16 @@ export const apiRoutes = {
   accountInvitations: { base: "/account/user-invitations", accept: "/:id/accept" },
   items: { base: "/items", collection: "/", byId: "/:id" },
   bankAccounts: { base: "/bank-accounts", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore", paymentQr: "/:id/payment-qr" },
+  parties: {
+    base: "/parties", collection: "/", byId: "/:id",
+    archive: "/:id/archive", restore: "/:id/restore", bankDetails: "/:id/bank-details",
+  },
+  partyCategories: {
+    base: "/parties/categories", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore",
+  },
+  partyCustomFields: {
+    base: "/parties/custom-fields", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore",
+  },
   sync: { base: "/sync", pull: "/pull" },
 } as const;
 
@@ -36,4 +46,16 @@ export function userManagementPath(operation: Exclude<keyof typeof apiRoutes.man
 }
 export function acceptInvitationPath(id: string): string {
   return apiPath(apiRoutes.accountInvitations, "accept").replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+}
+
+export function partyPath(id: string, operation: "byId" | "archive" | "restore" | "bankDetails" = "byId"): string {
+  return apiPath(apiRoutes.parties, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+}
+
+export function partyDefinitionPath(
+  routes: typeof apiRoutes.partyCategories | typeof apiRoutes.partyCustomFields,
+  operation: "byId" | "archive" | "restore",
+  id: string,
+): string {
+  return apiPath(routes, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
