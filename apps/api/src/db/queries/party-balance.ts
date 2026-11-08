@@ -1,0 +1,54 @@
+import { sql } from 'drizzle-orm';
+import type { Tx } from '../client.ts';
+
+/** Openings are separate immutable facts and are included exactly once. */
+function partyEntries(businessId: string, partyId: string) {
+  return sql`
+    SELECT id, as_of_date AS date, 'opening'::text AS kind, NULL::uuid AS reference_id,
+      NULL::text AS note, amount_paise, created_at, 0 AS priority
+    FROM party_opening_entries WHERE business_id = ${businessId} AND party_id = ${partyId}
+    UNION ALL
+    SELECT l.id, COALESCE(t.date, c.date, (l.created_at AT TIME ZONE 'Asia/Kolkata')::date),
+      l.kind, l.ref_id, l.note, l.amount_paise, l.created_at, 1
+    FROM ledger_entries l
+    LEFT JOIN posted_transactions t ON t.business_id = l.business_id AND t.id = l.ref_id AND l.kind <> 'reversal'
+    LEFT JOIN transaction_cancellations c ON c.business_id = l.business_id AND c.id = l.ref_id AND l.kind = 'reversal'
+    WHERE l.business_id = ${businessId} AND l.party_id = ${partyId}
+  `;
+}
+function safePaise(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount)) throw new RangeError('Party balance exceeds safe integer paise');
+  return amount;
+}
+export async function readPartyBalance(tx: Tx, businessId: string, partyId: string, date: string): Promise<number> {
+  const result = await tx.execute(sql`
+    WITH entries AS (${partyEntries(businessId, partyId)})
+    SELECT COALESCE(SUM(amount_paise), 0)::text AS balance FROM entries WHERE date <= ${date}::date
+  `);
+  return safePaise((result.rows[0] as { balance: string }).balance);
+}
+export async function readPartyLedger(tx: Tx, businessId: string, partyId: string, startDate: string, endDate: string, page: number, perPage: number) {
+  const summary = await tx.execute(sql`
+    WITH entries AS (${partyEntries(businessId, partyId)})
+    SELECT COALESCE(SUM(amount_paise) FILTER (WHERE date < ${startDate}::date), 0)::text AS opening,
+      COALESCE(SUM(amount_paise), 0)::text AS closing,
+      COUNT(*) FILTER (WHERE date >= ${startDate}::date)::int AS count
+    FROM entries WHERE date <= ${endDate}::date
+  `);
+  const result = await tx.execute(sql`
+    WITH entries AS (${partyEntries(businessId, partyId)}), running AS (
+      SELECT *, SUM(amount_paise) OVER (ORDER BY date, priority, created_at, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)::text AS balance
+      FROM entries WHERE date <= ${endDate}::date
+    )
+    SELECT id, date::text AS date, kind, reference_id, note, amount_paise::text AS amount, balance
+    FROM running WHERE date >= ${startDate}::date ORDER BY date, priority, created_at, id
+    LIMIT ${perPage} OFFSET ${(page - 1) * perPage}
+  `);
+  const totals = summary.rows[0] as { opening: string; closing: string; count: number };
+  const entries = result.rows.map(row => {
+    const entry = row as { id: string; date: string; kind: string; reference_id: string | null; note: string | null; amount: string; balance: string };
+    return { id: entry.id, date: entry.date, kind: entry.kind, referenceId: entry.reference_id, note: entry.note, amountPaise: safePaise(entry.amount), runningBalancePaise: safePaise(entry.balance) };
+  });
+  return { partyId, startDate, endDate, openingBalancePaise: safePaise(totals.opening), closingBalancePaise: safePaise(totals.closing), entries, totalCount: totals.count, page, perPage };
+}

@@ -113,7 +113,7 @@ disposable upgrade from 0007 through the normal migration runner preserved an
 existing party and confirmed that its version can exceed the previous smallint
 limit. Re-running the migration runner succeeded.
 
-The preview screens still need platform adapters. Running balances, credit
-enforcement, financial history, reports, import, provider lookups and messaging
-are tracked in [the shared backlog](settings-backlog.md). Party opening entries
-must be included when the ledger and balance projections are implemented.
+[Transactions and party balances](transactions.md) documents the implemented
+financial posting, history, balance and running-statement APIs, including original
+opening entries. The preview screens still need platform adapters. Outstanding and ageing cover posted invoices. Import, provider lookups and messaging
+remain in [the shared backlog](settings-backlog.md).

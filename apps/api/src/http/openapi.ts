@@ -1,3 +1,8 @@
+import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema } from '@pos/contracts';
+import {
+  allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
+  partyLedgerQuerySchema, partyLedgerResponseSchema, partyBalanceQuerySchema, partyBalanceResponseSchema, paymentAllocationResponseSchema, transactionResponseSchema, transactionsQuerySchema, transactionsResponseSchema,
+} from '@pos/contracts';
 import {
   OpenAPIRegistry,
   OpenApiGeneratorV3,
@@ -20,7 +25,7 @@ import {
   memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
   userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
   createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema, memberIdParamsSchema,
-  createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
+  createPartyOpeningEntrySchema, createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
   partyMutationSchema, partyIdParamsSchema, partyDefinitionsQuerySchema, partyDefinitionsResponseSchema,
   createPartyDefinitionSchema, renamePartyDefinitionSchema, partyDefinitionResponseSchema,
   partyBankDetailsResponseSchema, partyBankMutationResponseSchema, setPartyBankDetailsSchema,
@@ -112,6 +117,7 @@ for (const route of [
   { key: "collection", method: "get", summary: "Search and paginate parties", request: { query: partiesQuerySchema }, response: partiesResponseSchema },
   { key: "byId", method: "get", summary: "Read the party profile and original opening entry", request: partyParams, response: partyResponseSchema },
   { key: "collection", method: "post", summary: "Create a party with an optional immutable opening entry", request: { body: body(createPartySchema) }, response: partyResponseSchema },
+  { key: "openingEntry", method: "post", summary: "Add the original opening entry to an active party without accounting history", request: { ...partyParams, body: body(createPartyOpeningEntrySchema) }, response: partyResponseSchema },
   { key: "byId", method: "patch", summary: "Update a party profile, shipping selection or custom values", request: { ...partyParams, body: body(patchPartySchema) }, response: partyResponseSchema },
   { key: "archive", method: "post", summary: "Archive a party without accounting history", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
   { key: "restore", method: "post", summary: "Restore an archived party", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
@@ -124,6 +130,41 @@ for (const route of [
     ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
     : partyWriteDescription,
   responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
+});
+registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'balance'), tags: ['parties'], security: secured,
+  summary: 'Read derived party balance including the original opening exactly once', request: { ...partyParams, query: partyBalanceQuerySchema },
+  responses: { 200: { description: 'Signed integer paise as of the India calendar date', content: json(partyBalanceResponseSchema) }, ...partyFailures },
+});
+registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'ledger'), tags: ['parties'], security: secured,
+  summary: 'Read immutable party movements and running balances over a date range', request: { ...partyParams, query: partyLedgerQuerySchema },
+  responses: { 200: { description: 'Opening, closing and paged running balances in signed integer paise', content: json(partyLedgerResponseSchema) }, ...partyFailures },
+});
+for (const route of [
+  { key: 'collection', method: 'get', summary: 'List posted sales, purchases, payments and returns', request: { query: transactionsQuerySchema }, response: transactionsResponseSchema },
+  { key: 'byId', method: 'get', summary: 'Read transaction snapshots and derived settlement status', request: partyParams, response: transactionResponseSchema },
+  { key: 'collection', method: 'post', summary: 'Post a sales or purchase invoice with optional split initial payments', request: { body: body(createTransactionSchema) }, response: transactionResponseSchema },
+  { key: 'returns', method: 'post', summary: 'Return original invoice quantities with historical tax snapshots', request: { body: body(createTransactionReturnSchema) }, response: transactionResponseSchema },
+  { key: 'payments', method: 'post', summary: 'Record Payment In or Out with optional allocations and advance', request: { body: body(createTransactionPaymentSchema) }, response: transactionResponseSchema },
+  { key: 'allocations', method: 'post', summary: 'Allocate an available advance payment to pending invoices', request: { ...partyParams, body: body(allocatePaymentSchema) }, response: paymentAllocationResponseSchema },
+  { key: 'cancel', method: 'post', summary: 'Append a cancellation and reverse ledger and stock effects', request: { ...partyParams, body: body(cancelTransactionSchema) }, response: transactionResponseSchema },
+] as const) registry.registerPath({
+  method: route.method, path: openApiPath(apiRoutes.transactions, route.key), tags: ['transactions'], security: secured,
+  summary: route.summary, request: route.request,
+  description: route.method === 'get' ? 'Active business members only. Settlement is derived from immutable payments, returns and cancellations.' : partyWriteDescription + ' Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.',
+  responses: {
+    ...partyFailures,
+    [route.method === 'post' && ['collection', 'returns', 'payments'].includes(route.key) ? 201 : 200]: { description: 'Result', content: json(route.response) },
+    409: route.method === 'post' && route.key === 'collection'
+      ? { ...partyFailures[409], description: partyFailures[409].description + '. An unpaid sale exceeding the party credit limit returns credit_limit_exceeded.' }
+      : partyFailures[409],
+  },
+});
+for (const report of ['outstanding', 'ageing'] as const) registry.registerPath({
+  method: 'get', path: openApiPath(apiRoutes.reports, report), tags: ['reports'], security: secured,
+  summary: report === 'outstanding' ? 'Read invoice outstanding amounts as of a calendar date' : 'Read per-party invoice ageing with explicit due-date buckets',
+  description: 'Active business members only. Scope is posted invoices. Payments, allocations, returns and cancellations are applied by effective date. Unallocated payments are shown separately and are not automatically assigned. Original opening balances and legacy invoices require their separate settlement/backfill workflows.',
+  request: { query: financialReportQuerySchema },
+  responses: { 200: { description: 'Paginated report with totals over all filtered rows', content: json(report === 'outstanding' ? outstandingResponseSchema : ageingResponseSchema) }, ...partyFailures },
 });
 for (const paths of [apiRoutes.partyCategories, apiRoutes.partyCustomFields]) {
   const kind = paths === apiRoutes.partyCategories ? "party category" : "party custom field";

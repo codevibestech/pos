@@ -14,6 +14,8 @@ import { invoiceSettingsRouter } from "./modules/invoice-settings/invoice-settin
 import { bankAccountsRouter } from "./modules/bank-accounts/bank-accounts.routes.ts";
 import { manageUsersRouter, accountInvitationsRouter } from "./modules/manage-users/manage-users.routes.ts";
 import { partiesRouter, partyCategoriesRouter, partyCustomFieldsRouter } from "./modules/parties/parties.routes.ts";
+import { reportsRouter } from "./modules/reports/reports.routes.ts";
+import { transactionsRouter } from "./modules/transactions/transactions.routes.ts";
 import { pool } from "./db/client.ts";
 import cors from "cors"
 
@@ -60,6 +62,8 @@ export function createApp(): Express {
   app.use(apiRoutes.partyCategories.base, partyCategoriesRouter);
   app.use(apiRoutes.partyCustomFields.base, partyCustomFieldsRouter);
   app.use(apiRoutes.parties.base, partiesRouter);
+  app.use(apiRoutes.transactions.base, transactionsRouter);
+  app.use(apiRoutes.reports.base, reportsRouter);
   app.use(apiRoutes.manageUsers.base, manageUsersRouter);
   app.use(apiRoutes.accountInvitations.base, accountInvitationsRouter);
 
