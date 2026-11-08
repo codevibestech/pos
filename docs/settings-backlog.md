@@ -1,6 +1,20 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-06, Asia/Kolkata**.
+Updated: **2026-11-08, Asia/Kolkata**.
+
+## Development password signup
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | AUTH-SIGNUP-01 | **Mock signup and first business implemented.** Password signup requests a five-minute mock challenge, then submits the code, an 8–128 character password and the existing business-create fields. Account, owner membership, first business, default selection and session commit together. Shared clients, web/mobile signup and OpenAPI use the new contract. The generated contract, production mock guard, shared checks and all 22 Turbo tasks passed. Disposable PostgreSQL and browser acceptance are pending because Docker was unavailable. Apply migration `0010_registration_default_business` to the intended database before serving the new API. See [development auth](auth-development.md). |
+| [ ] | AUTH-SIGNUP-02 | **Production enrollment remains open.** Signup challenge uses static code `123456` in development/test and has no SMS delivery or verified phone ownership. Select and implement a production enrollment, recovery and delivery policy before enabling signup in production. |
+
+## Desktop authentication integration
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | DAUTH-01 | **Desktop auth is wired to the backend.** Web and desktop use the shared login, signup, session gate and auth lifecycle. Electron keeps tokens and rotation state in OS-encrypted main-process storage. Desktop and web builds, shared typechecks and shared boundaries passed. Manual desktop acceptance is pending for mock signup, password login, session restore and logout against an API with migration `0010`. |
+| [ ] | DAUTH-02 | **Workspace integrations remain separate.** Desktop shows the business returned by the session. Sidebar switching, standalone business creation for older account-only sessions, and offline workspace unlock are outside this auth integration. The existing Business Settings form integration remains tracked under WAUTH-03. |
 
 ## Web authentication integration
 

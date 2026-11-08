@@ -15,12 +15,14 @@ import { bankAccountsRouter } from "./modules/bank-accounts/bank-accounts.routes
 import { manageUsersRouter, accountInvitationsRouter } from "./modules/manage-users/manage-users.routes.ts";
 import { partiesRouter, partyCategoriesRouter, partyCustomFieldsRouter } from "./modules/parties/parties.routes.ts";
 import { pool } from "./db/client.ts";
+import cors from "cors"
 
 export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
+  app.use(cors());
 
   // Unauthenticated: used by load balancers and deploy checks.
   app.get(apiPath(apiRoutes.ops, "health"), async (_req, res) => {

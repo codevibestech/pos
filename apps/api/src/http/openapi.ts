@@ -212,18 +212,30 @@ registry.registerPath({
   responses: { 200: { description: "Configuration", content: json(authConfigResponseSchema) } },
 });
 registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.auth, "registrationOtp"), tags: ["auth"], summary: "Request a mock signup code",
+  description: "Development/test password signup only. Use 123456 within five minutes. No SMS is sent.",
+  request: { body: body(requestOtpSchema) },
+  responses: { 202: { description: "Mock challenge created", content: json(otpRequestResponseSchema) },
+    429: { description: "Too many codes requested", content: json(errorResponse) }, ...failures },
+});
+registry.registerPath({
   method: "post", path: openApiPath(apiRoutes.auth, "register"), tags: ["auth"], summary: "Create a development password account",
-  description: "Enabled only outside production, with AUTH_METHOD=password. Phone ownership is not verified. " +
-    "Uses a 15–128 character password. An existing account is never overwritten.",
-  request: { body: body(registerSchema) },
-  responses: { 201: { description: "Account created", content: json(session) },
-    409: { description: "Account already exists" },
-    429: { description: "Too many requests" }, ...failures },
+  description: "Request the mock code for the same phone first. Use an 8–128 character password. " +
+    "Supply a client-generated business ID and name. State code and GSTIN are optional. " +
+    "Successful signup creates the business and owner membership, saves it as the login default, and issues business-scoped tokens.",
+  request: { body: { content: { "application/json": { schema: registerSchema,
+    example: { phone: "+919876543210", password: "demo-password", code: "123456",
+      business: { id: "01900000-0000-7000-8000-000000000001", name: "Example shop" } },
+  } } } },
+  responses: { 201: { description: "Account and first business created", content: json(session) },
+    409: { description: "Account, business ID or device ID conflicts", content: json(errorResponse) },
+    429: { description: "Too many requests" }, ...failures,
+    401: { description: "Missing, expired or incorrect signup code", content: json(errorResponse) } },
 });
 registry.registerPath({
   method: "post", path: openApiPath(apiRoutes.auth, "login"), tags: ["auth"], summary: "Sign in with phone and password",
-  description: "Requires AUTH_METHOD=password. New accounts receive real account tokens with businessId=null. " +
-    "Those tokens can create a business but cannot access item or sync APIs.",
+  description: "Requires AUTH_METHOD=password. Selects the signup business when it is still accessible. " +
+    "Accounts without an accessible business receive an account-scoped session.",
   request: { body: body(loginSchema) },
   responses: { 200: { description: "Signed in", content: json(session) },
     429: { description: "Too many requests" }, ...failures },
@@ -476,11 +488,10 @@ export function buildOpenApiDocument() {
         "GST billing backend.\n\n" +
         "### Signing in\n" +
         "1. `GET /auth/config` identifies the selected method (password by default).\n" +
-        "2. In development, `POST /auth/register` with phone and password; returning users use `/auth/login`.\n" +
-        "3. Paste the access token into **Authorize**.\n" +
-        "4. With businessId=null, create a business using `POST /account/businesses`.\n" +
-        "5. `POST /auth/switch-business` with refreshToken and businessId returns business-scoped tokens.\n" +
-        "OTP routes require AUTH_METHOD=otp; production SMS delivery is not configured.\n\n" +
+        "2. For development signup, request a code with `POST /auth/register/otp/request`. Submit phone, password, code 123456 and business details to `POST /auth/register`.\n" +
+        "3. Returning users use `/auth/login`. Paste the access token into **Authorize**.\n" +
+        "4. Account-only sessions can create a business with `POST /account/businesses` and select it with `POST /auth/switch-business`.\n" +
+        "OTP sign-in routes require AUTH_METHOD=otp. Production SMS delivery is not configured.\n\n" +
         "### Conventions\n" +
         "- Money is an integer number of **paise**. ₹1,181.00 is `118100`.\n" +
         "- Quantities are integers scaled by 1000. 1.5 kg is `1500`.\n" +

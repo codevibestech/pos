@@ -1,4 +1,6 @@
 import { createSessionController, createSessionPersistence, createRotationJournal, SessionStorageError } from '@pos/api-client';
+import type { SessionResponse } from '@pos/contracts';
+import type { AuthSessionSource } from '@pos/ui/auth';
 
 const key = 'pos.web.session.v1';
 const changed = 'pos-session-change';
@@ -27,9 +29,23 @@ export const sessionController = createSessionController({
     return await navigator.locks.request('pos.web.session.v1', operation);
   },
 });
-export function observeSession(listener: () => void) {
-  const storage = (event: StorageEvent) => { if (event.key === key || event.key === null) listener(); };
-  window.addEventListener(changed, listener);
+export const observeAuthSession: NonNullable<AuthSessionSource['observe']> = listener => {
+  let previous: SessionResponse | null = null;
+  try { previous = readSession(); } catch { /* Restore reports a storage failure. */ }
+  const notify = () => {
+    let next: SessionResponse | null;
+    try { next = readSession(); }
+    catch (failure) {
+      listener({ error: failure instanceof Error ? failure.message : 'Session storage is unavailable.' });
+      return;
+    }
+    if (JSON.stringify(previous) === JSON.stringify(next)) return;
+    const background = !!previous && !!next && previous.businessId === next.businessId;
+    previous = next;
+    listener({ signedOut: !next, background });
+  };
+  const storage = (event: StorageEvent) => { if (event.key === key || event.key === null) notify(); };
+  window.addEventListener(changed, notify);
   window.addEventListener('storage', storage);
-  return () => { window.removeEventListener(changed, listener); window.removeEventListener('storage', storage); };
-}
+  return () => { window.removeEventListener(changed, notify); window.removeEventListener('storage', storage); };
+};

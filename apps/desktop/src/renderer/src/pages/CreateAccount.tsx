@@ -1,9 +1,7 @@
-import { CreateAccountView, useMockAuthAdapter } from '@pos/ui'
-import { useNavigate } from 'react-router-dom'
+import { AuthRegistration } from '@pos/ui/auth/screens'
 import { BRAND } from '../config'
+import { desktopAuth } from '../platform/auth'
 
 export default function CreateAccount() {
-  const navigate = useNavigate()
-  const auth = useMockAuthAdapter()
-  return <CreateAccountView brand={BRAND} auth={auth} onSuccess={() => { void navigate('/app/dashboard') }} />
+  return <AuthRegistration brand={BRAND} actions={desktopAuth} />
 }

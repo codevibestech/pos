@@ -3,7 +3,7 @@ import { uuidSchema } from "./primitives.ts";
 /** Relative router paths and base paths used by Express, docs and clients. */
 export const apiRoutes = {
   ops: { base: "", health: "/health" },
-  auth: { base: "/auth", config: "/config", register: "/register", login: "/login", otpRequest: "/otp/request",
+  auth: { base: "/auth", config: "/config", register: "/register", registrationOtp: "/register/otp/request", login: "/login", otpRequest: "/otp/request",
     otpVerify: "/otp/verify", refresh: "/refresh", switchBusiness: "/switch-business", logout: "/logout" },
   account: { base: "/account", businesses: "/businesses", me: "/me" },
   businesses: { base: "/businesses", current: "/current", catalogs: "/catalogs", invoiceSettings: "/current/invoice-settings", invoiceSettingsCatalogs: "/invoice-settings/catalogs" },

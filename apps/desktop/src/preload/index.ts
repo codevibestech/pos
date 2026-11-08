@@ -1,8 +1,22 @@
-import { contextBridge } from "electron";
+import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
+import type { DesktopAuthOperations, DesktopAuthResult, DesktopBridge } from "../authBridge";
 
-// Custom APIs for renderer
-const api = {};
+function invoke<K extends keyof DesktopAuthOperations>(name: K, ...args: Parameters<DesktopAuthOperations[K]>):
+  Promise<DesktopAuthResult<Awaited<ReturnType<DesktopAuthOperations[K]>>>> {
+  return ipcRenderer.invoke(`pos:auth:${name}`, ...args);
+}
+
+const api: DesktopBridge = { auth: {
+  config: () => invoke("config"),
+  restore: () => invoke("restore"),
+  login: (input: Parameters<DesktopAuthOperations["login"]>[0]) => invoke("login", input),
+  register: (input: Parameters<DesktopAuthOperations["register"]>[0]) => invoke("register", input),
+  requestRegistrationOtp: (phone: string) => invoke("requestRegistrationOtp", phone),
+  requestOtp: (phone: string) => invoke("requestOtp", phone),
+  verifyOtp: (phone: string, code: string) => invoke("verifyOtp", phone, code),
+  logout: () => invoke("logout"),
+} };
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

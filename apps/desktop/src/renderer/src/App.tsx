@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Toaster, toast, useAppStore } from '@pos/ui'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Toaster } from '@pos/ui'
+import { AuthGate } from '@pos/ui/auth'
 import AppLayout from './components/layout/AppLayout'
 import CreateAccount from './pages/CreateAccount'
 import Dashboard from './pages/Dashboard'
@@ -12,21 +12,6 @@ import TallyExport from './pages/settings/TallyExport'
 import ManageUsers from './pages/settings/ManageUsers'
 import AuditVoucher from './pages/reports/AuditVoucher'
 
-function LandingRoute() {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const setCurrentUser = useAppStore((state) => state.setCurrentUser)
-  const handled = useRef(false)
-  useEffect(() => {
-    if (!location.state?.logout || handled.current) return
-    handled.current = true
-    setCurrentUser(null)
-    toast.success('Logged out')
-    void navigate('/', { replace: true, state: null })
-  }, [location.state, navigate, setCurrentUser])
-  return <Landing />
-}
-
 function ManageUsersRedirect() {
   const location = useLocation()
   return <Navigate to={'/app/settings/users' + location.search} replace />
@@ -36,9 +21,9 @@ function App() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<LandingRoute />} />
+        <Route path="/" element={<Landing />} />
         <Route path="/create-account" element={<CreateAccount />} />
-        <Route path="/app" element={<AppLayout />}>
+        <Route path="/app" element={<AuthGate><AppLayout /></AuthGate>}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="parties" element={<Parties />} />

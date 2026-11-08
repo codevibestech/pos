@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { authFormDraftSchema, normalizeLoginPhone } from '@pos/contracts';
+import { uuidv7 } from 'uuidv7';
 import type { SessionFormProps } from '../components/auth/SessionForm.tsx';
 import { useFormValidation } from './useFormValidation.ts';
 import { useUIAction } from './useUIAction.ts';
@@ -9,6 +10,8 @@ export function useSessionForm(props: SessionFormProps) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const businessId = useRef<string>(null);
   const [code, setCode] = useState('');
   const [codeRequested, setCodeRequested] = useState(false);
   const [failure, setFailure] = useState('');
@@ -16,7 +19,7 @@ export function useSessionForm(props: SessionFormProps) {
   const [remaining, setRemaining] = useState(0);
   const codeRef = useRef<HTMLInputElement>(null);
   const action = useUIAction();
-  const draft = useMemo(() => ({ method: props.config.method, register: !!props.register, phone: normalizeLoginPhone(phone), password, confirmPassword, code, codeRequested }), [props.config.method, props.register, phone, password, confirmPassword, code, codeRequested]);
+  const draft = useMemo(() => ({ method: props.config.method, register: !!props.register, phone: normalizeLoginPhone(phone), password, confirmPassword, businessName, code, codeRequested }), [props.config.method, props.register, phone, password, confirmPassword, businessName, code, codeRequested]);
   const validation = useFormValidation(authFormDraftSchema, draft);
   useEffect(() => { props.onPendingChange?.(action.pending); }, [action.pending, props.onPendingChange]);
   useEffect(() => { if (codeRequested) codeRef.current?.focus(); }, [codeRequested]);
@@ -28,7 +31,8 @@ export function useSessionForm(props: SessionFormProps) {
     return () => clearInterval(timer);
   }, [retryAt]);
   const requestCode = async () => {
-    await props.requestOtp(draft.phone);
+    if (draft.register && draft.method === 'password') await props.requestRegistrationOtp(draft.phone);
+    else await props.requestOtp(draft.phone);
     setCode(''); setCodeRequested(true);
     validation.reset();
     // A UI throttle, never proof that the server's own request budget permits a send.
@@ -41,18 +45,23 @@ export function useSessionForm(props: SessionFormProps) {
     try {
       if (value.method === 'otp') {
         if (value.codeRequested) await props.verifyOtp(value.phone, value.code); else await requestCode();
-      } else if (value.register) await props.signup(value.phone, value.password);
-      else await props.login(value.phone, value.password);
+      } else if (value.register) {
+        if (value.codeRequested) {
+          businessId.current ??= uuidv7();
+          await props.signup({ phone: value.phone, password: value.password, code: value.code,
+            business: { id: businessId.current, name: value.businessName } });
+        } else await requestCode();
+      } else await props.login(value.phone, value.password);
       return true;
     } catch (error) { setFailure(error instanceof Error ? error.message : 'Connection failed. Try again.'); return false; }
   }, draft);
-  const discard = () => { setPhone(''); setPassword(''); setConfirmPassword(''); setCode(''); setCodeRequested(false); setRetryAt(0); setFailure(''); validation.reset(); };
-  const exit = useCredentialExit({ dirty: !!(phone || password || confirmPassword || code), pending: action.pending, discard, onClose: props.onClose });
+  const discard = () => { setPhone(''); setPassword(''); setConfirmPassword(''); setBusinessName(''); setCode(''); setCodeRequested(false); setRetryAt(0); setFailure(''); businessId.current = null; validation.reset(); };
+  const exit = useCredentialExit({ dirty: !!(phone || password || confirmPassword || businessName || code), pending: action.pending, discard, onClose: props.onClose });
   useEffect(() => { props.bindClose?.(exit.requestClose); });
   return {
-    phone, setPhone, password, setPassword, confirmPassword, setConfirmPassword, code, setCode,
+    phone, setPhone, password, setPassword, confirmPassword, setConfirmPassword, businessName, setBusinessName, code, setCode,
     codeRequested, codeRef, remaining, failure, pending: action.pending, validation, submit, confirmation: exit.confirmation,
-    changeNumber: () => { setCodeRequested(false); setCode(''); setRetryAt(0); validation.reset(); },
+    changeNumber: () => { setCodeRequested(false); setCode(''); setRetryAt(0); businessId.current = null; validation.reset(); },
     resend: () => action.run(async () => {
       if (Date.now() < retryAt) return false;
       setFailure('');

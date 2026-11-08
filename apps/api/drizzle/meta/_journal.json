@@ -71,6 +71,13 @@
       "when": 1793894699813,
       "tag": "0009_optional_business_state",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794125113523,
+      "tag": "0010_registration_default_business",
+      "breakpoints": true
     }
   ]
 }

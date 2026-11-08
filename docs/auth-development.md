@@ -1,6 +1,6 @@
 # Development authentication
 
-Updated 2026-11-05. The user selected phone + password during development.
+Updated 2026-11-08. The user selected phone + password during development.
 Production's final password/OTP choice remains open. This is our implementation;
 no myBillBook API behavior is claimed by this document.
 
@@ -110,8 +110,24 @@ Web and shared UI typechecks, desktop consumer checks with no emit, web unit/sha
 UI tests, production web build and shared-boundary checks pass. The full Turbo
 rerun remains blocked by pnpm registry fetch failure. Firefox/Safari, assistive
 technology and real SMS/provider/production enrollment remain unverified.
-Mobile/desktop source has no diff. Backend edits are limited to the explicitly
-authorized optional-state correction.
+That web integration pass left mobile and desktop source untouched and limited
+backend edits to the optional-state correction.
+
+## Desktop integration
+
+Electron uses the same login drawer, signup page and protected-route gate as web.
+The main process calls the configured backend with the shared session controller.
+Set `DESKTOP_API_URL` in the root `.env` before starting or building desktop.
+The default is `http://localhost:3000`. Run `pnpm --filter desktop dev` after the
+API is running with migration `0010` applied.
+
+The Electron main process keeps tokens and the rotation journal in OS-encrypted
+storage, scoped to the configured API URL. The renderer receives auth status,
+account context and business summaries. Session restore validates `/account/me`
+and can rotate expired access tokens. Logout clears local credentials and
+attempts to revoke the server session. Desktop shows the selected business from
+auth. Business switching and the standalone business-creation form remain
+separate integrations.
 
 ## Configuration
 
@@ -120,11 +136,10 @@ clarity. `AUTH_METHOD=otp` enables the retained OTP entrypoints instead. The
 unselected method's signup/login endpoints return 403. Existing refresh sessions
 remain valid until expiry/revocation. Never store passwords in client local storage.
 
-Password self-registration is enabled only in development/test. It does not verify
-ownership of the phone number and is rejected in production. Existing OTP-only
-accounts have a nullable password hash; registering the same phone returns 409,
-never adds a password to that existing account. Recovery/credential enrollment
-needs a separately designed ownership check before production.
+Password self-registration is enabled only in development/test. The signup code
+is always `123456`. The server calls the mock delivery utility and sends no SMS.
+The mock flow does not establish phone ownership. An existing phone returns 409
+after a valid challenge and retains its original credentials.
 
 ## Database changes
 
@@ -136,6 +151,9 @@ The changes are additive except that refresh-token business IDs become nullable:
 - `0003_device_last_seen`: a separate nullable timestamp column. The old device
   schema accidentally mapped both creation and last-seen to `created_at`, which
   made device INSERTs fail. Historical last-seen timestamps remain unknown/null.
+- `0010_registration_default_business`: adds nullable `users.default_business_id`.
+  New signups store the first business ID. Existing accounts keep their prior
+  selection behavior.
 
 Fresh databases need every sorted manual SQL migration, as described in the API README.
 The 2026-11-05 optional-state correction was originally applied as
@@ -148,10 +166,19 @@ databases; no test account/business was written to shared Neon.
 ## HTTP contract
 
 - `GET /auth/config` -> `{ method, registrationEnabled }`.
-- `POST /auth/register` -> 201 session. Body: `phone`, `password`, optional `name`,
-  `deviceId`, `deviceLabel`, `platform`. Development/test only.
+- `POST /auth/register/otp/request` takes `{ phone }` and returns 202 with
+  `{ sent: true }` when the mock challenge is created. The challenge expires in
+  five minutes, allows three incorrect attempts, and can be requested up to
+  five times per phone per 15 minutes.
+- `POST /auth/register` takes `phone`, `password`, `code`, and
+  `business: { id, name, stateCode?, gstin? }`. Optional account/device fields
+  are `name`, `deviceId`, `deviceLabel`, and `platform`. Signup commits
+  challenge consumption, account, first business, owner membership, initial
+  business sync event, and the new session together. A successful request
+  returns 201 with a business-scoped session.
 - `POST /auth/login` -> 200 session. Body: `phone`, `password`, optional device fields.
-- `POST /auth/otp/request`, `POST /auth/otp/verify`: require OTP mode.
+  Login selects the stored default when the business is still accessible.
+- `POST /auth/otp/request`, `POST /auth/otp/verify`: require OTP mode for sign-in.
 - `POST /auth/refresh`: rotates a refresh token. Replaying an old token revokes its
   family, including the newest descendant. Logout also revokes its family.
 - `POST /auth/switch-business`: refresh token, business ID, and optional device
@@ -162,9 +189,9 @@ databases; no test account/business was written to shared Neon.
   and role are null before business selection; this is not a database profile API.
 
 Session responses include `accessToken`, `refreshToken`, `expiresIn`, `businessId`,
-`businesses`, `deviceId`, and `counterCode`. A new account gets real account-scoped
-tokens with null business/role. Those tokens cannot access `/items` or `/sync`.
-After creating a business, switch or refresh to obtain business-scoped tokens.
+`businesses`, `deviceId`, and `counterCode`. An account without an accessible
+business gets account-scoped tokens with null business/role. Such accounts can
+create a business, then switch or refresh to access `/items` and `/sync`.
 Clients must replace both rotated tokens on every successful refresh/switch.
 
 Devices remain business-scoped. When switching to a different business, provide
@@ -190,7 +217,7 @@ above still applies. See [Manage Users](manage-users.md) for all fourteen operat
 
 ## Password storage and request budgets
 
-Registration accepts 15–128 characters without trimming or truncating passwords.
+Registration accepts 8–128 characters without trimming or truncating passwords.
 Node's asynchronous scrypt uses independent random 16-byte salts and parameters
 N=131072, r=8, p=1, with a 64-byte derived key. Stored hashes carry a versioned
 parameter prefix. Unknown/null/malformed credentials perform dummy KDF work and
@@ -219,8 +246,9 @@ the business row before allocating the next counter code.
 ## Mobile compatibility
 
 The existing screen reads the server's auth configuration and uses password signup
-and sign-in by default. OTP is shown only when explicitly selected by the server.
-First-business setup happens before entering the billing demo. Session credentials
+and sign-in by default. Password signup requests the mock code and includes the
+first business in the signup request. OTP-only sign-in remains server-selected.
+Account-only sessions use the existing first-business setup. Session credentials
 stay in SecureStore; business ID and returned counter code are persisted in SQLite.
 Mobile refuses to open a different business over existing local business data;
 isolated multi-business databases remain future work. Offline billing behavior

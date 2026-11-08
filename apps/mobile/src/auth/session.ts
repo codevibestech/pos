@@ -1,4 +1,4 @@
-import type { SessionResponse } from "@pos/contracts";
+import type { RegisterInput, SessionResponse } from "@pos/contracts";
 import { client } from "../api/client";
 import { db } from "../db/client";
 import { newId } from "../lib/ids";
@@ -8,9 +8,17 @@ export function getAuthConfig() {
   return client.auth.config();
 }
 
-export async function signInWithPassword(phone: string, password: string, register = false): Promise<SessionResponse> {
-  const input = { phone, password, deviceId: deviceId(), platform: "android" as const };
-  const session = await (register ? client.auth.register(input) : client.auth.login(input));
+export async function signInWithPassword(phone: string, password: string): Promise<SessionResponse> {
+  const session = await client.auth.login({ phone, password, deviceId: deviceId(), platform: "android" });
+  await persist(session);
+  return session;
+}
+
+export const requestRegistrationOtp = client.auth.requestRegistrationOtp;
+
+export async function registerWithPassword(input: RegisterInput): Promise<SessionResponse> {
+  assertLocalBusiness(input.business.id);
+  const session = await client.auth.register({ ...input, deviceId: deviceId(), platform: "android" });
   await persist(session);
   return session;
 }

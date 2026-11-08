@@ -21,6 +21,8 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "@pos/api-client": "workspace:*",
+    "@pos/contracts": "workspace:*",
     "@pos/domain": "workspace:*",
     "@pos/ui": "workspace:*",
     "lucide-react": "^1.46.0",

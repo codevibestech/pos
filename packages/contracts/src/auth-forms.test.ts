@@ -4,11 +4,13 @@ import { authFormDraftSchema } from './auth-forms.ts';
 import { businessOnboardingSchema, GST_STATES } from './gst-states.ts';
 import { createBusinessSchema } from './auth.ts';
 
-const draft = { method: 'password', register: true, phone: '+919876543210', password: 'unchanged password ', confirmPassword: 'unchanged password ', code: '', codeRequested: false };
+const draft = { method: 'password', register: true, phone: '+919876543210', password: 'unchanged password ', confirmPassword: 'unchanged password ', businessName: 'Shop', code: '', codeRequested: false };
 test('signup confirmation uses canonical password rules and preserves whitespace', () => {
   assert.equal(authFormDraftSchema.parse(draft).password, draft.password);
   assert.equal(authFormDraftSchema.safeParse({ ...draft, confirmPassword: draft.password.trim() }).success, false);
   assert.equal(authFormDraftSchema.safeParse({ ...draft, password: 'short', confirmPassword: 'short' }).success, false);
+  assert.equal(authFormDraftSchema.safeParse({ ...draft, businessName: ' ' }).success, false);
+  assert.equal(authFormDraftSchema.safeParse({ ...draft, codeRequested: true, code: '12' }).success, false);
   assert.equal(authFormDraftSchema.safeParse({ ...draft, register: false, password: 'x', confirmPassword: '' }).success, true);
 });
 test('OTP drafts validate only requested fields and cannot accept demo-code shortcuts', () => {

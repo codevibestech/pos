@@ -18,24 +18,26 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@pos/contracts": "workspace:*",
     "@pos/domain": "workspace:*",
+    "@pos/payments": "workspace:*",
+    "cors": "^2.8.6",
     "drizzle-orm": "^0.38.0",
     "express": "^5.0.0",
     "jose": "^6.2.12",
     "pg": "^8.13.0",
     "swagger-ui-express": "^5.0.1",
     "uuidv7": "^1.0.2",
-    "zod": "^3.24.0",
-    "@pos/contracts": "workspace:*",
-    "@pos/payments": "workspace:*"
+    "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@pos/api-client": "workspace:*",
+    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.0",
     "@types/swagger-ui-express": "^4.1.8",
     "drizzle-kit": "^0.30.0",
-    "typescript": "^5.7.0",
-    "@pos/api-client": "workspace:*"
+    "typescript": "^5.7.0"
   }
 }
