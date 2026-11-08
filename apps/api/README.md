@@ -191,3 +191,7 @@ Eighteen operations cover party profiles, search, billing and shipping addresses
 credit settings, an optional original opening entry, contact bank metadata,
 categories and custom fields. See [the shared client and API guide](../../docs/parties.md).
 Apply migration 0008 through the normal `db:prepare` or Docker startup workflow.
+
+Sales, purchases, payments, returns and party financial reads are documented in
+[Transactions and party balances](../../docs/transactions.md). Apply migrations
+through 0013 before using these APIs.

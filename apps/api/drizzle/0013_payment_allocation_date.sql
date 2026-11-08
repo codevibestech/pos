@@ -1,0 +1,1 @@
+ALTER TABLE "payment_allocations" ADD COLUMN "date" date;

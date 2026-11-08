@@ -1,0 +1,310 @@
+import {
+  allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema,
+  createTransactionSchema, partyBalanceQuerySchema, partyBalanceResponseSchema, paymentAllocationResponseSchema,
+  partyLedgerQuerySchema, partyLedgerResponseSchema, type PartyLedgerQuery, postedTransactionSchema, transactionResponseSchema, transactionsQuerySchema, transactionsResponseSchema,
+  type AllocatePaymentInput, type CancelTransactionInput, type CreateTransactionInput, type CreateTransactionPaymentInput,
+  type CreateTransactionReturnInput, type PartyBalanceQuery, type PostedTransaction, type PostedTransactionLine, type TransactionsQuery,
+} from '@pos/contracts';
+import { exceedsCreditLimit, calcInvoice, financialYearTag, formatInvoiceNumber, mulDiv, returnedAmount, sumPaise, transactionBalanceEffect, transactionDirections } from '@pos/domain';
+import { and, asc, count, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import type { Tx } from '../../db/client.ts';
+import { lockManagedBusiness, requireCurrentMember } from '../../db/queries/manage-users.ts';
+import { latestSettlementDate } from '../../db/queries/financial-reports.ts';
+import { readPartyBalance, readPartyLedger } from '../../db/queries/party-balance.ts';
+import { bankAccounts } from '../../db/schema/bank-accounts.ts';
+import { businesses, devices } from '../../db/schema/businesses.ts';
+import { invoices, invoiceLines } from '../../db/schema/invoices.ts';
+import { items } from '../../db/schema/items.ts';
+import { ledgerEntries, stockMovements } from '../../db/schema/ledger.ts';
+import { parties } from '../../db/schema/parties.ts';
+import { paymentAllocations, postedTransactions, transactionCancellations } from '../../db/schema/transactions.ts';
+import { withTenant } from '../../db/tenant.ts';
+import type { RequestContext } from '../../http/context.ts';
+import { AppError, badRequest, conflict, notFound } from '../../http/errors.ts';
+import { writePartyResource } from '../parties/parties.mutations.ts';
+
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+const today = () => calendar.format(new Date());
+const zeroTotals = { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, cessPaise: 0, subTotalPaise: 0, roundOffPaise: 0, totalPaise: 0 };
+const invoiceKind = (kind: string) => kind === 'sale' || kind === 'purchase';
+const paymentKind = (kind: string) => kind === 'payment-in' || kind === 'payment-out';
+const event = (entityId: string, payload: unknown, entity = 'transaction') => ({ entity, entityId, op: 'create' as const, version: 1, payload });
+
+function checkDate(date: string) {
+  if (date > today()) throw badRequest('Transactions cannot be posted in the future');
+}
+async function party(tx: Tx, ctx: RequestContext, id: string, active = true) {
+  const [row] = await tx.select().from(parties).where(and(eq(parties.businessId, ctx.businessId), eq(parties.id, id)));
+  if (!row) throw notFound('Party not found');
+  if (active && row.deletedAt) throw conflict('Restore the party before posting transactions');
+  return row;
+}
+async function document(tx: Tx, ctx: RequestContext, id: string) {
+  const [row] = await tx.select().from(postedTransactions).where(and(eq(postedTransactions.businessId, ctx.businessId), eq(postedTransactions.id, id)));
+  if (!row) throw notFound('Transaction not found');
+  return postedTransactionSchema.parse(row.document);
+}
+async function cancellation(tx: Tx, ctx: RequestContext, id: string) {
+  const [row] = await tx.select().from(transactionCancellations).where(and(eq(transactionCancellations.businessId, ctx.businessId), eq(transactionCancellations.transactionId, id)));
+  return row ?? null;
+}
+async function activeReturns(tx: Tx, ctx: RequestContext, id: string) {
+  const rows = await tx.select({ document: postedTransactions.document }).from(postedTransactions)
+    .leftJoin(transactionCancellations, and(eq(transactionCancellations.businessId, postedTransactions.businessId), eq(transactionCancellations.transactionId, postedTransactions.id)))
+    .where(and(eq(postedTransactions.businessId, ctx.businessId), eq(postedTransactions.sourceId, id), isNull(transactionCancellations.id)));
+  return rows.map(row => postedTransactionSchema.parse(row.document));
+}
+async function allocations(tx: Tx, ctx: RequestContext, id: string, outgoing: boolean) {
+  const rows = await tx.select({ amount: paymentAllocations.amountPaise }).from(paymentAllocations)
+    .leftJoin(transactionCancellations, and(eq(transactionCancellations.businessId, paymentAllocations.businessId), eq(transactionCancellations.transactionId, paymentAllocations.paymentId)))
+    .where(and(eq(paymentAllocations.businessId, ctx.businessId), eq(outgoing ? paymentAllocations.paymentId : paymentAllocations.transactionId, id), isNull(transactionCancellations.id)));
+  return sumPaise(rows.map(row => row.amount));
+}
+async function response(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
+  const cancelled = await cancellation(tx, ctx, value.id);
+  const isInvoice = invoiceKind(value.kind);
+  const isPayment = paymentKind(value.kind);
+  const allocated = await allocations(tx, ctx, value.id, isPayment);
+  const credits = isInvoice ? sumPaise((await activeReturns(tx, ctx, value.id)).map(row => row.totals.totalPaise)) : 0;
+  const initial = isInvoice ? sumPaise(value.payments.map(row => row.amountPaise)) : 0;
+  const settledPaise = cancelled || !isInvoice ? 0 : Math.min(value.totals.totalPaise, sumPaise([initial, allocated, credits]));
+  const remainingPaise = cancelled || !isInvoice ? 0 : sumPaise([value.totals.totalPaise, -settledPaise]);
+  return transactionResponseSchema.parse({
+    transaction: value, cancellation: cancelled ? { id: cancelled.id, date: cancelled.date, reason: cancelled.reason } : null,
+    settledPaise, remainingPaise, isOverdue: !cancelled && remainingPaise > 0 && value.dueDate !== null && value.dueDate < today(), unallocatedPaise: cancelled || !isPayment ? 0 : sumPaise([value.totals.totalPaise, -allocated]),
+    status: cancelled ? 'cancelled' : !isInvoice ? 'posted' : remainingPaise === 0 ? 'paid' : settledPaise === 0 ? 'unpaid' : 'partial',
+  });
+}
+async function checkPayments(tx: Tx, ctx: RequestContext, payments: PostedTransaction['payments']) {
+  for (const payment of payments) {
+    if (!payment.bankAccountId) continue;
+    const [bank] = await tx.select({ id: bankAccounts.id }).from(bankAccounts).where(and(eq(bankAccounts.businessId, ctx.businessId), eq(bankAccounts.id, payment.bankAccountId), isNull(bankAccounts.archivedAt)));
+    if (!bank) throw badRequest('Choose an active business bank account');
+  }
+}
+async function checkNumber(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
+  const [existing] = await tx.select({ id: postedTransactions.id }).from(postedTransactions).where(and(eq(postedTransactions.businessId, ctx.businessId), eq(postedTransactions.kind, value.kind), eq(postedTransactions.number, value.number)));
+  if (existing) throw conflict('Transaction number is already in use');
+  if (!value.lines.length) return;
+  const [device] = ctx.deviceId ? await tx.select().from(devices).where(and(eq(devices.businessId, ctx.businessId), eq(devices.id, ctx.deviceId))) : [];
+  if (!device) throw badRequest('Sign in with a registered device before posting invoice documents');
+  const [year, month] = value.date.split('-').map(Number);
+  const prefix = formatInvoiceNumber(device.counterCode, financialYearTag(year!, month!), 1).slice(0, -4);
+  if (!value.number.startsWith(prefix) || !/^[0-9]{4,}$/.test(value.number.slice(prefix.length)) || BigInt(value.number.slice(prefix.length)) === 0n) throw badRequest('Use the registered device invoice series for the document financial year');
+  const [invoice] = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.businessId, ctx.businessId), eq(invoices.number, value.number)));
+  if (invoice) throw conflict('Invoice number is already in use');
+}
+async function persist(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
+  await checkNumber(tx, ctx, value);
+  const [row] = await tx.insert(postedTransactions).values({ id: value.id, businessId: ctx.businessId, partyId: value.partyId, kind: value.kind, number: value.number, date: value.date, sourceId: value.sourceId, document: value })
+    .onConflictDoNothing({ target: postedTransactions.id }).returning({ id: postedTransactions.id });
+  if (!row) throw conflict('Transaction ID is unavailable');
+  if (value.lines.length) {
+    const [year, month] = value.date.split('-').map(Number);
+    const [invoice] = await tx.insert(invoices).values({
+      id: value.id, businessId: ctx.businessId, deviceId: ctx.deviceId!, number: value.number, finYear: financialYearTag(year!, month!),
+      partyId: value.partyId, partyNameSnapshot: value.partyNameSnapshot, partyGstinSnapshot: value.partyGstinSnapshot, supplyType: value.supplyType!,
+      ...value.totals, issuedAt: new Date(value.date + 'T00:00:00+05:30'),
+    }).onConflictDoNothing({ target: invoices.id }).returning({ id: invoices.id });
+    if (!invoice) throw conflict('Invoice ID is unavailable');
+    for (const [index, line] of value.lines.entries()) {
+      const [saved] = await tx.insert(invoiceLines).values({ ...line, businessId: ctx.businessId, invoiceId: value.id, lineNo: index + 1 })
+        .onConflictDoNothing({ target: invoiceLines.id }).returning({ id: invoiceLines.id });
+      if (!saved) throw conflict('Invoice line ID is unavailable');
+      await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: transactionDirections[value.kind].stock * line.qtyMilli, reason: value.kind, refId: value.id });
+    }
+  }
+  await tx.insert(ledgerEntries).values({ id: uuidv7(), businessId: ctx.businessId, partyId: value.partyId, amountPaise: value.balanceEffectPaise, kind: value.kind, refId: value.id, note: value.note });
+  // Reject aggregate overflow before committing even when each source fact is safe.
+  await readPartyBalance(tx, ctx.businessId, value.partyId, '9999-12-31');
+}
+
+export function createTransaction(ctx: RequestContext, input: CreateTransactionInput) {
+  const request = createTransactionSchema.parse(input);
+  checkDate(request.date);
+  return writePartyResource(ctx, 'transaction.create.v1', request.id, request, transactionResponseSchema, async tx => {
+    const contact = await party(tx, ctx, request.partyId);
+    const [business] = await tx.select().from(businesses).where(eq(businesses.id, ctx.businessId));
+    if (business?.stateCode && contact.stateCode && request.supplyType !== (business.stateCode === contact.stateCode ? 'intra' : 'inter')) throw badRequest('Supply type conflicts with business and party states');
+    await checkPayments(tx, ctx, request.payments);
+    const catalogue = await tx.select().from(items).where(and(eq(items.businessId, ctx.businessId), inArray(items.id, request.lines.map(line => line.itemId)), isNull(items.deletedAt)));
+    const totals = calcInvoice(request.lines, request.supplyType, { roundOff: request.roundOff });
+    const { lines: calculated, ...amounts } = totals;
+    const paid = sumPaise(request.payments.map(row => row.amountPaise));
+    if (paid > amounts.totalPaise) throw badRequest('Initial payment exceeds invoice total; record excess as a separate advance');
+    const additionalReceivable = sumPaise([amounts.totalPaise, -paid]);
+    if (request.kind === 'sale' && contact.creditLimitPaise !== null && additionalReceivable > 0) {
+      const balance = await readPartyBalance(tx, ctx.businessId, contact.id, today());
+      if (exceedsCreditLimit(balance, additionalReceivable, contact.creditLimitPaise)) {
+        throw new AppError(409, 'credit_limit_exceeded', 'This unpaid sale would exceed the party credit limit');
+      }
+    }
+    const lines = request.lines.map((line, index) => {
+      const item = catalogue.find(row => row.id === line.itemId);
+      if (!item) throw badRequest('Choose active items from this business');
+      if (calculated[index]!.taxablePaise < 0) throw badRequest('Line discount exceeds line amount');
+      return { ...line, ...calculated[index]!, nameSnapshot: item.name, hsnSnapshot: item.hsn, unitSnapshot: item.unit, sourceLineId: null };
+    });
+    const { mutationId: _mutationId, roundOff: _roundOff, ...documentInput } = request;
+    const value = postedTransactionSchema.parse({
+      ...documentInput,
+      businessId: ctx.businessId, createdByUserId: ctx.userId, deviceId: ctx.deviceId, partyNameSnapshot: contact.name, partyGstinSnapshot: contact.gstin, partyAddressSnapshot: contact.address,
+      sourceId: null, lines, totals: amounts, balanceEffectPaise: transactionBalanceEffect(request.kind, sumPaise([amounts.totalPaise, -paid])), createdAt: new Date().toISOString(),
+    });
+    await persist(tx, ctx, value);
+    return { response: await response(tx, ctx, value), events: [event(value.id, value)] };
+  });
+}
+
+async function allocate(tx: Tx, ctx: RequestContext, payment: PostedTransaction, rows: { transactionId: string; amountPaise: number }[], date: string) {
+  if (!paymentKind(payment.kind)) throw badRequest('Transaction is not a standalone payment');
+  if (await cancellation(tx, ctx, payment.id)) throw conflict('Payment is cancelled');
+  const paymentDependencyDate = await latestSettlementDate(tx, ctx.businessId, payment.id);
+  if (paymentDependencyDate && date < paymentDependencyDate) throw conflict('Allocation cannot precede an existing payment settlement');
+  const used = await allocations(tx, ctx, payment.id, true);
+  const amount = sumPaise(rows.map(row => row.amountPaise));
+  if (sumPaise([used, amount]) > payment.totals.totalPaise) throw conflict('Allocations exceed the available payment');
+  const events = [];
+  for (const row of rows) {
+    const target = await document(tx, ctx, row.transactionId);
+    if (date < payment.date || date < target.date) throw badRequest('Allocation date cannot precede the payment or invoice');
+    if (target.partyId !== payment.partyId || target.kind !== (payment.kind === 'payment-in' ? 'sale' : 'purchase')) throw badRequest('Allocate to an invoice of the same party and payment direction');
+    const invoiceDependencyDate = await latestSettlementDate(tx, ctx.businessId, target.id);
+    if (invoiceDependencyDate && date < invoiceDependencyDate) throw conflict('Allocation cannot precede an existing invoice settlement or reversal');
+    const current = await response(tx, ctx, target);
+    if (current.cancellation || row.amountPaise > current.remainingPaise) throw conflict('Allocation exceeds the active invoice pending amount');
+    const [allocation] = await tx.insert(paymentAllocations).values({ id: uuidv7(), businessId: ctx.businessId, paymentId: payment.id, transactionId: target.id, date, amountPaise: row.amountPaise }).returning();
+    events.push(event(allocation!.id, { ...allocation!, createdAt: allocation!.createdAt.toISOString() }, 'payment-allocation'));
+  }
+  return { response: paymentAllocationResponseSchema.parse({ paymentId: payment.id, allocatedPaise: sumPaise([used, amount]), unallocatedPaise: sumPaise([payment.totals.totalPaise, -used, -amount]) }), events };
+}
+export function createPayment(ctx: RequestContext, input: CreateTransactionPaymentInput) {
+  const request = createTransactionPaymentSchema.parse(input);
+  checkDate(request.date);
+  return writePartyResource(ctx, 'payment.create.v1', request.id, request, transactionResponseSchema, async tx => {
+    const contact = await party(tx, ctx, request.partyId);
+    await checkPayments(tx, ctx, request.payments);
+    const amount = sumPaise(request.payments.map(row => row.amountPaise));
+    const value = postedTransactionSchema.parse({
+      id: request.id, businessId: ctx.businessId, createdByUserId: ctx.userId, deviceId: ctx.deviceId, partyId: contact.id, kind: request.kind, number: request.number, date: request.date, note: request.note,
+      partyNameSnapshot: contact.name, partyGstinSnapshot: contact.gstin, partyAddressSnapshot: contact.address,
+      dueDate: null, supplyType: null, sourceId: null, lines: [], payments: request.payments,
+      totals: { ...zeroTotals, subTotalPaise: amount, totalPaise: amount }, balanceEffectPaise: transactionBalanceEffect(request.kind, amount), createdAt: new Date().toISOString(),
+    });
+    await persist(tx, ctx, value);
+    const allocation = await allocate(tx, ctx, value, request.allocations, request.date);
+    return { response: await response(tx, ctx, value), events: [event(value.id, value), ...allocation.events] };
+  });
+}
+export function allocatePayment(ctx: RequestContext, id: string, input: AllocatePaymentInput) {
+  const request = allocatePaymentSchema.parse(input);
+  const date = request.date ?? today();
+  checkDate(date);
+  return writePartyResource(ctx, 'payment.allocate.v1', id, request, paymentAllocationResponseSchema, async tx => {
+    const payment = await document(tx, ctx, id);
+    return allocate(tx, ctx, payment, request.allocations, date);
+  });
+}
+
+export function createReturn(ctx: RequestContext, input: CreateTransactionReturnInput) {
+  const request = createTransactionReturnSchema.parse(input);
+  checkDate(request.date);
+  return writePartyResource(ctx, 'transaction.return.v1', request.id, request, transactionResponseSchema, async tx => {
+    const source = await document(tx, ctx, request.sourceId);
+    if (!invoiceKind(source.kind)) throw badRequest('Returns require an original sales or purchase invoice');
+    if (await cancellation(tx, ctx, source.id)) throw conflict('Original invoice is cancelled');
+    if (request.date < source.date) throw badRequest('Return date precedes original invoice');
+    await party(tx, ctx, source.partyId);
+    const prior = await activeReturns(tx, ctx, source.id);
+    const lines: PostedTransactionLine[] = request.lines.map(line => {
+      const original = source.lines.find(row => row.id === line.sourceLineId);
+      if (!original) throw badRequest('Return line does not belong to the original invoice');
+      const priorQty = sumPaise(prior.flatMap(row => row.lines).filter(row => row.sourceLineId === original.id).map(row => row.qtyMilli));
+      const previousLines = prior.flatMap(row => row.lines).filter(row => row.sourceLineId === original.id);
+      const amount = (key: 'grossPaise' | 'discountPaise' | 'taxablePaise' | 'cgstPaise' | 'sgstPaise' | 'igstPaise' | 'cessPaise') => {
+        const available = sumPaise([original[key], ...previousLines.map(row => -row[key])]);
+        return returnedAmount(available, original.qtyMilli - priorQty, 0, line.qtyMilli);
+      };
+      return { ...original, id: line.id, sourceLineId: original.id, qtyMilli: line.qtyMilli,
+        grossPaise: amount('grossPaise'), discountPaise: amount('discountPaise'), taxablePaise: amount('taxablePaise'),
+        cgstPaise: amount('cgstPaise'), sgstPaise: amount('sgstPaise'), igstPaise: amount('igstPaise'), cessPaise: amount('cessPaise'),
+        totalPaise: sumPaise([amount('taxablePaise'), amount('cgstPaise'), amount('sgstPaise'), amount('igstPaise'), amount('cessPaise')]),
+      };
+    });
+    const sum = (key: 'taxablePaise' | 'cgstPaise' | 'sgstPaise' | 'igstPaise' | 'cessPaise' | 'totalPaise') => sumPaise(lines.map(row => row[key]));
+    const subTotalPaise = sum('totalPaise');
+    const priorSubtotal = sumPaise(prior.map(row => row.totals.subTotalPaise));
+    const availableSubtotal = sumPaise([source.totals.subTotalPaise, -priorSubtotal]);
+    const availableRoundOff = sumPaise([source.totals.roundOffPaise, ...prior.map(row => -row.totals.roundOffPaise)]);
+    const roundOffPaise = availableSubtotal === 0 ? 0 : mulDiv(availableRoundOff, subTotalPaise, availableSubtotal);
+    const totals = { taxablePaise: sum('taxablePaise'), cgstPaise: sum('cgstPaise'), sgstPaise: sum('sgstPaise'), igstPaise: sum('igstPaise'), cessPaise: sum('cessPaise'), subTotalPaise, roundOffPaise, totalPaise: sumPaise([subTotalPaise, roundOffPaise]) };
+    const kind = source.kind === 'sale' ? 'sales-return' : 'purchase-return';
+    const value = postedTransactionSchema.parse({ ...source, id: request.id, createdByUserId: ctx.userId, deviceId: ctx.deviceId, kind, number: request.number, date: request.date, note: request.note, dueDate: null, sourceId: source.id, lines, payments: [], totals, balanceEffectPaise: transactionBalanceEffect(kind, totals.totalPaise), createdAt: new Date().toISOString() });
+    await persist(tx, ctx, value);
+    return { response: await response(tx, ctx, value), events: [event(value.id, value)] };
+  });
+}
+
+export function cancelTransaction(ctx: RequestContext, id: string, input: CancelTransactionInput) {
+  const request = cancelTransactionSchema.parse(input);
+  checkDate(request.date);
+  return writePartyResource(ctx, 'transaction.cancel.v1', id, request, transactionResponseSchema, async tx => {
+    const source = await document(tx, ctx, id);
+    if (await cancellation(tx, ctx, id)) throw conflict('Transaction is already cancelled');
+    if (request.date < source.date) throw badRequest('Cancellation date precedes transaction');
+    const dependencyDate = await latestSettlementDate(tx, ctx.businessId, id);
+    if (dependencyDate && request.date < dependencyDate) throw conflict('Cancellation cannot precede a linked settlement or reversal');
+    if (invoiceKind(source.kind) && ((await activeReturns(tx, ctx, id)).length || await allocations(tx, ctx, id, false))) throw conflict('Cancel linked returns and allocated payments before cancelling this invoice');
+    const [saved] = await tx.insert(transactionCancellations).values({ id: request.id, businessId: ctx.businessId, transactionId: id, date: request.date, reason: request.reason })
+      .onConflictDoNothing({ target: transactionCancellations.id }).returning({ id: transactionCancellations.id });
+    if (!saved) throw conflict('Cancellation ID is unavailable');
+    await tx.insert(ledgerEntries).values({ id: uuidv7(), businessId: ctx.businessId, partyId: source.partyId, amountPaise: -source.balanceEffectPaise, kind: 'reversal', refId: request.id, note: request.reason });
+    for (const line of source.lines) await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: -transactionDirections[source.kind].stock * line.qtyMilli, reason: 'reversal', refId: request.id });
+    await readPartyBalance(tx, ctx.businessId, source.partyId, '9999-12-31');
+    return { response: await response(tx, ctx, source), events: [event(request.id, { ...request, transactionId: id }, 'transaction-cancellation')] };
+  });
+}
+export function getTransaction(ctx: RequestContext, id: string) {
+  return withTenant(ctx.businessId, async tx => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    await requireCurrentMember(tx, ctx);
+    return response(tx, ctx, await document(tx, ctx, id));
+  });
+}
+export function listTransactions(ctx: RequestContext, input: TransactionsQuery) {
+  const query = transactionsQuerySchema.parse(input);
+  return withTenant(ctx.businessId, async tx => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    await requireCurrentMember(tx, ctx);
+    if (query.partyId) await party(tx, ctx, query.partyId, false);
+    const where = and(eq(postedTransactions.businessId, ctx.businessId), query.partyId ? eq(postedTransactions.partyId, query.partyId) : undefined,
+      query.kind ? eq(postedTransactions.kind, query.kind) : undefined, query.startDate ? gte(postedTransactions.date, query.startDate) : undefined, query.endDate ? lte(postedTransactions.date, query.endDate) : undefined);
+    const rows = await tx.select().from(postedTransactions).where(where).orderBy(desc(postedTransactions.date), asc(postedTransactions.id)).limit(query.perPage).offset((query.page - 1) * query.perPage);
+    const [total] = await tx.select({ count: count() }).from(postedTransactions).where(where);
+    const transactions = [];
+    for (const row of rows) transactions.push(await response(tx, ctx, postedTransactionSchema.parse(row.document)));
+    return transactionsResponseSchema.parse({ transactions, totalCount: total!.count, page: query.page, perPage: query.perPage });
+  });
+}
+export function getPartyBalance(ctx: RequestContext, id: string, input: PartyBalanceQuery) {
+  const { asOfDate = today() } = partyBalanceQuerySchema.parse(input);
+  return withTenant(ctx.businessId, async tx => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    await requireCurrentMember(tx, ctx);
+    await party(tx, ctx, id, false);
+    const balancePaise = await readPartyBalance(tx, ctx.businessId, id, asOfDate);
+    return partyBalanceResponseSchema.parse({ partyId: id, asOfDate, balancePaise, receivablePaise: Math.max(0, balancePaise), payablePaise: Math.max(0, -balancePaise) });
+  });
+}
+
+export function getPartyLedger(ctx: RequestContext, id: string, input: PartyLedgerQuery) {
+  const { startDate = '0001-01-01', endDate = today(), page, perPage } = partyLedgerQuerySchema.parse(input);
+  if (startDate > endDate) throw badRequest('Invalid ledger date range');
+  return withTenant(ctx.businessId, async tx => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    await requireCurrentMember(tx, ctx);
+    await party(tx, ctx, id, false);
+    return partyLedgerResponseSchema.parse(await readPartyLedger(tx, ctx.businessId, id, startDate, endDate, page, perPage));
+  });
+}

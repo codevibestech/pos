@@ -566,12 +566,12 @@ observations and POS tests have separate scopes.
 | [ ] | PART-02 | **POS list search, category/type filtering, sorting, pagination and counts implemented.** Balance filtering, sorting and summaries depend on the ledger. | Phone search, both name/balance sort directions and loading 23 rows are UI-tested; verify larger pagination, stable ties and filter interactions; keep derived summaries separate from editable master data. Define POS cursor/snapshot behavior alongside CLIENT-02. |
 | [ ] | PART-03 | **POS category create/rename/archive/restore, assignment and counts implemented.** Active names are unique ignoring case. Archive requires clearing active assignments. | Capture the newly tested create/rename/assignment requests; determine case/duplicate rules, removal with assigned parties, concurrency and sync. No destructive changes to existing categories. |
 | [ ] | PART-04 | **POS billing and shipping implemented.** Versioned shipping replacement supports edits, removals and one default, preserving supplied IDs. | Add-second and default-switch/reload verified in UI; capture their requests and address edit/remove on approved test party; specify stable identity, copy/link behavior, max limits and historical document snapshots. |
-| [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Corrections, balances and invoice enforcement remain. | Integrate original opening facts into the ledger, define append-only corrections and test credit enforcement against invoices. Wire the preview Days/Weeks/Months control to normalized days. |
+| [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Dated balances and sales credit enforcement are implemented. | Define append-only opening corrections and settlement against openings. Wire the preview Days/Weeks/Months control to normalized days. |
 | [ ] | PART-06 | **POS owner-only bank metadata read/save/clear implemented.** Bank details stay out of the general profile, sync feed and replay response. | Reference synthetic save/reload/mismatch UI and separate update_bank_account request verified. Reference initial create and IFSC/UPI/clear behavior remain. distinguish provider virtual accounts and seller bank module. Never imply bank or UPI ownership verification from format validation. |
 | [ ] | PART-07 | **POS custom definitions and values implemented with stable IDs.** Automated greetings and additional definition policies remain. | Capture save/rename wire payloads; investigate why the renamed field is blank while its old-name value previously persisted. Original-name restoration plus fresh reload recovered the previous value; no data loss observed in this test. Use stable custom-field IDs in POS so label changes retain values. Remove/default/visibility rules and full template catalog remain unknown. Explicit consent/provider/scheduler/delivery/opt-out/idempotency needed before real automated WhatsApp. No greeting toggle enabled in this pass. |
 | [ ] | PART-08 | **GST/pincode lookup and validation incomplete.** | Capture valid/invalid/not-found/provider-unavailable paths and shared state mappings (BIZ-01); reference errors do not prove checksum/provider identity. Preserve portable validation in contracts. |
 | [ ] | PART-09 | **Party transactions/history missing.** | Integrate actual sales/purchase/payment/return/note workflows; verify each type/status/date/sort/page filter and historical party snapshots. No fabricated voucher or amount responses. |
-| [ ] | PART-10 | **Ledger/outstanding/ageing/item reports missing; read baselines researched.** | Shared financial rules, opening/reversal/payment allocation/returns/overdue/date boundaries, correct supplier/customer signs, real transaction producers and aggregate tests. Depends on PART-05/09 and accounting modules; retain report threshold behavior explicitly. |
+| [ ] | PART-10 | **Party ledger and posted-invoice outstanding/ageing implemented.** Item reports and historical backfill remain. | Shared financial rules, opening/reversal/payment allocation/returns/overdue/date boundaries, correct supplier/customer signs, real transaction producers and aggregate tests. Depends on PART-05/09 and accounting modules; retain report threshold behavior explicitly. |
 | [ ] | PART-11 | **Sample CSV/PDF output and manual WhatsApp reminder verified; POS output and messaging missing.** | Ledger CSV/print preview and item CSV/PDF checked; verify other reports, custom fields, large output and physical printing; specify authorized recipients/providers and safe retries. Requires reports/rendering (DOC-01); sending is separately authorized. |
 | [ ] | PART-12 | **Bulk template and empty job UI verified; nonempty import/API contract missing.** | Template has 15 columns and advertises 4000 rows; empty job succeeds. Verify row validation/duplicates, preview/commit atomicity, jobs/status/errors/retry/cancel/reset and resume; no broad clear/import on existing data. |
 | [ ] | PART-13 | **SharedLedger/provider/loyalty adjacent features unverified.** | Inspect portal/sharing/link lifecycle, authorization/consent, loyalty and virtual-account/collections scope before deciding what belongs to Parties versus separate modules. A field/control is not a complete requirement. |
@@ -581,6 +581,87 @@ observations and POS tests have separate scopes.
 Next implementation work is the ledger and document dependency for party balances,
 credit enforcement and reports, along with client integration. The remaining
 reference checks stay open for controlled fixtures and the appropriate platforms.
+
+### Invoice and payment dependency review — 2026-11-08
+
+Source review covered API routing, shared contracts/client/domain, invoice and
+ledger schemas, manual append-only/RLS policies, and mobile SQLite/QuickBill.
+Invoice/line/stock/ledger tables, tax calculations, series formatting and local
+number allocation exist. There are no production invoice/payment/ledger write
+services, invoice/payment routes or party financial report routes in this checkout.
+The current ledger is a signed party-entry foundation. Its comment mentioning
+double entry does not establish a balanced general ledger with account postings.
+Mobile QuickBill calculates totals but does not persist or sync a completed sale.
+
+Live Chrome inspection confirmed party transaction types, an existing paid sales
+invoice, a party ledger with opening/closing and payment totals, invoice creation
+fields, initial/split payments, and the Payment In allocation form. A Customer
+profile had both sales and a purchase and a payable closing balance. Financial
+signs must follow transaction direction, independently of profile classification.
+Payment In shows a current balance, invoice pending amounts/due dates, per-invoice
+allocation and payment discounts. An existing receipt list also showed money
+received with zero amount settled. Unallocated receipts need explicit semantics.
+Both inspection forms were left without saving, and Chrome returned to Parties.
+These UI observations do not verify successful write requests or accounting rules.
+
+REA re-read original HAR records 41/50/51/55/67/89. Retained evidence
+`ev_7ec6ff7e168cca7c483dfdd814d7b7cf8591fd143f8689cf81d689b034d652c5`
+confirms historical voucher/report reads, with detailed voucher/ledger body views
+under `ev_5518d154de1f70b8a118fbeb878ec4ba5ce4ce5697f49557964ecc26acf48bd3`.
+The original user-supplied HAR remains private. No fresh network recording was
+made in this review. Save/edit/cancel/reversal, allocation, overpayment, discounts,
+credit enforcement and ageing boundaries still need controlled write evidence.
+
+PART-05/09/10 depend on transaction creation with server-calculated totals,
+immutable document snapshots, due dates, payment records/allocations, explicit
+reversals, stock effects, retry handling and atomic sync. Include original party
+opening facts exactly once in derived balances. Then implement balance/history,
+ledger, outstanding/ageing and item-report queries. Extend contracts, domain and
+client in their common packages. Financial workflow tests must cover mixed
+sales/purchases, partial/full/advance payments, cancellations, concurrency and
+legacy openings. The user authorized Transactions and running balances implementation on 2026-11-08.
+
+### Transactions and running balances implementation — 2026-11-08
+
+Verified with 109 database integration tests, zero skips, using the actual
+migration runner twice on disposable PostgreSQL. Shared-boundary checks and all
+22 workspace typecheck/test/build tasks passed. Migrations were tested locally.
+Temporary task logs were removed after these results were recorded. No new
+reference-app write recording was made.
+
+The API contract and integration guide is [Transactions](transactions.md).
+This records POS behavior separately from the reference observations above.
+
+| Status | ID | Scope and remaining work |
+| --- | --- | --- |
+| Implemented and tested | TXN-01 | Sales/purchase posting with shared totals, original snapshots, optional due dates and split initial payments. Registered device series retained. |
+| Implemented and tested | TXN-02 | Payment In/Out, advance balances and immutable later allocations. Payment cancellation deactivates its allocations. Payment discounts/write-offs remain unimplemented. |
+| Implemented and tested | TXN-03 | Original-linked partial/full sales and purchase returns, original tax proration, quantity caps and stock effects. Standalone credit/debit notes and exchange workflows remain. |
+| Implemented and tested | TXN-04 | Append-only cancellation facts and opposite stock/party-ledger effects. Source invoice cancellation requires reversing linked active returns and allocated payments first. No provider transfer/refund execution. |
+| Implemented and tested | TXN-05 | Party history, as-of balance and paged statement with running balances. Includes original opening once and legacy ledger entries. Outstanding and ageing cover posted invoices. Item reports remain. |
+| Implemented and tested | TXN-06 | One-time opening for existing active parties without accounting history, version/replay and sync. Opening corrections remain separately scoped. |
+| Rollout verified | TXN-07 | Shared Neon has migrations 0011–0013 and 21 FORCE-RLS tables. Legacy accounting backfill still requires explicit review. |
+| Pending | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation. |
+| Pending | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions. |
+
+PART-05/09 now have posting and read APIs for these transaction types. PART-10
+has a signed party statement and posted-invoice outstanding and ageing reports.
+Broader report requirements and reference verification remain open. Tests and rollout status
+must be read alongside the implemented behavior. Backend tests and reference
+verification have separate evidence boundaries.
+
+### Outstanding, ageing and credit enforcement
+
+The backend now reports posted invoice outstanding amounts and ageing per party
+as of a selected date, with separate unallocated payment totals. Opening-entry
+settlement, legacy invoice backfill, item reports and report exports remain open.
+Credit checks serialize sales against the current signed balance and allow fully
+paid sales. The reference app's exact policies still need verification.
+
+All 113 local database tests, 16 financial HTTP tests on the isolated Neon branch
+and 22 workspace tasks passed. The isolated branch was removed. Shared Neon migrations
+0011–0013 passed checksum and tenant checks. Authenticated transaction and report
+reads returned HTTP 200 against shared Neon.
 
 ## Fiscal controls seen in captured settings
 

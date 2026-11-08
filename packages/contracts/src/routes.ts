@@ -14,6 +14,7 @@ export const apiRoutes = {
   parties: {
     base: "/parties", collection: "/", byId: "/:id",
     archive: "/:id/archive", restore: "/:id/restore", bankDetails: "/:id/bank-details",
+    openingEntry: "/:id/opening-entry", balance: "/:id/balance", ledger: "/:id/ledger",
   },
   partyCategories: {
     base: "/parties/categories", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore",
@@ -21,6 +22,8 @@ export const apiRoutes = {
   partyCustomFields: {
     base: "/parties/custom-fields", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore",
   },
+  reports: { base: "/reports", outstanding: "/outstanding", ageing: "/ageing" },
+  transactions: { base: "/transactions", collection: "/", byId: "/:id", returns: "/returns", payments: "/payments", cancel: "/:id/cancel", allocations: "/:id/allocations" },
   sync: { base: "/sync", pull: "/pull" },
 } as const;
 
@@ -48,7 +51,7 @@ export function acceptInvitationPath(id: string): string {
   return apiPath(apiRoutes.accountInvitations, "accept").replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
 
-export function partyPath(id: string, operation: "byId" | "archive" | "restore" | "bankDetails" = "byId"): string {
+export function partyPath(id: string, operation: "byId" | "archive" | "restore" | "bankDetails" | "openingEntry" | "balance" | "ledger" = "byId"): string {
   return apiPath(apiRoutes.parties, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
 
@@ -58,4 +61,8 @@ export function partyDefinitionPath(
   id: string,
 ): string {
   return apiPath(routes, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+}
+
+export function transactionPath(id: string, operation: "byId" | "cancel" | "allocations" = "byId"): string {
+  return apiPath(apiRoutes.transactions, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
