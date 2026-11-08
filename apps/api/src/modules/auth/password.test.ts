@@ -22,9 +22,10 @@ test("unknown and malformed credentials fail safely", async () => {
 
 test("registration bounds password length without trimming or truncating", () => {
   const phone = "+919876543210";
-  assert.equal(registerSchema.safeParse({ phone, password: "too-short" }).success, false);
-  assert.equal(registerSchema.safeParse({ phone, password: "x".repeat(129) }).success, false);
+  const registration = { phone, code: "123456", business: { id: "01900000-0000-7000-8000-000000000001", name: "Shop" } };
+  assert.equal(registerSchema.safeParse({ ...registration, password: "short" }).success, false);
+  assert.equal(registerSchema.safeParse({ ...registration, password: "x".repeat(129) }).success, false);
   const password = " spaces are significant ";
-  assert.equal(registerSchema.parse({ phone, password }).password, password);
+  assert.equal(registerSchema.parse({ ...registration, password }).password, password);
   assert.equal(loginSchema.safeParse({ phone, password: "" }).success, false);
 });

@@ -117,6 +117,7 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
     auth: {
       refresh: (refreshToken: string) => jsonRequest(apiPath(apiRoutes.auth, "refresh"), "POST", refreshSchema.parse({ refreshToken }), sessionResponseSchema, false),
       config: () => api(apiPath(apiRoutes.auth, "config"), { auth: false, responseSchema: authConfigResponseSchema }),
+      requestRegistrationOtp: (phone: string) => jsonRequest(apiPath(apiRoutes.auth, "registrationOtp"), "POST", requestOtpSchema.parse({ phone }), otpRequestResponseSchema, false),
       register: (input: RegisterInput) => jsonRequest(apiPath(apiRoutes.auth, "register"), "POST", registerSchema.parse(input), sessionResponseSchema, false),
       login: (input: LoginInput) => jsonRequest(apiPath(apiRoutes.auth, "login"), "POST", loginSchema.parse(input), sessionResponseSchema, false),
       requestOtp: (phone: string) => api(apiPath(apiRoutes.auth, "otpRequest"), {

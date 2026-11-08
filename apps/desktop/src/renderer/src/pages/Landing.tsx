@@ -1,8 +1,7 @@
-import { LandingView, LoginDrawer, useAppStore, useMockAuthAdapter } from '@pos/ui'
+import { AuthLanding } from '@pos/ui/auth/screens'
 import { BRAND } from '../config'
+import { desktopAuth } from '../platform/auth'
 
 export default function Landing() {
-  const currentUser = useAppStore((state) => state.currentUser)
-  const auth = useMockAuthAdapter()
-  return <LandingView brand={BRAND} currentUser={currentUser} renderLogin={(props) => <LoginDrawer {...props} auth={auth} />} />
+  return <AuthLanding brand={BRAND} actions={desktopAuth} />
 }

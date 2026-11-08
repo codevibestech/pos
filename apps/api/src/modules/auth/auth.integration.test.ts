@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomInt } from "node:crypto";
 import { uuidv7 } from "uuidv7";
+import { createLegacyTestAccount } from "./test-accounts.ts";
 
 const databaseUrl = process.env.AUTH_TEST_DATABASE_URL;
 
@@ -30,11 +31,12 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     return { status: response.status, data, headers: response.headers };
   }
   const phone = `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
-  const password = "local development test password";
+  const password = "eight123";
   const deviceId = uuidv7();
+  const businessId = uuidv7();
+  const registration = { phone, password, code: "123456", business: { id: businessId, name: "Auth integration shop" }, deviceId, platform: "android" };
   let account: any;
   let session: any;
-  let businessId: string;
 
   await t.test("actual application database role cannot bypass RLS", async () => {
     const result = await pool.query("select rolsuper, rolbypassrls from pg_roles where rolname = current_user");
@@ -43,24 +45,53 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     const { data } = await call("/auth/config");
     assert.deepEqual(data, { method: "password", registrationEnabled: true });
   });
-  await t.test("signup issues account tokens; invalid input and OTP routes are rejected", async () => {
-    assert.equal((await call("/auth/register", { phone, password: "short" })).status, 400);
-    const result = await call("/auth/register", { phone, password, deviceId, platform: "android" });
+  await t.test("signup verifies a requested mock code and starts in the new owner business", async () => {
+    assert.equal((await call("/auth/register", { ...registration, password: "short" })).status, 400);
+    assert.equal((await call("/auth/register", registration)).status, 401);
+    assert.equal((await call("/auth/register/otp/request", { phone })).status, 202);
+    assert.equal((await call("/auth/register", { ...registration, code: "000000" })).status, 401);
+    assert.equal((await pool.query("select attempts from otp_challenges where phone=$1", [phone])).rows[0].attempts, 1);
+    assert.equal((await pool.query("select id from users where phone=$1", [phone])).rowCount, 0);
+    const result = await call("/auth/register", registration);
     assert.equal(result.status, 201);
     assert.equal(result.headers.get("cache-control"), "no-store");
-    account = result.data;
-    assert.ok(account.accessToken && account.refreshToken);
-    assert.equal(account.businessId, null);
-    assert.deepEqual(account.businesses, []);
+    session = result.data;
+    assert.ok(session.accessToken && session.refreshToken);
+    assert.equal(session.businessId, businessId);
+    assert.deepEqual(session.businesses, [{ ...registration.business, role: "owner" }]);
+    assert.equal(session.deviceId, deviceId);
+    assert.equal(session.counterCode, "C1");
+    assert.ok((await pool.query("select consumed_at from otp_challenges where phone=$1", [phone])).rows[0].consumed_at);
+    assert.equal((await call("/account/me", undefined, session.accessToken)).data.role, "owner");
     assert.equal((await call("/auth/otp/request", { phone })).status, 403);
     assert.equal((await call("/auth/otp/verify", { phone, code: "000000" })).status, 403);
     const stored = await pool.query("select password_hash from users where phone=$1", [phone]);
     assert.match(stored.rows[0].password_hash, /^scrypt\$/);
     assert.ok(!JSON.stringify(result.data).includes("passwordHash"));
-    assert.equal((await call("/auth/register", { phone, password: "a different password" })).status, 409);
+    assert.equal((await call("/auth/register/otp/request", { phone })).status, 202);
+    assert.equal((await call("/auth/register", { ...registration, password: "a different password" })).status, 409);
     assert.equal((await pool.query("select password_hash from users where phone=$1", [phone])).rows[0].password_hash, stored.rows[0].password_hash);
   });
+  await t.test("signup failures roll back the user and signup codes cannot authenticate through OTP login", async () => {
+    const otherPhone = `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
+    assert.equal((await call("/auth/register/otp/request", { phone: otherPhone })).status, 202);
+    env.AUTH_METHOD = "otp";
+    try {
+      assert.equal((await call("/auth/otp/verify", { phone: otherPhone, code: "123456" })).status, 401);
+    } finally { env.AUTH_METHOD = "password"; }
+    assert.equal((await call("/auth/register", { ...registration, phone: otherPhone })).status, 409);
+    assert.equal((await pool.query("select id from users where phone=$1", [otherPhone])).rowCount, 0);
+    const business = { id: uuidv7(), name: "Retry shop", stateCode: 29, gstin: "29ABCDE1234F1Z5" };
+    const request = { phone: otherPhone, password, code: "123456", business };
+    const retry = await call("/auth/register", request);
+    assert.equal(retry.status, 201);
+    assert.equal((await call("/auth/register", request)).status, 401);
+    const profile = await call("/businesses/current", undefined, retry.data.accessToken);
+    assert.equal(profile.data.business.stateCode, business.stateCode);
+    assert.equal(profile.data.business.gstin, business.gstin);
+  });
   await t.test("account token can read account context but cannot enter tenant APIs", async () => {
+    account = await createLegacyTestAccount(base, `+91${randomInt(6_000_000_000, 9_999_999_999)}`, password);
     const me = await call("/account/me", undefined, account.accessToken);
     assert.equal(me.status, 200);
     assert.equal(me.data.businessId, null);
@@ -84,14 +115,13 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     for (const stateCode of [0, 100, "29", null]) {
       assert.equal((await call("/account/businesses", { id: uuidv7(), name: "Invalid state", stateCode }, account.accessToken)).status, 400);
     }
-    businessId = uuidv7();
-    const created = await call("/account/businesses", { id: businessId, name: "Auth integration shop" }, account.accessToken);
+    const legacyBusinessId = uuidv7();
+    const created = await call("/account/businesses", { id: legacyBusinessId, name: "Legacy account's first shop" }, account.accessToken);
     assert.equal(created.status, 201);
     assert.equal(created.data.business.role, "owner");
-    const selected = await call("/auth/switch-business", { refreshToken: account.refreshToken, businessId });
+    const selected = await call("/auth/switch-business", { refreshToken: account.refreshToken, businessId: legacyBusinessId });
     assert.equal(selected.status, 200);
-    session = selected.data;
-    assert.equal(session.businessId, businessId);
+    assert.equal(selected.data.businessId, legacyBusinessId);
     const profile = await call("/businesses/current", undefined, session.accessToken);
     assert.equal(profile.status, 200);
     assert.equal(profile.data.business.stateCode, null);
@@ -132,7 +162,8 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
   await t.test("switching businesses preserves tenant and device isolation", async () => {
     const login = await call("/auth/login", { phone, password, deviceId });
     assert.equal(login.status, 200);
-    const secondId = uuidv7();
+    // Deliberately sorts before the business created by signup.
+    const secondId = `00000000-0000-7000-8000-${uuidv7().slice(-12)}`;
     assert.equal((await call("/account/businesses", { id: secondId, name: "Second test shop", stateCode: 27 }, login.data.accessToken)).status, 201);
     const wrongDevice = await call("/auth/switch-business", { refreshToken: login.data.refreshToken, businessId: secondId, deviceId });
     assert.equal(wrongDevice.status, 409);
@@ -142,6 +173,9 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     assert.equal(selected.data.businesses.length, 2);
     assert.deepEqual((await call("/items", undefined, selected.data.accessToken)).data.items, []);
     assert.equal((await call("/items", undefined, login.data.accessToken)).data.items.length, 1);
+    const nextLogin = await call("/auth/login", { phone, password, deviceId });
+    assert.equal(nextLogin.status, 200);
+    assert.equal(nextLogin.data.businessId, businessId);
   });
   await t.test("concurrent refreshes cannot create two usable descendants", async () => {
     const login = await call("/auth/login", { phone, password, deviceId });
@@ -170,7 +204,8 @@ test("password authentication and onboarding over HTTP with RLS enforced", { ski
     env.NODE_ENV = "production";
     try {
       assert.equal((await call("/auth/config")).data.registrationEnabled, false);
-      assert.equal((await call("/auth/register", { phone, password })).status, 403);
+      assert.equal((await call("/auth/register/otp/request", { phone })).status, 403);
+      assert.equal((await call("/auth/register", registration)).status, 403);
     } finally { env.NODE_ENV = "test"; }
   });
 });

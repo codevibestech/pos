@@ -10,7 +10,7 @@ export const pool = new pg.Pool({
   enableChannelBinding: true,
   max: 10,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 15_000,
+  connectionTimeoutMillis: 60_000,
 });
 
 export const db = drizzle(pool, { schema });

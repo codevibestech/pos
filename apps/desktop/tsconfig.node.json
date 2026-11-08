@@ -6,6 +6,7 @@
   "compilerOptions": {
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
     "composite": true,
     "types": ["electron-vite/node"]
   },

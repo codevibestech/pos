@@ -10,9 +10,9 @@ import { businesses, devices } from "../../db/schema/businesses.ts";
 import { memberships, otpChallenges, refreshTokens, users } from "../../db/schema/auth.ts";
 import { lockOtpPhone, PASSWORD_ATTEMPT_LIMIT, recordPasswordAttempt, selectBusiness } from "../../db/queries/auth.ts";
 import { AppError, conflict, unauthorized } from "../../http/errors.ts";
-import { OTP_MAX_ATTEMPTS, OTP_MAX_PER_WINDOW, OTP_TTL_SECONDS, OTP_WINDOW_SECONDS, deliverOtp, generateOtp } from "./otp.ts";
+import { MOCK_REGISTRATION_OTP, OTP_MAX_ATTEMPTS, OTP_MAX_PER_WINDOW, OTP_TTL_SECONDS, OTP_WINDOW_SECONDS, generateOtp, sendOtp } from "./otp.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
-import { ACCESS_TTL_SECONDS, generateRefreshToken, hashOtp, hashRefreshToken, refreshExpiryFrom, safeEqualHex, signAccessToken } from "./tokens.ts";
+import { ACCESS_TTL_SECONDS, generateRefreshToken, hashOtp, hashRegistrationOtp, hashRefreshToken, refreshExpiryFrom, safeEqualHex, signAccessToken } from "./tokens.ts";
 
 type Tx = Parameters<Parameters<typeof withSystem>[0]>[0];
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: AppError };
@@ -43,20 +43,33 @@ async function passwordBudget(phone: string): Promise<void> {
   }
 }
 
-/** Development signup does not establish verified ownership of a phone number. */
-export async function register(input: RegisterInput): Promise<Session> {
+function requireRegistration(): void {
   requireMethod("password");
   if (env.NODE_ENV === "production") {
     throw new AppError(403, "registration_disabled", "Self-registration is not enabled in production");
   }
+}
+
+export async function requestRegistrationOtp(phone: string): Promise<void> {
+  requireRegistration();
+  await storeOtpChallenge(phone, hashRegistrationOtp(phone, MOCK_REGISTRATION_OTP));
+  await sendOtp(phone, MOCK_REGISTRATION_OTP, "MOCK");
+}
+
+export async function register(input: RegisterInput): Promise<Session> {
+  requireRegistration();
   await passwordBudget(input.phone);
   const passwordHash = await hashPassword(input.password);
-  return withSystem(async (tx) => {
+  return committedOutcome<Session>(async (tx) => {
+    const failure = await consumeOtp(tx, input.phone, hashRegistrationOtp(input.phone, input.code));
+    if (failure) return { ok: false, error: failure };
     const [user] = await tx.insert(users).values({
       id: uuidv7(), phone: input.phone, passwordHash, name: input.name ?? null,
+      defaultBusinessId: input.business.id,
     }).onConflictDoNothing({ target: users.phone }).returning({ id: users.id });
     if (!user) throw conflict("Account already exists. Sign in with its configured method.");
-    return sessionForUser(tx, user.id, input);
+    await insertBusiness(tx, user.id, input.business);
+    return accepted(await sessionForUser(tx, user.id, input));
   });
 }
 
@@ -75,6 +88,11 @@ export async function login(input: LoginInput): Promise<Session> {
 export async function requestOtp(phone: string): Promise<void> {
   requireMethod("otp");
   const code = generateOtp();
+  await storeOtpChallenge(phone, hashOtp(phone, code));
+  await sendOtp(phone, code);
+}
+
+async function storeOtpChallenge(phone: string, codeHash: string): Promise<void> {
   await withSystem(async (tx) => {
     await lockOtpPhone(tx, phone);
     const windowStart = new Date(Date.now() - OTP_WINDOW_SECONDS * 1000);
@@ -86,28 +104,33 @@ export async function requestOtp(phone: string): Promise<void> {
     await tx.update(otpChallenges).set({ consumedAt: new Date() })
       .where(and(eq(otpChallenges.phone, phone), isNull(otpChallenges.consumedAt)));
     await tx.insert(otpChallenges).values({
-      id: uuidv7(), phone, codeHash: hashOtp(phone, code),
+      id: uuidv7(), phone, codeHash,
       expiresAt: new Date(Date.now() + OTP_TTL_SECONDS * 1000),
     });
   });
-  await deliverOtp(phone, code);
+}
+
+async function consumeOtp(tx: Tx, phone: string, codeHash: string): Promise<AppError | null> {
+  await lockOtpPhone(tx, phone);
+  const [challenge] = await tx.select().from(otpChallenges)
+    .where(and(eq(otpChallenges.phone, phone), isNull(otpChallenges.consumedAt)))
+    .orderBy(desc(otpChallenges.createdAt)).limit(1).for("update");
+  if (!challenge || challenge.expiresAt <= new Date()) return unauthorized("Code expired. Request a new one.");
+  if (challenge.attempts >= OTP_MAX_ATTEMPTS) return unauthorized("Too many incorrect attempts. Request a new code.");
+  if (!safeEqualHex(challenge.codeHash, codeHash)) {
+    await tx.update(otpChallenges).set({ attempts: sql`${otpChallenges.attempts} + 1` })
+      .where(eq(otpChallenges.id, challenge.id));
+    return unauthorized("Incorrect code");
+  }
+  await tx.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challenge.id));
+  return null;
 }
 
 export async function verifyOtp(input: VerifyOtpInput): Promise<Session> {
   requireMethod("otp");
   return committedOutcome<Session>(async (tx) => {
-    await lockOtpPhone(tx, input.phone);
-    const [challenge] = await tx.select().from(otpChallenges)
-      .where(and(eq(otpChallenges.phone, input.phone), isNull(otpChallenges.consumedAt)))
-      .orderBy(desc(otpChallenges.createdAt)).limit(1).for("update");
-    if (!challenge || challenge.expiresAt <= new Date()) return denied("Code expired. Request a new one.");
-    if (challenge.attempts >= OTP_MAX_ATTEMPTS) return denied("Too many incorrect attempts. Request a new code.");
-    if (!safeEqualHex(challenge.codeHash, hashOtp(input.phone, input.code))) {
-      await tx.update(otpChallenges).set({ attempts: sql`${otpChallenges.attempts} + 1` })
-        .where(eq(otpChallenges.id, challenge.id));
-      return denied("Incorrect code");
-    }
-    await tx.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challenge.id));
+    const failure = await consumeOtp(tx, input.phone, hashOtp(input.phone, input.code));
+    if (failure) return { ok: false, error: failure };
     await tx.insert(users).values({ id: uuidv7(), phone: input.phone })
       .onConflictDoNothing({ target: users.phone });
     const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.phone, input.phone));
@@ -117,9 +140,10 @@ export async function verifyOtp(input: VerifyOtpInput): Promise<Session> {
 }
 
 /** Serialize session operations per user, including refresh, reuse and logout. */
-async function lockUser(tx: Tx, userId: string): Promise<void> {
-  const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+async function lockUser(tx: Tx, userId: string) {
+  const [user] = await tx.select({ defaultBusinessId: users.defaultBusinessId }).from(users).where(eq(users.id, userId)).for("update");
   if (!user) throw unauthorized("Account no longer exists");
+  return user;
 }
 
 export async function refresh(rawToken: string, switchTo?: string, deviceInput: DeviceInput = {}): Promise<Session> {
@@ -128,7 +152,7 @@ export async function refresh(rawToken: string, switchTo?: string, deviceInput: 
     const [hint] = await tx.select({ userId: refreshTokens.userId }).from(refreshTokens)
       .where(eq(refreshTokens.tokenHash, tokenHash));
     if (!hint) return denied("Invalid refresh token");
-    await lockUser(tx, hint.userId);
+    const user = await lockUser(tx, hint.userId);
     // Re-read after the lock: another refresh may have consumed it while waiting.
     const [existing] = await tx.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, tokenHash));
     if (!existing) return denied("Invalid refresh token");
@@ -139,7 +163,7 @@ export async function refresh(rawToken: string, switchTo?: string, deviceInput: 
     }
     if (existing.expiresAt <= new Date()) return denied("Refresh token expired");
     const owned = await listBusinesses(tx, existing.userId);
-    const targetId = switchTo ?? existing.businessId ?? owned[0]?.id ?? null;
+    const targetId = switchTo ?? existing.businessId ?? defaultBusiness(owned, user.defaultBusinessId)?.id ?? null;
     const target = targetId === null ? null : owned.find((business) => business.id === targetId);
     if (targetId !== null && !target) return denied("No longer a member of that business");
     if (target && existing.businessId === target.id) {
@@ -174,25 +198,33 @@ export async function logout(rawToken: string): Promise<void> {
 export async function createBusiness(userId: string, input: CreateBusinessInput): Promise<BusinessSummary> {
   return withSystem(async (tx) => {
     await lockUser(tx, userId);
-    await selectBusiness(tx, input.id);
-    const [created] = await tx.insert(businesses).values({
-      id: input.id, name: input.name, stateCode: input.stateCode ?? null, gstin: input.gstin ?? null,
-      updatedByUserId: userId,
-    }).onConflictDoNothing({ target: businesses.id }).returning();
-    if (!created) throw conflict("Business already exists");
-    await tx.insert(memberships).values({ id: uuidv7(), userId, businessId: created.id, role: "owner" });
-    await appendSyncLog(tx, {
-      businessId: created.id, entity: "business", entityId: created.id, op: "create",
-      version: created.version, payload: businessProfile(created),
-    });
-    return { id: created.id, name: created.name, role: "owner" };
+    return insertBusiness(tx, userId, input);
   });
 }
 
+async function insertBusiness(tx: Tx, userId: string, input: CreateBusinessInput): Promise<BusinessSummary> {
+  await selectBusiness(tx, input.id);
+  const [created] = await tx.insert(businesses).values({
+    id: input.id, name: input.name, stateCode: input.stateCode ?? null, gstin: input.gstin ?? null,
+    updatedByUserId: userId,
+  }).onConflictDoNothing({ target: businesses.id }).returning();
+  if (!created) throw conflict("Business already exists");
+  await tx.insert(memberships).values({ id: uuidv7(), userId, businessId: created.id, role: "owner" });
+  await appendSyncLog(tx, {
+    businessId: created.id, entity: "business", entityId: created.id, op: "create",
+    version: created.version, payload: businessProfile(created),
+  });
+  return { id: created.id, name: created.name, role: "owner" };
+}
+
+function defaultBusiness(available: BusinessSummary[], preferredId: string | null) {
+  return available.find((business) => business.id === preferredId) ?? available[0];
+}
+
 async function sessionForUser(tx: Tx, userId: string, input: DeviceInput): Promise<Session> {
-  await lockUser(tx, userId);
+  const user = await lockUser(tx, userId);
   const owned = await listBusinesses(tx, userId);
-  const active = owned[0];
+  const active = defaultBusiness(owned, user.defaultBusinessId);
   const device = active ? await ensureDevice(tx, active.id, input) : null;
   return issueSession(tx, {
     userId, businessId: active?.id ?? null, role: active?.role ?? null,

@@ -60,6 +60,7 @@ export function createSessionController(options: {
     }),
     login: (input: LoginInput) => options.exclusive(async () => { const session = await client.auth.login(input); save(session); return session; }),
     register: (input: RegisterInput) => options.exclusive(async () => { const session = await client.auth.register(input); save(session); return session; }),
+    requestRegistrationOtp: client.auth.requestRegistrationOtp,
     requestOtp: client.auth.requestOtp,
     verifyOtp: (phone: string, code: string) => options.exclusive(async () => { const session = await client.auth.verifyOtp({ phone, code, ...(options.platform ? { platform: options.platform } : {}) }); save(session); return session; }),
     switchBusiness: (businessId: string) => checked(async () => {

@@ -1,3 +1,4 @@
+import { createLegacyTestAccount } from "../auth/test-accounts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -26,7 +27,7 @@ test("bank accounts, immutable openings and invoice payment references over HTTP
   const { businessInvoiceSettings } = await import("../../db/schema/invoice-settings.ts");
   const { appliedMutations, syncCounters } = await import("../../db/schema/sync.ts");
   const { eq } = await import("drizzle-orm");
-  const { signAccessToken, verifyAccessToken } = await import("../auth/tokens.ts");
+  const { signAccessToken } = await import("../auth/tokens.ts");
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -45,14 +46,8 @@ test("bank accounts, immutable openings and invoice payment references over HTTP
     const data: any = await response.json();
     return { status: response.status, data, headers: response.headers };
   }
-  async function register() {
-    const response = await call("/auth/register", undefined, {
-      phone: `+91${randomInt(6_000_000_000, 9_999_999_999)}`, password: "bank accounts integration password",
-    }, "POST");
-    assert.equal(response.status, 201);
-    const claims = await verifyAccessToken(response.data.accessToken);
-    assert.ok(claims);
-    return { accessToken: response.data.accessToken as string, userId: claims.sub };
+  function register() {
+    return createLegacyTestAccount(base, `+91${randomInt(6_000_000_000, 9_999_999_999)}`, "bank accounts integration password");
   }
   const account = await register();
   const secondOwner = await register();

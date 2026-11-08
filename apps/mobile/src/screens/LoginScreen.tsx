@@ -3,10 +3,11 @@ import {
   createBusinessSchema, loginPasswordSchema, normalizeLoginPhone, otpCodeSchema,
   passwordSchema, phoneSchema, stateCodeInputSchema, type AuthMethod, type SessionResponse,
 } from "@pos/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { createFirstBusiness, getAuthConfig, needsBusinessSetup, requestOtp, signInWithPassword, signOut, verifyOtp } from "../auth/session";
+import { createFirstBusiness, getAuthConfig, needsBusinessSetup, registerWithPassword, requestOtp, requestRegistrationOtp, signInWithPassword, signOut, verifyOtp } from "../auth/session";
+import { newId } from "../lib/ids";
 
 export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) {
   const [method, setMethod] = useState<AuthMethod>("password");
@@ -17,8 +18,10 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [businessName, setBusinessName] = useState("");
+  const businessId = useRef<string | null>(null);
   const [stateCode, setStateCode] = useState("");
   const [busy, setBusy] = useState(true);
+  const running = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,10 +39,17 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
   const e164 = normalizeLoginPhone(phone);
   const parsedState = stateCodeInputSchema.safeParse(stateCode);
   const state = parsedState.success ? parsedState.data : 0;
+  const signingUp = method === "password" && register;
+  const validBusinessName = createBusinessSchema.shape.name.safeParse(businessName.trim()).success;
   const ready = stage === "business"
-    ? parsedState.success && createBusinessSchema.pick({ name: true, stateCode: true }).safeParse({ name: businessName.trim(), stateCode: state }).success
+    ? parsedState.success && validBusinessName
     : stage === "code" ? otpCodeSchema.safeParse(code).success
-    : phoneSchema.safeParse(e164).success && (method === "otp" || (register ? passwordSchema : loginPasswordSchema).safeParse(password).success);
+    : phoneSchema.safeParse(e164).success && (method === "otp" || (signingUp
+      ? passwordSchema.safeParse(password).success && validBusinessName && (!stateCode || parsedState.success)
+      : loginPasswordSchema.safeParse(password).success));
+  let submitLabel = method === "otp" || signingUp ? "Send code" : "Sign in";
+  if (stage === "business") submitLabel = "Create business";
+  if (stage === "code") submitLabel = signingUp ? "Create account" : "Verify code";
 
   function signedIn(session: SessionResponse) {
     setPassword("");
@@ -49,10 +59,12 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
   }
 
   async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true); setError(null);
     try { await action(); }
     catch (e) { setError(e instanceof Error ? e.message : "Something went wrong"); }
-    finally { setBusy(false); }
+    finally { running.current = false; setBusy(false); }
   }
 
   return (
@@ -63,40 +75,48 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
           : stage === "code" ? `Enter the code for ${e164}`
           : method === "password" ? "Use your phone number and password." : "Request a sign-in code for your phone."}
       </Text>
-      {stage === "business" ? (
-        <>
-          <TextInput style={s.input} value={businessName} onChangeText={setBusinessName} placeholder="Business name" maxLength={BUSINESS_NAME_MAX_LENGTH} accessibilityLabel="Business name" />
-          <TextInput style={s.input} value={stateCode} onChangeText={setStateCode} placeholder="GST state code, e.g. 29" keyboardType="number-pad" maxLength={2} accessibilityLabel="GST state code" />
-        </>
-      ) : stage === "code" ? (
+      {stage === "code" ? (
         <TextInput style={s.input} value={code} onChangeText={setCode} placeholder="6-digit code" keyboardType="number-pad" maxLength={OTP_LENGTH} accessibilityLabel="Sign-in code" />
-      ) : (
+      ) : stage === "credentials" ? (
         <>
           <TextInput style={s.input} value={phone} onChangeText={setPhone} placeholder="Phone number" keyboardType="phone-pad" maxLength={20} accessibilityLabel="Phone number" />
           {method === "password" ? <TextInput style={s.input} value={password} onChangeText={setPassword} placeholder={register ? `Password (at least ${PASSWORD_MIN_LENGTH} characters)` : "Password"} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={PASSWORD_MAX_LENGTH} accessibilityLabel="Password" /> : null}
         </>
-      )}
+      ) : null}
+      {stage === "business" || (stage === "credentials" && signingUp) ? (
+        <>
+          <TextInput style={s.input} value={businessName} onChangeText={setBusinessName} placeholder="Business name" maxLength={BUSINESS_NAME_MAX_LENGTH} accessibilityLabel="Business name" />
+          <TextInput style={s.input} value={stateCode} onChangeText={setStateCode} placeholder={signingUp ? "GST state code (optional)" : "GST state code, e.g. 29"} keyboardType="number-pad" maxLength={2} accessibilityLabel="GST state code" />
+        </>
+      ) : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Pressable style={[s.button, (busy || !ready) && s.buttonOff]} disabled={busy || !ready}
         onPress={() => run(async () => {
           if (stage === "business") signedIn(await createFirstBusiness(businessName.trim(), state));
-          else if (stage === "code") signedIn(await verifyOtp(e164, code));
+          else if (stage === "code" && signingUp) {
+            businessId.current ??= newId();
+            signedIn(await registerWithPassword({ phone: e164, password, code,
+              business: { id: businessId.current, name: businessName.trim(), ...(parsedState.success ? { stateCode: state } : {}) } }));
+          } else if (stage === "code") signedIn(await verifyOtp(e164, code));
+          else if (signingUp) { await requestRegistrationOtp(e164); setStage("code"); }
           else if (method === "otp") { await requestOtp(e164); setStage("code"); }
-          else signedIn(await signInWithPassword(e164, password, register));
+          else signedIn(await signInWithPassword(e164, password));
         })}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>
-          {stage === "business" ? "Create business" : stage === "code" ? "Verify code" : method === "otp" ? "Send code" : register ? "Create account" : "Sign in"}
-        </Text>}
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>{submitLabel}</Text>}
       </Pressable>
       {stage === "credentials" && method === "password" && registrationEnabled ? (
         <Pressable disabled={busy} onPress={() => { setRegister(!register); setPassword(""); setError(null); }}>
           <Text style={s.link}>{register ? "Already have an account? Sign in" : "New here? Create an account"}</Text>
         </Pressable>
       ) : null}
+      {stage === "code" && signingUp ? <Pressable disabled={busy} onPress={() => run(async () => {
+        await requestRegistrationOtp(e164);
+        setCode("");
+      })}><Text style={s.link}>Resend code</Text></Pressable> : null}
       {stage !== "credentials" ? <Pressable disabled={busy} onPress={() => run(async () => {
         if (stage === "business") await signOut();
-        setStage("credentials"); setCode(""); setError(null);
-      })}><Text style={s.link}>Back to sign in</Text></Pressable> : null}
+        setStage("credentials"); setCode(""); setError(null); businessId.current = null;
+      })}><Text style={s.link}>{signingUp ? "Back to account details" : "Back to sign in"}</Text></Pressable> : null}
     </View>
   );
 }

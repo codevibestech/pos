@@ -10,7 +10,7 @@ export const deviceSchema = z.object({
   platform: platformSchema.optional(),
 });
 
-export const registerSchema = deviceSchema.extend({
+export const registrationCredentialsSchema = z.object({
   phone: phoneSchema,
   password: passwordSchema,
   name: z.string().trim().min(1).max(BUSINESS_NAME_MAX_LENGTH).optional(),
@@ -37,6 +37,11 @@ export const createBusinessSchema = z.object({
   /** Optional at creation; omitted means unknown, never a default GST jurisdiction. */
   stateCode: stateCodeSchema.optional(),
   gstin: z.string().length(15).optional(),
+});
+
+export const registerSchema = deviceSchema.merge(registrationCredentialsSchema).extend({
+  code: otpCodeSchema,
+  business: createBusinessSchema.extend({ name: createBusinessSchema.shape.name.trim().min(1) }),
 });
 
 
@@ -73,5 +78,10 @@ export type BusinessCreatedResponse = z.infer<typeof businessCreatedResponseSche
 export type SwitchBusinessInput = z.infer<typeof switchBusinessSchema>;
 
 export type AccountContext = z.infer<typeof accountContextResponseSchema>;
+
+export type SessionContextSnapshot = {
+  session: Pick<SessionResponse, "businesses">;
+  context: AccountContext;
+};
 
 export const otpRequestResponseSchema = z.object({ sent: z.literal(true) });

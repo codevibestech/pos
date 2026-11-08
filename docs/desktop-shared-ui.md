@@ -37,21 +37,17 @@ Account/business navigation uses Don't Save / Save Changes, including async save
 `MainSidebar` and `SettingsSidebar` take `currentUser`, `pathname`, `onNavigate`,
 `onLogout`, and `onCreateInvoice` directly, without reading a session store.
 
-`LandingView` takes a brand, current user, and a `renderLogin` slot.
-`CreateAccountView` and `LoginDrawer` accept an `AuthUIAdapter` for account lookup,
-password verification/setup, OTP send/verify, and successful authentication.
-Registration also takes `onSuccess`; login can override success navigation.
-Set `demo` only for mock adapters to display the demo OTP.
+`AuthLanding` and `AuthRegistration` provide the login drawer and signup page.
+They receive the app's brand and auth operations. The shared `AuthProvider` and
+`AuthGate` validate the session before rendering protected routes.
 
 ## Current integration status
 
-Both apps explicitly opt into `usePreviewWorkspace` and `useMockAuthAdapter` to
-preserve the scaffold. These are demo adapters, not backend integration or
-authorization. User roles and balances remain sample presentation data. Tally
-export, business deletion, and invitations retain their existing preview behavior.
-Desktop SQLite, secure storage, printing and filesystem operations belong in
-its platform adapter when those integrations are implemented. Shared views
-import no Electron, server, or app-specific modules.
+Both apps use backend auth through platform adapters and `@pos/api-client`.
+Electron runs auth and encrypted storage in its main process. Web keeps its
+browser session adapter. Workspace layouts whose APIs are pending use the
+shared restricted adapter, which blocks writes and exports. Shared views import
+no Electron, server, or app-specific modules. See [Development authentication](auth-development.md).
 
 ## Verification
 

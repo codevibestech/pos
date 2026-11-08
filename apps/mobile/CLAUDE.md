@@ -68,7 +68,8 @@ a development build before building features on top of it.
 ## Development authentication
 
 The login screen reads `/auth/config`. Development defaults to phone/password
-registration and sign-in; OTP is shown only when the server explicitly selects it.
+registration and sign-in. Password registration collects the first business and
+requires the development signup code. OTP-only sign-in remains server-selected.
 Account-only sessions must finish first-business setup before entering billing.
 Persist the returned counter code with the business ID. Do not reuse one business
 SQLite database for a different business; switching currently requires separate
