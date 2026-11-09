@@ -5,6 +5,7 @@ export interface PartyIntegration {
   scope: string
   canWrite: boolean
   loading: boolean
+  refreshing?: boolean
   error: string
   retry: () => void
   total: number
@@ -14,6 +15,9 @@ export interface PartyIntegration {
   categoryName: string
   selected?: PartyRow | undefined
   selectedLoading: boolean
+  selectedRefreshing?: boolean
+  selectedNotFound?: boolean
+  retrySelected?: () => void
   selectedError: string
   loadEditor: (id: string) => Promise<PartyRow>
   save: (draft: PartyPreviewDraft, initial: PartyRow | undefined, operationId: string) => Promise<void>

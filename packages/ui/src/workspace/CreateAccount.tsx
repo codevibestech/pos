@@ -1,3 +1,4 @@
+import { PendingButton } from '../components/AsyncState.tsx';
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ShieldCheck, Store } from 'lucide-react'
@@ -121,13 +122,13 @@ export default function CreateAccountView({ brand: BRAND, auth, onSuccess }: { b
                 />
               )}
 
-              <button
+              <PendingButton pending={action.pending}
                 type="submit"
                 disabled={action.pending}
                 className="w-full rounded-[10px] bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {copy[step].button}
-              </button>
+              </PendingButton>
             </form>
           </div>
 

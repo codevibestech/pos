@@ -12,6 +12,9 @@ export const inventoryRouter: Router = Router();
 const routes = apiRoutes.inventory;
 const owner = requireRole("owner");
 
+inventoryRouter.get(routes.catalog, validateQuery(emptyQuerySchema), async (req, res) => {
+  res.json(await service.listItems(requireContext(req)));
+});
 inventoryRouter.get(routes.godowns, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await service.listGodowns(requireContext(req)));
 });

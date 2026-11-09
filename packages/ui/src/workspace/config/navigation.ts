@@ -61,8 +61,21 @@ export const MAIN_NAV: NavSection[] = [
     heading: 'General',
     items: [
       { label: 'Dashboard', path: '/app/dashboard', icon: LayoutDashboard },
-      { label: 'Parties', path: '/app/parties', icon: Users },
-      { label: 'Items', path: '/app/items', icon: Package },
+      {
+        label: 'Parties',
+        path: '/app/parties',
+        icon: Users,
+        children: [{ label: 'All Parties', path: '/app/parties' }],
+      },
+      {
+        label: 'Items',
+        path: '/app/items',
+        icon: Package,
+        children: [
+          { label: 'Inventory', path: '/app/items' },
+          { label: 'Godown (Warehouse)', path: '/app/items/godowns' },
+        ],
+      },
       {
         label: 'Sales',
         path: '/app/sales',

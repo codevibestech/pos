@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import type { ActionResult } from '../types.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { useMemo, useRef, useState } from 'react'
@@ -48,15 +49,15 @@ export default function AddUserDialog({ businessName, onClose, onSave, editingUs
   return <><Modal title={editingUser ? 'Edit User' : 'Add User'} className="add-user-dialog" onClose={closeGuard.requestClose}>
     <form inert={action.pending} ref={formRef} className="add-user-form" onSubmit={(event) => { event.preventDefault(); saveUser() }}>
       <div className="add-user-fields">
-        <label>Name<input disabled={Boolean(editingUser)} autoFocus={!editingUser} required maxLength={200} autoComplete="name" placeholder="Enter user's name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value) }} /></label>
-        <label>Mobile Number<input disabled={Boolean(editingUser)} required type="tel" autoComplete="tel" maxLength={16} placeholder="Enter user's mobile number" value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => setPhoneTouched(true)} aria-invalid={!editingUser && phoneTouched && !parsedPhone.success} aria-describedby={!editingUser && phoneTouched && !parsedPhone.success ? 'add-user-phone-error' : undefined} />{!editingUser && phoneTouched && !parsedPhone.success && <small id="add-user-phone-error" className="add-user-error">{parsedPhone.error.issues[0]?.message}</small>}</label>
+        <label><span className="outlined-field-caption">Name</span><input disabled={Boolean(editingUser)} autoFocus={!editingUser} required maxLength={200} autoComplete="name" placeholder="Enter user's name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value) }} /></label>
+        <label><span className="outlined-field-caption">Mobile Number</span><input disabled={Boolean(editingUser)} required type="tel" autoComplete="tel" maxLength={16} placeholder="Enter user's mobile number" value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => setPhoneTouched(true)} aria-invalid={!editingUser && phoneTouched && !parsedPhone.success} aria-describedby={!editingUser && phoneTouched && !parsedPhone.success ? 'add-user-phone-error' : undefined} />{!editingUser && phoneTouched && !parsedPhone.success && <small id="add-user-phone-error" className="add-user-error">{parsedPhone.error.issues[0]?.message}</small>}</label>
         <div className="add-user-role-field"><span>User Role</span><DescriptionSelect label="User Role" value={role} onChange={(value) => { setRole(value); setRoleError(false) }} options={roleOptions} />{roleError && <small className="add-user-error" role="alert">Select a user role.</small>}</div>
-        {!editingUser && <label>Business<select disabled aria-label="Business" value="current"><option value="current">{businessName}</option></select></label>}
+        {!editingUser && <label><span className="outlined-field-caption">Business</span><select disabled aria-label="Business" value="current"><option value="current">{businessName}</option></select></label>}
       </div>
       {editingUser && role === 'Partner' && <div className="edit-user-permission">Access to all features except settings <Check size={16} aria-hidden="true" /></div>}
       <div className="add-user-role-note">To know more about {role || 'Admin'}’s permissions click <button type="button" aria-expanded={showRoleHelp} aria-haspopup="dialog" onClick={() => setShowRoleHelp((current) => !current)}>User Roles <CircleHelp size={15} /></button></div>
 
-      <footer className="add-user-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><button type="submit" disabled={!valid || action.pending}>Save</button></footer>
+      <footer className="add-user-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><PendingButton pending={action.pending} type="submit" disabled={!valid || action.pending}>Save</PendingButton></footer>
     </form>
   </Modal>{closeGuard.confirmation}{showRoleHelp && <UserRolesDialog onClose={() => setShowRoleHelp(false)} />}</>
 }

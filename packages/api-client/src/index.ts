@@ -1,5 +1,5 @@
 import {
-  adjustStockSchema, createGodownSchema, godownPath, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  inventoryListResponseSchema, adjustStockSchema, createGodownSchema, godownPath, godownResponseSchema, godownsResponseSchema, openingStockSchema,
   patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
   stockWriteResponseSchema, transferStockSchema,
   type AdjustStockRequest, type CreateGodownRequest, type OpeningStockRequest, type PatchGodownRequest,
@@ -215,6 +215,7 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       activityStats: (input: UserActivityFilters = {}) => api(userManagementPath("activityStats") + queryString(userActivityFiltersSchema.parse(input)), { responseSchema: userActivityStatsResponseSchema }),
     },
     inventory: {
+      listItems: () => api(apiPath(apiRoutes.inventory, "catalog"), { responseSchema: inventoryListResponseSchema }),
       listGodowns: () => api(apiPath(apiRoutes.inventory, "godowns"), { responseSchema: godownsResponseSchema }),
       createGodown: (input: CreateGodownRequest) => jsonRequest(apiPath(apiRoutes.inventory, "godowns"), "POST", createGodownSchema.parse(input), godownResponseSchema),
       patchGodown: (id: string, input: PatchGodownRequest) => jsonRequest(godownPath(id), "PATCH", patchGodownSchema.parse(input), godownResponseSchema),

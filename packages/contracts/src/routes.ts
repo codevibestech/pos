@@ -10,7 +10,7 @@ export const apiRoutes = {
   manageUsers: { base: "/businesses/current", users: "/users", self: "/user-membership", member: "/users/:id", revoke: "/users/:id/revoke", roles: "/user-roles", summary: "/user-management-summary", invitations: "/user-invitations", resend: "/user-invitations/:id/resend", cancel: "/user-invitations/:id/cancel", activities: "/user-activities", activityStats: "/user-activities/stats" },
   accountInvitations: { base: "/account/user-invitations", accept: "/:id/accept" },
   items: { base: "/items", collection: "/", byId: "/:id" },
-  inventory: { base: "/inventory", godowns: "/godowns", godown: "/godowns/:id", balances: "/balances", history: "/movements", opening: "/opening-stock", adjustment: "/adjustments", transfer: "/transfers" },
+  inventory: { base: "/inventory", catalog: "/items", godowns: "/godowns", godown: "/godowns/:id", balances: "/balances", history: "/movements", opening: "/opening-stock", adjustment: "/adjustments", transfer: "/transfers" },
   bankAccounts: { base: "/bank-accounts", collection: "/", byId: "/:id", archive: "/:id/archive", restore: "/:id/restore", paymentQr: "/:id/payment-qr" },
   parties: {
     base: "/parties", collection: "/", byId: "/:id",

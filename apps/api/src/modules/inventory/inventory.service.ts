@@ -11,6 +11,7 @@ import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/mana
 import { writeTenantResource } from "../../db/resource-mutations.ts";
 import { godowns } from "../../db/schema/godowns.ts";
 import { items } from "../../db/schema/items.ts";
+import { selectInventoryItems } from "../../db/queries/inventory.ts";
 import { stockMovements } from "../../db/schema/ledger.ts";
 import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
@@ -112,6 +113,21 @@ export function patchGodown(ctx: RequestContext, id: string, input: PatchGodownR
       version: row.version + 1, updatedAt: new Date(),
     }).where(eq(godowns.id, id)).returning();
     return godownResult(updated!, "update");
+  });
+}
+
+export function listItems(ctx: RequestContext) {
+  return withTenant(ctx.businessId, async tx => {
+    const rows = await selectInventoryItems(tx);
+    const items = rows.map(({ item, quantity }) => {
+      const stockQtyMilli = safeQuantity(BigInt(quantity));
+      return {
+        ...item,
+        stockQtyMilli,
+        lowStock: item.lowStockAtMilli !== null && stockQtyMilli <= item.lowStockAtMilli,
+      };
+    });
+    return { items, lowStockCount: items.filter(item => item.lowStock).length };
   });
 }
 

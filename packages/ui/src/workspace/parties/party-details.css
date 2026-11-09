@@ -3,9 +3,9 @@
 .party-detail-search { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 8px 12px; flex-shrink: 0; border: 1px solid var(--color-border-strong); border-radius: 4px; color: var(--color-ink-muted); }
 .party-detail-search input { width: 100%; min-width: 0; outline: none; }
 .party-detail-list { flex: 1; min-height: 0; overflow-y: auto; margin: 16px -8px 0 0; padding-right: 8px; }
-.party-detail-list > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 90px; padding: 14px 12px; margin-bottom: 16px; border: 1px solid var(--color-border-strong); border-radius: 11px; }
-.party-detail-list > a[aria-current] { border-color: var(--color-primary); background: var(--color-primary-tint-weak); }
-.party-detail-list > a > span:first-child { min-width: 0; }
+.party-detail-list > :is(a, button) { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 90px; padding: 14px 12px; margin-bottom: 16px; border: 1px solid var(--color-border-strong); border-radius: 11px; }
+.party-detail-list > :is(a, button)[aria-current] { border-color: var(--color-primary); background: var(--color-primary-tint-weak); }
+.party-detail-list > :is(a, button) > span:first-child { min-width: 0; }
 .party-detail-list strong { display: block; font-weight: 400; overflow-wrap: anywhere; }
 .party-detail-list small { display: block; margin-top: 8px; color: var(--color-ink-faint); }
 .party-detail-balance { display: inline-flex; align-items: center; flex-shrink: 0; gap: 5px; font-size: 12px; }
@@ -21,10 +21,12 @@
 .party-detail-header-actions { flex-wrap: wrap; }
 .party-detail-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 14px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: white; color: var(--color-ink-muted); }
 .party-create-invoice { width: 252px; justify-content: flex-start; }
-.party-create-invoice > svg:last-child { margin-left: auto; box-sizing: content-box; padding-left: 10px; border-left: 1px solid var(--color-border-strong); }
-.party-create-invoice[aria-expanded=true] { border-color: var(--color-primary); outline: 2px solid var(--color-primary-tint); }
+.party-create-invoice .pos-pending-label { width: 100%; }
+.party-create-invoice .pos-pending-label > svg:last-child { margin-left: auto; box-sizing: content-box; padding-left: 10px; border-left: 1px solid var(--color-border-strong); }
+.party-create-invoice:is(:focus-visible, [aria-expanded=true]) { border-color: var(--color-primary-deep); outline: 1px solid transparent; outline-offset: -1px; }
 .party-create-options { padding: 0; }
-.party-create-options > button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 14px 16px; border-radius: 0; border-bottom: 1px solid var(--color-border-strong); font-size: 13px; color: var(--color-ink-muted); }
+.party-create-options > button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border-radius: 0; border-bottom: 1px solid var(--color-border-strong); font-size: 13px; color: var(--color-ink-body); }
+.party-create-options > button:is(:hover, :focus-visible) { background: var(--color-primary-tint-weak); color: var(--color-primary-deep); outline-offset: -2px; }
 .party-create-options > button:last-child { border-bottom: 0; }
 .party-create-options svg { flex-shrink: 0; }
 .party-detail-tabs { display: flex; gap: 18px; flex-shrink: 0; overflow-x: auto; border-bottom: 1px solid var(--color-border-strong); }
@@ -92,4 +94,4 @@
   .party-ledger-summary { gap: 8px; }
   .party-ledger-summary > div { padding: 10px; }
 }
-@media (max-height: 550px) and (max-width: 700px) { .party-create-invoice { width: auto; } .party-create-invoice > span { display: none; } .party-detail-sidebar { padding-block: 6px; } .party-detail-header { flex-wrap: nowrap; } .party-detail-header-actions { width: auto; } }
+@media (max-height: 550px) and (max-width: 700px) { .party-create-invoice { width: auto; } .party-create-invoice .pos-pending-label > span { display: none; } .party-detail-sidebar { padding-block: 6px; } .party-detail-header { flex-wrap: nowrap; } .party-detail-header-actions { width: auto; } }

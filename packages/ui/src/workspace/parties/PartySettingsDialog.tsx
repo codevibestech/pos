@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import { useId, useRef, useState } from 'react'
 import { Cake, CreditCard, Link2, MessageSquareText, Plus, Server, Trash2 } from 'lucide-react'
 import { partySettingsPreviewSchema } from '@pos/contracts'
@@ -69,7 +70,7 @@ export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: {
           </section>}
         </fieldset></div>
       </div>
-      <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={close}>Cancel</button><button type="submit" className="party-dialog-save" disabled={!dirty || action.pending}>Save</button></footer>
+      <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={close}>Cancel</button><PendingButton pending={action.pending} type="submit" className="party-dialog-save" disabled={!dirty || action.pending}>Save</PendingButton></footer>
     </form>
   </Modal>{guard.confirmation}</UnsavedDraftScope>
 }

@@ -4,15 +4,19 @@ import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
 
 interface SearchSelectProps {
   label: string;
+  placeholder?: string;
+  hideLabel?: boolean;
   name?: string;
   invalid?: boolean;
   options: readonly { readonly id: string; readonly label: string }[];
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
+  clearOnSearch?: boolean;
+  stackedLabel?: boolean;
 }
 
-export function SearchSelect({ name, invalid, label, options, value, onChange, required = false }: SearchSelectProps) {
+export function SearchSelect({ name, invalid, label, placeholder = "Type to search", hideLabel = false, options, value, onChange, required = false, clearOnSearch = true, stackedLabel = false }: SearchSelectProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -24,15 +28,15 @@ export function SearchSelect({ name, invalid, label, options, value, onChange, r
   const filtered = options.filter((option) => option.label.toLowerCase().includes(query.toLowerCase()));
   const choose = (option: (typeof options)[number]) => { onChange(option.id); close(); inputRef.current?.focus(); };
 
-  return <div ref={rootRef} className="flex min-w-0 flex-col gap-1.5 text-xs text-ink-muted">
-    <label htmlFor={id}>{label}{required && <span className="text-danger"> *</span>}</label>
+  return <div ref={rootRef} className={`flex min-w-0 flex-col gap-1.5 text-ink-muted${stackedLabel ? '' : ' text-xs'}`}>
+    <label className={hideLabel ? "sr-only" : stackedLabel ? undefined : "outlined-field-caption"} htmlFor={id}>{label}{required && <span className="text-danger"> *</span>}</label>
     <div ref={anchorRef} className="relative">
       <Search size={15} className="pointer-events-none absolute top-3 left-3" />
       <input name={name} aria-invalid={invalid} ref={inputRef} id={id} type="text" autoComplete="off" required={required} role="combobox" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
-        placeholder="Type to search" value={open ? query : selected?.label ?? ""}
-        className="h-10 w-full rounded border border-border-strong bg-white pr-9 pl-9 text-xs text-ink-body outline-none focus:border-primary focus:ring-2 focus:ring-primary-tint"
+        placeholder={placeholder} value={open ? query : selected?.label ?? ""}
+        className={`${stackedLabel ? '' : 'h-10 '}w-full rounded border border-border-strong bg-white pr-9 pl-9 text-xs text-ink-body outline-none focus:border-primary focus:ring-2 focus:ring-primary-tint`}
         onClick={() => { setQuery(""); setOpen(true); }}
-        onChange={(event) => { setQuery(event.target.value); onChange(""); setActive(-1); setOpen(true); }}
+        onChange={(event) => { setQuery(event.target.value); if (clearOnSearch) onChange(""); setActive(-1); setOpen(true); }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault(); setOpen(true);

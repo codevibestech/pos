@@ -1075,3 +1075,51 @@ validated on a temporary clone and applied to shared Neon. Its checksum appears
 once and all prior migration journal entries remain. The shared database passed
 TLS and 22 FORCE RLS checks. API health and the OpenAPI document returned 200,
 with all eight inventory operations present.
+
+### Inventory list first slice
+
+INV-01 and INV-03 now have a shared Inventory list API that returns active
+items, ledger-derived stock quantities and low-stock status and count.
+See the [Inventory API guide](inventory.md). Web exposes a shared Inventory
+preview at /app/home/items with synthetic rows, name/code search, category and
+low-stock filters, sorting and selection. The selection toolbar, per-item action
+menu, import empty state, stock-value explanation and Item Settings tabs are
+preview UI, along with the Create Item dialog and Bulk Actions menu. Item
+saving and bulk workflows remain open. Metric cards navigate to the report URLs while the toolbar Low
+Stock control filters the table. Category CRUD is in-memory for the preview.
+The Edit Item preview updates name, category, prices and one batch
+number with optional expiry and manufacturing dates in memory. Batch opening
+stock and persistence remain open under INV-06. Item Details shows searchable
+batch and serial preview tables with expiry/status filters and list badges.
+Serial numbers can be renamed in memory with per-item duplicate validation.
+Batch creation and editing work in memory for added rows. Transfers show a
+form but require a second godown. Stock Details shows session movements.
+Live tracking, transfers, downloads and serial adjustments remain open. Adjust Stock
+shows the signed change and updates preview quantities for Main Godown. The
+live stock write and warehouse balances adapter remain open. View Barcode
+shows an illustrative label. Clicking a preview item row opens a split detail
+view with item, stock, party report and godown tabs. The detail view uses
+in-memory navigation and data. Godown displays Main Godown with name or batch
+search and a transfer preview. Party Wise Report displays a dated sample row.
+Live detail routes, warehouse balances, movements and reports remain
+open. Row deletion removes only in-memory preview
+items after confirmation. Barcode generation, printing and API deletion remain open. Report
+screens and item category persistence remain open. Printing, edits,
+deletion, imports and settings persistence remain
+open. Desktop routing and authenticated
+adapters remain open, along with real catalog search and pagination, codes and
+categories, valuation, expiry, item creation, bulk actions and reports under
+INV-01, INV-06, INV-07 and INV-08 above.
+## Workspace loading and feedback
+
+| Status | ID | Work |
+| --- | --- | --- |
+| [ ] | UX-LOAD-01 | **High priority.** Apply the shared loading, empty, error and submit patterns to each module as its live UI is connected. Mocked Chrome checks covered session startup and expiry, Party Details pending/missing, and a failed login submit with a retained draft. The disposable-database browser suite remains pending because Docker access was denied. Inventory now uses the shared states. Sales and Purchases previews still need live adapters. |
+
+## Inventory web integration gaps
+
+| Status | ID | Work |
+| --- | --- | --- |
+| [ ] | INVENTORY-WEB-01 | **Item form and search.** The existing Items layout and fields are the UI contract. The item API needs SKU/item code, categories, product/service distinction, images, descriptions, alternate units, barcode settings and custom fields. Keep unsupported controls visible while adapting the API. The live screen searches name/HSN and edits supported catalog fields. |
+| [ ] | INVENTORY-WEB-02 | **Stock and reports.** Batch, expiry, serial/IMEI, stock valuation, party-wise reports, bulk actions and warehouse-wide item lists need matching APIs. The Items editor exposes mutually exclusive batching and serialisation drafts with spreadsheet paste and keyboard scanner entry. Tracked item saves are blocked until API support is available. Opening stock is a separate API call. The transfer API accepts multiple lines while this screen submits one item. Godown address is free text. |
+| [ ] | INVENTORY-WEB-03 | **Item mutation safeguards.** Item PATCH has optimistic version checks but no replay key. Item DELETE has no base version. Item CRUD is authenticated and tenant-scoped, but lacks the owner guard used by inventory stock and godown writes. Web restricts its write controls to the owner. Align backend policy and replay before broader rollout. |

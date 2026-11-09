@@ -6,7 +6,7 @@ import { sessionResponseSchema, type SessionResponse, type LoginInput, type Regi
 export function createSessionController(options: {
   baseUrl: string;
   read: () => SessionResponse | null;
-  write: (session: SessionResponse | null) => void;
+  write: (session: SessionResponse | null, reason?: 'expired') => void;
   exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
   fetch?: typeof fetch;
   platform?: DeviceInput['platform'];
@@ -25,7 +25,7 @@ export function createSessionController(options: {
       const current = options.read();
       if (current) save({ ...current, accessToken, refreshToken });
     },
-    clearTokens: async () => options.write(null),
+    clearTokens: async () => options.write(null, 'expired'),
   };
   const client = createApiClient({ baseUrl: options.baseUrl, tokens, ...(options.fetch ? { fetch: options.fetch } : {}),
     beforeRefresh: async () => { const current = options.read(); if (current) await options.rotation?.begin(current); },
@@ -38,7 +38,7 @@ export function createSessionController(options: {
       return await operation();
     }
     catch (error) {
-      if (error instanceof ApiError && error.status === 401) options.write(null);
+      if (error instanceof ApiError && error.status === 401 && options.read()) options.write(null, 'expired');
       throw error;
     }
   });

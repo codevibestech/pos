@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import type { ActionResult } from '../types.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { useRef, useState } from 'react'
@@ -18,7 +19,7 @@ export default function DeleteBusinessDialog({ businessName, onClose, onDelete, 
         <p className="delete-business-name">Business : {businessName}</p>
         <label className="delete-business-agreement"><input type="checkbox" checked={agreed} onChange={(event) => { setAgreed(event.target.checked); setConfirmed(false) }} />I hereby agree to delete my business</label>
         {confirmed && <p role="status" className="delete-business-status">{preview ? 'Preview only. Your business has not been deleted.' : 'Business deleted.'}</p>}
-        <button className="delete-business-confirm" type="button" disabled={!agreed || confirmed || action.pending} onClick={() => { if (agreed) void action.run(async () => { if (await onDelete() === false) return false; setConfirmed(true); return true }, intent.current) }}><Skull size={20} aria-hidden="true" />Delete business</button>
+        <PendingButton pending={action.pending} className="delete-business-confirm" type="button" disabled={!agreed || confirmed || action.pending} onClick={() => { if (agreed) void action.run(async () => { if (await onDelete() === false) return false; setConfirmed(true); return true }, intent.current) }}><Skull size={20} aria-hidden="true" />Delete business</PendingButton>
       </div>
     </div>
   </Modal>

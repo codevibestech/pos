@@ -32,7 +32,7 @@ export function PasswordField({
 
   return (
     <div>
-      <label htmlFor={id} className={authFieldLabelClass}>
+      <label htmlFor={id} className={authFieldLabelClass + " outlined-field-caption"}>
         {label}
       </label>
       <div className="relative">

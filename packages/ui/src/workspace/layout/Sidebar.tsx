@@ -8,6 +8,7 @@ export interface SidebarProps {
     onSelect: (id: string) => void
   }
   canCreateInvoice?: boolean
+  availableCreatePaths?: readonly string[]
   pathname: string
   onNavigate: (path: string) => void
   onLogout: () => void
@@ -42,7 +43,7 @@ function ProfileBlock({ currentUser, businessLabel, businessSelection }: Pick<Si
   )
 }
 
-export function MainSidebar({ currentUser, businessLabel, businessSelection, canCreateInvoice = true, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
+export function MainSidebar({ currentUser, businessLabel, businessSelection, canCreateInvoice = true, availableCreatePaths, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
   const navRef = useRef<HTMLDivElement>(null)
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [showScrollHint, setShowScrollHint] = useState(true)
@@ -90,8 +91,8 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
           <button
             type="button"
             onClick={() => setCreateMenuOpen((open) => !open)}
-            aria-label="More invoice types"
-            disabled={!canCreateInvoice}
+            aria-label="More create actions"
+            aria-expanded={createMenuOpen}
             className="flex cursor-pointer items-center justify-center rounded-r-[10px] border-l border-white/25 px-3 text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ChevronDown className={`size-3.5 transition-transform ${createMenuOpen ? 'rotate-180' : ''}`} />
@@ -114,7 +115,8 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
                       key={item.path}
                       type="button"
                       onClick={() => goToCreate(item)}
-                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] font-medium text-primary-deep transition hover:bg-primary-tint focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
+                      disabled={availableCreatePaths !== undefined && !availableCreatePaths.includes(item.path)}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 disabled:cursor-not-allowed disabled:opacity-50 text-left text-[13px] font-medium text-primary-deep transition hover:bg-primary-tint focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       <Icon className="size-4 shrink-0 text-ink-faint" />
                       {item.label}

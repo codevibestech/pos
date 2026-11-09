@@ -1,17 +1,19 @@
+import { PendingButton } from './AsyncState.tsx';
 import type { ReactNode } from "react";
 import { Modal } from "./Modal.tsx";
 
-export function ConfirmationDialog({ title, description, icon, confirmLabel, onClose, onConfirm }: {
+export function ConfirmationDialog({ title, description, icon, confirmLabel, pending = false, onClose, onConfirm }: {
   title: string;
   description: string;
   icon?: ReactNode;
   confirmLabel: string;
+  pending?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
   return <Modal title={title} onClose={onClose} className="confirmation-dialog">
     {icon && <div className="confirmation-dialog-icon" aria-hidden="true">{icon}</div>}
     <p>{description}</p>
-    <div className="confirmation-dialog-actions"><button type="button" onClick={onClose}>Cancel</button><button type="button" onClick={onConfirm}>{confirmLabel}</button></div>
+    <div className="confirmation-dialog-actions"><button type="button" disabled={pending} onClick={onClose}>Cancel</button><PendingButton type="button" pending={pending} onClick={onConfirm}>{confirmLabel}</PendingButton></div>
   </Modal>;
 }

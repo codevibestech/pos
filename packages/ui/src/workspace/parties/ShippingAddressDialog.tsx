@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import { useMemo, useRef, useState } from 'react'
 import { shippingAddressDraftSchema, type PartyAddressDraft, type ShippingAddressDraft } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
@@ -33,7 +34,7 @@ export function ShippingAddressDialog({ billing, initial, onSave, onClose }: {
         <label className="party-shipping-same party-form-wide"><input type="checkbox" checked={same} onChange={(event) => { setSame(event.target.checked) }} />Same as Billing Address</label>
         <PartyAddressFields shipping disabled={same} prefix="shipping" value={same ? billing : draft} onChange={(address) => { setSame(false); setDraft({ ...draft, ...address }) }} errors={errors} />
       </div>
-      <footer className="party-dialog-footer"><button type="button" onClick={close}>Cancel</button><button type="submit" className="party-dialog-save" disabled={action.pending}>Save</button></footer>
+      <footer className="party-dialog-footer"><button type="button" onClick={close}>Cancel</button><PendingButton pending={action.pending} type="submit" className="party-dialog-save" disabled={action.pending}>Save</PendingButton></footer>
     </form>
   </Modal>{guard.confirmation}</UnsavedDraftScope>
 }
