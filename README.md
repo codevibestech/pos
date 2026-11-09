@@ -532,6 +532,10 @@ pnpm check:shared                      # shared-code guard
 pnpm turbo run typecheck test          # what CI runs
 ```
 
+Use `pnpm format <file-or-glob>` to format code and
+`pnpm format:check <file-or-glob>` to verify formatting. Both use the root
+Prettier configuration. Use `.` as the target for a repository-wide run.
+
 CI filters too — `--filter=...[origin/main]` builds only what the PR touched,
 so a web change never triggers a mobile build.
 

@@ -1,5 +1,46 @@
-import { index, integer, pgTable, smallint, text, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import type {
+  ItemAlternativeUnit,
+  ItemCustomFields,
+  ItemImage,
+  ItemSalesDiscount,
+  ItemTracking,
+  itemTypeSchema,
+} from "@pos/contracts";
+import {
+  boolean,
+  check,
+  foreignKey,
+  unique,
+  uniqueIndex,
+  uuid,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { businessId, createdAt, deletedAt, id, paise, qtyMilli, updatedAt } from "./_shared.ts";
+
+export const itemCategories = pgTable(
+  "item_categories",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: varchar("name", { length: 120 }).notNull(),
+    version: integer("version").default(1).notNull(),
+    archivedAt: deletedAt(),
+  },
+  (table) => [
+    unique("item_categories_business_id_id_key").on(table.businessId, table.id),
+    uniqueIndex("item_categories_active_name_idx")
+      .on(table.businessId, sql`lower(${table.name})`)
+      .where(sql`${table.archivedAt} is null`),
+  ],
+);
 
 export const items = pgTable(
   "items",
@@ -7,6 +48,19 @@ export const items = pgTable(
     id: id(),
     businessId: businessId(),
     name: text("name").notNull(),
+    type: varchar("type", { length: 7 })
+      .$type<z.infer<typeof itemTypeSchema>>()
+      .default("product")
+      .notNull(),
+    alternativeUnit: jsonb("alternative_unit").$type<ItemAlternativeUnit>(),
+    salesDiscount: jsonb("sales_discount").$type<ItemSalesDiscount>(),
+    tracking: jsonb("tracking").$type<ItemTracking>().default({ mode: "none" }).notNull(),
+    customFields: jsonb("custom_fields").$type<ItemCustomFields>().default([]).notNull(),
+    image: jsonb("image").$type<ItemImage>(),
+    categoryId: uuid("category_id"),
+    sku: varchar("sku", { length: 100 }),
+    description: text("description"),
+    showInOnlineStore: boolean("show_in_online_store").default(false).notNull(),
     /** HSN/SAC code for GST reporting. */
     hsn: varchar("hsn", { length: 8 }),
     unit: varchar("unit", { length: 16 }).default("PCS").notNull(),
@@ -23,5 +77,17 @@ export const items = pgTable(
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("items_business_idx").on(t.businessId)],
+  (t) => [
+    index("items_business_idx").on(t.businessId),
+    index("items_category_idx").on(t.businessId, t.categoryId),
+    foreignKey({
+      name: "items_category_fk",
+      columns: [t.businessId, t.categoryId],
+      foreignColumns: [itemCategories.businessId, itemCategories.id],
+    }),
+    uniqueIndex("items_active_sku_idx")
+      .on(t.businessId, sql`lower(${t.sku})`)
+      .where(sql`${t.deletedAt} is null and ${t.sku} is not null`),
+    check("items_type_valid", sql`${t.type} in ('product', 'service')`),
+  ],
 );

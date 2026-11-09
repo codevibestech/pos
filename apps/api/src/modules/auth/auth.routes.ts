@@ -1,10 +1,7 @@
-import { apiRoutes } from "@pos/contracts";
-import { Router } from "express";
-
-import { authenticateAccount } from "../../http/auth.ts";
-import { requireAccount } from "../../http/context.ts";
-import { validateBody } from "../../http/validate.ts";
 import {
+  emptyQuerySchema,
+  patchAccountProfileSchema,
+  apiRoutes,
   createBusinessSchema,
   refreshSchema,
   requestOtpSchema,
@@ -13,16 +10,31 @@ import {
   loginSchema,
   registerSchema,
 } from "@pos/contracts";
+import { Router } from "express";
+
+import { authenticateAccount } from "../../http/auth.ts";
+import { requireAccount } from "../../http/context.ts";
+import { validateBody, validateQuery } from "../../http/validate.ts";
 import * as service from "./auth.service.ts";
+import * as profileService from "./account-profile.service.ts";
 
 /** Unauthenticated. Mounted before the authenticate middleware. */
 export const authRouter: Router = Router();
-authRouter.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
-authRouter.get(apiRoutes.auth.config, (_req, res) => { res.json(service.authConfig()); });
-authRouter.post(apiRoutes.auth.registrationOtp, validateBody(requestOtpSchema), async (req, res) => {
-  await service.requestRegistrationOtp(req.body.phone);
-  res.status(202).json({ sent: true });
+authRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
 });
+authRouter.get(apiRoutes.auth.config, (_req, res) => {
+  res.json(service.authConfig());
+});
+authRouter.post(
+  apiRoutes.auth.registrationOtp,
+  validateBody(requestOtpSchema),
+  async (req, res) => {
+    await service.requestRegistrationOtp(req.body.phone);
+    res.status(202).json({ sent: true });
+  },
+);
 authRouter.post(apiRoutes.auth.register, validateBody(registerSchema), async (req, res) => {
   res.status(201).json(await service.register(req.body));
 });
@@ -45,9 +57,13 @@ authRouter.post(apiRoutes.auth.refresh, validateBody(refreshSchema), async (req,
   res.json(await service.refresh(req.body.refreshToken));
 });
 
-authRouter.post(apiRoutes.auth.switchBusiness, validateBody(switchBusinessSchema), async (req, res) => {
-  res.json(await service.refresh(req.body.refreshToken, req.body.businessId, req.body));
-});
+authRouter.post(
+  apiRoutes.auth.switchBusiness,
+  validateBody(switchBusinessSchema),
+  async (req, res) => {
+    res.json(await service.refresh(req.body.refreshToken, req.body.businessId, req.body));
+  },
+);
 
 authRouter.post(apiRoutes.auth.logout, validateBody(refreshSchema), async (req, res) => {
   await service.logout(req.body.refreshToken);
@@ -59,14 +75,45 @@ authRouter.post(apiRoutes.auth.logout, validateBody(refreshSchema), async (req, 
  * This is the bootstrap that gives them a tenant to work in.
  */
 export const accountRouter: Router = Router();
-accountRouter.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
-
-accountRouter.post(apiRoutes.account.businesses, authenticateAccount, validateBody(createBusinessSchema), async (req, res) => {
-  const business = await service.createBusiness(requireAccount(req).userId, req.body);
-  res.status(201).json({ business });
+accountRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
 });
+
+accountRouter.post(
+  apiRoutes.account.businesses,
+  authenticateAccount,
+  validateBody(createBusinessSchema),
+  async (req, res) => {
+    const business = await service.createBusiness(requireAccount(req).userId, req.body);
+    res.status(201).json({ business });
+  },
+);
 
 accountRouter.get(apiRoutes.account.me, authenticateAccount, (req, res) => {
   const ctx = requireAccount(req);
-  res.json({ userId: ctx.userId, businessId: ctx.businessId, role: ctx.role, deviceId: ctx.deviceId });
+  res.json({
+    userId: ctx.userId,
+    businessId: ctx.businessId,
+    role: ctx.role,
+    deviceId: ctx.deviceId,
+  });
 });
+
+accountRouter.get(
+  apiRoutes.account.profile,
+  authenticateAccount,
+  validateQuery(emptyQuerySchema),
+  async (req, res) => {
+    res.json(await profileService.getAccountProfile(requireAccount(req).userId));
+  },
+);
+accountRouter.patch(
+  apiRoutes.account.profile,
+  authenticateAccount,
+  validateQuery(emptyQuerySchema),
+  validateBody(patchAccountProfileSchema),
+  async (req, res) => {
+    res.json(await profileService.patchAccountProfile(requireAccount(req).userId, req.body));
+  },
+);

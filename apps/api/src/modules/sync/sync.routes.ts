@@ -1,6 +1,5 @@
-import { apiRoutes } from "@pos/contracts";
+import { apiRoutes, pullQuerySchema } from "@pos/contracts";
 import { Router } from "express";
-import { pullQuerySchema } from "@pos/contracts";
 
 import { requireContext } from "../../http/context.ts";
 import { pull } from "./sync.service.ts";

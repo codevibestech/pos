@@ -81,3 +81,93 @@ use `baseVersion`. If the edit response is lost and retry reports a conflict,
 reload the item to confirm the result. The item endpoints have no mutation
 replay contract and the item write routes lack the owner check used by inventory
 writes. See the shared backlog for unsupported preview controls.
+
+## Item catalogue fields
+
+The existing item create, update, and list APIs and `GET /inventory/items`
+support the following fields. Use the shared item contracts and
+`client.items.create` or `client.items.update`.
+
+| Field | Behavior |
+| --- | --- |
+| `type` | `product` or `service`. Existing items and requests that omit it default to `product`. Select the type when creating an item. |
+| `categoryId` | Active category in the current business, or `null` to unassign. |
+| `sku` | Optional user-facing item code. Trimmed and unique among active items in the business, ignoring case. Send `null` to clear. |
+| `description` | Optional text up to 2,000 characters. Send `null` to clear. |
+| `showInOnlineStore` | Saved visibility preference, defaulting to false. Store publishing remains a separate integration. |
+
+Services can appear on sales, purchases, and linked returns, and the normal
+party ledger rules apply. They have no warehouse movements, including on
+cancellation. Opening stock, adjustments, transfers, and low-stock thresholds
+apply to products.
+
+`GET /items/categories` lists active and archived categories for the selected
+business. Owners can create categories with `POST /items/categories`, and
+rename, archive, or restore them with `PATCH /items/categories/{id}`. Writes
+take a `mutationId`, and updates require `baseVersion`. Remove assignments
+from active items before archiving a category.
+
+### Alternative units and sales discounts
+
+Item create and update accept these fields. Item list and inventory reads
+return both fields. On PATCH, omit a field to preserve it or pass `null` to
+clear it. Existing items default to `null`.
+
+| Field | Example | Rules |
+| --- | --- | --- |
+| `alternativeUnit` | `{"unit":"BOX","primaryQtyMilli":12000}` | One BOX contains 12 primary units. Products only. The unit must differ from the primary unit. |
+| `salesDiscount` | `{"kind":"percent","basisPoints":1500}` or `{"kind":"fixed","amountPaise":500}` | Stores a 15% or ₹5 default. A percentage must be between 0 and 100%. |
+
+These catalogue values are available to billing clients when composing
+drafts. The current transaction API still expects primary-unit quantities
+and explicit line discounts. Stock conversion and automatic invoice
+discount defaults are tracked in the shared backlog.
+
+### Batch, serial, custom field, and image setup
+
+Item create and update accept the following fields. Item list and inventory
+reads return them. PATCH uses the current item `baseVersion`.
+
+| Field | Payload |
+| --- | --- |
+| `tracking` | `{"mode":"none"}`, `{"mode":"batch","batches":[...]}`, or `{"mode":"serial","serials":[...]}`. |
+| Batch | `id` (client UUID), `number`, optional `manufacturedOn` and `expiresOn` (calendar dates), and `openingAllocations` containing `godownId` and positive `qtyMilli`. |
+| Serial/IMEI | `id` (client UUID), `number` (up to 25 characters), and `openingGodownId`. Use `main` for Main Godown. |
+| `customFields` | Array of `{id, name, value}` records with client UUIDs and text values. Keep the UUID when renaming a field. |
+| `image` | `{"kind":"placeholder"}` to display the client placeholder or `null` to clear it. |
+
+Omit a field on PATCH to preserve it. Sending tracking or custom fields
+replaces that field in full. Batch and serial numbers are case-insensitively
+unique within an item. The API validates opening godowns against the current
+business. Tracking applies to products. A saved tracked item keeps its mode,
+and an untracked product can enable tracking before its first stock movement.
+
+Item-level opening allocations are draft setup data. Use the batch API below
+to post them. General stock endpoints and vouchers reject tracked items.
+Custom fields are scoped to the item. The image marker requires no upload or
+external storage.
+
+### Live batch inventory
+
+`GET /inventory/batches?itemId=<uuid>` returns batch metadata, the item version,
+and live balances per godown. Use `search` for a case-insensitive batch number
+match and `status` with `active` (default), `expired`, `unexpired`, `archived`
+or `all`. Expiry starts the day after the expiry date in India time.
+
+`POST /inventory/batches` accepts owner-only commands with `itemId`,
+`mutationId` and one of these actions:
+
+| Action | Request fields |
+| --- | --- |
+| `save` | `baseVersion` and the full `batch` setup including its UUID, number, optional dates, sales/purchase prices in paise, independent tax-inclusive flags, opening allocations and their `openingDate`. Reuse the batch UUID to edit it. |
+| `transfer` | `batchId`, `date`, `fromGodownId`, `toGodownId`, `qtyMilli`, and optional `note`. |
+| `archive` | `batchId`, `baseVersion`, `date`, optional `note`, and `writeOffStock: true` if stock remains. |
+
+A save posts opening allocations once. After posting, preserve the opening date
+and allocations in edits. The server sets the creation timestamp. Older
+drafts can have a null timestamp until saved. Null prices represent an unset
+batch price. Transfer and archive dates cannot precede the batch's latest
+movement. An archive with stock appends a write-off for each affected godown.
+Archived metadata and original movements remain available. Batch stock
+movements include `batchId` in history and sync. Retrying the exact command
+with the same mutation ID replays the original result.

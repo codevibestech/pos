@@ -1,4 +1,4 @@
-import type { AdjustStockRequest, CreateGodownRequest, CreateItemRequest, Godown, OpeningStockRequest, PatchGodownRequest, TransferStockRequest, UpdateItemInput, inventoryListResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
+import type { AdjustStockRequest, CreateGodownRequest, CreateItemRequest, Godown, OpeningStockRequest, PatchGodownRequest, TransferStockRequest, UpdateItemRequest, inventoryListResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
 
 export type InventoryCatalog = ReturnType<typeof inventoryListResponseSchema.parse>
 export type InventoryItem = InventoryCatalog['items'][number]
@@ -19,7 +19,7 @@ export interface InventoryIntegration {
   offset: number
   setOffset: (offset: number) => void
   createItem: (input: CreateItemRequest) => Promise<void>
-  updateItem: (id: string, input: UpdateItemInput) => Promise<void>
+  updateItem: (id: string, input: UpdateItemRequest) => Promise<void>
   removeItem: (id: string) => Promise<void>
   createGodown: (input: CreateGodownRequest) => Promise<void>
   patchGodown: (id: string, input: PatchGodownRequest) => Promise<void>

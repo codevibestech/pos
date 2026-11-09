@@ -1,5 +1,17 @@
 import type { Role } from "@pos/contracts";
-import { index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { createdAt, id } from "./_shared.ts";
 
 /**
@@ -25,6 +37,11 @@ export const users = pgTable(
     /** E.164, e.g. +919876543210. The login identity — shopkeepers do not use email. */
     phone: varchar("phone", { length: 20 }).notNull(),
     name: text("name"),
+    email: varchar("email", { length: 254 }),
+    profileVersion: integer("profile_version").default(1).notNull(),
+    profileUpdatedAt: timestamp("profile_updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
     // Existing OTP accounts have no password; signup must not claim them.
     passwordHash: text("password_hash"),
     defaultBusinessId: uuid("default_business_id"),
@@ -32,7 +49,6 @@ export const users = pgTable(
   },
   (t) => [uniqueIndex("users_phone_uq").on(t.phone)],
 );
-
 
 /** Which businesses a user may open, and as what. */
 export const memberships = pgTable(
@@ -114,3 +130,18 @@ export const passwordAttempts = pgTable("password_attempts", {
   attempts: integer("attempts").default(1).notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** Account-scoped replay records. Every query must match the authenticated user. */
+export const accountProfileMutations = pgTable(
+  "account_profile_mutations",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    mutationId: uuid("mutation_id").notNull(),
+    requestHash: text("request_hash").notNull(),
+    response: jsonb("response").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.mutationId] })],
+);
