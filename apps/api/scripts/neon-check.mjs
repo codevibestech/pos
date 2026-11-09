@@ -11,7 +11,7 @@ try {
   // not pg_stat_ssl for an internal proxy-to-compute connection.
   assert.equal(client.connection.stream.encrypted, true);
   assert.equal(client.connection.stream.authorized, true);
-  const tenantTables = ['businesses','devices','parties','party_definitions','party_opening_entries','items','invoices','invoice_lines','stock_movements','ledger_entries','sync_log','sync_counters','applied_mutations','business_invoice_settings','bank_accounts','bank_opening_entries','user_invitations','user_activities','posted_transactions','transaction_cancellations','payment_allocations'];
+  const tenantTables = ['businesses','devices','parties','party_definitions','party_opening_entries','items','invoices','invoice_lines','stock_movements','godowns','ledger_entries','sync_log','sync_counters','applied_mutations','business_invoice_settings','bank_accounts','bank_opening_entries','user_invitations','user_activities','posted_transactions','transaction_cancellations','payment_allocations'];
   const { rows } = await client.query('SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace=\'public\'::regnamespace AND relname=ANY($1::text[])', [tenantTables]);
   assert.equal(rows.length, tenantTables.length);
   assert.ok(rows.every(row => row.relrowsecurity && row.relforcerowsecurity));

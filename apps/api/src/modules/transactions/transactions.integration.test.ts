@@ -70,6 +70,70 @@ test('Transactions, returns, payments and derived balances over HTTP', { skip: !
     await assert.rejects(client().transactions.list(), status(401));
     await assert.rejects(root.transactions.list(), status(403));
   });
+  await t.test('warehouse transfers preserve total stock, isolate tenants and replay once', async () => {
+    const legacyItem = (await owner.items.create({ id: uuidv7(), name: 'Legacy inventory item' })).item;
+    const secondItem = (await owner.items.create({ id: uuidv7(), name: 'Bulk transfer item' })).item;
+    const date = '2026-05-01';
+    await withTenant(a, tx => tx.insert(stockMovements).values({
+      id: uuidv7(), businessId: a, itemId: legacyItem.id, qtyMilli: 2000, reason: 'purchase',
+    }));
+    assert.deepEqual((await owner.inventory.balances({ itemId: legacyItem.id })).balances,
+      [{ godownId: 'main', qtyMilli: 2000 }]);
+
+    const creation = { mutationId: uuidv7(), name: 'Test warehouse' };
+    const { godown } = await owner.inventory.createGodown(creation);
+    assert.deepEqual(await owner.inventory.createGodown(creation), { godown });
+    assert.deepEqual((await outsider.inventory.listGodowns()).godowns.map(row => row.id), ['main']);
+    await assert.rejects(outsider.inventory.patchGodown(godown.id, { mutationId: uuidv7(), baseVersion: 1, archived: true }), status(404));
+    await assert.rejects(owner.inventory.createGodown({ mutationId: uuidv7(), name: 'test WAREHOUSE' }), status(409));
+
+    const opening = { mutationId: uuidv7(), itemId: secondItem.id, godownId: 'main', date, qtyMilli: 4000 };
+    const opened = await owner.inventory.openingStock(opening);
+    assert.deepEqual(await owner.inventory.openingStock(opening), opened);
+    await assert.rejects(owner.inventory.openingStock({ ...opening, mutationId: uuidv7() }), status(409));
+    const transfer = {
+      mutationId: uuidv7(), date, fromGodownId: 'main', toGodownId: godown.id,
+      lines: [{ itemId: legacyItem.id, qtyMilli: 2500 }, { itemId: secondItem.id, qtyMilli: 1000 }],
+    };
+    const results = await Promise.all([owner.inventory.transfer(transfer), owner.inventory.transfer(transfer)]);
+    assert.deepEqual(results[0], results[1]);
+    assert.equal(results[0]!.movements.length, 4);
+    assert.deepEqual(await owner.inventory.balances({ itemId: legacyItem.id }), {
+      itemId: legacyItem.id, totalQtyMilli: 2000,
+      balances: [{ godownId: 'main', qtyMilli: -500 }, { godownId: godown.id, qtyMilli: 2500 }],
+    });
+    await assert.rejects(owner.inventory.transfer({ ...transfer, lines: [transfer.lines[0]!] }), status(409));
+    await assert.rejects(owner.inventory.transfer({
+      ...transfer, mutationId: uuidv7(), lines: [...transfer.lines, { itemId: uuidv7(), qtyMilli: 1000 }],
+    }), status(404));
+    assert.equal((await owner.inventory.balances({ itemId: secondItem.id, godownId: godown.id })).totalQtyMilli, 1000);
+    await assert.rejects(owner.inventory.patchGodown(godown.id, { mutationId: uuidv7(), baseVersion: 1, archived: true }), status(409));
+    await assert.rejects(owner.items.update(legacyItem.id, { baseVersion: legacyItem.version, unit: 'KG' }), status(409));
+    await assert.rejects(owner.items.remove(legacyItem.id), status(409));
+
+    for (const line of transfer.lines) await owner.inventory.adjustStock({
+      mutationId: uuidv7(), date, itemId: line.itemId, godownId: godown.id, qtyMilli: -line.qtyMilli,
+    });
+    const archived = await owner.inventory.patchGodown(godown.id, { mutationId: uuidv7(), baseVersion: 1, archived: true });
+    assert.equal(archived.godown.archived, true);
+    await assert.rejects(owner.inventory.transfer({ ...transfer, mutationId: uuidv7() }), status(409));
+    const history = await owner.inventory.history({ itemId: legacyItem.id, godownId: godown.id, limit: 1 });
+    assert.equal(history.movements[0]?.reason, 'adjustment');
+    assert.equal(history.nextOffset, 1);
+    const next = await owner.inventory.history({ itemId: legacyItem.id, godownId: godown.id, limit: 1, offset: 1 });
+    assert.equal(next.movements[0]?.reason, 'transfer');
+    assert.equal(next.nextOffset, null);
+
+    const feed = await owner.sync.pull(0);
+    const transferEvents = feed.changes.filter(change => change.entity === 'stock-movement' &&
+      results[0]!.movements.some(move => move.id === change.entityId));
+    assert.equal(transferEvents.length, 4);
+    const spec = await fetch(baseUrl + '/openapi.json').then(r => r.json()) as { paths: Record<string, Record<string, unknown>> };
+    for (const [path, method] of [
+      ['godowns', 'get'], ['godowns', 'post'], ['godowns/{id}', 'patch'], ['balances', 'get'],
+      ['movements', 'get'], ['opening-stock', 'post'], ['adjustments', 'post'], ['transfers', 'post'],
+    ]) assert.ok(spec.paths['/inventory/' + path]?.[method!], path);
+  });
   await t.test('opening facts count once, including dates and later addition to legacy parties', async () => {
     const p = await contact(1000);
     assert.equal((await owner.parties.balance(p.id)).balancePaise, 1000);

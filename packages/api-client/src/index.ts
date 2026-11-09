@@ -1,3 +1,10 @@
+import {
+  adjustStockSchema, createGodownSchema, godownPath, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
+  stockWriteResponseSchema, transferStockSchema,
+  type AdjustStockRequest, type CreateGodownRequest, type OpeningStockRequest, type PatchGodownRequest,
+  type StockBalanceQuery, type StockHistoryQuery, type TransferStockRequest,
+} from "@pos/contracts";
 import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema, type FinancialReportQuery } from '@pos/contracts';
 import {
   allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
@@ -206,6 +213,16 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       accept: (id: string, input: AcceptUserInvitationInput) => jsonRequest(acceptInvitationPath(id), "POST", acceptUserInvitationSchema.parse(input), acceptUserInvitationResponseSchema),
       activities: (input: UserActivitiesQuery = {}) => api(userManagementPath("activities") + queryString(userActivitiesQuerySchema.parse(input)), { responseSchema: userActivitiesResponseSchema }),
       activityStats: (input: UserActivityFilters = {}) => api(userManagementPath("activityStats") + queryString(userActivityFiltersSchema.parse(input)), { responseSchema: userActivityStatsResponseSchema }),
+    },
+    inventory: {
+      listGodowns: () => api(apiPath(apiRoutes.inventory, "godowns"), { responseSchema: godownsResponseSchema }),
+      createGodown: (input: CreateGodownRequest) => jsonRequest(apiPath(apiRoutes.inventory, "godowns"), "POST", createGodownSchema.parse(input), godownResponseSchema),
+      patchGodown: (id: string, input: PatchGodownRequest) => jsonRequest(godownPath(id), "PATCH", patchGodownSchema.parse(input), godownResponseSchema),
+      balances: (input: StockBalanceQuery) => api(apiPath(apiRoutes.inventory, "balances") + queryString(stockBalanceQuerySchema.parse(input)), { responseSchema: stockBalanceResponseSchema }),
+      history: (input: StockHistoryQuery) => api(apiPath(apiRoutes.inventory, "history") + queryString(stockHistoryQuerySchema.parse(input)), { responseSchema: stockHistoryResponseSchema }),
+      openingStock: (input: OpeningStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "opening"), "POST", openingStockSchema.parse(input), stockWriteResponseSchema),
+      adjustStock: (input: AdjustStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "adjustment"), "POST", adjustStockSchema.parse(input), stockWriteResponseSchema),
+      transfer: (input: TransferStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "transfer"), "POST", transferStockSchema.parse(input), stockWriteResponseSchema),
     },
     items: {
       list: () => api(apiPath(apiRoutes.items, "collection"), { responseSchema: itemsResponseSchema }),

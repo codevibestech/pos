@@ -1,3 +1,8 @@
+import {
+  adjustStockSchema, createGodownSchema, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
+  stockWriteResponseSchema, transferStockSchema,
+} from "@pos/contracts";
 import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema } from '@pos/contracts';
 import {
   allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
@@ -519,6 +524,37 @@ registry.registerPath({
   },
 });
 
+const inventoryReads = [
+  ["godowns", "List main, active and archived godowns", undefined, godownsResponseSchema],
+  ["balances", "Read item stock by godown", stockBalanceQuerySchema, stockBalanceResponseSchema],
+  ["history", "Read paginated item stock movements", stockHistoryQuerySchema, stockHistoryResponseSchema],
+] as const;
+for (const [key, summary, query, response] of inventoryReads) {
+  registry.registerPath({
+    method: "get", path: openApiPath(apiRoutes.inventory, key), summary,
+    tags: ["inventory"], security: secured,
+    ...(query ? { request: { query } } : {}),
+    responses: { 200: { description: "Inventory data", content: json(response) }, ...failures },
+  });
+}
+
+const inventoryWrites = [
+  ["godowns", "post", "Create an additional godown", createGodownSchema, godownResponseSchema],
+  ["godown", "patch", "Update, archive or restore a godown", patchGodownSchema, godownResponseSchema],
+  ["opening", "post", "Record opening stock at a godown", openingStockSchema, stockWriteResponseSchema],
+  ["adjustment", "post", "Record a signed stock adjustment", adjustStockSchema, stockWriteResponseSchema],
+  ["transfer", "post", "Transfer stock between godowns atomically", transferStockSchema, stockWriteResponseSchema],
+] as const;
+for (const [key, method, summary, body, response] of inventoryWrites) {
+  registry.registerPath({
+    method, path: openApiPath(apiRoutes.inventory, key), summary,
+    description: "Requires current business owner membership. Retry with the same mutation ID and request.",
+    tags: ["inventory"], security: secured,
+    request: { body: { required: true, content: json(body) }, ...(key === "godown" ? { params: z.object({ id: uuidSchema }) } : {}) },
+    responses: { [method === "patch" ? 200 : 201]: { description: "Saved", content: json(response) }, ...failures },
+  });
+}
+
 export function buildOpenApiDocument() {
   return new OpenApiGeneratorV3(registry.definitions).generateDocument({
     openapi: "3.0.3",
@@ -549,6 +585,7 @@ export function buildOpenApiDocument() {
       { name: "bank-accounts", description: "Bank metadata, immutable opening entries and static UPI QR." },
       { name: "manage-users", description: "Business memberships, manual invitations and immutable management activity. Granular permissions deferred." },
       { name: "items", description: "Product catalogue." },
+      { name: "inventory", description: "Godowns, stock balances and movements." },
       { name: "sync", description: "Offline change feed." },
       { name: "ops", description: "Health." },
     ],

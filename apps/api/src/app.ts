@@ -7,6 +7,7 @@ import { env } from "./env.ts";
 import { errorHandler, notFoundHandler } from "./http/errors.ts";
 import { buildOpenApiDocument } from "./http/openapi.ts";
 import { accountRouter, authRouter } from "./modules/auth/auth.routes.ts";
+import { inventoryRouter } from "./modules/inventory/inventory.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
 import { businessesRouter } from "./modules/businesses/businesses.routes.ts";
@@ -70,6 +71,7 @@ export function createApp(): Express {
   // Everything below requires a verified token carrying a businessId.
   app.use(authenticate);
   app.use(apiRoutes.items.base, itemsRouter);
+  app.use(apiRoutes.inventory.base, inventoryRouter);
   app.use(apiRoutes.sync.base, syncRouter);
 
   app.use(notFoundHandler);

@@ -9,3 +9,4 @@ export * from "./invoice-settings.ts";
 export * from "./bank-accounts.ts";
 export * from "./manage-users.ts";
 export * from './transactions.ts';
+export * from "./godowns.ts";

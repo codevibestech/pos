@@ -112,7 +112,7 @@ async function persist(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
       const [saved] = await tx.insert(invoiceLines).values({ ...line, businessId: ctx.businessId, invoiceId: value.id, lineNo: index + 1 })
         .onConflictDoNothing({ target: invoiceLines.id }).returning({ id: invoiceLines.id });
       if (!saved) throw conflict('Invoice line ID is unavailable');
-      await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: transactionDirections[value.kind].stock * line.qtyMilli, reason: value.kind, refId: value.id });
+      await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: transactionDirections[value.kind].stock * line.qtyMilli, reason: value.kind, refId: value.id, effectiveDate: value.date });
     }
   }
   await tx.insert(ledgerEntries).values({ id: uuidv7(), businessId: ctx.businessId, partyId: value.partyId, amountPaise: value.balanceEffectPaise, kind: value.kind, refId: value.id, note: value.note });
@@ -260,7 +260,7 @@ export function cancelTransaction(ctx: RequestContext, id: string, input: Cancel
       .onConflictDoNothing({ target: transactionCancellations.id }).returning({ id: transactionCancellations.id });
     if (!saved) throw conflict('Cancellation ID is unavailable');
     await tx.insert(ledgerEntries).values({ id: uuidv7(), businessId: ctx.businessId, partyId: source.partyId, amountPaise: -source.balanceEffectPaise, kind: 'reversal', refId: request.id, note: request.reason });
-    for (const line of source.lines) await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: -transactionDirections[source.kind].stock * line.qtyMilli, reason: 'reversal', refId: request.id });
+    for (const line of source.lines) await tx.insert(stockMovements).values({ id: uuidv7(), businessId: ctx.businessId, itemId: line.itemId, qtyMilli: -transactionDirections[source.kind].stock * line.qtyMilli, reason: 'reversal', refId: request.id, effectiveDate: request.date });
     await readPartyBalance(tx, ctx.businessId, source.partyId, '9999-12-31');
     return { response: await response(tx, ctx, source), events: [event(request.id, { ...request, transactionId: id }, 'transaction-cancellation')] };
   });

@@ -1,6 +1,8 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { appendSyncLog } from "../../db/sync.ts";
+import { lockManagedBusiness } from "../../db/queries/manage-users.ts";
+import { stockMovements } from "../../db/schema/ledger.ts";
 import { items } from "../../db/schema/items.ts";
 import { withTenant } from "../../db/tenant.ts";
 import { conflict, notFound } from "../../http/errors.ts";
@@ -53,12 +55,19 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
   const { baseVersion, priceIsInclusive, ...rest } = input;
 
   return withTenant(ctx.businessId, async (tx) => {
+    await lockManagedBusiness(tx, ctx.businessId);
     const [current] = await tx.select().from(items).where(eq(items.id, itemId));
     if (!current || current.deletedAt) throw notFound("Item not found");
 
     // Someone edited this since the client last read it. Do not merge silently.
     if (current.version !== baseVersion) {
       throw conflict(`Item changed on the server (version ${current.version})`);
+    }
+
+    if (rest.unit !== undefined && rest.unit !== current.unit) {
+      const [movement] = await tx.select({ id: stockMovements.id }).from(stockMovements)
+        .where(eq(stockMovements.itemId, itemId)).limit(1);
+      if (movement) throw conflict("Primary unit cannot change after stock activity");
     }
 
     const [row] = await tx
@@ -91,6 +100,11 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
 /** Soft delete. The row stays: invoices reference it, and sync needs a tombstone. */
 export function deleteItem(ctx: RequestContext, itemId: string) {
   return withTenant(ctx.businessId, async (tx) => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    const [stock] = await tx.select({ godownId: stockMovements.godownId }).from(stockMovements)
+      .where(eq(stockMovements.itemId, itemId)).groupBy(stockMovements.godownId)
+      .having(sql`sum(${stockMovements.qtyMilli}) <> 0`).limit(1);
+    if (stock) throw conflict("Reconcile stock at every godown before deleting this item");
     const [row] = await tx
       .update(items)
       .set({ deletedAt: new Date(), version: sql`${items.version} + 1` })
