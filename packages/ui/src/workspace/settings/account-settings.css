@@ -16,7 +16,7 @@
 .account-section-heading { padding: 12px 16px; border-block: 1px solid var(--color-border-strong); background: var(--color-surface-alt); font-size: 13px; font-weight: 400; }
 .account-general-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 5vw, 110px); padding: 36px 22px 22px; }
 .account-general-fields label { font-size: 10px; color: #898d91; }
-.account-general-fields label > span { color: var(--color-danger); }
+.account-general-fields label > span:not(.outlined-field-caption), .account-general-fields .outlined-field-caption > span { color: var(--color-danger); }
 .account-general-fields input, .account-referral input { display: block; width: 100%; min-width: 0; height: 39px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 8px 12px; font-size: 12px; color: var(--color-ink-body); }
 .account-general-fields input:disabled { background: var(--color-bg); color: var(--color-ink-faint); }
 .account-referral { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 17px 24px; }

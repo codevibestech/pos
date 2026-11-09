@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createPartySave } from '@pos/api-client'
+import { ApiError, createPartySave } from '@pos/api-client'
 import { partiesQuerySchema, type PartyProfile, type PartyDefinition, type PartyPreviewDraft, type PartySettingsPreview } from '@pos/contracts'
 import { partyForm, partyFormInput, partyFormBank, toast, type PartyRow, type PartyIntegration } from '@pos/ui'
 import { PARTIES_PATH } from '../config'
@@ -56,7 +56,12 @@ export function usePartiesAdapter() {
     return { ...row(profile), version: profile.version, details: draft }
   })
   const detailId = enabled ? location.pathname.slice(PARTIES_PATH.length + 1) : ''
-  const selected = useQuery({ queryKey: [...prefix, 'detail', detailId, metadata.dataUpdatedAt], enabled: enabled && !!metadata.data && !!detailId && detailId !== 'new', retry: false, queryFn: () => loadEditor(detailId) })
+  const selected = useQuery({
+    queryKey: [...prefix, 'detail', detailId, metadata.dataUpdatedAt],
+    enabled: enabled && !!metadata.data && !!detailId && detailId !== 'new', retry: false,
+    placeholderData: (party, previous) => previous?.queryKey[1] === scope && party?.id === detailId ? party : undefined,
+    queryFn: () => loadEditor(detailId),
+  })
   const refresh = async () => { await cache.invalidateQueries({ queryKey: prefix }) }
   const requireOwner = () => { if (!canWrite) throw new Error('Only the current business owner can make this change.') }
   const operations = useRef(new Map<string, { scope: string; run: () => Promise<unknown> }>())
@@ -82,11 +87,19 @@ export function usePartiesAdapter() {
     })
   })
   const integration: PartyIntegration = {
-    scope, canWrite, loading: listing.isPending || metadata.isPending,
-    error: !parsed.success ? 'Invalid party filters. Clear the URL filters and retry.' : (listing.error ?? metadata.error)?.message ?? '',
+    scope, canWrite, loading: parsed.success && (listing.isFetching || metadata.isFetching) && (!listing.data || !metadata.data),
+    refreshing: Boolean(listing.data && metadata.data && (listing.isFetching || metadata.isFetching)),
+    error: !parsed.success ? 'Invalid party filters. Clear the URL filters and retry.'
+      : listing.error || metadata.error || listing.isPaused || metadata.isPaused ? 'Could not load parties.' : '',
     retry: () => { void refresh() }, total: listing.data?.totalCount ?? 0, query,
     setQuery: changes => { const next = new URLSearchParams(params); next.set('page','1'); for (const [key,value] of Object.entries(changes)) { if (value === undefined || value === '') next.delete(key); else next.set(key,String(value)) } setParams(next, { replace: true }) },
-    selected: selected.data, selectedLoading: selected.isLoading || metadata.isPending, selectedError: (selected.error ?? metadata.error)?.message ?? '', loadEditor,
+    selected: selected.data,
+    selectedLoading: !selected.data && (selected.isFetching || (!metadata.data && metadata.isFetching)),
+    selectedRefreshing: Boolean(selected.data && (selected.isFetching || metadata.isFetching)),
+    selectedNotFound: selected.error instanceof ApiError && selected.error.status === 404,
+    selectedError: (selected.error ?? metadata.error)?.message ?? '',
+    retrySelected: () => { if (metadata.data) void selected.refetch(); else void metadata.refetch() },
+    loadEditor,
     filterCategory: name => { const next = new URLSearchParams(params); next.set('page','1'); const id = categories.find(row => row.name === name)?.id; if (id) next.set('categoryId',id); else next.delete('categoryId'); setParams(next, {replace:true}) },
     categoryName: categories.find(row => row.id === query.categoryId)?.name ?? 'all',
     save: async (draft, initial, operationId) => {

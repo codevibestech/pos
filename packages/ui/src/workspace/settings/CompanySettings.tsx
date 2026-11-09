@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import { uuidv7 } from 'uuidv7'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
 import type { BusinessProfile, BusinessCatalogs, PatchBusinessInput } from '@pos/contracts'
@@ -24,7 +25,7 @@ import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 function Field({ label, children, error }: { label: string; children: ReactNode; error?: string | undefined }) {
   const errorId=useId()
   const control=isValidElement<Record<string,unknown>>(children)?cloneElement(children,{'aria-invalid':Boolean(error),'aria-describedby':error?errorId:undefined}):children
-  return <label className="business-field"><span>{label}</span>{control}{error && <p id={errorId} className="text-danger" role="alert">{error}</p>}</label>
+  return <label className="business-field"><span className="outlined-field-caption">{label}</span>{control}{error && <p id={errorId} className="text-danger" role="alert">{error}</p>}</label>
 }
 
 export default function CompanySettingsView({integration}:{integration?:{
@@ -131,7 +132,7 @@ export default function CompanySettingsView({integration}:{integration?:{
           <button className="business-support" type="button" disabled={live} title={live?'Support integration is not available yet':undefined} onClick={() => void action.run(preview.support)}><MessageCircle size={17} /> Chat Support</button>
           <button type="button" disabled={live} title="Financial-year closing is not connected" onClick={() => void action.run(preview.closeFinancialYear)}><CalendarDays size={17} /> Close Financial Year</button>
           <button type="button" disabled={!dirty && !imagePending && !detailValue.trim()} onClick={cancelGuard.requestClose}>Cancel</button>
-          <button className="business-save" type="submit" form="business-form" disabled={(!dirty && !detailValue.trim()) || (!live && imagePending) || action.pending || Boolean(integration&&(!profile||!canEdit))}>Save Changes</button>
+          <PendingButton pending={action.pending} className="business-save" type="submit" form="business-form" disabled={(!dirty && !detailValue.trim()) || (!live && imagePending) || action.pending || Boolean(integration&&(!profile||!canEdit))}>Save Changes</PendingButton>
         </div>
       </header>
       {integration&&!profile&&<p role="status" className="px-4 py-2">No business selected. Create a business or select one from the sidebar.</p>}

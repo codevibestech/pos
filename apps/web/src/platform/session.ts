@@ -33,12 +33,12 @@ export const sessionController = createSessionController({
   rotation,
   read: readSession,
   fetch: (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }),
-  write: session => {
+  write: (session, reason) => {
     persistence.write(session);
     if (session === null) {
       try { localStorage.removeItem(rotationKey); } catch { throw new SessionStorageError(); }
     }
-    window.dispatchEvent(new Event(changed));
+    window.dispatchEvent(new CustomEvent(changed, { detail: reason }));
   },
   exclusive: async operation => {
     if (!navigator.locks) return Promise.reject(new Error('This browser needs Web Locks support for safe persistent login. Use a current browser on HTTPS or localhost.'));
@@ -48,7 +48,7 @@ export const sessionController = createSessionController({
 export const observeAuthSession: NonNullable<AuthSessionSource['observe']> = listener => {
   let previous: SessionResponse | null = null;
   try { previous = readSession(); } catch { /* Restore reports a storage failure. */ }
-  const notify = () => {
+  const notify = (event?: Event) => {
     let next: SessionResponse | null;
     try { next = readSession(); }
     catch (failure) {
@@ -58,7 +58,7 @@ export const observeAuthSession: NonNullable<AuthSessionSource['observe']> = lis
     if (JSON.stringify(previous) === JSON.stringify(next)) return;
     const background = !!previous && !!next && previous.businessId === next.businessId;
     previous = next;
-    listener({ signedOut: !next, background });
+    listener({ signedOut: !next, background, expired: !next && event instanceof CustomEvent && event.detail === 'expired' });
   };
   const storage = (event: StorageEvent) => { if (event.key === key || event.key === null) notify(); };
   window.addEventListener(changed, notify);

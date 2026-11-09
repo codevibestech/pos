@@ -4,6 +4,9 @@ import { z } from "zod";
 const rateBp = z.number().int().min(0).max(100_000);
 const paise = z.number().int().min(0);
 
+export const ITEM_SERIAL_MAX_LENGTH = 25;
+export const itemSerialNumberSchema = z.string().trim().min(1).max(ITEM_SERIAL_MAX_LENGTH);
+
 export const createItemSchema = z.object({
   /** Client-generated UUIDv7 — devices create items offline. */
   id: z.string().uuid(),
@@ -39,5 +42,13 @@ export const itemSchema = z.object({
 export const itemResponseSchema = z.object({ item: itemSchema });
 export const itemsResponseSchema = z.object({ items: z.array(itemSchema) });
 export type Item = z.infer<typeof itemSchema>;
+
+export const inventoryListResponseSchema = z.object({
+  items: z.array(itemSchema.extend({
+    stockQtyMilli: z.number().int().safe(),
+    lowStock: z.boolean(),
+  })),
+  lowStockCount: z.number().int().nonnegative(),
+});
 
 export type CreateItemRequest = z.input<typeof createItemSchema>;

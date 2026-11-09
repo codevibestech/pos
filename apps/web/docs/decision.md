@@ -102,6 +102,8 @@ It stays until there is a real name *and* a migration. Do not "tidy" it.
 
 **Decision.** Ref forwarding and focus management are built into the core UI utilities from the
 start, not added per-feature. Global shortcuts are registered in one place. See `rules.md`.
+Shared modals and drawers focus the first visible, editable form field on open.
+Dialogs without an editable field keep the browser's default focus behavior.
 
 **Why.** Counter staff work faster on keys than on a mouse, and a scanner is a keyboard. Components
 that swallow refs cannot be focused programmatically, so retrofitting keyboard support means
@@ -109,6 +111,24 @@ rewriting them.
 
 **Cost.** Every shared input component carries a `forwardRef` and a focus contract. Slower to write
 the first ten components, far cheaper than the alternative.
+
+---
+
+## Loading and feedback across modules
+
+This is a high-priority UI requirement for every module. Use the shared `@pos/ui`
+loading patterns across web and desktop. Keep navigation, tabs, filters and
+keyboard focus stable. Show skeletons shaped like the incoming content in the
+waiting panel. Use a spinner during app and session startup or when the layout is
+unknown. Keep matching cached data visible during background refreshes.
+
+Keep pending, empty, missing-record and failed states separate. Announce pending
+work to assistive technology and use static skeletons for reduced motion. Show
+retry inside the area that failed. Put submit progress inside the initiating button
+and retain the draft and the existing mutation identity for an uncertain outcome.
+
+Before shipping a module, verify direct refresh, slow responses, rapid tab and
+record changes, failed saves and retry, keyboard focus and session expiry.
 
 ---
 

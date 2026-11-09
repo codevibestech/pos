@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import { uuidv7 } from 'uuidv7'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
 import type { NewBusinessInput, ActionResult } from '../types.ts'
@@ -42,8 +43,8 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
       <form onBlurCapture={validation.onBlur} noValidate inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
         <p className="create-business-caption">Have more than 1 business?<br />Easily manage all your businesses in one place</p>
         <fieldset disabled={live && locked} className="create-business-fields">
-        <label className="create-business-field">Business Name <span className="create-business-required">*</span><input name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
-        <label className="create-business-field">Business Type<select name="businessType" aria-invalid={!!validation.errors.businessType} value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{(catalogs?.businessTypes ?? BUSINESS_TYPES).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label className="create-business-field"><span className="outlined-field-caption">Business Name <span className="create-business-required">*</span></span><input name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
+        <label className="create-business-field"><span className="outlined-field-caption">Business Type</span><select name="businessType" aria-invalid={!!validation.errors.businessType} value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{(catalogs?.businessTypes ?? BUSINESS_TYPES).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <SearchSelect name="industry" invalid={!!validation.errors.industry} label="Industry Type" options={catalogs?.industryTypes ?? INDUSTRY_TYPES} value={industry} onChange={(value) => { setIndustry(value); setSaved(false) }} />
         <SearchSelect name="registration" invalid={!!validation.errors.registration} label="Incorporation Type" required options={catalogs?.registrationTypes ?? REGISTRATION_TYPES} value={registration} onChange={(value) => { setRegistration(value); setSaved(false) }} />
         </fieldset>
@@ -52,7 +53,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
         {unavailableReason && <p className="create-business-preview" role="status">{unavailableReason}</p>}
         {saved && <p className="create-business-preview" role="status">{preview ? 'Business details saved for this preview.' : 'Business details saved.'}</p>}
       </form>
-      <footer className="create-business-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><button className="create-business-submit" type="submit" form="create-business-form" disabled={Boolean(unavailableReason) || !name.trim() || !registration || saved || action.pending}>Save</button></footer>
+      <footer className="create-business-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><PendingButton pending={action.pending} className="create-business-submit" type="submit" form="create-business-form" disabled={Boolean(unavailableReason) || !name.trim() || !registration || saved || action.pending}>Save</PendingButton></footer>
     </Modal>{closeGuard.confirmation}</>
   )
 }

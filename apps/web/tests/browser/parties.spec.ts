@@ -148,7 +148,22 @@ test('party list failure is recoverable and never presented as an empty business
     if(failing) await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'unavailable',message:'Party list temporarily unavailable'}})});
     else await route.continue();
   });
-  await page.goto(path);await expect(page.getByRole('alert').filter({hasText:'Party list temporarily unavailable'})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'No parties found',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Create Party',exact:true})).toBeDisabled();
-  failing=false;await page.getByRole('button',{name:'Try again',exact:true}).click();await expect(page.getByRole('heading',{name:'No parties found',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Create Party',exact:true})).toBeEnabled();
+  await page.goto(path);await expect(page.getByRole('alert').filter({hasText:'Could not load parties.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'No parties yet',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Create Party',exact:true})).toBeDisabled();
+  failing=false;await page.getByRole('button',{name:'Try again',exact:true}).click();await expect(page.getByRole('heading',{name:'No parties yet',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Create Party',exact:true})).toBeEnabled();
+});
+
+test('direct party navigation shows a skeleton before a confirmed missing record', async ({ page, request }) => {
+  await setup(page, request);
+  const partyId = crypto.randomUUID();
+  let release = () => {};
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/parties/${partyId}`, async route => { await pending; await route.continue(); });
+  try {
+    await page.goto(`${path}/${partyId}`);
+    await expect(page.locator('.party-detail-main .pos-skeleton').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to parties' })).toBeVisible();
+    await expect(page.getByText('Party not found.', { exact: true })).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.getByRole('alert').filter({ hasText: 'Party not found.' })).toBeVisible();
 });

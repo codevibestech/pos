@@ -1,3 +1,4 @@
+import { PendingButton } from '../../../components/AsyncState.tsx';
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { uuidv7 } from 'uuidv7'
@@ -35,7 +36,7 @@ export function InvoiceBankAccountDialog({ onCreated, onClose }: { onCreated: (i
   }
   const guard = useUnsavedClose({ dirty, onClose, onSave: save, savingDisabled: action.pending })
   const close = () => { if (!action.pending) guard.requestClose() }
-  const input = (key: Exclude<keyof BankAccountPreviewDraft, 'addBankDetails'>, label: string, placeholder: string, required = false, type = 'text') => <label>{label}{required && <span className="invoice-required"> *</span>}<input name={key} type={type} required={required} maxLength={['number', 'confirmNumber'].includes(key) ? 34 : key === 'ifsc' ? 11 : 200} placeholder={placeholder} value={draft[key]} inputMode={['number', 'confirmNumber', 'openingBalance'].includes(key) ? 'decimal' : undefined} aria-invalid={Boolean(validation.errors[key])} aria-describedby={validation.errors[key] ? `invoice-bank-${key}-error` : undefined} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />{validation.errors[key] && <small className="invoice-error" id={`invoice-bank-${key}-error`}>{validation.errors[key]}</small>}</label>
+  const input = (key: Exclude<keyof BankAccountPreviewDraft, 'addBankDetails'>, label: string, placeholder: string, required = false, type = 'text') => <label><span className="outlined-field-caption">{label}{required && <span className="invoice-required"> *</span>}</span><input name={key} type={type} required={required} maxLength={['number', 'confirmNumber'].includes(key) ? 34 : key === 'ifsc' ? 11 : 200} placeholder={placeholder} value={draft[key]} inputMode={['number', 'confirmNumber', 'openingBalance'].includes(key) ? 'decimal' : undefined} aria-invalid={Boolean(validation.errors[key])} aria-describedby={validation.errors[key] ? `invoice-bank-${key}-error` : undefined} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />{validation.errors[key] && <small className="invoice-error" id={`invoice-bank-${key}-error`}>{validation.errors[key]}</small>}</label>
   return createPortal(<UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title="Add Bank Account" className="invoice-payment-dialog" onClose={close}>
     <form ref={formRef} noValidate onBlurCapture={validation.onBlur} inert={action.pending} onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); void save() }}>
       <div className="invoice-payment-dialog-body">
@@ -44,7 +45,7 @@ export function InvoiceBankAccountDialog({ onCreated, onClose }: { onCreated: (i
         <label className="invoice-bank-toggle"><span>Add Bank Details</span><input type="checkbox" role="switch" checked={draft.addBankDetails} onChange={(e) => setDraft({ ...draft, addBankDetails: e.target.checked })} /></label>
         {draft.addBankDetails && <div className="invoice-control-grid">{input('number', 'Bank Account Number', 'ex: 123456789157950', true)}{input('confirmNumber', 'Re-enter Bank Account Number', 'Re-enter account number', true)}{input('holder', "Account Holder's Name", 'ex: Elisa Wolf', true)}{input('ifsc', 'IFSC Code', 'ex: HDFC0000075', true)}{input('bank', 'Bank Name', 'ex: HDFC', true)}{input('branch', 'Branch Name', 'ex: Old Madras', true)}{input('upi', 'UPI ID', 'ex: business@bank')}</div>}
         <p className="invoice-help">Preview account only. Opening balance is retained for this session without posting a ledger entry.</p>
-      </div><footer><button type="button" onClick={close} disabled={action.pending}>Cancel</button><button type="submit" className="invoice-primary" disabled={action.pending}>{action.pending ? 'Saving…' : 'Save'}</button></footer>
+      </div><footer><button type="button" onClick={close} disabled={action.pending}>Cancel</button><PendingButton pending={action.pending} type="submit" className="invoice-primary" disabled={action.pending}>Save</PendingButton></footer>
     </form>
   </Modal>{guard.confirmation}</UnsavedDraftScope>, document.body)
 }

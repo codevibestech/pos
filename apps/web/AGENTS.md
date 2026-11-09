@@ -30,6 +30,24 @@ queries control server loading. Reuse shared schemas/client and the coordinated
 session lock. Do not infer balances from opening entries. Read docs/parties.md
 for supported flows, pending backend decisions and retry limitations.
 
+## Compact workspace UI
+
+Match the density of existing workspace screens such as Parties before adding
+new layouts. Use compact headings, cards, controls, gaps and table rows while
+keeping labels readable and focus indicators visible. On list screens, fit the
+panel to the available viewport and keep the header, summary and filters in
+view. Put vertical scrolling and narrow-screen horizontal overflow inside the
+table region, with a sticky column header. Account for the mobile navigation
+bar when sizing the panel.
+
+## Tooltips and hints
+
+Add tooltips or contextual hints wherever they help users understand an icon-only
+action, shortcut, calculation, filter, disabled state or consequential action,
+even when the task does not explicitly request them. Make essential guidance
+visible inline and associate it with the control for assistive technology.
+Tooltips for interactive controls should also be reachable with keyboard focus.
+
 ## Mandatory input validation
 
 Every existing form changed in a task and every new form must validate its inputs.

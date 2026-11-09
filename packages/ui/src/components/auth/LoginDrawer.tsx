@@ -1,3 +1,4 @@
+import { PendingButton } from '../AsyncState.tsx';
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { QrCode, ShieldCheck, Smartphone } from "lucide-react";
@@ -253,12 +254,12 @@ export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: Lo
             </>
           )}
 
-          <button type="submit" disabled={action.pending} className={primaryButtonClass}>
+          <PendingButton pending={action.pending} type="submit" disabled={action.pending} className={primaryButtonClass}>
             {step === "phone" && "Continue"}
             {step === "password" && "Login"}
             {step === "otp" && "Verify OTP"}
             {step === "set-password" && (creatingAccount ? "Create account" : "Reset & Login")}
-          </button>
+          </PendingButton>
 
           {step === "phone" && (
             <>

@@ -1,4 +1,4 @@
-import { WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
+import { LoadingSpinner, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
 import { Suspense, useMemo } from 'react'
 import { SessionStorageError } from '@pos/api-client'
 
@@ -30,13 +30,14 @@ export default function AppLayout() {
   const invoiceSettingsPage = invoiceCustomize || location.pathname.replace(/\/$/, '') === '/app/settings/invoice'
   const sidebar = {
     canCreateInvoice: false,
+    availableCreatePaths: ['/app/parties/new'],
     businessSelection: {
       selectedId: auth.context?.businessId ?? null,
       options: auth.session?.businesses ?? [],
       pending: businessSwitch.pending,
       onSelect: businessSwitch.select,
     },
-    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname.replace(PARTIES_PATH, '/app/parties'),
+    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname.replace(PARTIES_PATH, '/app/parties').replace('/app/home/items', '/app/items'),
     onNavigate: (path: string) => { void navigate(path.replace(/^\/app\/parties(?=\/|$)/, PARTIES_PATH)) },
     onLogout: logout,
     onCreateInvoice: () => { void navigate('/app/sales/invoices/new') },
@@ -45,8 +46,8 @@ export default function AppLayout() {
     <div className={`web-workspace min-h-dvh bg-bg${invoiceSettingsPage ? ' web-invoice-settings' : ''}${invoiceCustomize ? ' web-invoice-customize' : ''}`}>
       {!invoiceCustomize && <WorkspaceNavigation {...sidebar} settings={location.pathname.startsWith('/app/settings')} />}
       <main className={`min-w-0${invoiceCustomize ? '' : ' lg:ml-64'}`}>
-        <Suspense fallback={<div role="status" className="p-6">Loading page…</div>}>
-          {businessSwitch.pending ? <div role="status" className="p-6">Switching business…</div> : <Outlet />}
+        <Suspense fallback={<LoadingSpinner />}>
+          {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}
         </Suspense>
       </main>
     </div>

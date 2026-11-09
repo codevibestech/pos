@@ -117,10 +117,10 @@
 .party-greeting-card .description-select > div > button { text-align: left; }
 .party-greeting-card .description-select > div > button > svg { flex-shrink: 0; }
 .party-greeting-card fieldset:disabled { opacity: .6; }
-.party-greeting-card input[role=switch] { appearance: none; width: 38px; height: 22px; border-radius: 30px; background: #dcdee1; cursor: pointer; }
-.party-greeting-card input[role=switch]::before { content: ''; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0002; }
-.party-greeting-card input[role=switch]:checked { background: var(--color-primary); }
-.party-greeting-card input[role=switch]:checked::before { transform: translateX(16px); }
+:is(.party-greeting-card, .inventory-item-form) input[role=switch] { appearance: none; width: 38px; height: 22px; border-radius: 30px; background: #dcdee1; cursor: pointer; }
+:is(.party-greeting-card, .inventory-item-form) input[role=switch]::before { content: ''; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0002; }
+:is(.party-greeting-card, .inventory-item-form) input[role=switch]:checked { background: var(--color-primary); }
+:is(.party-greeting-card, .inventory-item-form) input[role=switch]:checked::before { transform: translateX(16px); }
 .party-custom-settings { min-height: 100%; }
 .party-custom-settings h3 { font-size: 15px; font-weight: 600; margin-bottom: 22px; }
 .party-custom-empty { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 390px; text-align: center; gap: 22px; color: var(--color-ink-muted); }

@@ -11,8 +11,8 @@ export function InvoiceAssetSelect({ label, placeholder, value, options, onChang
   const close = useCallback(() => setOpen(false), [])
   const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 240)
   const id = useId()
-  return <div ref={rootRef} className="invoice-asset-select"><label htmlFor={id}>{label}</label><div ref={anchorRef}>
-    <button id={id} ref={buttonRef} type="button" className="invoice-asset-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? `${id}-menu` : undefined} onClick={() => setOpen(!open)} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('button')?.focus()) } }}>{options.find((option) => option.id === value)?.label ?? placeholder}<ChevronDown size={15} /></button>
+  return <div ref={rootRef} className="invoice-asset-select"><label className="outlined-field-caption" htmlFor={id}>{label}</label><div ref={anchorRef}>
+    <button id={id} ref={buttonRef} type="button" className="invoice-asset-trigger" data-has-value={value !== null} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? `${id}-menu` : undefined} onClick={() => setOpen(!open)} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('button')?.focus()) } }}>{options.find((option) => option.id === value)?.label ?? <span className="invoice-asset-placeholder">{placeholder}</span>}<ChevronDown size={15} /></button>
   </div>{open && <div ref={menuRef} popover="manual" id={`${id}-menu`} role="menu" aria-label={`${label} options`} className="invoice-asset-menu" style={{ position: 'fixed', margin: 0, ...position }} onKeyDown={(event) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()

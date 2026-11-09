@@ -45,7 +45,7 @@ export function OtpFields({
     <>
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label htmlFor={phoneId} className="text-xs font-semibold text-ink-muted">
+          <label htmlFor={phoneId} className="text-xs font-semibold text-ink-muted outlined-field-caption">
             Enter your mobile number
           </label>
           {phoneReadOnly && onEditPhone && (
@@ -58,7 +58,7 @@ export function OtpFields({
             </button>
           )}
         </div>
-        <div className="flex items-stretch gap-2">
+        <div className="outlined-phone-control flex items-stretch gap-2">
           <span className="grid shrink-0 place-items-center rounded-[10px] border border-border bg-surface-alt px-3 text-sm font-semibold text-ink-body">
             +91
           </span>
@@ -79,7 +79,7 @@ export function OtpFields({
 
       {phoneReadOnly && (
         <div>
-          <label htmlFor={otpId} className={authFieldLabelClass}>
+          <label htmlFor={otpId} className={authFieldLabelClass + " outlined-field-caption"}>
             Enter OTP
           </label>
           <input

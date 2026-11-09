@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { AccountContext, AuthConfig, SessionContextSnapshot } from '@pos/contracts';
 
 type SessionView =
-  | { status: 'checking' | 'signed-out'; session: null; context: null; error: '' }
+  | { status: 'checking' | 'signed-out' | 'expired'; session: null; context: null; error: '' }
   | { status: 'ready' | 'needs-business'; session: SessionContextSnapshot['session']; context: AccountContext; error: '' }
   | { status: 'unavailable'; session: null; context: null; error: string };
 interface AuthState {
@@ -16,12 +16,13 @@ interface AuthState {
   reload: () => Promise<void>;
 }
 const signedOut: SessionView = { status: 'signed-out', session: null, context: null, error: '' };
+const expired: SessionView = { ...signedOut, status: 'expired' };
 const checking: SessionView = { status: 'checking', session: null, context: null, error: '' };
 const AuthContext = createContext<AuthState | null>(null);
 export interface AuthSessionSource {
   config(): Promise<AuthConfig>;
   restore(): Promise<SessionContextSnapshot | null>;
-  observe?(listener: (change: { signedOut?: boolean; background?: boolean; error?: string }) => void): () => void;
+  observe?(listener: (change: { signedOut?: boolean; expired?: boolean; background?: boolean; error?: string }) => void): () => void;
 }
 
 export function AuthProvider({ children, source, queries }: {
@@ -41,6 +42,7 @@ export function AuthProvider({ children, source, queries }: {
     if (running.current) return running.current;
     if (!background) setView(checking);
     const task = (async () => {
+      let rejected = false;
       do {
         pending.current = false;
         const attempt = revision.current;
@@ -62,11 +64,14 @@ export function AuthProvider({ children, source, queries }: {
           setView(restored ? {
             status: restored.context.businessId ? 'ready' : 'needs-business',
             session: restored.session, context: restored.context, error: '',
-          } : signedOut);
+          } : rejected ? expired : signedOut);
         } catch (failure) {
           if (!mounted.current) return;
+          const unauthorized = failure instanceof Error && 'status' in failure && failure.status === 401;
+          rejected ||= unauthorized;
           if (pending.current || attempt !== revision.current) continue;
-          setView(failure instanceof Error && 'status' in failure && failure.status === 401 ? signedOut : {
+          if (background && !unauthorized) return;
+          setView(unauthorized ? expired : {
             status: 'unavailable', session: null, context: null,
             error: failure instanceof Error ? failure.message : 'Unable to connect. Try again.',
           });
@@ -78,14 +83,14 @@ export function AuthProvider({ children, source, queries }: {
   }, [queries, source]);
   useEffect(() => {
     mounted.current = true;
-    const stop = source.observe?.(({ signedOut: ended, background, error }) => {
+    const stop = source.observe?.(({ signedOut: ended, expired: sessionExpired, background, error }) => {
       revision.current++;
       pending.current = true;
       if (ended || error) {
-        setView(error ? { status: 'unavailable', session: null, context: null, error } : signedOut);
+        if (error || !running.current) setView(error ? { status: 'unavailable', session: null, context: null, error } : sessionExpired ? expired : signedOut);
         scope.current = '';
         void queries?.cancelQueries(); queries?.clear();
-        if (error) return;
+        if (error || !running.current) return;
       }
       void reload(background);
     });

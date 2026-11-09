@@ -38,7 +38,7 @@ export function InvoiceOverviewControls({ draft, change, errors, industry, selec
     </section>
     {groups.map((group) => <section className="invoice-overview-group" key={group.section}><button type="button" className="invoice-overview-summary" aria-expanded={open.has(group.section)} aria-controls={`invoice-overview-${group.section}`} onClick={() => { setOpen((current) => { const next = new Set(current); if (next.has(group.section)) next.delete(group.section); else next.add(group.section); return next }); selectSection(group.section) }}>{group.label}<ChevronDown size={18} /></button>
       {open.has(group.section) && <div className="invoice-overview-group-body" id={`invoice-overview-${group.section}`}>
-        {group.section === 'invoice' && <label>Industry type<input value={industry || 'Set in Business Settings'} readOnly /></label>}
+        {group.section === 'invoice' && <label><span className="outlined-field-caption">Industry type</span><input value={industry || 'Set in Business Settings'} readOnly /></label>}
         {group.section === 'miscellaneous' && <SectionControls draft={draft} section="miscellaneous" change={change} errors={errors} industry={industry} showFields={false} />}
         <FieldControls draft={draft} section={group.section} change={change} errors={errors} basic visibleIds={group.ids} />
       </div>}

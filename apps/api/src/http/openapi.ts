@@ -1,5 +1,5 @@
 import {
-  adjustStockSchema, createGodownSchema, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  inventoryListResponseSchema, adjustStockSchema, createGodownSchema, godownResponseSchema, godownsResponseSchema, openingStockSchema,
   patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
   stockWriteResponseSchema, transferStockSchema,
 } from "@pos/contracts";
@@ -525,6 +525,7 @@ registry.registerPath({
 });
 
 const inventoryReads = [
+  ["catalog", "List inventory items with current stock", undefined, inventoryListResponseSchema],
   ["godowns", "List main, active and archived godowns", undefined, godownsResponseSchema],
   ["balances", "Read item stock by godown", stockBalanceQuerySchema, stockBalanceResponseSchema],
   ["history", "Read paginated item stock movements", stockHistoryQuerySchema, stockHistoryResponseSchema],

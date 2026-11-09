@@ -1,4 +1,4 @@
-.parties-page { position: relative; top: 8px; height: calc(var(--workspace-height, 100dvh) - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-ink-body); font-size: 13px; box-shadow: 0 1px 3px #0000000d; }
+.parties-page, .workspace-list-panel { position: relative; top: 8px; height: calc(var(--workspace-height, 100dvh) - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-ink-body); font-size: 13px; box-shadow: 0 1px 3px #0000000d; }
 .parties-top { flex-shrink: 0; padding: 16px 18px 0; }
 .parties-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .parties-title { display: flex; align-items: center; gap: 10px; }
@@ -64,7 +64,7 @@
 .parties-no-results button { color: var(--color-primary-deep); text-decoration: underline; }
 .parties-page :is(button, input, select, .parties-table-scroll):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 @media (max-width: 1200px) { .parties-header-actions { gap: 8px; } .parties-filters { gap: 10px; } .parties-filters select { width: 190px; } .parties-filter-actions { gap: 10px; } }
-@media (max-width: 1023px) { .parties-page { margin: 0 8px; } }
+@media (max-width: 1023px) { .parties-page, .workspace-list-panel { margin: 0 8px; } }
 @media (max-width: 700px) {
  .parties-top { padding: 12px 12px 0; }
  .parties-header { gap: 12px; }

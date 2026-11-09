@@ -54,7 +54,7 @@ export default function ManageUsersView() {
       setEditingUser(null)
       return true
     }} />}
-    {deletingUser && <ConfirmationDialog title="Are you sure you want to delete this role?" description="Once deleted, user will not be able to access your business" icon={<Trash2 size={56} strokeWidth={1.8} />} confirmLabel="Yes, Delete" onClose={() => { if (!action.pending) setDeletingUser(null) }} onConfirm={() => { void action.run(async () => {
+    {deletingUser && <ConfirmationDialog title="Are you sure you want to delete this role?" description="Once deleted, user will not be able to access your business" icon={<Trash2 size={56} strokeWidth={1.8} />} pending={action.pending} confirmLabel="Yes, Delete" onClose={() => { if (!action.pending) setDeletingUser(null) }} onConfirm={() => { void action.run(async () => {
       if (await businessPreview.deleteUser(deletingUser.id) === false) return false
       setDeletingUser(null)
       return true

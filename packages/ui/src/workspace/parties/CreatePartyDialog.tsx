@@ -1,3 +1,4 @@
+import { PendingButton } from '../../components/AsyncState.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, CreditCard, ExternalLink, Info, Landmark, Pencil, PhoneCall, Plus, Server, Trash2, UserRoundPlus } from 'lucide-react'
 import { partyDraftSchemaForDate, type PartyPreviewDraft } from '@pos/contracts'
@@ -85,7 +86,10 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
   const dirty = !closing && JSON.stringify(draft) !== baseline
   const guard = useUnsavedClose({ dirty, onClose: () => setClosing(true), onSave: save, savingDisabled: action.pending })
   const requestClose = () => { if (!action.pending && !closing) guard.requestClose() }
+  const [pendingSubmit, setPendingSubmit] = useState<"save" | "new" | null>(null)
   const submit = async (another: boolean) => {
+    if (action.pending) return
+    setPendingSubmit(another ? "new" : "save")
     if (!await save()) return
     if (!another) { setClosing(true); return }
     const fresh = {...emptyDraft(), ...(live ? {creditLimit: ''} : {})}; setDraft(fresh); setBaseline(JSON.stringify(fresh)); setOperationId(crypto.randomUUID()); setAttempted(false); validation.reset(); setSection('basic')
@@ -137,7 +141,7 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
           {section === 'custom' && <section className="party-form-card">{partySettings.customFields.length > 0 && <div className="party-form-grid party-custom-values">{partySettings.customFields.map((field) => <PartyInput key={field.id} name={`customValues.${field.id}`} label={field.name} value={draft.customValues[field.id] ?? ''} maxLength={2000} onChange={(event) => change('customValues',{...draft.customValues,[field.id]:event.target.value})} />)}</div>}<p className="party-custom-note"><Info size={17} />To add/manage party custom fields go to <button type="button" onClick={() => setSettingsOpen(true)}>Party Settings<ExternalLink size={15} /></button></p></section>}
         </fieldset></div>
       </div>
-      <footer className="party-dialog-footer"><button type="button" onClick={requestClose}>Cancel</button><div>{!initial && <button type="button" disabled={!draft.name.trim() || action.pending || closing} onClick={() => void submit(true)}>Save &amp; New</button>}<button type="submit" className="party-dialog-save" disabled={!draft.name.trim() || action.pending || closing}>Save</button></div></footer>
+      <footer className="party-dialog-footer"><button type="button" onClick={requestClose}>Cancel</button><div>{!initial && <PendingButton type="button" pending={action.pending && pendingSubmit === "new"} disabled={!draft.name.trim() || action.pending || closing} onClick={() => void submit(true)}>Save &amp; New</PendingButton>}<PendingButton pending={action.pending && pendingSubmit === 'save'} type="submit" className="party-dialog-save" disabled={!draft.name.trim() || action.pending || closing}>Save</PendingButton></div></footer>
     </form>
   </Modal>
   {shippingIndex !== null && <ShippingAddressDialog billing={draft.billing} initial={shippingIndex >= 0 ? draft.shipping[shippingIndex] : undefined} onClose={() => setShippingIndex(null)} onSave={(value) => { change('shipping',shippingIndex < 0 ? [...draft.shipping,{...value,...(live ? {id:crypto.randomUUID(),isDefault:draft.shipping.length===0} : {})}] : draft.shipping.map((address,index) => index === shippingIndex ? {...value,...(live ? {id:address.id,isDefault:address.isDefault} : {})} : address)) }} />}

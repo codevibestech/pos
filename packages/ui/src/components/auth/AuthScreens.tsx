@@ -16,20 +16,23 @@ interface AuthScreenProps {
 }
 
 export function AuthLanding({ brand, actions: operations, platform }: AuthScreenProps) {
-  const { session, config, checking, error } = useAuth();
+  const { session, config, checking, error, status } = useAuth();
   const location = useLocation();
   const [pending, setPending] = useState(false);
   const requestClose = useRef<() => void>(() => {});
   const destination = authReturnDestination(location.state?.returnTo);
   const actions = useAuthActions(operations, destination, platform);
   if (session) return <Navigate to={destination} replace />;
+  if ((checking || error) && location.state?.returnTo) return <AuthStatus />;
   const formAvailable = !checking && !error && config !== null;
-  return <LandingView brand={brand} currentUser={null} renderLogin={({ open, onClose }) => (
+  const sessionExpired = status === 'expired' || location.state?.sessionExpired === true;
+  return <LandingView brand={brand} currentUser={null} initiallyShowLogin={sessionExpired} renderLogin={({ open, onClose }) => (
     <Drawer open={open} onClose={formAvailable ? () => requestClose.current() : onClose} dismissDisabled={pending} title="Login">
-      {open && (formAvailable ? (
+      {open && (formAvailable ? <>
+        {sessionExpired && <p className="mb-4 text-sm text-ink-muted" role="status">Your session has expired. Please sign in again.</p>}
         <SessionForm config={config} {...actions} onPendingChange={setPending} onClose={onClose}
           bindClose={handler => { requestClose.current = handler; }} />
-      ) : <AuthStatus compact />)}
+      </> : <AuthStatus compact />)}
     </Drawer>
   )} />;
 }

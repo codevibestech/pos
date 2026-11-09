@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Toaster } from "./Toaster.tsx";
+import { openFormDialog } from "./openFormDialog.ts";
 import { useToastStore } from "../store/toastStore.ts";
 
 interface DrawerProps {
@@ -26,7 +27,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) openFormDialog(dialog);
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 

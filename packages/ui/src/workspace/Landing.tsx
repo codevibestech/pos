@@ -144,13 +144,14 @@ function InvoicePreview() {
   )
 }
 
-export default function LandingView({ brand: BRAND, currentUser, renderLogin }: {
+export default function LandingView({ brand: BRAND, currentUser, renderLogin, initiallyShowLogin = false }: {
   brand: string
   currentUser: UserProfile | null
+  initiallyShowLogin?: boolean
   renderLogin: (props: { open: boolean; onClose: () => void }) => ReactNode
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(initiallyShowLogin)
 
   return (
     <div className="min-h-screen bg-white text-ink-body" onClick={(event) => {

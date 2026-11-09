@@ -6,6 +6,7 @@ export * from './gst-states.ts';
 export * from "./businesses.ts";
 export * from "./businesses.catalogs.ts";
 export * from "./items.ts";
+export * from "./measuring-units.ts";
 export * from "./sync.ts";
 export * from "./http.ts";
 export * from "./routes.ts";
