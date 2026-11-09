@@ -1,6 +1,20 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-06, Asia/Kolkata**.
+Updated: **2026-11-08, Asia/Kolkata**.
+
+## Development password signup
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | AUTH-SIGNUP-01 | **Mock signup and first business implemented.** Password signup requests a five-minute mock challenge, then submits the code, an 8–128 character password and the existing business-create fields. Account, owner membership, first business, default selection and session commit together. Shared clients, web/mobile signup and OpenAPI use the new contract. The generated contract, production mock guard, shared checks and all 22 Turbo tasks passed. Disposable PostgreSQL and browser acceptance are pending because Docker was unavailable. Apply migration `0010_registration_default_business` to the intended database before serving the new API. See [development auth](auth-development.md). |
+| [ ] | AUTH-SIGNUP-02 | **Production enrollment remains open.** Signup challenge uses static code `123456` in development/test and has no SMS delivery or verified phone ownership. Select and implement a production enrollment, recovery and delivery policy before enabling signup in production. |
+
+## Desktop authentication integration
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | DAUTH-01 | **Desktop auth is wired to the backend.** Web and desktop use the shared login, signup, session gate and auth lifecycle. Electron keeps tokens and rotation state in OS-encrypted main-process storage. Desktop and web builds, shared typechecks and shared boundaries passed. Manual desktop acceptance is pending for mock signup, password login, session restore and logout against an API with migration `0010`. |
+| [ ] | DAUTH-02 | **Workspace integrations remain separate.** Desktop shows the business returned by the session. Sidebar switching, standalone business creation for older account-only sessions, and offline workspace unlock are outside this auth integration. The existing Business Settings form integration remains tracked under WAUTH-03. |
 
 ## Web authentication integration
 
@@ -574,12 +588,12 @@ observations and POS tests have separate scopes.
 | [ ] | PART-02 | **POS list search, category/type filtering, sorting, pagination and counts implemented.** Balance filtering, sorting and summaries depend on the ledger. | Phone search, both name/balance sort directions and loading 23 rows are UI-tested; verify larger pagination, stable ties and filter interactions; keep derived summaries separate from editable master data. Define POS cursor/snapshot behavior alongside CLIENT-02. |
 | [ ] | PART-03 | **POS category create/rename/archive/restore, assignment and counts implemented.** Active names are unique ignoring case. Archive requires clearing active assignments. | Capture the newly tested create/rename/assignment requests; determine case/duplicate rules, removal with assigned parties, concurrency and sync. No destructive changes to existing categories. |
 | [ ] | PART-04 | **POS billing and shipping implemented.** Versioned shipping replacement supports edits, removals and one default, preserving supplied IDs. | Add-second and default-switch/reload verified in UI; capture their requests and address edit/remove on approved test party; specify stable identity, copy/link behavior, max limits and historical document snapshots. |
-| [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Corrections, balances and invoice enforcement remain. | Integrate original opening facts into the ledger, define append-only corrections and test credit enforcement against invoices. Wire the preview Days/Weeks/Months control to normalized days. |
+| [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Dated balances and sales credit enforcement are implemented. | Define append-only opening corrections and settlement against openings. Wire the preview Days/Weeks/Months control to normalized days. |
 | [ ] | PART-06 | **POS owner-only bank metadata read/save/clear implemented.** Bank details stay out of the general profile, sync feed and replay response. | Reference synthetic save/reload/mismatch UI and separate update_bank_account request verified. Reference initial create and IFSC/UPI/clear behavior remain. distinguish provider virtual accounts and seller bank module. Never imply bank or UPI ownership verification from format validation. |
 | [ ] | PART-07 | **POS custom definitions and values implemented with stable IDs.** Automated greetings and additional definition policies remain. | Capture save/rename wire payloads; investigate why the renamed field is blank while its old-name value previously persisted. Original-name restoration plus fresh reload recovered the previous value; no data loss observed in this test. Use stable custom-field IDs in POS so label changes retain values. Remove/default/visibility rules and full template catalog remain unknown. Explicit consent/provider/scheduler/delivery/opt-out/idempotency needed before real automated WhatsApp. No greeting toggle enabled in this pass. |
 | [ ] | PART-08 | **GST/pincode lookup and validation incomplete.** | Capture valid/invalid/not-found/provider-unavailable paths and shared state mappings (BIZ-01); reference errors do not prove checksum/provider identity. Preserve portable validation in contracts. |
 | [ ] | PART-09 | **Party transactions/history missing.** | Integrate actual sales/purchase/payment/return/note workflows; verify each type/status/date/sort/page filter and historical party snapshots. No fabricated voucher or amount responses. |
-| [ ] | PART-10 | **Ledger/outstanding/ageing/item reports missing; read baselines researched.** | Shared financial rules, opening/reversal/payment allocation/returns/overdue/date boundaries, correct supplier/customer signs, real transaction producers and aggregate tests. Depends on PART-05/09 and accounting modules; retain report threshold behavior explicitly. |
+| [ ] | PART-10 | **Party ledger and posted-invoice outstanding/ageing implemented.** Item reports and historical backfill remain. | Shared financial rules, opening/reversal/payment allocation/returns/overdue/date boundaries, correct supplier/customer signs, real transaction producers and aggregate tests. Depends on PART-05/09 and accounting modules; retain report threshold behavior explicitly. |
 | [ ] | PART-11 | **Sample CSV/PDF output and manual WhatsApp reminder verified; POS output and messaging missing.** | Ledger CSV/print preview and item CSV/PDF checked; verify other reports, custom fields, large output and physical printing; specify authorized recipients/providers and safe retries. Requires reports/rendering (DOC-01); sending is separately authorized. |
 | [ ] | PART-12 | **Bulk template and empty job UI verified; nonempty import/API contract missing.** | Template has 15 columns and advertises 4000 rows; empty job succeeds. Verify row validation/duplicates, preview/commit atomicity, jobs/status/errors/retry/cancel/reset and resume; no broad clear/import on existing data. |
 | [ ] | PART-13 | **SharedLedger/provider/loyalty adjacent features unverified.** | Inspect portal/sharing/link lifecycle, authorization/consent, loyalty and virtual-account/collections scope before deciding what belongs to Parties versus separate modules. A field/control is not a complete requirement. |
@@ -616,6 +630,87 @@ reference-app fixtures/cleanup permissions above are unchanged.
 Next implementation work is the ledger and document dependency for party balances,
 credit enforcement and reports, along with client integration. The remaining
 reference checks stay open for controlled fixtures and the appropriate platforms.
+
+### Invoice and payment dependency review — 2026-11-08
+
+Source review covered API routing, shared contracts/client/domain, invoice and
+ledger schemas, manual append-only/RLS policies, and mobile SQLite/QuickBill.
+Invoice/line/stock/ledger tables, tax calculations, series formatting and local
+number allocation exist. There are no production invoice/payment/ledger write
+services, invoice/payment routes or party financial report routes in this checkout.
+The current ledger is a signed party-entry foundation. Its comment mentioning
+double entry does not establish a balanced general ledger with account postings.
+Mobile QuickBill calculates totals but does not persist or sync a completed sale.
+
+Live Chrome inspection confirmed party transaction types, an existing paid sales
+invoice, a party ledger with opening/closing and payment totals, invoice creation
+fields, initial/split payments, and the Payment In allocation form. A Customer
+profile had both sales and a purchase and a payable closing balance. Financial
+signs must follow transaction direction, independently of profile classification.
+Payment In shows a current balance, invoice pending amounts/due dates, per-invoice
+allocation and payment discounts. An existing receipt list also showed money
+received with zero amount settled. Unallocated receipts need explicit semantics.
+Both inspection forms were left without saving, and Chrome returned to Parties.
+These UI observations do not verify successful write requests or accounting rules.
+
+REA re-read original HAR records 41/50/51/55/67/89. Retained evidence
+`ev_7ec6ff7e168cca7c483dfdd814d7b7cf8591fd143f8689cf81d689b034d652c5`
+confirms historical voucher/report reads, with detailed voucher/ledger body views
+under `ev_5518d154de1f70b8a118fbeb878ec4ba5ce4ce5697f49557964ecc26acf48bd3`.
+The original user-supplied HAR remains private. No fresh network recording was
+made in this review. Save/edit/cancel/reversal, allocation, overpayment, discounts,
+credit enforcement and ageing boundaries still need controlled write evidence.
+
+PART-05/09/10 depend on transaction creation with server-calculated totals,
+immutable document snapshots, due dates, payment records/allocations, explicit
+reversals, stock effects, retry handling and atomic sync. Include original party
+opening facts exactly once in derived balances. Then implement balance/history,
+ledger, outstanding/ageing and item-report queries. Extend contracts, domain and
+client in their common packages. Financial workflow tests must cover mixed
+sales/purchases, partial/full/advance payments, cancellations, concurrency and
+legacy openings. The user authorized Transactions and running balances implementation on 2026-11-08.
+
+### Transactions and running balances implementation — 2026-11-08
+
+Verified with 109 database integration tests, zero skips, using the actual
+migration runner twice on disposable PostgreSQL. Shared-boundary checks and all
+22 workspace typecheck/test/build tasks passed. Migrations were tested locally.
+Temporary task logs were removed after these results were recorded. No new
+reference-app write recording was made.
+
+The API contract and integration guide is [Transactions](transactions.md).
+This records POS behavior separately from the reference observations above.
+
+| Status | ID | Scope and remaining work |
+| --- | --- | --- |
+| Implemented and tested | TXN-01 | Sales/purchase posting with shared totals, original snapshots, optional due dates and split initial payments. Registered device series retained. |
+| Implemented and tested | TXN-02 | Payment In/Out, advance balances and immutable later allocations. Payment cancellation deactivates its allocations. Payment discounts/write-offs remain unimplemented. |
+| Implemented and tested | TXN-03 | Original-linked partial/full sales and purchase returns, original tax proration, quantity caps and stock effects. Standalone credit/debit notes and exchange workflows remain. |
+| Implemented and tested | TXN-04 | Append-only cancellation facts and opposite stock/party-ledger effects. Source invoice cancellation requires reversing linked active returns and allocated payments first. No provider transfer/refund execution. |
+| Implemented and tested | TXN-05 | Party history, as-of balance and paged statement with running balances. Includes original opening once and legacy ledger entries. Outstanding and ageing cover posted invoices. Item reports remain. |
+| Implemented and tested | TXN-06 | One-time opening for existing active parties without accounting history, version/replay and sync. Opening corrections remain separately scoped. |
+| Rollout verified | TXN-07 | Shared Neon has migrations 0011–0013 and 21 FORCE-RLS tables. Legacy accounting backfill still requires explicit review. |
+| Pending | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation. |
+| Pending | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions. |
+
+PART-05/09 now have posting and read APIs for these transaction types. PART-10
+has a signed party statement and posted-invoice outstanding and ageing reports.
+Broader report requirements and reference verification remain open. Tests and rollout status
+must be read alongside the implemented behavior. Backend tests and reference
+verification have separate evidence boundaries.
+
+### Outstanding, ageing and credit enforcement
+
+The backend now reports posted invoice outstanding amounts and ageing per party
+as of a selected date, with separate unallocated payment totals. Opening-entry
+settlement, legacy invoice backfill, item reports and report exports remain open.
+Credit checks serialize sales against the current signed balance and allow fully
+paid sales. The reference app's exact policies still need verification.
+
+All 113 local database tests, 16 financial HTTP tests on the isolated Neon branch
+and 22 workspace tasks passed. The isolated branch was removed. Shared Neon migrations
+0011–0013 passed checksum and tenant checks. Authenticated transaction and report
+reads returned HTTP 200 against shared Neon.
 
 ## Fiscal controls seen in captured settings
 
@@ -770,3 +865,213 @@ verification limits now live in the module guides above; print findings and
 remaining work are here. Deleted captures are no longer retained evidence.
 The user's original Manage Users HAR remains private/ignored. Application code,
 tests, database migrations, teammate docs and the useful example response remain.
+
+## Items, Inventory and Godowns
+
+Research pass 2026-11-08. The live web checks used the signed-in premium test
+business. The initial pass inspected navigation and unsaved forms; saved synthetic
+fixture checks and their limits are recorded below.
+
+| ID | Scope | Evidence and work remaining |
+| --- | --- | --- |
+| INV-01 | Item catalog | Live inventory lists stock and prices, with category and low-stock controls. Search modes cover name, HSN, SKU, IMEI, batch, serial and custom fields. Create distinguishes product and service, with category, item name, online-store visibility, sales price, GST and unit. Stock fields include code, barcode generation, HSN lookup, description and images. Verify save/edit/delete, uniqueness and limits on fixtures. |
+| INV-02 | Units and pricing | Live alternate-unit form shows one primary-to-secondary conversion. Pricing shows tax-inclusive controls, sales/purchase prices and sales discount. Party-wise prices require a saved item. Official guides document primary-unit locking after use, wholesale minimums and price history. Verify conversion precision, pricing precedence, tax switches and invoice snapshots. |
+| INV-03 | Stock ledger | Live product detail shows stock quantity/value, low-stock settings, stock details, party reports and a Godown tab. Manual adjustment has effective date, required location, add/reduce, quantity/unit, remarks and calculation preview. Create has location and dated opening stock. Verify stock timeline fields, effective dates, zero/negative behavior and reversal semantics. |
+| INV-04 | Godown lifecycle | Live page shows Main Godown, location selector, name/code search and item/batch stock and price columns, with a serialized-item exclusion banner. Create form requires name and shows street, state, pincode and city. Vendor documents automatic main-location setup for pre-existing stock, plan limits, service exclusion and empty-location deletion. Verify enable/disable, archive/delete restrictions, default-location changes and legacy migration. |
+| INV-05 | Transfers and voucher routing | Live transfer action required at least two godowns after selecting a stock row. Vendor documents alternate-unit and batch transfers, edit/delete from timeline, and selecting godowns on sale, purchase, return and note vouchers. Verify actual two-location transfer UI, per-line split allocation, insufficiency, cancellation, replay and reversals. For POS, model an atomic pair of signed movements under one transfer ID. |
+| INV-06 | Batches and serialized units | Vendor documents batch/manufacture/expiry tracking, batch selection and distinct serial/IMEI stock identities. These modes are mutually exclusive per item. Godown docs distinguish batch-by-location from serial stock linked to Main Location. Verify transitions, expiry rules, uniqueness/reuse, returns, transfers and stock availability. |
+| INV-07 | Reports and valuation | Live reports menu offers Rate List, Stock Summary, Low Stock Summary, Item Sales Summary and IMEI/Serial No Report. Stock Summary shows batch, code, purchase/selling price, quantity and value, category search, Excel download/email and PDF printing. Vendor documents purchase/sales price with/without tax modes. Verify formulas, effective-date valuation, negative stock, filters, reconciliation and export contents. |
+| INV-08 | Settings, imports and platform parity | Live Bulk Actions shows Add Items, Bulk Edit Items and Edit GST Rates. Custom fields are managed in Item Settings. REA re-read the historical companies HAR record 0 (evidence ev_5da7f4eb729156bd3168aa4a5be67026f89a835ba1503b3325f8d40699bdff2a), confirming settings keys for godown, batching, MRP, wholesale, barcode, sort, party pricing, price history, custom fields, MRP display discount and expiry notice. Verify writes, XLSX validation/commit, permissions, plan tiers and Android/iOS/Windows behavior. |
+
+Current POS has basic item list/create/update/soft-delete with name, HSN, one unit,
+sale/purchase prices, GST/cess, one tax-inclusive flag and a low-stock threshold.
+Sales, purchases, returns and cancellations already append signed stock
+movements. Stock movements are item-scoped today. The catalog and stock foundation
+needs godown-aware movements, openings, adjustments, transfer history and
+availability queries before advanced pricing, batches, serials and reports.
+
+Reference sources for follow-up:
+
+- [Godown behavior and restrictions](https://mybillbook.in/s/features/godown-management/)
+- [Inventory workflows](https://knowledge.mybillbook.in/articles/4381436-how-to-add-and-manage-inventory-in-mybillbook)
+- [Primary and alternate units](https://knowledge.mybillbook.in/articles/5396207-how-to-add-or-edit-units-of-an-item-in)
+- [Batching](https://knowledge.mybillbook.in/en/help/articles/4727101-how-to-use-batching-in-mybillbook)
+- [Serials and IMEI](https://knowledge.mybillbook.in/articles/1667710-how-to-add-imei-and-serial-number-details-to-items)
+- [Valuation modes](https://knowledge.mybillbook.in/en/articles/0497559-how-to-choose-stock-value-with-or-without-tax-in)
+- [Negative stock in Web POS](https://knowledge.mybillbook.in/en/help/articles/3017267-how-to-manage-stockout-items-in-pos-billing)
+- [Sales item discount](https://knowledge.mybillbook.in/en/help/articles/1254355-how-to-set-default-item-level-discount-in-mybillbook)
+- [Bulk item upload](https://knowledge.mybillbook.in/en/articles/0441947-how-to-add-items-in-bulk-using-mybillbook)
+
+### Live inventory fixture checks — 2026-11-08
+
+- INV-03/04. Created a second godown with its name alone and saved a plain
+  product with code REA-INV-QA-01 and 10 opening units in that godown. The
+  opening form offered adding stock to another godown once two were available.
+  Added 3 and reduced 2 through Adjust Stock. The resulting 11 units and
+  the separate opening, add and reduce rows appeared in Stock Details.
+- INV-05. The per-item Godown tab exposed a transfer date, source, source stock,
+  quantity/unit and destination. Transferring 12 from a source with 11 was
+  accepted. After reloading, main held 12 and the source held -1, while total
+  stock stayed 11. Stock Details showed a transfer row with quantity 12 and
+  closing stock 11. A compensating transfer of 12 back restored main to 0 and
+  the test warehouse to 11 after reload. These are UI-verified stock effects
+  for a plain product. Multi-item, batch and alternate-unit transfers, transfer
+  edit/delete, and voucher location selection still need controlled verification.
+- INV-01/06. The unsaved Service form exposed service name and code, category
+  and measuring unit. A separate serialised product saved with one manually
+  entered serial and showed 1 PCS. Godown Management returned no matches for
+  that item and displayed its serialized-item exclusion banner. The form also
+  offered scanning and pasting serials from a spreadsheet. Serial removal,
+  duplicate handling, voucher assignment and batch/expiry behavior remain open.
+- INV-08. Bulk Edit Items opened a range picker and proceeded to a worksheet
+  with an Update Items action. The worksheet remained at Loading during the
+  inspection. No bulk update was submitted. The import and update contracts
+  remain open.
+
+The labelled warehouse and three labelled products remain as research fixtures.
+No network recording was made for these writes. Permissions, plan/platform
+parity, valuation, stock-report exports and other open cases remain under
+INV-01 through INV-08.
+
+### Additional godown and voucher checks — 2026-11-08
+
+- INV-05. Created REA Inventory QA Product B (REA-INV-QA-02) with 8 opening
+  PCS in the test warehouse. Selected it and REA-INV-QA-01 (11 PCS) together
+  in Godown Management. Bulk Transfer Godown exposes date, source and destination,
+  with no per-item quantity inputs. Selecting the source as destination returned
+  “Transfer from and Transfer to Godowns can not be the same”. Choosing main
+  succeeded. Reload showed 11 and 8 PCS respectively in main. This bulk action
+  moved the full selected stock, unlike the quantity-based single-item action.
+- INV-05. A sales invoice draft offered Add Item by Godown. Initially it showed
+  main with 11 PCS; View All Godowns revealed the empty test warehouse. Selecting
+  one unit from each displayed “Insufficient Stock” on the empty location but
+  allowed adding the allocations to the draft. The draft was discarded. This
+  verifies selection/warning behavior only, not posting, cancellation or reversal.
+- INV-05. A purchase invoice draft also offered Add Item by Godown and View All
+  Godowns, including the zero-stock location. No purchase was saved. Purchase
+  Return opens a distinct Select Returnable Item dialog with godown quantities;
+  remaining return selection and posting checks are still open.
+
+Current synthetic plain-product totals are 11 and 8 PCS, observed in main after
+bulk transfer; the serial fixture has 1 PCS. No sales or purchase voucher was
+posted in these checks. No fresh network recording accompanies these writes.
+
+### Transfer correction, units and batches — 2026-11-08
+
+- INV-05. Stock Details → View Details → Edit Transfer Stock permits editing a
+  bulk-created transfer's item quantity. Changed the original product's 11-unit
+  transfer to 10: after reload main held 10 and source held 1, total 11. Restored
+  11 and reloaded: main 11, source 0. This verifies correction effects; concurrent
+  edits, replay and deletion remain unverified. The bulk-created timeline/detail
+  renders its unit as `null` (11 null), unlike single-item transfers displaying
+  PCS. Treat this as a reference UI defect, not a required POS behavior.
+- INV-02. Clicking the primary unit on a product with stock adjustments showed
+  “Unit cannot be changed after item has been added to an invoice or its stock
+  has been changed.” Secondary-unit addition remained available. Saved
+  1 PCS = 2 UNT on REA-INV-QA-01. A 0.5 UNT transfer from main to the test
+  warehouse persisted as main 10.75 PCS and warehouse 0.25 PCS; total stayed 11.
+  Higher precision, conversion edits after alternate-unit usage and price scaling
+  remain open. This supersedes the earlier plain-product allocation totals above.
+- INV-06/08. Enabled Item Batching & Expiry in the test business; this was
+  previously off. Its existing expiry alert was on and enabling batching displayed
+  30 Days. Serial-number support stayed enabled. Saved REA Inventory QA Batch
+  (REA-INV-QA-BATCH) with REA-QA-BATCH-01, 4 PCS opening in the test warehouse.
+  Additional batch creation has separate prices/tax flags, location-based opening
+  stock, opening date, expiry and manufacturing dates. Duplicate batch name was
+  rejected with “Batch No. already exists. Please use a different batch no.”
+- INV-06. Saved a second batch REA-QA-BATCH-EXPIRED, expiry 7 Nov 2026, opening
+  2 PCS in the test warehouse, sale price 20 and purchase price 10. Transferred
+  1 PCS of the first batch to main. Reload showed first batch main 1 / warehouse
+  3, while expired batch stayed main 0 / warehouse 2. This verifies batch-specific
+  warehouse quantities without contaminating another batch.
+- INV-06. Sales picker displayed “Expired 1 Day ago” for that expired batch,
+  allowed selecting 1 PCS from its warehouse and adding it to the sales draft
+  at 20. The draft was discarded. Therefore the inspected draft flow warns rather
+  than blocks expired selection; posting enforcement and return behavior are
+  not yet established. Do not infer a universal expiry prohibition from marketing.
+
+Four labelled products now remain (two plain, one serialised, one batched).
+Batching is enabled for these research checks; original business valuation
+selection was Purchase Price Without Tax. No valuation preference was changed.
+
+### Additional reference rules and serial checks — 2026-11-08
+
+- INV-02/08. Vendor [party-wise pricing guide](https://knowledge.mybillbook.in/articles/3297679-how-to-use-party-wise-item-prices)
+  says batching and party-wise pricing cannot be enabled together; without a
+  matching party price, default selling price applies. This is source-documented,
+  not a verified precedence test against wholesale/discount/alternate units.
+  The live batch-enabled Create Item form no longer showed the Party Wise Prices
+  tab previously seen before enabling batching.
+- INV-02. Vendor [quantity precision guide](https://knowledge.mybillbook.in/articles/5514286-add-precise-quantities-with-up-to-4-decimal-places)
+  documents four-decimal invoice quantities. The transfer test above establishes
+  only the specific 0.5 UNT / 0.25 PCS case, not the full precision boundary.
+- INV-06. Serial adjustment explicitly says all serialised items are added to the
+  main location. Reduce mode requires entering quantity and choosing a matching
+  available serial; at zero quantity its checkbox was disabled, at quantity 1
+  it became selectable, and Save remained disabled until selected. Reducing
+  REA-QA-SERIAL-01 succeeded and reloaded with status Reduced; a subsequent add
+  dialog showed current stock 0. Added fresh REA-QA-SERIAL-02 to restore one
+  active unit. Reload showed serial 02 active and serial 01 Reduced.
+- INV-06. Attempting to add an already active REA-QA-SERIAL-01 stalled with Save
+  disabled and no explicit error. Some subsequent UI snapshots showed duplicate
+  serial rows while reload initially showed one. Do not classify uniqueness as
+  established or copy this inconsistent behavior. Network outcome and exact
+  serial identity/count reconciliation remain open.
+
+### Saved sales voucher check
+
+- INV-05. The standalone Purchase Return picker accepted selecting 1 PCS
+  from the empty test warehouse after View All Godowns. The draft was
+  discarded before posting. Linked return allocations remain unverified.
+- INV-05/06. Saved Sales Invoice #25 for the contact-free synthetic party
+  REA Inventory QA Party. The invoice used 1 PCS from REA-QA-BATCH-EXPIRED
+  in the test warehouse at the batch sales price of ₹20. The save succeeded
+  and the preview retained the batch number and expiry date. This establishes
+  that expiry did not block posting in the tested configuration. The invoice
+  remains unpaid at ₹20. Chrome access was disabled before warehouse stock
+  and cancellation could be checked. Reconcile the expired batch's previous
+  warehouse quantity of 2 PCS against the posted sale and verify cancellation
+  restores the quantity and clears the synthetic receivable.
+
+### Research priorities before the first inventory implementation
+
+- INV-03/05/06. Live check on 2026-11-09 confirmed that Sales Invoice #25
+  reduced REA-QA-BATCH-EXPIRED in the test warehouse from 2 to 1 PCS.
+  Main remained at 0 and total item stock fell from 6 to 5. The invoice
+  list still showed ₹20 unpaid. Its Cancel Invoice action requires a reason
+  and warns that cancellation is irreversible. Wrong entry was selected
+  for review. Cancellation and the resulting stock and balance remain open.
+- INV-04/05. Prioritize one purchase posting and one linked return to check
+  where incoming stock lands and whether linked returns reuse the original
+  allocation. Confirm how existing stock maps to Main Godown. The vendor
+  documents that mapping. The live legacy transition remains unverified.
+- First implementation scope: default and additional godowns, opening
+  balances, stock adjustments, transfers, stock history and on-hand balances
+  per warehouse. Integrate the verified allocation rules with voucher posting
+  and reversals. Preserve original movement history.
+- Later research and implementation: batch and serial lifecycle beyond
+  existing findings, advanced pricing and units, barcode and catalog edge
+  cases, valuation and exports, bulk operations, staff/plan/platform parity,
+  and remaining network evidence. Retain INV-01 through INV-08 as the
+  source of individual open checks.
+
+### Inventory foundation implementation
+
+INV-03 and INV-04 now have a first backend implementation. See the
+[Inventory API guide](inventory.md) for godown management, opening balances,
+adjustments, transfers, movement history, and stock by location. INV-05
+supports atomic single-item and multi-item transfers with explicit quantities.
+Legacy and current voucher movements map to Main Godown. Multi-location voucher
+allocations, transfer edits/reversals, and the pending myBillBook cancellation
+and linked-return checks remain under INV-05. All other INV research and
+implementation gaps above remain open.
+
+Verification used disposable PostgreSQL with a restricted role. The normal
+migration runner passed twice and all 114 integration tests passed. A separate
+0013-to-0014 upgrade preserved two pre-existing movement rows and their net
+3,250 milli-units in Main Godown. The shared-code check and all 22 workspace
+typecheck, test and build tasks passed. On 2026-11-09, migration 0014 was
+validated on a temporary clone and applied to shared Neon. Its checksum appears
+once and all prior migration journal entries remain. The shared database passed
+TLS and 22 FORCE RLS checks. API health and the OpenAPI document returned 200,
+with all eight inventory operations present.

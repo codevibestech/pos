@@ -1,7 +1,7 @@
 import {
-  createPartySchema, partiesQuerySchema, partiesResponseSchema, partyBankDetailsResponseSchema,
+  createPartyOpeningEntrySchema, createPartySchema, partiesQuerySchema, partiesResponseSchema, partyBankDetailsResponseSchema,
   partyBankMutationResponseSchema, partyDateOfBirthIssue, partyMutationSchema, partyOpeningEntrySchema, partyResponseSchema, patchPartySchema,
-  setPartyBankDetailsSchema, type CreatePartyInput, type PartiesQuery, type PartyProfile,
+  setPartyBankDetailsSchema, type CreatePartyInput, type CreatePartyOpeningEntryInput, type PartiesQuery, type PartyProfile,
   type PartyMutationInput, type PatchPartyInput, type SetPartyBankDetailsInput,
 } from "@pos/contracts";
 import { and, asc, count, desc, eq, getTableColumns, ilike, isNull, or, sql } from "drizzle-orm";
@@ -115,6 +115,24 @@ export function createParty(ctx: RequestContext, input: CreatePartyInput) {
     }
     const party = await readParty(tx, ctx, id);
     return { response: { party }, events: [partyEvent(party, "create")] };
+  });
+}
+
+export function createPartyOpeningEntry(ctx: RequestContext, id: string, input: CreatePartyOpeningEntryInput) {
+  const request = createPartyOpeningEntrySchema.parse(input);
+  return writePartyResource(ctx, "party.opening-entry.v1", id, request, partyResponseSchema, async tx => {
+    const old = await readParty(tx, ctx, id);
+    requirePartyVersion(old.version, request.baseVersion);
+    if (old.archivedAt || old.openingEntry) throw conflict("Opening entry requires an active party without an existing opening");
+    const [invoice] = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.businessId, ctx.businessId), eq(invoices.partyId, id))).limit(1);
+    const [entry] = await tx.select({ id: ledgerEntries.id }).from(ledgerEntries).where(and(eq(ledgerEntries.businessId, ctx.businessId), eq(ledgerEntries.partyId, id))).limit(1);
+    if (invoice || entry) throw conflict("Party already has accounting history");
+    const [opening] = await tx.insert(partyOpeningEntries).values({ ...request.openingEntry, businessId: ctx.businessId, partyId: id, createdByUserId: ctx.userId })
+      .onConflictDoNothing({ target: partyOpeningEntries.id }).returning({ id: partyOpeningEntries.id });
+    if (!opening) throw conflict("Opening entry ID is unavailable");
+    await tx.update(parties).set({ version: old.version + 1, updatedAt: new Date() }).where(partyWhere(ctx, id));
+    const party = await readParty(tx, ctx, id);
+    return { response: { party }, events: [partyEvent(party, "update")] };
   });
 }
 

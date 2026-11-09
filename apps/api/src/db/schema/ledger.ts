@@ -1,4 +1,5 @@
-import { index, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { date, foreignKey, index, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { godowns } from "./godowns.ts";
 import { businessId, createdAt, id, paise, qtyMilli } from "./_shared.ts";
 
 /**
@@ -15,6 +16,10 @@ export const stockMovements = pgTable(
     id: id(),
     businessId: businessId(),
     itemId: uuid("item_id").notNull(),
+    // NULL is the permanent Main Godown, including pre-migration movements.
+    godownId: uuid("godown_id"),
+    effectiveDate: date("effective_date"),
+    note: text("note"),
     /** Signed: negative for a sale, positive for a purchase or return. */
     qtyMilli: qtyMilli("qty_milli").notNull(),
     reason: varchar("reason", { length: 24 }).notNull(),
@@ -23,6 +28,8 @@ export const stockMovements = pgTable(
   },
   (t) => [
     index("stock_movements_item_idx").on(t.businessId, t.itemId),
+    index("stock_movements_godown_idx").on(t.businessId, t.godownId, t.itemId),
+    foreignKey({ columns: [t.businessId, t.godownId], foreignColumns: [godowns.businessId, godowns.id] }),
   ],
 );
 

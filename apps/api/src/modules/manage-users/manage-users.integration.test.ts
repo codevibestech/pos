@@ -1,3 +1,4 @@
+import { createLegacyTestAccount } from "../auth/test-accounts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -15,7 +16,7 @@ test("Manage Users lifecycle, isolation, safe retries and online session revocat
   const { createApp } = await import("../../app.ts");
   const { pool, closeDb } = await import("../../db/client.ts");
   const { withTenant } = await import("../../db/tenant.ts");
-  const { signAccessToken, verifyAccessToken } = await import("../auth/tokens.ts");
+  const { signAccessToken } = await import("../auth/tokens.ts");
   const server = createApp().listen(0, "127.0.0.1"); await once(server, "listening");
   t.after(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); await closeDb(); });
   const address = server.address(); assert.ok(address && typeof address === "object");
@@ -25,12 +26,8 @@ test("Manage Users lifecycle, isolation, safe retries and online session revocat
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, data: await response.json() as any, headers: response.headers };
   }
-  async function register() {
-    const phone = `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
-    const result = await call("/auth/register", undefined, { phone, name: "Synthetic user", password: "synthetic long password for tests" });
-    assert.equal(result.status, 201);
-    const claims = await verifyAccessToken(result.data.accessToken); assert.ok(claims);
-    return { ...result.data, userId: claims.sub, phone };
+  function register() {
+    return createLegacyTestAccount(base, `+91${randomInt(6_000_000_000, 9_999_999_999)}`, "synthetic long password for tests", "Synthetic user");
   }
   const owner = await register(), colleague = await register(), outsider = await register();
   async function business() {
@@ -211,7 +208,11 @@ test("Manage Users lifecycle, isolation, safe retries and online session revocat
     const phone = `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
     const invited = await client.manageUsers.invite(inviteBody(phone));
     assert.equal((await pool.query("select id from users where phone=$1", [phone])).rows.length, 0);
-    const signup = await call("/auth/register", undefined, { phone, password: "new invitee owns this password", name: "New invitee" });
+    assert.equal((await call("/auth/register/otp/request", undefined, { phone })).status, 202);
+    const signup = await call("/auth/register", undefined, {
+      phone, password: "new invitee owns this password", name: "New invitee", code: "123456",
+      business: { id: uuidv7(), name: "Invitee's own shop" },
+    });
     assert.equal(signup.status, 201);
     const accepted = await call(acceptPath(invited.invitation.id), signup.data.accessToken, { mutationId: uuidv7(), token: invited.delivery.token });
     assert.equal(accepted.status, 200); assert.equal(accepted.data.member.phone, phone);

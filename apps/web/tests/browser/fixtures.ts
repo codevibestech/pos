@@ -8,7 +8,9 @@ const sessionKey = 'pos.web.session.v1';
 const phone = () => `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
 async function account(request: APIRequestContext) {
   const identity = phone();
-  const response = await request.post(`${api}/auth/register`, { data: { phone: identity, password, platform: 'web' } });
+  const challenge = await request.post(api + '/auth/register/otp/request', { data: { phone: identity } });
+  expect(challenge.status()).toBe(202);
+  const response = await request.post(`${api}/auth/register`, { data: { phone: identity, password, platform: 'web', code: '123456', business: { id: randomUUID(), name: 'Signup fixture shop' } } });
   expect(response.status()).toBe(201);
   return { phone: identity, session: await response.json() };
 }

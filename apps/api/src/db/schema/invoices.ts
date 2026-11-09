@@ -1,4 +1,4 @@
-import { index, integer, pgTable, smallint, text, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { businessId, createdAt, id, paise, qtyMilli } from "./_shared.ts";
 
 /**
@@ -40,7 +40,8 @@ export const invoices = pgTable(
      * table genuinely append-only.
      */
     reversesId: uuid("reverses_id"),
-    issuedAt: createdAt(),
+    // Nullable for legacy invoices whose issue date was never stored separately.
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

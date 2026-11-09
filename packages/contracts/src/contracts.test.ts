@@ -9,11 +9,17 @@ import {
 test("form and server validators use the same canonical phone/password/OTP rules", () => {
   const phone = normalizeLoginPhone("9876543210");
   assert.equal(phone, "+919876543210"); assert.equal(phoneSchema.parse(phone), phone);
-  assert.equal(registerSchema.safeParse({ phone, password: "a".repeat(14) }).success, false);
-  assert.ok(passwordSchema.safeParse("a".repeat(15)).success);
+  const business = { id: "01900000-0000-7000-8000-000000000001", name: "Shop" };
+  const registration = { phone, code: "123456", business };
+  assert.equal(registerSchema.safeParse({ ...registration, password: "a".repeat(7) }).success, false);
+  assert.ok(passwordSchema.safeParse("a".repeat(8)).success);
+  assert.ok(registerSchema.safeParse({ ...registration, password: "a".repeat(8) }).success);
+  assert.equal(registerSchema.safeParse({ ...registration, code: undefined, password: "abcdefgh" }).success, false);
+  assert.equal(registerSchema.safeParse({ ...registration, business: undefined, password: "abcdefgh" }).success, false);
+  assert.equal(registerSchema.safeParse({ ...registration, business: { ...business, name: "  " }, password: "abcdefgh" }).success, false);
   assert.ok(loginPasswordSchema.safeParse("x").success);
   assert.ok(loginSchema.safeParse({ phone, password: "x" }).success);
-  assert.equal(registerSchema.safeParse({ phone, password: "a".repeat(129) }).success, false);
+  assert.equal(registerSchema.safeParse({ ...registration, password: "a".repeat(129) }).success, false);
   assert.equal(phoneSchema.safeParse("9876543210").success, false);
   assert.ok(otpCodeSchema.safeParse("012345").success);
   assert.equal(otpCodeSchema.safeParse("12345").success, false);

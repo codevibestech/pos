@@ -19,6 +19,10 @@ import * as service from "./auth.service.ts";
 export const authRouter: Router = Router();
 authRouter.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 authRouter.get(apiRoutes.auth.config, (_req, res) => { res.json(service.authConfig()); });
+authRouter.post(apiRoutes.auth.registrationOtp, validateBody(requestOtpSchema), async (req, res) => {
+  await service.requestRegistrationOtp(req.body.phone);
+  res.status(202).json({ sent: true });
+});
 authRouter.post(apiRoutes.auth.register, validateBody(registerSchema), async (req, res) => {
   res.status(201).json(await service.register(req.body));
 });

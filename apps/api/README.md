@@ -112,17 +112,19 @@ appears in the docs; there is no `openapi.yaml` to forget to update.
 
 Development defaults to phone + password (`AUTH_METHOD=password`).
 
-1. `POST /auth/register` with phone in E.164 and a 15–128 character password;
-   returning users use `POST /auth/login`.
-2. Paste the access token into **Authorize**. New users have `businessId: null`.
-3. `POST /account/businesses` creates the first business and its owner membership.
-4. `POST /auth/switch-business` with refresh token and business ID returns tokens
-   scoped to that business, plus the device ID/counter code when registered.
+1. `POST /auth/register/otp/request` with the E.164 phone number starts a mock challenge.
+2. `POST /auth/register` with the same phone, an 8–128 character password,
+   code `123456`, and a `business` object with a client-generated UUIDv7 `id`
+   and `name`. Optional business fields are `stateCode` and `gstin`.
+3. Paste the returned access token into **Authorize**. The first business is
+   already selected. Returning users use `POST /auth/login`.
+4. For an account-only session, create a business using `POST /account/businesses`
+   and select it using `POST /auth/switch-business`.
 
 `GET /auth/config` reports the enabled method and signup availability. Password
 self-registration is disabled in production. Existing OTP-only accounts are not
-silently converted to password accounts. OTP endpoints require `AUTH_METHOD=otp`;
-production SMS delivery is unimplemented.
+silently converted to password accounts. OTP sign-in requires `AUTH_METHOD=otp`.
+The mock signup challenge sends no SMS.
 
 The three entry methods share session issuance, rotation/reuse handling, logout,
 membership checks, and device registration. Account-only tokens cannot enter item
@@ -189,3 +191,7 @@ Eighteen operations cover party profiles, search, billing and shipping addresses
 credit settings, an optional original opening entry, contact bank metadata,
 categories and custom fields. See [the shared client and API guide](../../docs/parties.md).
 Apply migration 0008 through the normal `db:prepare` or Docker startup workflow.
+
+Sales, purchases, payments, returns and party financial reads are documented in
+[Transactions and party balances](../../docs/transactions.md). Apply migrations
+through 0013 before using these APIs.

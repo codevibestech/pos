@@ -71,6 +71,9 @@ export const partyOpeningEntrySchema = openingInput.extend({
 export const partyMutationSchema = z.object({
   mutationId: id, baseVersion: z.number().int().positive().max(MAX_PROFILE_VERSION - 1),
 }).strict();
+export const createPartyOpeningEntrySchema = partyMutationSchema.extend({
+  openingEntry: openingInput,
+}).strict();
 export const createPartySchema = partyValues.extend({
   id, mutationId: id, openingEntry: openingInput.optional(),
 }).strict();
@@ -147,6 +150,7 @@ export type PartiesQuery = z.input<typeof partiesQuerySchema>;
 export type ResolvedPartiesQuery = z.output<typeof partiesQuerySchema>;
 export type PartyDefinitionsQuery = z.input<typeof partyDefinitionsQuerySchema>;
 export type CreatePartyInput = z.input<typeof createPartySchema>;
+export type CreatePartyOpeningEntryInput = z.input<typeof createPartyOpeningEntrySchema>;
 export type PatchPartyInput = z.input<typeof patchPartySchema>;
 export type PartyMutationInput = z.input<typeof partyMutationSchema>;
 export type CreatePartyDefinitionInput = z.input<typeof createPartyDefinitionSchema>;

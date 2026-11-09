@@ -1,0 +1,173 @@
+# Transactions and party balances
+
+The backend posts sales, purchases, their linked returns, Payment In and Payment
+Out. It reuses invoice/line snapshots, stock movements, the signed party ledger,
+mutation replay and the business sync counter. New immutable tables hold posted
+transaction facts, payment allocations and cancellation records.
+
+## API and shared client
+
+All routes require a business-scoped access token. Current owners can write.
+Active business members can read. Granular permissions remain deferred.
+
+| Method and path | Shared client method |
+| --- | --- |
+| POST `/transactions` | `transactions.create(input)` |
+| GET `/transactions` | `transactions.list(query)` |
+| GET `/transactions/{id}` | `transactions.get(id)` |
+| POST `/transactions/returns` | `transactions.createReturn(input)` |
+| POST `/transactions/payments` | `transactions.createPayment(input)` |
+| POST `/transactions/{id}/allocations` | `transactions.allocatePayment(id, input)` |
+| POST `/transactions/{id}/cancel` | `transactions.cancel(id, input)` |
+| GET `/parties/{id}/balance` | `parties.balance(id, query)` |
+| GET `/parties/{id}/ledger` | `parties.ledger(id, query)` |
+| POST `/parties/{id}/opening-entry` | `parties.createOpeningEntry(id, input)` |
+
+Shared schemas/types are in `@pos/contracts`, calculations in `@pos/domain`,
+and transport in `@pos/api-client`. Swagger `/docs` and `/openapi.json` expose
+these same schemas outside production.
+
+## Posting invoices and payments
+
+Send client-generated UUIDs for transaction/line IDs and `mutationId`. Reuse the
+same mutation for an identical retry. Changed content or another actor reusing
+that mutation returns 409. A successful retry returns its original response,
+which can predate later payments or cancellation. GET retrieves current status.
+
+An invoice carries `kind` (`sale` or `purchase`), `partyId`, `number`, `date`,
+`supplyType`, optional `dueDate`, `lines`, optional `roundOff` and `payments`.
+Each line supplies `id`, active `itemId`, `qtyMilli`, `ratePaise`, `gstRateBp`,
+optional `cessRateBp`, `discountPaise` and `rateIsInclusive`. Quantities have
+three decimal places, rates are basis points, and money is integer paise.
+The server calculates totals and snapshots party identity/address and item
+name/HSN/unit. Later master-data edits do not rewrite those documents.
+Supply type must agree with known business/party states. Null due date means
+no due date. The UI can calculate a proposed date from the party credit period.
+
+Invoice documents require a registered device in the session. Keep the existing
+client-assigned `INV/{counter}/{financialYear}/{serial}` series, shared across
+sales, purchases and returns, with unique numbers and at least four serial
+digits. Number allocation stays on the device. Online adapters also need a
+registered device and durable counter. Transaction dates use India calendar
+YYYY-MM-DD and cannot be future dates. Invoice issue dates are stored separately
+from ingestion timestamps. Legacy invoices retain a nullable unknown issue date.
+
+A payment component has positive `amountPaise`, `mode` and optional
+`bankAccountId`. Cash requires null bank account. Bank, UPI and cheque require
+an active business bank account. Initial split payments cannot exceed the
+invoice total. Record excess as a standalone advance. Modes record bookkeeping
+metadata and do not execute transfers or confirm provider settlement.
+
+Standalone payments use `kind` (`payment-in` or `payment-out`), `partyId`,
+`number`, `date`, `payments`, and optional `allocations`. Allocation rows contain
+`transactionId` and positive `amountPaise`. Payment In allocates to sales and
+Payment Out to purchases of the same party. Each allocation is capped by the
+invoice's current pending amount and the payment's remaining unallocated amount.
+Later allocations can consume advances. Allocating changes settlement but does
+not post the money to the party ledger a second time. Cancelling the payment
+makes its allocations inactive and reopens the affected invoices.
+
+## Returns and cancellations
+
+A return supplies `sourceId`, a new `id`, `mutationId`, `number`, `date`, and
+`lines` with new `id`, original `sourceLineId` and `qtyMilli`. Party, direction,
+prices and tax snapshots come from the original invoice. Returns cannot exceed
+remaining original quantities. Remaining historical tax amounts are prorated
+with integer arithmetic so partial returns, including cancellation of earlier
+returns, conserve original paise when the remaining quantities are returned.
+Paid-invoice returns can create party credits, which can be refunded through
+Payment Out for customers or Payment In for suppliers.
+
+Cancellation supplies new `id` and `mutationId`, `date` and `reason`. It appends
+opposite ledger/stock effects and retains the source rows. A cancellation cannot
+predate its source. Cancel active linked returns and allocated payments before
+cancelling an invoice. Initial payments are reversed with their invoice in the
+bookkeeping record. Corrections use cancellation followed by a new transaction.
+
+## Derived financial reads
+
+`transactions.list` accepts `partyId`, `kind`, `startDate`, `endDate`, `page`
+and `perPage` (maximum 100), ordered by date descending then ID. Responses expose
+source facts, cancellation, settled/remaining/unallocated paise, status and
+`isOverdue`. Returns count toward settlement. These are current settlement values.
+
+`parties.balance` accepts optional `asOfDate` (default today in India). Positive
+`balancePaise` means receivable, negative means payable, independently of the
+party's customer/supplier label. Original opening entries are included exactly
+once on their effective dates. Posted invoices include their initial payment
+in their signed net ledger effect. Standalone payments and returns each post
+once. Reversals take effect on their cancellation dates.
+
+`parties.ledger` accepts `startDate`, `endDate`, `page` and `perPage`. It returns
+opening/closing balances and signed movements with `runningBalancePaise`.
+Opening balance includes all movements before the range. Running totals are
+calculated before pagination, with deterministic ordering by date, opening-first,
+creation timestamp and ID. Existing ledger rows lacking a posted transaction
+use their India creation date. This party subledger has one signed net movement per invoice. General-ledger
+account pairs remain separate accounting work.
+
+Opening entries supplied at party creation already work. The additional opening
+endpoint permits one original entry for an active existing party without any
+accounting history, with `baseVersion`, `mutationId` and `openingEntry`. Originals
+remain immutable. Opening correction entries need a separate reviewed contract.
+
+## Migration and boundaries
+
+Apply migrations through `0013_payment_allocation_date` using the
+existing `db:prepare` workflow before starting the updated API. New tenant tables
+have FORCE RLS, composite tenant references and append-only triggers. Posting,
+stock, ledger, allocations, mutation replay and sync facts commit together under
+the existing business lock. There are no mutable stored running balances.
+
+Shared Neon migrations through 0013 were verified with TLS, 21 FORCE-RLS tables
+and authenticated HTTP reads for transactions, outstanding and ageing. Legacy
+invoice rows without a corresponding
+posted transaction retain their original data. They need an explicit financial
+backfill if populated, since payment/due-date/type facts cannot be inferred.
+Legacy ledger entries continue contributing to balances. Check duplicate opening
+facts before importing externally populated historical accounting data.
+
+Payment discounts/write-offs,
+separate credit/debit-note workflows, provider collections, exports, inventory
+valuation and client offline adapters remain in the shared backlog. The source
+myBillBook write contracts are still partly unverified. This implementation uses
+explicit POS contracts and does not claim full reference behavior parity.
+
+## Verification
+
+The normal migration runner succeeded twice on disposable PostgreSQL. All 113
+database integration tests passed with zero skips, including HTTP/client/Swagger,
+partial returns with rounded taxes, cancellation, advances, concurrent allocations,
+failed-write rollback, FORCE RLS, snapshot preservation, paged running totals,
+historical settlement, ageing boundaries and concurrent credit checks.
+Shared-code checks and all 22 workspace typecheck/test/build tasks passed.
+The isolated Neon branch passed all 16 financial HTTP tests and was removed.
+
+
+## Outstanding, ageing and sales credit limits
+
+| Method and path | Shared client method |
+| --- | --- |
+| GET `/reports/outstanding` | `reports.outstanding(query)` |
+| GET `/reports/ageing` | `reports.ageing(query)` |
+
+Both reports accept `asOfDate` (defaults to today in India), `direction`
+(`receivable` or `payable`), `partyId`, `categoryId`, `page` and `perPage`.
+Outstanding lists pending invoices. Ageing groups the same invoices by party
+and reports undated, upcoming, due today, 1–15 days overdue, 16–30 days overdue
+and 31 or more days overdue. Summaries cover all matching rows across pages.
+Names and categories reflect the current party profile.
+
+Reports use the effective dates of posted invoices, returns, allocations and
+cancellations. Older allocations without a stored date fall back to their
+creation date in India. Standalone allocations default to today and must follow
+the payment, invoice and existing settlement dates. Unallocated payments appear
+separately. Opening entries and legacy ledger movements contribute to the party
+balance. Invoice reports cover posted invoices and their settlements.
+
+The server checks the current signed party balance plus the unpaid part of a
+new sale under the existing business write lock. Advances can offset exposure.
+A null limit is unlimited and zero permits no positive exposure from a new
+unpaid sale. A fully paid sale can proceed even if earlier debt exceeds the
+limit. Exceeding a configured limit returns HTTP 409 with
+`credit_limit_exceeded` before posting any effects.

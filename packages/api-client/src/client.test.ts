@@ -73,7 +73,10 @@ test("client rejects invalid input before sending it, and rejects invalid server
   let sent = 0; const state = storage();
   const client = createApiClient({ baseUrl: "https://example.test", tokens: state.tokens,
     fetch: async () => { sent++; return json({ wrongShape: true }); } });
-  await assert.rejects(async () => client.auth.register({ phone: "invalid", password: "short" }));
+  await assert.rejects(async () => client.auth.register({
+    phone: "invalid", password: "short", code: "123456",
+    business: { id: "01900000-0000-7000-8000-000000000001", name: "Shop" },
+  }));
   assert.equal(sent, 0);
   await assert.rejects(client.businesses.current()); assert.equal(sent, 1);
 });

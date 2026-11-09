@@ -72,6 +72,10 @@ export function hashOtp(phone: string, code: string): string {
   return createHmac("sha256", env.JWT_SECRET).update(`${phone}:${code}`).digest("hex");
 }
 
+export function hashRegistrationOtp(phone: string, code: string): string {
+  return createHmac("sha256", env.JWT_SECRET).update(`registration:${phone}:${code}`).digest("hex");
+}
+
 /** Constant-time, so response timing cannot reveal a code digit by digit. */
 export function safeEqualHex(a: string, b: string): boolean {
   const left = Buffer.from(a, "hex");

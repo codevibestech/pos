@@ -1,3 +1,4 @@
+import { createLegacyTestAccount } from "../auth/test-accounts.ts";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { once } from "node:events";
@@ -20,7 +21,7 @@ test("Parties over HTTP and PostgreSQL", { skip: !databaseUrl }, async t => {
   const { parties, partyDefinitions, partyOpeningEntries } = await import("../../db/schema/parties.ts");
   const { ledgerEntries } = await import("../../db/schema/ledger.ts");
   const { appliedMutations } = await import("../../db/schema/sync.ts");
-  const { signAccessToken, verifyAccessToken } = await import("../auth/tokens.ts");
+  const { signAccessToken } = await import("../auth/tokens.ts");
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -39,12 +40,8 @@ test("Parties over HTTP and PostgreSQL", { skip: !databaseUrl }, async t => {
     return createApiClient({ baseUrl, tokens });
   }
   async function register() {
-    const session = await client().auth.register({
-      phone: `+91${randomInt(6_000_000_000, 9_999_999_999)}`, password: "party integration test password",
-    });
-    const claims = await verifyAccessToken(session.accessToken);
-    assert.ok(claims);
-    return { id: claims.sub, api: client(session.accessToken) };
+    const session = await createLegacyTestAccount(baseUrl, `+91${randomInt(6_000_000_000, 9_999_999_999)}`, "party integration test password");
+    return { id: session.userId, api: client(session.accessToken) };
   }
   const account = await register();
   const staff = await register();

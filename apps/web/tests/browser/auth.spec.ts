@@ -1,24 +1,29 @@
 import { test, expect, chromium } from '@playwright/test';
 import { password,api,control,origin,sessionKey,phone,account,login,createShop,logout } from './fixtures';
 
-test('password signup and first business creation through the original modal', async ({ page }) => {
+test('password signup and second business creation through the original modal', async ({ page }) => {
   await page.goto('/create-account');
   await page.getByLabel('Mobile number').fill(phone());
   await page.getByLabel('Password', { exact: true }).fill('short');
   await page.getByLabel('Confirm password').fill('different');
-  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByLabel('Business name', { exact: true }).fill('Browser signup shop');
+  await page.getByRole('button', { name: 'Request code', exact: true }).click();
   await expect(page.getByText('Passwords do not match.')).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: 'Request code', exact: true }).click();
+  await page.getByLabel('Verification code').fill('123456');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page).toHaveURL(/\/app\/settings\/company/);
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Browser signup shop');
+  await page.goto('/app/settings/company');
   let creates = 0;
   page.on('request', outgoing => { if (outgoing.method() === 'POST' && outgoing.url().endsWith('/account/businesses')) creates++; });
   await page.getByRole('button', { name: 'Create new business', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Create Business', exact: true });
   await expect(modal).toBeVisible();
   await expect(modal.getByLabel('State / territory')).toHaveCount(0);
-  await modal.getByPlaceholder('Enter business name').fill('Browser signup shop');
+  await modal.getByPlaceholder('Enter business name').fill('Browser second shop');
   await modal.getByRole('combobox', { name: 'Incorporation Type' }).click();
   await page.getByRole('listbox', { name: 'Incorporation Type', exact: true }).getByRole('option', { name: 'Sole Proprietorship', exact: true }).click();
   await modal.getByRole('button', { name: 'Save', exact: true }).click();
@@ -27,6 +32,7 @@ test('password signup and first business creation through the original modal', a
   expect(creates).toBe(1);
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Browser signup shop');
+  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option').filter({ hasText: 'Browser second shop' })).toHaveCount(1);
   await page.goto('/app/settings/users');
   await expect(page.getByText('demo-admin', { exact: true })).toHaveCount(0);
   await page.goto('/app/settings/company');
@@ -149,7 +155,7 @@ test('browser Back cannot discard a pending explicit login request', async ({ pa
   await expect(page.getByRole('button', { name: 'Discard and leave' })).toBeDisabled();
   await page.getByRole('button', { name: 'Stay', exact: true }).click();
   release();
-  await expect(page).toHaveURL(/\/app\/settings\/company/);
+  await expect(page).toHaveURL(/\/app\/dashboard/);
 });
 
 test('two tabs serialize expired-session refresh and propagate logout', async ({ page, context, request }) => {

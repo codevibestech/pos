@@ -154,11 +154,6 @@ preview adapter; no backend routes, services or migrations changed in this pass.
   archived-definition management UI is deferred; category archive never auto-clears
   party assignments.
 
-Running balances, credit
-enforcement, financial history, reports, import, provider lookups and messaging
-are tracked in [the shared backlog](settings-backlog.md). Party opening entries
-must be included when the ledger and balance projections are implemented.
-
 Verification for this web pass: the complete existing auth/business/Parties
 browser run passed 28 tests against the unmodified API on disposable PostgreSQL.
 The additional list-failure/retry scenario and pagination recheck both passed
@@ -170,3 +165,9 @@ attempted but the local pnpm launcher could not fetch registry.npmjs.org; direct
 installed-tool checks above ran successfully instead. No new production/API/RLS
 verification is claimed. The 360×520 bank-section screenshot was visually checked;
 temporary browser output/screenshots were removed after recording these findings.
+
+[Transactions and party balances](transactions.md) documents the implemented
+financial posting, history, balance and running-statement APIs, including original
+opening entries. The web Parties screens still need adapters for these financial APIs. Outstanding
+and ageing cover posted invoices. Import, provider lookups and messaging
+remain in [the shared backlog](settings-backlog.md).

@@ -25,13 +25,16 @@ string and arithmetic silently becomes concatenation.
 
 The user chose phone + password for development. `AUTH_METHOD=password` is the
 default. Passwords use Node's asynchronous scrypt with independent salts;
-`POST /auth/register` is development/test only, and `/auth/login` signs in.
+`POST /auth/register/otp/request` and `POST /auth/register` implement
+development/test signup with a mock challenge. `/auth/login` signs in.
 Production's final method remains undecided. `AUTH_METHOD=otp` explicitly selects
 the retained OTP routes; production delivery still needs an SMS provider.
-Do not add an OTP bypass, default password, or credential-reset-by-phone path.
+Keep the signup mock code scoped to password registration outside production.
+Do not add a default password or credential-reset-by-phone path.
 
-New accounts receive real account tokens (`biz=null`, `role=null`) and rotating
-refresh tokens. `authenticateAccount` permits account/bootstrap routes;
+Password signup creates the first owner business and starts a business-scoped
+session. Accounts without an accessible business receive account tokens
+(`biz=null`, `role=null`). `authenticateAccount` permits account/bootstrap routes;
 `authenticate` requires a selected business for all tenant data routes.
 Create a business, then switch/refresh to obtain its tenant token. The caller's
 chosen business must be checked against current memberships before token issuance.

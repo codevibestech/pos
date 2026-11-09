@@ -24,9 +24,9 @@ Keeping the native bits behind one module is what makes UI sharing with
 
 ## UI comes from `@pos/ui`, not a local copy
 
-The design system and the auth flow (`LoginDrawer`, `OtpFields`,
-`PasswordField`, `QrLoginPanel`, `Drawer`, `Toaster`, their hooks and stores)
-live in `packages/ui` and are shared with `apps/web` verbatim. Import them —
+The design system and the auth flow (`AuthLanding`, `AuthRegistration`,
+`AuthProvider`, and `AuthGate`) live in `packages/ui` and are shared with
+`apps/web` verbatim. Import them —
 do not fork a duplicate under `src/renderer/src/components/`.
 
 `Landing.tsx`, `CreateAccount.tsx` and `Dashboard.tsx` are this app's own thin
@@ -38,6 +38,11 @@ raise it rather than building the same thing twice in parallel PRs.
 Fonts are the one place this app deliberately diverges from `apps/web`:
 self-hosted under `src/renderer/src/assets/fonts/` instead of Google Fonts,
 because this app has to render correctly offline from the first launch.
+
+Electron's main process owns the auth client and OS-encrypted session storage.
+The preload bridge exposes auth operations and session context to the renderer.
+Use the root `DESKTOP_API_URL` for configuration. See
+[`docs/auth-development.md`](../../docs/auth-development.md).
 
 ## Tax and money
 

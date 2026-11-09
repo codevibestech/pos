@@ -27,6 +27,7 @@ export const users = pgTable(
     name: text("name"),
     // Existing OTP accounts have no password; signup must not claim them.
     passwordHash: text("password_hash"),
+    defaultBusinessId: uuid("default_business_id"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_phone_uq").on(t.phone)],

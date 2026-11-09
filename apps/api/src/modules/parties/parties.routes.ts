@@ -1,5 +1,5 @@
 import {
-  apiRoutes, createPartyDefinitionSchema, createPartySchema, emptyQuerySchema, partiesQuerySchema,
+  partyLedgerQuerySchema, partyBalanceQuerySchema, apiRoutes, createPartyDefinitionSchema, createPartyOpeningEntrySchema, createPartySchema, emptyQuerySchema, partiesQuerySchema,
   partyDefinitionsQuerySchema, partyMutationSchema, patchPartySchema, renamePartyDefinitionSchema,
   setPartyBankDetailsSchema, type PartyDefinitionKind,
 } from "@pos/contracts";
@@ -8,6 +8,7 @@ import { authenticate, requireRole } from "../../http/auth.ts";
 import { requireContext } from "../../http/context.ts";
 import { uuidParam, validateBody, validateQuery } from "../../http/validate.ts";
 import * as definitions from "./party-definitions.service.ts";
+import { getPartyBalance, getPartyLedger } from "../transactions/transactions.service.ts";
 import * as parties from "./parties.service.ts";
 
 function partyRouter(): Router {
@@ -53,6 +54,9 @@ partiesRouter.post(paths.collection, owner, validateQuery(emptyQuerySchema), val
 partiesRouter.get(paths.byId, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await parties.getParty(requireContext(req), uuidParam(req).toLowerCase()));
 });
+partiesRouter.post(paths.openingEntry, owner, validateQuery(emptyQuerySchema), validateBody(createPartyOpeningEntrySchema), async (req, res) => {
+  res.json(await parties.createPartyOpeningEntry(requireContext(req), uuidParam(req).toLowerCase(), req.body));
+});
 partiesRouter.patch(paths.byId, owner, validateQuery(emptyQuerySchema), validateBody(patchPartySchema), async (req, res) => {
   res.json(await parties.patchParty(requireContext(req), uuidParam(req).toLowerCase(), req.body));
 });
@@ -66,4 +70,12 @@ partiesRouter.get(paths.bankDetails, owner, validateQuery(emptyQuerySchema), asy
 });
 partiesRouter.patch(paths.bankDetails, owner, validateQuery(emptyQuerySchema), validateBody(setPartyBankDetailsSchema), async (req, res) => {
   res.json(await parties.setPartyBankDetails(requireContext(req), uuidParam(req).toLowerCase(), req.body));
+});
+
+partiesRouter.get(paths.balance, validateQuery(partyBalanceQuerySchema), async (req, res) => {
+  res.json(await getPartyBalance(requireContext(req), uuidParam(req).toLowerCase(), req.query));
+});
+
+partiesRouter.get(paths.ledger, validateQuery(partyLedgerQuerySchema), async (req, res) => {
+  res.json(await getPartyLedger(requireContext(req), uuidParam(req).toLowerCase(), req.query));
 });

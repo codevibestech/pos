@@ -1,4 +1,19 @@
 import {
+  adjustStockSchema, createGodownSchema, godownPath, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
+  stockWriteResponseSchema, transferStockSchema,
+  type AdjustStockRequest, type CreateGodownRequest, type OpeningStockRequest, type PatchGodownRequest,
+  type StockBalanceQuery, type StockHistoryQuery, type TransferStockRequest,
+} from "@pos/contracts";
+import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema, type FinancialReportQuery } from '@pos/contracts';
+import {
+  allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
+  partyLedgerQuerySchema, partyLedgerResponseSchema, type PartyLedgerQuery, partyBalanceQuerySchema, partyBalanceResponseSchema, paymentAllocationResponseSchema, transactionPath,
+  transactionResponseSchema, transactionsQuerySchema, transactionsResponseSchema,
+  type AllocatePaymentInput, type CancelTransactionInput, type CreateTransactionInput, type CreateTransactionPaymentInput,
+  type CreateTransactionReturnInput, type PartyBalanceQuery, type TransactionsQuery,
+} from '@pos/contracts';
+import {
   apiPath, apiRoutes, itemPath, accountContextResponseSchema, healthResponseSchema, otpRequestResponseSchema, authConfigResponseSchema, businessCatalogsResponseSchema,
   businessCreatedResponseSchema, businessProfileResponseSchema, createBusinessSchema,
   createItemSchema, errorResponseSchema, itemResponseSchema, itemsResponseSchema, loginSchema,
@@ -17,11 +32,11 @@ import {
   type MembersQuery, type InvitationsQuery, type UserActivitiesQuery, type UserActivityFilters,
   type CreateUserInvitationInput, type PatchMemberInput, type MemberMutationInput, type AcceptUserInvitationInput,
   partyPath, partyDefinitionPath, partiesQuerySchema, partiesResponseSchema, partyResponseSchema,
-  createPartySchema, patchPartySchema, partyMutationSchema, partyBankDetailsResponseSchema,
+  createPartyOpeningEntrySchema, createPartySchema, patchPartySchema, partyMutationSchema, partyBankDetailsResponseSchema,
   setPartyBankDetailsSchema, partyBankMutationResponseSchema, partyDefinitionsQuerySchema,
   partyDefinitionsResponseSchema, partyDefinitionResponseSchema, createPartyDefinitionSchema,
   renamePartyDefinitionSchema, type PartiesQuery, type CreatePartyInput, type PatchPartyInput,
-  type PartyMutationInput, type SetPartyBankDetailsInput, type PartyDefinitionsQuery,
+  type CreatePartyOpeningEntryInput, type PartyMutationInput, type SetPartyBankDetailsInput, type PartyDefinitionsQuery,
   type CreatePartyDefinitionInput, type RenamePartyDefinitionInput,
 } from "@pos/contracts";
 
@@ -117,6 +132,7 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
     auth: {
       refresh: (refreshToken: string) => jsonRequest(apiPath(apiRoutes.auth, "refresh"), "POST", refreshSchema.parse({ refreshToken }), sessionResponseSchema, false),
       config: () => api(apiPath(apiRoutes.auth, "config"), { auth: false, responseSchema: authConfigResponseSchema }),
+      requestRegistrationOtp: (phone: string) => jsonRequest(apiPath(apiRoutes.auth, "registrationOtp"), "POST", requestOtpSchema.parse({ phone }), otpRequestResponseSchema, false),
       register: (input: RegisterInput) => jsonRequest(apiPath(apiRoutes.auth, "register"), "POST", registerSchema.parse(input), sessionResponseSchema, false),
       login: (input: LoginInput) => jsonRequest(apiPath(apiRoutes.auth, "login"), "POST", loginSchema.parse(input), sessionResponseSchema, false),
       requestOtp: (phone: string) => api(apiPath(apiRoutes.auth, "otpRequest"), {
@@ -154,10 +170,26 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       restore: (id: string, input: ArchiveBankAccountInput) => jsonRequest(bankAccountPath(id, "restore"), "POST", archiveBankAccountSchema.parse(input), bankAccountResponseSchema),
       paymentQr: (id: string) => api(bankAccountPath(id, "paymentQr"), { responseSchema: paymentQrResponseSchema }),
     },
+    reports: {
+      outstanding: (input: FinancialReportQuery = {}) => api(apiPath(apiRoutes.reports, 'outstanding') + queryString(financialReportQuerySchema.parse(input)), { responseSchema: outstandingResponseSchema }),
+      ageing: (input: FinancialReportQuery = {}) => api(apiPath(apiRoutes.reports, 'ageing') + queryString(financialReportQuerySchema.parse(input)), { responseSchema: ageingResponseSchema }),
+    },
+    transactions: {
+      list: (input: TransactionsQuery = {}) => api(apiPath(apiRoutes.transactions, 'collection') + queryString(transactionsQuerySchema.parse(input)), { responseSchema: transactionsResponseSchema }),
+      get: (id: string) => api(transactionPath(id), { responseSchema: transactionResponseSchema }),
+      create: (input: CreateTransactionInput) => jsonRequest(apiPath(apiRoutes.transactions, 'collection'), 'POST', createTransactionSchema.parse(input), transactionResponseSchema),
+      createReturn: (input: CreateTransactionReturnInput) => jsonRequest(apiPath(apiRoutes.transactions, 'returns'), 'POST', createTransactionReturnSchema.parse(input), transactionResponseSchema),
+      createPayment: (input: CreateTransactionPaymentInput) => jsonRequest(apiPath(apiRoutes.transactions, 'payments'), 'POST', createTransactionPaymentSchema.parse(input), transactionResponseSchema),
+      allocatePayment: (id: string, input: AllocatePaymentInput) => jsonRequest(transactionPath(id, 'allocations'), 'POST', allocatePaymentSchema.parse(input), paymentAllocationResponseSchema),
+      cancel: (id: string, input: CancelTransactionInput) => jsonRequest(transactionPath(id, 'cancel'), 'POST', cancelTransactionSchema.parse(input), transactionResponseSchema),
+    },
     parties: {
+      ledger: (id: string, input: PartyLedgerQuery = {}) => api(partyPath(id, 'ledger') + queryString(partyLedgerQuerySchema.parse(input)), { responseSchema: partyLedgerResponseSchema }),
+      balance: (id: string, input: PartyBalanceQuery = {}) => api(partyPath(id, 'balance') + queryString(partyBalanceQuerySchema.parse(input)), { responseSchema: partyBalanceResponseSchema }),
       list: (input: PartiesQuery = {}) => api(apiPath(apiRoutes.parties, "collection") + queryString(partiesQuerySchema.parse(input)), { responseSchema: partiesResponseSchema }),
       get: (id: string) => api(partyPath(id), { responseSchema: partyResponseSchema }),
       create: (input: CreatePartyInput) => jsonRequest(apiPath(apiRoutes.parties, "collection"), "POST", createPartySchema.parse(input), partyResponseSchema),
+      createOpeningEntry: (id: string, input: CreatePartyOpeningEntryInput) => jsonRequest(partyPath(id, "openingEntry"), "POST", createPartyOpeningEntrySchema.parse(input), partyResponseSchema),
       patch: (id: string, input: PatchPartyInput) => jsonRequest(partyPath(id), "PATCH", patchPartySchema.parse(input), partyResponseSchema),
       archive: (id: string, input: PartyMutationInput) => jsonRequest(partyPath(id, "archive"), "POST", partyMutationSchema.parse(input), partyResponseSchema),
       restore: (id: string, input: PartyMutationInput) => jsonRequest(partyPath(id, "restore"), "POST", partyMutationSchema.parse(input), partyResponseSchema),
@@ -181,6 +213,16 @@ export function createApiClient(options: { baseUrl: string; tokens: TokenStorage
       accept: (id: string, input: AcceptUserInvitationInput) => jsonRequest(acceptInvitationPath(id), "POST", acceptUserInvitationSchema.parse(input), acceptUserInvitationResponseSchema),
       activities: (input: UserActivitiesQuery = {}) => api(userManagementPath("activities") + queryString(userActivitiesQuerySchema.parse(input)), { responseSchema: userActivitiesResponseSchema }),
       activityStats: (input: UserActivityFilters = {}) => api(userManagementPath("activityStats") + queryString(userActivityFiltersSchema.parse(input)), { responseSchema: userActivityStatsResponseSchema }),
+    },
+    inventory: {
+      listGodowns: () => api(apiPath(apiRoutes.inventory, "godowns"), { responseSchema: godownsResponseSchema }),
+      createGodown: (input: CreateGodownRequest) => jsonRequest(apiPath(apiRoutes.inventory, "godowns"), "POST", createGodownSchema.parse(input), godownResponseSchema),
+      patchGodown: (id: string, input: PatchGodownRequest) => jsonRequest(godownPath(id), "PATCH", patchGodownSchema.parse(input), godownResponseSchema),
+      balances: (input: StockBalanceQuery) => api(apiPath(apiRoutes.inventory, "balances") + queryString(stockBalanceQuerySchema.parse(input)), { responseSchema: stockBalanceResponseSchema }),
+      history: (input: StockHistoryQuery) => api(apiPath(apiRoutes.inventory, "history") + queryString(stockHistoryQuerySchema.parse(input)), { responseSchema: stockHistoryResponseSchema }),
+      openingStock: (input: OpeningStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "opening"), "POST", openingStockSchema.parse(input), stockWriteResponseSchema),
+      adjustStock: (input: AdjustStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "adjustment"), "POST", adjustStockSchema.parse(input), stockWriteResponseSchema),
+      transfer: (input: TransferStockRequest) => jsonRequest(apiPath(apiRoutes.inventory, "transfer"), "POST", transferStockSchema.parse(input), stockWriteResponseSchema),
     },
     items: {
       list: () => api(apiPath(apiRoutes.items, "collection"), { responseSchema: itemsResponseSchema }),

@@ -1,3 +1,4 @@
+import { createLegacyTestAccount } from "../auth/test-accounts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -19,7 +20,7 @@ test("business profiles over HTTP with real PostgreSQL and FORCE RLS", { skip: !
   const { businesses } = await import("../../db/schema/businesses.ts");
   const { appliedMutations, syncCounters } = await import("../../db/schema/sync.ts");
   const { eq } = await import("drizzle-orm");
-  const { signAccessToken, verifyAccessToken } = await import("../auth/tokens.ts");
+  const { signAccessToken } = await import("../auth/tokens.ts");
   const { publishLegacyBusinessProfile } = await import("./businesses.service.ts");
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -35,13 +36,8 @@ test("business profiles over HTTP with real PostgreSQL and FORCE RLS", { skip: !
     const data: any = await response.json();
     return { status: response.status, data, headers: response.headers };
   }
-  async function register() {
-    const phone = `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
-    const result = await call("/auth/register", undefined, { phone, password: "business profile integration password" }, "POST");
-    assert.equal(result.status, 201);
-    const claims = await verifyAccessToken(result.data.accessToken);
-    assert.ok(claims);
-    return { ...result.data, userId: claims.sub, phone };
+  function register() {
+    return createLegacyTestAccount(base, `+91${randomInt(6_000_000_000, 9_999_999_999)}`, "business profile integration password");
   }
   const account = await register();
   const secondOwner = await register();

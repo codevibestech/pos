@@ -1,4 +1,14 @@
 import {
+  adjustStockSchema, createGodownSchema, godownResponseSchema, godownsResponseSchema, openingStockSchema,
+  patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
+  stockWriteResponseSchema, transferStockSchema,
+} from "@pos/contracts";
+import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema } from '@pos/contracts';
+import {
+  allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
+  partyLedgerQuerySchema, partyLedgerResponseSchema, partyBalanceQuerySchema, partyBalanceResponseSchema, paymentAllocationResponseSchema, transactionResponseSchema, transactionsQuerySchema, transactionsResponseSchema,
+} from '@pos/contracts';
+import {
   OpenAPIRegistry,
   OpenApiGeneratorV3,
   extendZodWithOpenApi,
@@ -20,7 +30,7 @@ import {
   memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
   userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
   createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema, memberIdParamsSchema,
-  createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
+  createPartyOpeningEntrySchema, createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
   partyMutationSchema, partyIdParamsSchema, partyDefinitionsQuerySchema, partyDefinitionsResponseSchema,
   createPartyDefinitionSchema, renamePartyDefinitionSchema, partyDefinitionResponseSchema,
   partyBankDetailsResponseSchema, partyBankMutationResponseSchema, setPartyBankDetailsSchema,
@@ -112,6 +122,7 @@ for (const route of [
   { key: "collection", method: "get", summary: "Search and paginate parties", request: { query: partiesQuerySchema }, response: partiesResponseSchema },
   { key: "byId", method: "get", summary: "Read the party profile and original opening entry", request: partyParams, response: partyResponseSchema },
   { key: "collection", method: "post", summary: "Create a party with an optional immutable opening entry", request: { body: body(createPartySchema) }, response: partyResponseSchema },
+  { key: "openingEntry", method: "post", summary: "Add the original opening entry to an active party without accounting history", request: { ...partyParams, body: body(createPartyOpeningEntrySchema) }, response: partyResponseSchema },
   { key: "byId", method: "patch", summary: "Update a party profile, shipping selection or custom values", request: { ...partyParams, body: body(patchPartySchema) }, response: partyResponseSchema },
   { key: "archive", method: "post", summary: "Archive a party without accounting history", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
   { key: "restore", method: "post", summary: "Restore an archived party", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
@@ -124,6 +135,41 @@ for (const route of [
     ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
     : partyWriteDescription,
   responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
+});
+registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'balance'), tags: ['parties'], security: secured,
+  summary: 'Read derived party balance including the original opening exactly once', request: { ...partyParams, query: partyBalanceQuerySchema },
+  responses: { 200: { description: 'Signed integer paise as of the India calendar date', content: json(partyBalanceResponseSchema) }, ...partyFailures },
+});
+registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'ledger'), tags: ['parties'], security: secured,
+  summary: 'Read immutable party movements and running balances over a date range', request: { ...partyParams, query: partyLedgerQuerySchema },
+  responses: { 200: { description: 'Opening, closing and paged running balances in signed integer paise', content: json(partyLedgerResponseSchema) }, ...partyFailures },
+});
+for (const route of [
+  { key: 'collection', method: 'get', summary: 'List posted sales, purchases, payments and returns', request: { query: transactionsQuerySchema }, response: transactionsResponseSchema },
+  { key: 'byId', method: 'get', summary: 'Read transaction snapshots and derived settlement status', request: partyParams, response: transactionResponseSchema },
+  { key: 'collection', method: 'post', summary: 'Post a sales or purchase invoice with optional split initial payments', request: { body: body(createTransactionSchema) }, response: transactionResponseSchema },
+  { key: 'returns', method: 'post', summary: 'Return original invoice quantities with historical tax snapshots', request: { body: body(createTransactionReturnSchema) }, response: transactionResponseSchema },
+  { key: 'payments', method: 'post', summary: 'Record Payment In or Out with optional allocations and advance', request: { body: body(createTransactionPaymentSchema) }, response: transactionResponseSchema },
+  { key: 'allocations', method: 'post', summary: 'Allocate an available advance payment to pending invoices', request: { ...partyParams, body: body(allocatePaymentSchema) }, response: paymentAllocationResponseSchema },
+  { key: 'cancel', method: 'post', summary: 'Append a cancellation and reverse ledger and stock effects', request: { ...partyParams, body: body(cancelTransactionSchema) }, response: transactionResponseSchema },
+] as const) registry.registerPath({
+  method: route.method, path: openApiPath(apiRoutes.transactions, route.key), tags: ['transactions'], security: secured,
+  summary: route.summary, request: route.request,
+  description: route.method === 'get' ? 'Active business members only. Settlement is derived from immutable payments, returns and cancellations.' : partyWriteDescription + ' Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.',
+  responses: {
+    ...partyFailures,
+    [route.method === 'post' && ['collection', 'returns', 'payments'].includes(route.key) ? 201 : 200]: { description: 'Result', content: json(route.response) },
+    409: route.method === 'post' && route.key === 'collection'
+      ? { ...partyFailures[409], description: partyFailures[409].description + '. An unpaid sale exceeding the party credit limit returns credit_limit_exceeded.' }
+      : partyFailures[409],
+  },
+});
+for (const report of ['outstanding', 'ageing'] as const) registry.registerPath({
+  method: 'get', path: openApiPath(apiRoutes.reports, report), tags: ['reports'], security: secured,
+  summary: report === 'outstanding' ? 'Read invoice outstanding amounts as of a calendar date' : 'Read per-party invoice ageing with explicit due-date buckets',
+  description: 'Active business members only. Scope is posted invoices. Payments, allocations, returns and cancellations are applied by effective date. Unallocated payments are shown separately and are not automatically assigned. Original opening balances and legacy invoices require their separate settlement/backfill workflows.',
+  request: { query: financialReportQuerySchema },
+  responses: { 200: { description: 'Paginated report with totals over all filtered rows', content: json(report === 'outstanding' ? outstandingResponseSchema : ageingResponseSchema) }, ...partyFailures },
 });
 for (const paths of [apiRoutes.partyCategories, apiRoutes.partyCustomFields]) {
   const kind = paths === apiRoutes.partyCategories ? "party category" : "party custom field";
@@ -212,18 +258,30 @@ registry.registerPath({
   responses: { 200: { description: "Configuration", content: json(authConfigResponseSchema) } },
 });
 registry.registerPath({
+  method: "post", path: openApiPath(apiRoutes.auth, "registrationOtp"), tags: ["auth"], summary: "Request a mock signup code",
+  description: "Development/test password signup only. Use 123456 within five minutes. No SMS is sent.",
+  request: { body: body(requestOtpSchema) },
+  responses: { 202: { description: "Mock challenge created", content: json(otpRequestResponseSchema) },
+    429: { description: "Too many codes requested", content: json(errorResponse) }, ...failures },
+});
+registry.registerPath({
   method: "post", path: openApiPath(apiRoutes.auth, "register"), tags: ["auth"], summary: "Create a development password account",
-  description: "Enabled only outside production, with AUTH_METHOD=password. Phone ownership is not verified. " +
-    "Uses a 15–128 character password. An existing account is never overwritten.",
-  request: { body: body(registerSchema) },
-  responses: { 201: { description: "Account created", content: json(session) },
-    409: { description: "Account already exists" },
-    429: { description: "Too many requests" }, ...failures },
+  description: "Request the mock code for the same phone first. Use an 8–128 character password. " +
+    "Supply a client-generated business ID and name. State code and GSTIN are optional. " +
+    "Successful signup creates the business and owner membership, saves it as the login default, and issues business-scoped tokens.",
+  request: { body: { content: { "application/json": { schema: registerSchema,
+    example: { phone: "+919876543210", password: "demo-password", code: "123456",
+      business: { id: "01900000-0000-7000-8000-000000000001", name: "Example shop" } },
+  } } } },
+  responses: { 201: { description: "Account and first business created", content: json(session) },
+    409: { description: "Account, business ID or device ID conflicts", content: json(errorResponse) },
+    429: { description: "Too many requests" }, ...failures,
+    401: { description: "Missing, expired or incorrect signup code", content: json(errorResponse) } },
 });
 registry.registerPath({
   method: "post", path: openApiPath(apiRoutes.auth, "login"), tags: ["auth"], summary: "Sign in with phone and password",
-  description: "Requires AUTH_METHOD=password. New accounts receive real account tokens with businessId=null. " +
-    "Those tokens can create a business but cannot access item or sync APIs.",
+  description: "Requires AUTH_METHOD=password. Selects the signup business when it is still accessible. " +
+    "Accounts without an accessible business receive an account-scoped session.",
   request: { body: body(loginSchema) },
   responses: { 200: { description: "Signed in", content: json(session) },
     429: { description: "Too many requests" }, ...failures },
@@ -466,6 +524,37 @@ registry.registerPath({
   },
 });
 
+const inventoryReads = [
+  ["godowns", "List main, active and archived godowns", undefined, godownsResponseSchema],
+  ["balances", "Read item stock by godown", stockBalanceQuerySchema, stockBalanceResponseSchema],
+  ["history", "Read paginated item stock movements", stockHistoryQuerySchema, stockHistoryResponseSchema],
+] as const;
+for (const [key, summary, query, response] of inventoryReads) {
+  registry.registerPath({
+    method: "get", path: openApiPath(apiRoutes.inventory, key), summary,
+    tags: ["inventory"], security: secured,
+    ...(query ? { request: { query } } : {}),
+    responses: { 200: { description: "Inventory data", content: json(response) }, ...failures },
+  });
+}
+
+const inventoryWrites = [
+  ["godowns", "post", "Create an additional godown", createGodownSchema, godownResponseSchema],
+  ["godown", "patch", "Update, archive or restore a godown", patchGodownSchema, godownResponseSchema],
+  ["opening", "post", "Record opening stock at a godown", openingStockSchema, stockWriteResponseSchema],
+  ["adjustment", "post", "Record a signed stock adjustment", adjustStockSchema, stockWriteResponseSchema],
+  ["transfer", "post", "Transfer stock between godowns atomically", transferStockSchema, stockWriteResponseSchema],
+] as const;
+for (const [key, method, summary, body, response] of inventoryWrites) {
+  registry.registerPath({
+    method, path: openApiPath(apiRoutes.inventory, key), summary,
+    description: "Requires current business owner membership. Retry with the same mutation ID and request.",
+    tags: ["inventory"], security: secured,
+    request: { body: { required: true, content: json(body) }, ...(key === "godown" ? { params: z.object({ id: uuidSchema }) } : {}) },
+    responses: { [method === "patch" ? 200 : 201]: { description: "Saved", content: json(response) }, ...failures },
+  });
+}
+
 export function buildOpenApiDocument() {
   return new OpenApiGeneratorV3(registry.definitions).generateDocument({
     openapi: "3.0.3",
@@ -476,11 +565,10 @@ export function buildOpenApiDocument() {
         "GST billing backend.\n\n" +
         "### Signing in\n" +
         "1. `GET /auth/config` identifies the selected method (password by default).\n" +
-        "2. In development, `POST /auth/register` with phone and password; returning users use `/auth/login`.\n" +
-        "3. Paste the access token into **Authorize**.\n" +
-        "4. With businessId=null, create a business using `POST /account/businesses`.\n" +
-        "5. `POST /auth/switch-business` with refreshToken and businessId returns business-scoped tokens.\n" +
-        "OTP routes require AUTH_METHOD=otp; production SMS delivery is not configured.\n\n" +
+        "2. For development signup, request a code with `POST /auth/register/otp/request`. Submit phone, password, code 123456 and business details to `POST /auth/register`.\n" +
+        "3. Returning users use `/auth/login`. Paste the access token into **Authorize**.\n" +
+        "4. Account-only sessions can create a business with `POST /account/businesses` and select it with `POST /auth/switch-business`.\n" +
+        "OTP sign-in routes require AUTH_METHOD=otp. Production SMS delivery is not configured.\n\n" +
         "### Conventions\n" +
         "- Money is an integer number of **paise**. ₹1,181.00 is `118100`.\n" +
         "- Quantities are integers scaled by 1000. 1.5 kg is `1500`.\n" +
@@ -497,6 +585,7 @@ export function buildOpenApiDocument() {
       { name: "bank-accounts", description: "Bank metadata, immutable opening entries and static UPI QR." },
       { name: "manage-users", description: "Business memberships, manual invitations and immutable management activity. Granular permissions deferred." },
       { name: "items", description: "Product catalogue." },
+      { name: "inventory", description: "Godowns, stock balances and movements." },
       { name: "sync", description: "Offline change feed." },
       { name: "ops", description: "Health." },
     ],

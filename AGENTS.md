@@ -241,3 +241,21 @@ tasks passed. Migration 0008 was applied to shared Neon on 2026-11-05 after
 verification on a temporary clone. Shared checks passed with TLS, restricted
 `pos_app`, and 18 FORCE-RLS tables. Two pre-existing journal entries absent from
 the repository were preserved.
+
+## Transactions implementation — 2026-11-08
+
+The user authorized Transactions and running balances. See docs/transactions.md
+and TXN-01..09 in the single backlog. Owner posting now covers sales, purchases,
+initial split payments, standalone Payment In/Out, advance allocations, linked
+partial returns and append-only cancellations. Financial reads provide history,
+as-of party balance and paged running statements. Original opening facts count
+once, with one-time addition allowed only before accounting history. Preserve
+registered-device numbering and original snapshots. Migrations 0011–0013 were tested on disposable PostgreSQL and applied to shared
+Neon, with 21 FORCE-RLS tables and authenticated financial read smoke checks. Legacy
+invoice issue dates remain unknown. All 109 database tests passed with zero skips,
+the normal migration runner passed twice, and 22 workspace checks/builds passed.
+Outstanding and ageing cover posted invoices. Sales credit enforcement uses the
+current signed balance under the business lock. Granular permissions, payment
+discounts, opening corrections/settlements, general-ledger/bank reconciliation
+and client offline adapters remain separate. No successful myBillBook financial write contract was newly
+verified in this implementation pass. Do not claim full reference parity.

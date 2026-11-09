@@ -7,7 +7,7 @@
  * bill and its server-side copy can be guaranteed to agree.
  */
 
-import { BP, QTY_SCALE, applyRate, mulDiv, roundToRupee, splitHalf } from "./money.ts";
+import { BP, QTY_SCALE, applyRate, mulDiv, roundToRupee, splitHalf, sumPaise } from "./money.ts";
 
 /**
  * Intra-state supply splits GST into CGST + SGST.
@@ -103,7 +103,7 @@ export function calcInvoice(
 ): InvoiceTotals {
   const calculated = lines.map((line) => calcLine(line, supply));
   const sum = (pick: (t: LineTax) => number) =>
-    calculated.reduce((acc, t) => acc + pick(t), 0);
+    sumPaise(calculated.map(pick));
 
   const subTotalPaise = sum((t) => t.totalPaise);
   const totalPaise = opts.roundOff === false ? subTotalPaise : roundToRupee(subTotalPaise);

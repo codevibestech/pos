@@ -242,9 +242,9 @@ on that invitation is replaced with the existing revoked membership ID.
 Invitation acceptance takes `{ mutationId, token }`. The invitee must first sign
 in through the configured auth method, including a valid account-only session.
 The account phone must match the invitation. Existing credentials are never reset.
-New development users register their **own** password through `/auth/register`,
-then accept; production enrollment/verified phone ownership remains the existing
-auth dependency, because development registration is disabled in production.
+New development users complete password signup with the mock signup code and
+their own first business before accepting. Production enrollment and verified
+phone ownership remain dependent on production authentication.
 Acceptance returns membership data, not tokens: switch business through
 `/auth/switch-business` to obtain the selected-business session.
 

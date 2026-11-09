@@ -7,6 +7,7 @@ import { env } from "./env.ts";
 import { errorHandler, notFoundHandler } from "./http/errors.ts";
 import { buildOpenApiDocument } from "./http/openapi.ts";
 import { accountRouter, authRouter } from "./modules/auth/auth.routes.ts";
+import { inventoryRouter } from "./modules/inventory/inventory.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
 import { businessesRouter } from "./modules/businesses/businesses.routes.ts";
@@ -14,13 +15,17 @@ import { invoiceSettingsRouter } from "./modules/invoice-settings/invoice-settin
 import { bankAccountsRouter } from "./modules/bank-accounts/bank-accounts.routes.ts";
 import { manageUsersRouter, accountInvitationsRouter } from "./modules/manage-users/manage-users.routes.ts";
 import { partiesRouter, partyCategoriesRouter, partyCustomFieldsRouter } from "./modules/parties/parties.routes.ts";
+import { reportsRouter } from "./modules/reports/reports.routes.ts";
+import { transactionsRouter } from "./modules/transactions/transactions.routes.ts";
 import { pool } from "./db/client.ts";
+import cors from "cors"
 
 export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
+  app.use(cors());
 
   // Unauthenticated: used by load balancers and deploy checks.
   app.get(apiPath(apiRoutes.ops, "health"), async (_req, res) => {
@@ -58,12 +63,15 @@ export function createApp(): Express {
   app.use(apiRoutes.partyCategories.base, partyCategoriesRouter);
   app.use(apiRoutes.partyCustomFields.base, partyCustomFieldsRouter);
   app.use(apiRoutes.parties.base, partiesRouter);
+  app.use(apiRoutes.transactions.base, transactionsRouter);
+  app.use(apiRoutes.reports.base, reportsRouter);
   app.use(apiRoutes.manageUsers.base, manageUsersRouter);
   app.use(apiRoutes.accountInvitations.base, accountInvitationsRouter);
 
   // Everything below requires a verified token carrying a businessId.
   app.use(authenticate);
   app.use(apiRoutes.items.base, itemsRouter);
+  app.use(apiRoutes.inventory.base, inventoryRouter);
   app.use(apiRoutes.sync.base, syncRouter);
 
   app.use(notFoundHandler);
