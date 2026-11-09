@@ -74,3 +74,5 @@ export function businessRegistrationIssue(profile: { gstRegistered: boolean | nu
   if (profile.gstRegistered === false && profile.gstin !== null) return "Clear GSTIN when marking the business as unregistered";
   return null;
 }
+
+export type BusinessCatalogs = z.infer<typeof businessCatalogsResponseSchema>;

@@ -113,7 +113,60 @@ disposable upgrade from 0007 through the normal migration runner preserved an
 existing party and confirmed that its version can exceed the previous smallint
 limit. Re-running the migration runner succeeded.
 
-The preview screens still need platform adapters. Running balances, credit
+## Web integration (2026-11-06)
+
+Web's existing `/app/home/parties` screens now use the shared typed client through
+the coordinated session controller. Reads/writes are bound to the actor and
+selected business under the same cross-tab refresh lock. Desktop keeps its
+preview adapter; no backend routes, services or migrations changed in this pass.
+
+- List search, category/type filters, name sorting, pagination, filtered counts
+  and include-archived are server-backed. Search is debounced. Profile routes
+  load by ID independently of the current list page. All Parties counts active
+  parties; financial balance cells and collect/pay totals are unavailable.
+- Owners can create/edit profiles, manage categories and custom-field definitions,
+  edit values, billing/shipping addresses and the default shipping address, save
+  or clear bank metadata, archive eligible parties and restore archived parties.
+  Other members get profile reads without requesting private bank details.
+- Blank credit limit means null; explicit zero remains zero. Days/Weeks normalize
+  to days. Months conversion remains blocked pending the user's backend decision.
+  New opening entries are also blocked pending the explicit as-of-date decision;
+  original opening facts on existing parties are read-only, never current balances.
+- Full profiles and owner bank metadata load before editing. Stable address and
+  custom-field IDs survive edits; values of archived definitions are retained.
+  GST/pincode lookup is unavailable; State uses the existing verified shared catalog.
+- Profile and bank writes are separate commits. An in-memory editor command
+  retains the exact mutation/body/version for retry; after profile success, bank
+  retry never recreates or repatches the profile. A failed attempted form is locked
+  against edits until retry or explicit discard/reopen. Partial-save errors remain
+  visible. Custom-definition batches retain completed steps and retry the failed
+  step with the same mutation. These are not atomic multi-endpoint transactions.
+- Recovery commands and raw bank metadata are not persisted in browser storage.
+  Closing/reloading loses an unresolved in-memory retry: inspect/reload the party
+  list before starting another creation if the earlier response was ambiguous.
+  Stale version failures preserve the local draft; explicit discard/reopen loads
+  fresh state. Invalid legacy contact values may require explicit correction before
+  this full-form editor can save; they are never silently normalized on load.
+- Greetings, SharedLedger, financial transactions/ledger/item reports, running
+  balances, balance filters/sorting, import/export, reminders and invoice/payment
+  creation remain unavailable. No fake financial rows or successful sends/exports
+  are substituted. Category/custom-definition restore endpoints exist, but their
+  archived-definition management UI is deferred; category archive never auto-clears
+  party assignments.
+
+Running balances, credit
 enforcement, financial history, reports, import, provider lookups and messaging
 are tracked in [the shared backlog](settings-backlog.md). Party opening entries
 must be included when the ledger and balance projections are implemented.
+
+Verification for this web pass: the complete existing auth/business/Parties
+browser run passed 28 tests against the unmodified API on disposable PostgreSQL.
+The additional list-failure/retry scenario and pagination recheck both passed
+after the final error-state refinement (29 distinct browser scenarios overall).
+Web/shared package checks passed directly: 90 Node tests, affected package/web
+typechecks, desktop/mobile consumer typechecks, web production build and shared
+boundary checks. `pnpm check:shared` and `pnpm turbo run typecheck test` were
+attempted but the local pnpm launcher could not fetch registry.npmjs.org; direct
+installed-tool checks above ran successfully instead. No new production/API/RLS
+verification is claimed. The 360×520 bank-section screenshot was visually checked;
+temporary browser output/screenshots were removed after recording these findings.

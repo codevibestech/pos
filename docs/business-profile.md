@@ -151,6 +151,63 @@ entity. This backend delivery does not implement their profile screens or sync
 loops. Normal setup applies the migrations; shared Neon is configured as described in
 [the setup guide](neon-development.md).
 
+## Web Manage Business integration — 2026-11-06
+
+The existing /app/settings/company screen now loads current profile/catalogs
+through @pos/api-client under the same cross-tab session lock as authentication.
+The shared view accepts an optional integration adapter; desktop preview behavior
+remains the default. No API route, wire schema, migration or backend file changed
+for this web delivery.
+
+- Owner edits use shared businessEditFormSchema and businessRegistrationIssue.
+  API DTOs remain BusinessProfile/PatchBusinessInput; UI-only normalization/diff
+  helpers live in @pos/contracts/business-forms. Blank nullable fields clear with
+  null, while untouched legacy values are omitted rather than normalized away.
+- Unknown GST renders neither radio selected; the user requires explicit Yes/No
+  before saving. Yes requires GSTIN, and No clears GSTIN atomically. State is not
+  required; an existing known state cannot be cleared by the current PATCH.
+  Saved legacy state/catalog codes remain visible and are not silently replaced.
+- Profile save keeps the same mutation ID/base version for unchanged retries,
+  uses the returned profile/version as its baseline, and updates the selected
+  business name in session summaries. A 409 retains the draft and offers an
+  explicit discard-and-reload. Failed reloads do not unmount a dirty form.
+- Add Business Details uses UUIDv7 IDs and validates the API's field/count limits.
+  Members can read the real profile but only the owner can edit it. Creation
+  remains an account-auth operation rather than an owner-only profile action.
+
+The original Create Business modal creates id/name without a guessed state,
+then saves Business Type/Industry/Incorporation through the existing profile
+PATCH. This is a multi-step client workflow, not an atomic backend command.
+For an existing selected business, temporary new-business tokens stay inside a
+session-locked client until classification is saved and the original business is
+restored with its original device/counter identity. For the first business, the new business is selected. All entry points
+share duplicate-submission protection.
+
+The browser stores a validated, account-bound recovery checkpoint under
+pos.web.business-creation.v1 containing the draft IDs/classification, original
+business ID, phase and exact PATCH identity, but no passwords/tokens. Partial
+failures retain that checkpoint and lock the attempted draft. Reopening retries
+the existing business/metadata step, not a fresh UUID. Ambiguous create responses
+are reconciled only against the retained UUID, membership, matching saved name
+and actor. Edited/cross-account retries are rejected. Return to the original
+business before resuming its checkpoint. Ambiguous token rotation requires fresh
+login; the existing rotation journal prevents reuse of a consumed token.
+
+Logo/signature controls are explicitly local previews; they are excluded from
+API save/dirty semantics and do not claim uploaded/rendered assets. TDS/TCS,
+e-invoicing, financial-year closing, Tally, business deletion and support delivery
+remain unavailable rather than reporting synthetic success. Layout/navigation
+are retained; no setup page or shell status bar was introduced.
+
+Web acceptance: 21 browser scenarios pass against production web assets and the
+unmodified API/disposable database, with focused creation refinements rechecked.
+Tests cover original selection restoration, first-business selection, classification
+retry after committed/lost response, profile retry without duplicate versions,
+GST choice, optional clearing, stale-draft recovery, non-owner access and narrow
+modal reachability. Shared contract/client/UI tests and affected typechecks pass;
+full Turbo is blocked by pnpm registry fetch failure. Browser-only captures and
+fixture profiles/containers were removed after verification.
+
 ## Verification and remaining scope
 
 The disposable PostgreSQL suite runs as a non-superuser/non-bypass-RLS role with

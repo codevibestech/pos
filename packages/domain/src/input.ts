@@ -17,3 +17,12 @@ export function parseScaledDecimal(input: string, decimalPlaces: number): number
   const max = BigInt(Number.MAX_SAFE_INTEGER);
   return value > max || value < -max ? null : Number(value);
 }
+
+/** Exact editable text for a scaled integer, including the safe-integer boundary. */
+export function formatScaledInteger(value: number, decimalPlaces: number): string {
+  if (!Number.isSafeInteger(value)) throw new RangeError('value must be a safe integer');
+  if (!Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 9) throw new RangeError('decimalPlaces must be an integer from 0 to 9');
+  const magnitude = BigInt(value) < 0n ? -BigInt(value) : BigInt(value);
+  const digits = magnitude.toString().padStart(decimalPlaces + 1, '0');
+  return `${value < 0 ? '-' : ''}${decimalPlaces ? `${digits.slice(0, -decimalPlaces)}.${digits.slice(-decimalPlaces)}` : digits}`;
+}

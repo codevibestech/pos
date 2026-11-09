@@ -12,7 +12,10 @@ import { useWorkspaceUI } from '../useWorkspaceUI.ts'
 import { PartyInput } from './PartyFields.tsx'
 
 export function CategoryDialog({ initial, onClose, onSaved, onDeleted }: { initial: string | null; onClose: () => void; onSaved: (name: string) => void; onDeleted: () => void }) {
-  const { savePartyCategory, deletePartyCategory } = useWorkspaceUI()
+  const { savePartyCategory, deletePartyCategory, partyIntegration: live } = useWorkspaceUI()
+  const [saveCategory] = useState(() => savePartyCategory)
+  const [archiveCategory] = useState(() => deletePartyCategory)
+  const [attempted,setAttempted] = useState(false)
   const [name, setName] = useState(initial ?? '')
   const value = useMemo(() => ({name}),[name])
   const validation = useFormValidation(partyCategoryDraftSchema,value)
@@ -22,17 +25,18 @@ export function CategoryDialog({ initial, onClose, onSaved, onDeleted }: { initi
   const save = async () => {
     const result = validation.validate()
     if (!result) return false
-    const saved = await action.run(() => savePartyCategory(initial, result.name), value)
+    if (live) setAttempted(true)
+    const saved = await action.run(() => saveCategory(initial, result.name), value)
     if (saved) onSaved(result.name)
     return saved
   }
   const guard = useUnsavedClose({ dirty: name !== (initial ?? ''), onClose, onSave: save, savingDisabled: action.pending })
   return <UnsavedDraftScope dirty={name !== (initial ?? '')} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title={initial === null ? 'Create Category' : `Edit ${initial}`} className="party-shipping-dialog party-category-dialog" onClose={() => { if (!action.pending) guard.requestClose() }}>
     <form onBlurCapture={validation.onBlur} noValidate inert={action.pending} onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
-      <div className="party-category-body"><PartyInput name="name" label="Category Name" autoFocus maxLength={200} value={name} onChange={(event) => { setName(event.target.value) }} error={validation.errors.name} /></div>
-      <footer className="party-dialog-footer">{initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>Delete Category</button>}<div><button type="button" onClick={guard.requestClose}>Cancel</button><button type="submit" className="party-dialog-save">Add</button></div></footer>
+      <div className="party-category-body"><PartyInput disabled={!!live && attempted} name="name" label="Category Name" autoFocus maxLength={200} value={name} onChange={(event) => { setName(event.target.value) }} error={validation.errors.name} /></div>
+      <footer className="party-dialog-footer">{initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>{live ? 'Archive Category' : 'Delete Category'}</button>}<div><button type="button" onClick={guard.requestClose}>Cancel</button><button type="submit" className="party-dialog-save">Add</button></div></footer>
     </form>
-  </Modal>{guard.confirmation}{deleting && initial !== null && <ConfirmationDialog title="Delete category?" description="Parties using this category will become uncategorised in this preview." confirmLabel="Delete Category" onClose={() => { if (!action.pending) setDeleting(false) }} onConfirm={() => { void action.run(() => deletePartyCategory(initial), deleteIntent.current).then((deleted) => { if (deleted) { onDeleted(); onClose() } }) }} />}</UnsavedDraftScope>
+  </Modal>{guard.confirmation}{deleting && initial !== null && <ConfirmationDialog title={live ? "Archive category?" : "Delete category?"} description={live ? "Archive this category? Remove its active party assignments first. Existing assignments are never cleared automatically." : "Parties using this category will become uncategorised in this preview."} confirmLabel="Delete Category" onClose={() => { if (!action.pending) setDeleting(false) }} onConfirm={() => { void action.run(() => archiveCategory(initial), deleteIntent.current).then((deleted) => { if (deleted) { onDeleted(); onClose() } }) }} />}</UnsavedDraftScope>
 }
 
 export function PartyCategorySelect({ value, onChange, onEditCategory }: { value: string; onChange: (value: string) => void; onEditCategory: (initial: string | null) => void }) {

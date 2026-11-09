@@ -78,15 +78,12 @@ returned as null in profile reads and sync. Profile PATCH can supply a known sta
 later; omitted patch state retains null/current state, and explicit clearing via
 PATCH remains unsupported. No tax jurisdiction is inferred from null.
 
-This backend correction does not yet wire the original modal's classification
-fields to the profile API. Its Business Type/Industry/Incorporation inputs need
-existing profile PATCH integration with partial-failure recovery. The original
-modal is retained and its web save remains blocked until that integration, rather
-than discarding entered metadata or pretending it was saved. No new State field,
-standalone page or automatic modal is introduced.
-
-Browser session/switch fixtures create businesses explicitly through the existing
-API on disposable databases; this is not proof of product creation integration.
+The original web Create Business modal is now integrated, including classification
+PATCH, same-draft recovery and selected-business restoration. Existing business
+selection is preserved; the first business is selected when none was selected.
+No State field or standalone setup page is added. See business-profile.md for the
+web form mappings, owner access, explicit GST choice and recovery limitations.
+Browser tests exercise both product creation and isolated fixture provisioning.
 
 Checks: shared schemas/client tests, web return-destination tests and all affected
 consumer typechecks/builds. `pnpm --filter web test:browser` builds the web client,
@@ -98,9 +95,9 @@ The OTP UI test stubs transport; it does not verify SMS delivery. Test profiles,
 screenshots and failure logs are disposable and removed after findings are recorded.
 Current acceptance results and remaining limitations live in WAUTH-04/07.
 
-Verified 2026-11-05: all 14 updated Chromium scenarios pass against built web assets
+Verified 2026-11-05: all 21 current Chromium scenarios pass against built web assets
 and the unmodified API/disposable database. They cover the restored/deferred
-creation modal, dirty switching/discard, failed switch/retry, rapid selection,
+creation modal, real profile save/replay, classification recovery, non-owner reads, dirty switching/discard, failed switch/retry, rapid selection,
 narrow-screen keyboard selection, actual browser relaunch, multi-tab sessions,
 interrupted rotation, offline/storage failures and auth/OTP UI. The OTP transport
 remains stubbed. Test profiles/screenshots/failure contexts and fixture containers

@@ -15,10 +15,12 @@ import './party-dialog.css'
 
 type SettingsSection = 'greetings' | 'custom'
 export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: { onClose: () => void; initialSection?: SettingsSection }) {
-  const { partySettings, savePartySettings } = useWorkspaceUI()
+  const { partySettings, savePartySettings, partyIntegration: live } = useWorkspaceUI()
+  const [saveSettings] = useState(() => savePartySettings)
+  const [attempted,setAttempted] = useState(false)
   const [baseline] = useState(() => JSON.stringify(partySettings))
   const [draft, setDraft] = useState<PartySettingsPreview>(() => ({...partySettings,customFields:partySettings.customFields.map((field) => ({...field}))}))
-  const [section, setSection] = useState<SettingsSection>(initialSection)
+  const [section, setSection] = useState<SettingsSection>(live ? 'custom' : initialSection)
   const validation = useFormValidation(partySettingsPreviewSchema,draft)
   const errors = validation.errors
   const formRef = useRef<HTMLFormElement>(null)
@@ -27,11 +29,12 @@ export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: {
   const counter = useRef(0)
   const dirty = JSON.stringify(draft) !== baseline
   const update = <K extends keyof PartySettingsPreview>(key: K, value: PartySettingsPreview[K]) => { setDraft((current) => ({...current,[key]:value})) }
-  const addField = () => { counter.current += 1; update('customFields',[...draft.customFields,{id:`custom-${prefix}-${counter.current}`,name:''}]) }
+  const addField = () => { counter.current += 1; update('customFields',[...draft.customFields,{id:live ? crypto.randomUUID() : `custom-${prefix}-${counter.current}`,name:''}]) }
   const save = async () => {
     const result = validation.validate()
     if (!result) { setSection('custom'); requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(`[name="${validation.firstError}"]`)?.focus()); return false }
-    return action.run(() => savePartySettings(result), draft)
+    if (live) setAttempted(true)
+    return action.run(() => saveSettings(result), draft)
   }
   const guard = useUnsavedClose({ dirty, onClose, onSave: save, savingDisabled: action.pending })
   const close = () => { if (!action.pending) guard.requestClose() }
@@ -42,8 +45,8 @@ export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: {
           <button type="button" aria-current={section === 'greetings' ? 'step' : undefined} onClick={() => setSection('greetings')}><MessageSquareText size={20} />Send Smart Greetings</button>
           <button type="button" aria-current={section === 'custom' ? 'step' : undefined} onClick={() => setSection('custom')}><Server size={20} />Custom Fields</button>
         </nav>
-        <div className="party-section-content">
-          {section === 'greetings' ? <>
+        <div className="party-section-content">{live && attempted && <p>Some changes may already be saved. Retry the unchanged settings to finish.</p>}<fieldset disabled={!!live && attempted} style={{border:0,padding:0,margin:0,minWidth:0}}>
+          {section === 'greetings' && live ? <p>Automated greetings are unavailable. No messages are sent or scheduled.</p> : section === 'greetings' ? <>
             <h3 className="party-greetings-heading">Select Templates to Share Automated Smart Greetings with Parties on WhatsApp</h3>
             <p className="party-settings-preview">Preview only. No WhatsApp messages are sent or scheduled.</p>
             <section className="party-form-card party-greeting-card" aria-label="Invoice Milestones">
@@ -64,7 +67,7 @@ export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: {
               <p>You don't have any custom fields created yet</p><button type="button" onClick={addField}><Plus size={16} />Create custom field</button>
             </div>}
           </section>}
-        </div>
+        </fieldset></div>
       </div>
       <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={close}>Cancel</button><button type="submit" className="party-dialog-save" disabled={!dirty || action.pending}>Save</button></footer>
     </form>

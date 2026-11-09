@@ -27,8 +27,8 @@ current mode; preserve future OTP support. Login must survive browser restart.
 | --- | --- | --- |
 | [x] | WAUTH-01 | **Password web flow implemented/Chromium verified.** Shared schemas/client/UI; no account-existence lookup. Shared password/confirmation validation; OTP UI is server-mode driven without demo fallback. OTP UI transport is stubbed in the browser test, not proof of SMS delivery. Recovery/QR and production enrollment remain backend dependencies; desktop mock auth is preserved. |
 | [x] | WAUTH-02 | **Persistent session implemented/Chromium verified.** One localStorage envelope, same-origin Web Locks and durable rotation journal. Browser relaunch, two-tab refresh/logout and page termination after committed rotation tested. Ambiguous rotation requires fresh login instead of old-token replay. Browser-readable storage remains distinct from HttpOnly cookies. |
-| [ ] | WAUTH-03 | **Auth and sidebar switching integrated; product business creation deferred.** Standalone setup page removed; legacy URL redirects to existing Business Settings. Original Create Business modal restored. User authorized the backend optional-state correction: create accepts omitted stateCode, stores null, returns null in profile/sync; migration 0009 preserves existing values. No State field/default/automatic onboarding added. Modal save remains blocked for unfinished classification/profile integration. Business Type/Industry/Incorporation metadata mapping and partial-failure recovery remain open. Existing sidebar business-name dropdown is approved and uses real memberships/API switching with dirty-navigation guard. |
-| [ ] | WAUTH-04 | **Chromium acceptance complete; broader coverage open.** All 14 updated Chromium scenarios pass against production frontend assets and an unmodified API/disposable PostgreSQL. Covers signup/login, deferred creation modal, dirty switching/discard, switch failure/retry, rapid selection, narrow-screen keyboard selection, pending SPA Back, multi-tab rotation/logout, browser relaunch, interrupted response, denied storage, offline retry, OTP UI focus/countdown and 360x520 layout. Narrow login error screenshot inspected; artifacts/profiles removed after recording findings. Firefox/Safari, assistive-technology/manual accessibility and production enrollment/provider behavior remain unverified. Current authorized optional-state correction passes 88 disposable-database integration tests with zero skips, 35 contract tests and 15 client tests. The original optional-state migration 0008 was applied to the configured development DB before the merge; it is now sequenced as 0009 after Parties. Target databases still need the merged migration runner applied; live OpenAPI requires only id/name. Full Turbo rerun is blocked by pnpm registry fetch failure. |
+| [x] | WAUTH-03 | **Web business profile and creation integrated.** Original Manage Business screen/modal use shared schemas/client and existing APIs. Creation omits State, persists classification through profile PATCH, retains the current business or selects the first, and recovers partial writes with an account-bound checkpoint. GST choice is explicit before profile save. See WBIZ-01..03 and business-profile.md. Backend source/wire contracts unchanged in this frontend delivery. |
+| [ ] | WAUTH-04 | **Chromium acceptance complete; broader coverage open.** All 21 current Chromium scenarios pass against production frontend assets and an unmodified API/disposable PostgreSQL. Covers signup/login, integrated first/additional business creation, real profile saves, GST choice, mutation replay, partial-creation recovery, non-owner reads, dirty switching/discard, switch failure/retry, rapid selection, narrow-screen keyboard selection, pending SPA Back, multi-tab rotation/logout, browser relaunch, interrupted response, denied storage, offline retry, OTP UI focus/countdown and 360x520 layout. Narrow login error screenshot inspected; artifacts/profiles removed after recording findings. Firefox/Safari, assistive-technology/manual accessibility and production enrollment/provider behavior remain unverified. Current authorized optional-state correction passes 88 disposable-database integration tests with zero skips, 35 contract tests and 15 client tests. The original optional-state migration 0008 was applied to the configured development DB before the merge; it is now sequenced as 0009 after Parties. Target databases still need the merged migration runner applied; live OpenAPI requires only id/name. Full Turbo rerun is blocked by pnpm registry fetch failure. |
 | [ ] | WAUTH-05 | **Backend-owner dependency; frontend task edit reverted.** On 2026-11-04 an unhandled Connection terminated unexpectedly pool event crashed Node while its container stayed up/unhealthy. The user required all API-side task changes reverted on 2026-11-05, including the pool listener, extra auth integration test and API test-runner refactor. `apps/api` is read-only for this web task. Backend owner handles connection resilience; web exposes retry/reauthentication without changing backend semantics. |
 | [x] | WAUTH-06 | **Review fixes verified.** Portable client retains created-membership persistence and explicit reload; shared tests cover lost responses/storage failures. Earlier standalone-onboarding UI was removed after the user rejected that design. Current browser coverage verifies sidebar switching/discard, session persistence and retry; product creation is deferred under WAUTH-03. API-side test edits were reverted at the user's request. |
 | [x] | WAUTH-07 | **Web auth refinement implemented; creation remains WAUTH-03.** Separate business/role from missing account profile and legacy roles; disable unconnected writes/exports; explicit coalesced auth lifecycle; shared form validation; user-approved auth-only Stay/Discard; injected platform/UI throttle; verified domestic state catalog preserving wire contracts; lazy routes and web browser tests. Mobile/desktop source has no diff; API changes are limited to the user-authorized optional-state correction. Test infrastructure launches the unmodified API and injects network faults in a frontend-only proxy. Largest shared UI chunk remains about 443 KB uncompressed; route splitting alone does not establish an end-user latency improvement. |
@@ -60,6 +60,28 @@ Unchecked items remain open. **Missing** means no complete backend feature exist
 **dependent** means preferences exist but the consuming workflow is unfinished;
 **unverified** means reference behavior still needs evidence. An observed field
 name alone is not a specification for financial behavior.
+
+## Web Manage Business integration
+
+User approved implementation on 2026-11-06. Existing business remains selected
+after another is created; the first business is selected when none is selected.
+Explicit GST Yes/No is required before profile Save. Existing design is retained.
+
+| Status | ID | Integration and remaining boundary |
+| --- | --- | --- |
+| [x] | WBIZ-01 | Profile/catalog reads, owner-only versioned save, shared validation/diffing, optional clearing, UUID details, current-business scoping and server-baseline updates implemented. Unknown GST is not fabricated. A 409 retains the draft until explicit discard/reload. |
+| [x] | WBIZ-02 | Original create modal uses existing create/switch/profile APIs. Temporary tenant tokens never enter the UI. Existing selection is restored; first creation selects the new business. Checkpoints retain account, IDs, exact metadata request and phase, preventing duplicate creation on metadata retry. Ambiguous rotation requires reauthentication. |
+| [ ] | WBIZ-03 | Deferred backend/product capabilities remain: known-State clearing, media upload/rendering, TDS/TCS, e-invoicing, financial-year close, Tally, deletion and support delivery. Local logo/signature previews are labelled and excluded from API saves. No new backend endpoints or fabricated success. Broader browsers/assistive-technology remain unverified. |
+
+Verification (2026-11-06): 21/21 browser scenarios pass on production web assets
+against the unchanged API and disposable PostgreSQL. Subsequent creation refinements
+passed targeted first/additional/recovery tests. Shared contracts: 38 tests; shared
+client: 22; shared UI: 6. Web/shared and affected desktop/mobile consumer typechecks,
+web production build and shared-boundary checks pass. Full Turbo remains blocked
+by pnpm registry fetch failure. The 360x520 create modal was visually inspected;
+footer actions/fields were reachable. Temporary screenshots/profiles/contexts and
+fixture containers were removed after recording findings. Backend/mobile/desktop
+source is unchanged. No fixture data was written to shared Neon.
 
 ## Standing workflow for every module
 
@@ -563,6 +585,33 @@ observations and POS tests have separate scopes.
 | [ ] | PART-13 | **SharedLedger/provider/loyalty adjacent features unverified.** | Inspect portal/sharing/link lifecycle, authorization/consent, loyalty and virtual-account/collections scope before deciding what belongs to Parties versus separate modules. A field/control is not a complete requirement. |
 | [ ] | PART-14 | **Role/platform/client integration unverified.** | Add granular enforcement when USERS-05/08 resumes; preserve owner/tenant guards now. Integrate teammate adapters, mobile offline read/write/sync and test Android/Windows/web roles/plans separately. |
 | [ ] | PART-15 | **Synthetic party deleted with explicit approval; category/definition cleanup pending.** Renamed test category (0 parties), original-name test custom definition and the separate ₹1 reminder fixture remain. | Zero-balance party deletion UI verified (23→22 parties); category/definition deletion still needs exact-action approval and verification. Save & New/duplicate failures/lifecycle restrictions and server error contracts still need test coverage. |
+
+Web integration update (2026-11-06, PART-02..07/14): existing Parties views now
+have an opt-in web API adapter, owner writes/member reads, server list controls,
+direct full-profile reads, categories/custom definitions, stable shipping/custom
+IDs, credit settings, bank save/clear recovery and party archive/restore. Desktop
+preview behavior and backend source are preserved. No shared Neon fixtures were
+used. Exact paise input formatting lives in `@pos/domain`; form mappings and
+retry workflows reuse shared contracts/client/UI. Current integration and retry
+limitations are in [parties.md](parties.md).
+
+Web verification: full browser regression 28/28, followed by a passing new
+list-failure/retry scenario and pagination recheck; 90 Node tests and affected
+consumer typechecks passed. Production web build/shared boundaries passed.
+Local pnpm launchers failed registry access; equivalent installed tools ran
+directly. Narrow 360×520 form actions were browser-tested and visually reviewed.
+Temporary browser outputs/screenshots were deleted; original user/reference
+captures remain untouched. This does not verify deferred financial behavior.
+
+Remaining web dependencies: PART-05 opening date and Months conversion await the
+user's backend clarification. PART-09..13 financial/messaging/import/provider
+features stay unavailable, not simulated. Archived category/custom-definition
+restore UI is still deferred despite available API endpoints. Full-form editing
+can require explicit correction of legacy-invalid contacts; field-by-field legacy
+patch UX remains unfinished. Cross-reload recovery of ambiguous party creation is
+not implemented; retry state is deliberately memory-only and contains private
+bank input. Custom-definition multi-write recovery is not transactional. Existing
+reference-app fixtures/cleanup permissions above are unchanged.
 
 Next implementation work is the ledger and document dependency for party balances,
 credit enforcement and reports, along with client integration. The remaining

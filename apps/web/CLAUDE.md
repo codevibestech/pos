@@ -26,7 +26,7 @@ Web has Node tests (pnpm --filter web test) and Playwright browser acceptance (p
 # Current Reality
 
 Common workspace screens now live in @pos/ui with local route wrappers and
-platform adapters. Web auth is API-backed; unconnected modules are read-only layouts. See docs/auth-development.md. Desktop mock adapters remain separate.
+platform adapters. Web auth, Manage Business and Parties master data are API-backed; unconnected modules are read-only layouts. See docs/parties.md for financial and recovery limits. See docs/auth-development.md. Desktop mock adapters remain separate.
 The Dexie database remains named myBillBook; renaming it requires a data migration.
 
 **Installed versions** (package.json is the source of truth, not the stack list below): React **19.2**, Vite **8**, react-router-dom **v7** (not v6 — APIs differ), @tanstack/react-query v5, Dexie 4, Zustand 5, Tailwind v4.
@@ -70,8 +70,10 @@ are not mapped to preview roles. Desktop's existing mock flow is unchanged.
 Common validation is in @pos/contracts, portable session transport/persistence in
 @pos/api-client and common form presentation in @pos/ui. Unconnected mutation callbacks reject fake writes/exports; screens are not blanket-disabled.
 Business switching uses the approved dropdown in the existing sidebar name block.
-The original Create Business modal is restored; creation awaits the user/backend
-State-field decision. No standalone setup screen or guessed state is used.
+The original Create Business modal is API-integrated, with account-bound recovery
+and original-business restoration. State is optional; no guessed state or setup
+page is used. Manage Business uses real profile/catalogs and versioned owner saves;
+GST Yes/No is explicit. See docs/business-profile.md.
 API files, tests and test runners are read-only for this frontend task.
 
 ## TypeScript config gotchas

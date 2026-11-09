@@ -1,0 +1,21 @@
+import type { PartiesQuery, ResolvedPartiesQuery, PartyPreviewDraft } from '@pos/contracts'
+import type { PartyRow } from '../types.ts'
+
+export interface PartyIntegration {
+  scope: string
+  canWrite: boolean
+  loading: boolean
+  error: string
+  retry: () => void
+  total: number
+  query: ResolvedPartiesQuery
+  setQuery: (changes: Partial<PartiesQuery>) => void
+  filterCategory: (name: string) => void
+  categoryName: string
+  selected?: PartyRow | undefined
+  selectedLoading: boolean
+  selectedError: string
+  loadEditor: (id: string) => Promise<PartyRow>
+  save: (draft: PartyPreviewDraft, initial: PartyRow | undefined, operationId: string) => Promise<void>
+  restore: (id: string) => Promise<void>
+}
