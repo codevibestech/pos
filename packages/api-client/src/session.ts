@@ -1,5 +1,6 @@
+import { completeBusinessCreation, type BusinessCreationStore } from './business-creation.ts';
 import { createApiClient, ApiError, type TokenStorage } from "./index.ts";
-import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput } from "@pos/contracts";
+import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
 
 /** Platform supplies atomic persistence and an exclusive cross-tab lock. */
 export function createSessionController(options: {
@@ -9,6 +10,7 @@ export function createSessionController(options: {
   exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
   fetch?: typeof fetch;
   platform?: DeviceInput['platform'];
+  creationStore?: BusinessCreationStore;
   rotation?: {
     assertReady: (session: SessionResponse) => Promise<void>;
     begin: (session: SessionResponse) => Promise<void>;
@@ -51,6 +53,33 @@ export function createSessionController(options: {
     }
   };
   return {
+    /** Bind all tenant work to the actor and selected business under the rotation lock. */
+    withBusiness: <T>(userId: string, businessId: string, operation: (api: ReturnType<typeof createApiClient>) => Promise<T>) => checked(async () => {
+      const current = options.read();
+      if (!current || current.businessId !== businessId) throw new ApiError(409, 'conflict', 'Account or business changed. Reopen this screen before continuing.');
+      const identity = await client.account.me();
+      if (identity.userId !== userId || identity.businessId !== businessId) throw new ApiError(409, 'conflict', 'Account or business changed. Reopen this screen before continuing.');
+      return operation(client);
+    }),
+    businessCatalogs:()=>checked(client.businesses.catalogs),
+    businessProfile:(businessId:string)=>checked(async()=>{
+      if(options.read()?.businessId!==businessId)throw new ApiError(409,'conflict','Business changed. Reload before continuing.');
+      const result=await client.businesses.current();
+      if(result.business.id!==businessId)throw new Error('Business response does not match the selected business.');
+      return result;
+    }),
+    saveBusinessProfile:(businessId:string,input:PatchBusinessInput)=>checked(async()=>{
+      if(options.read()?.businessId!==businessId)throw new ApiError(409,'conflict','Business changed. Reload before saving.');
+      const result=await client.businesses.patch(input);
+      if(result.business.id!==businessId)throw new Error('Business response does not match the save target.');
+      const current=options.read();
+      if(current)save({...current,businesses:current.businesses.map(row=>row.id===businessId?{...row,name:result.business.name}:row)});
+      return result;
+    }),
+    completeBusinessCreation:(input:BusinessCreationDraft)=>checked(async()=>{
+      if(!options.creationStore)throw new Error('Creation recovery storage is required.');
+      return completeBusinessCreation(input,{...options,checkpoint:options.creationStore});
+    }),
     config: client.auth.config,
     restore: () => checked(async () => {
       if (!options.read()) return null;

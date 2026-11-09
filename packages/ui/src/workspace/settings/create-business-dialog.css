@@ -16,3 +16,5 @@
 .create-business-footer button:disabled { opacity: .4; cursor: default; }
 .create-business-preview { padding: 10px; border-radius: 4px; background: var(--color-primary-tint); color: var(--color-primary-deep); font-size: 11px; }
 @media (max-height: 650px) { .create-business-caption { margin: 0; } }
+
+.create-business-fields { display: flex; flex-direction: column; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; }

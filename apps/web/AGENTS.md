@@ -25,9 +25,10 @@ an explicit request. Keep common presentation/behavior in shared packages.
 Use `/app/home/parties`, `/app/home/parties/new` and
 `/app/home/parties/:partyId` for web. The canonical base
 path is defined in src/config.ts and injected into the shared view. Preserve old
-link redirects and keep the sidebar active. Pagination query parameters must
-not be presented as implemented behavior until they actually control table loading;
-the current preview renders all filtered rows. See README.md for current behavior.
+link redirects and keep the sidebar active. Web now supplies an opt-in live Parties adapter: search/category/type/sort/page
+queries control server loading. Reuse shared schemas/client and the coordinated
+session lock. Do not infer balances from opening entries. Read docs/parties.md
+for supported flows, pending backend decisions and retry limitations.
 
 ## Mandatory input validation
 
@@ -91,3 +92,9 @@ Specific backend exception authorized 2026-11-05: make State optional only for
 business creation, with nullable profile/sync representation and its migration/tests.
 This does not authorize unrelated backend changes. Do not add a State input or
 guess a jurisdiction; modal classification/profile integration remains separate.
+
+2026-11-06 approved Manage Business integration supersedes the earlier creation
+deferral: reuse existing modal; State stays optional/absent. Keep existing business
+selected after create; select the first when none was selected. Require explicit
+GST Yes/No before profile Save. Backend remains read-only. Shared client workflow
+owns temporary context/recovery; never publish temporary tenant tokens to UI.

@@ -143,9 +143,11 @@ export const partyBankMutationResponseSchema = partyBankDetailsResponseSchema.om
 export const partyIdParamsSchema = z.object({ id: uuidSchema }).strict();
 
 export type PartyProfile = z.infer<typeof partySchema>;
+export type PartyDefinition = z.infer<typeof partyDefinitionSchema>;
 export type PartyDefinitionKind = z.infer<typeof partyDefinitionKindSchema>;
 export type PartyBankDetails = z.infer<typeof partyBankDetailsSchema>;
 export type PartiesQuery = z.input<typeof partiesQuerySchema>;
+export type ResolvedPartiesQuery = z.output<typeof partiesQuerySchema>;
 export type PartyDefinitionsQuery = z.input<typeof partyDefinitionsQuerySchema>;
 export type CreatePartyInput = z.input<typeof createPartySchema>;
 export type CreatePartyOpeningEntryInput = z.input<typeof createPartyOpeningEntrySchema>;

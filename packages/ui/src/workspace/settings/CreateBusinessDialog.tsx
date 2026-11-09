@@ -1,45 +1,54 @@
+import { uuidv7 } from 'uuidv7'
+import { useFormValidation } from '../../hooks/useFormValidation.ts'
 import type { NewBusinessInput, ActionResult } from '../types.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { useMemo, useRef, useState } from 'react'
 
-import { BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
+import { businessCreationDraftSchema, BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES, type BusinessCreationDraft } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
 import { SearchSelect } from '../../components/SearchSelect.tsx'
 import { toast } from '../../store/toastStore.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import './create-business-dialog.css'
 
-export default function CreateBusinessDialog({ onClose, onSave, preview = false, unavailableReason }: { unavailableReason?: string; preview?: boolean; onClose: () => void; onSave: (value: NewBusinessInput) => ActionResult }) {
+export default function CreateBusinessDialog({ onClose, onSave, preview = false, unavailableReason, initialDraft, catalogs, live = false }: { initialDraft?: BusinessCreationDraft; catalogs?: { businessTypes: readonly {id:string;label:string}[];industryTypes: readonly {id:string;label:string}[];registrationTypes: readonly {id:string;label:string}[] }; live?: boolean; unavailableReason?: string; preview?: boolean; onClose: () => void; onSave: (value: NewBusinessInput) => ActionResult }) {
   const action = useUIAction()
   const formRef = useRef<HTMLFormElement>(null)
-  const [name, setName] = useState('')
-  const [businessType, setBusinessType] = useState('')
-  const [industry, setIndustry] = useState('')
-  const [registration, setRegistration] = useState('')
+  const [name, setName] = useState(initialDraft?.name ?? '')
+  const [businessType, setBusinessType] = useState(initialDraft?.businessType ?? '')
+  const [industry, setIndustry] = useState(initialDraft?.industry ?? '')
+  const [registration, setRegistration] = useState(initialDraft?.registration ?? '')
+  const [ids] = useState(() => ({id:initialDraft?.id ?? uuidv7(),mutationId:initialDraft?.mutationId ?? uuidv7()}))
+  const [locked,setLocked]=useState(Boolean(initialDraft))
   const [saved, setSaved] = useState(false)
-  const value = useMemo(() => ({ name: name.trim(), businessType, industry, registration }), [name, businessType, industry, registration])
+  const value = useMemo(() => ({ ...ids, name: name.trim(), businessType, industry, registration }), [ids, name, businessType, industry, registration])
 
 
+  const validation=useFormValidation(businessCreationDraftSchema,value)
   const saveBusiness = async () => {
     if (unavailableReason) { toast.warning(unavailableReason); return false }
-    const nameInput = formRef.current?.querySelector<HTMLInputElement>('input[placeholder="Enter business name"]')
-    nameInput?.setCustomValidity(name.trim() ? '' : 'Enter the business name.')
-    if (!formRef.current?.reportValidity()) return false
-    if (!registration) { toast.warning('Select an incorporation type.'); return false }
-    if (!await action.run(() => onSave(value), value)) return false
+    const parsed=validation.validate()
+    if(!parsed){formRef.current?.querySelector<HTMLElement>('[name="'+validation.firstError+'"]')?.focus();return false}
+    if(live)setLocked(true)
+    if (!await action.run(() => onSave(parsed), value)) return false
     setSaved(true)
+    if(live)onClose()
     return true
   }
   const dirty = !saved && Boolean(name || businessType || industry || registration)
   const closeGuard = useUnsavedClose({ dirty, onClose: () => { if (!action.pending) onClose() }, onSave: saveBusiness, savingDisabled: action.pending || Boolean(unavailableReason) })
   return (<>
     <Modal title="Create Business" className="create-business-dialog" onClose={closeGuard.requestClose}>
-      <form inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
+      <form onBlurCapture={validation.onBlur} noValidate inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
         <p className="create-business-caption">Have more than 1 business?<br />Easily manage all your businesses in one place</p>
-        <label className="create-business-field">Business Name <span className="create-business-required">*</span><input autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
-        <label className="create-business-field">Business Type<select value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{BUSINESS_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <SearchSelect label="Industry Type" options={INDUSTRY_TYPES} value={industry} onChange={(value) => { setIndustry(value); setSaved(false) }} />
-        <SearchSelect label="Incorporation Type" required options={REGISTRATION_TYPES} value={registration} onChange={(value) => { setRegistration(value); setSaved(false) }} />
+        <fieldset disabled={live && locked} className="create-business-fields">
+        <label className="create-business-field">Business Name <span className="create-business-required">*</span><input name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
+        <label className="create-business-field">Business Type<select name="businessType" aria-invalid={!!validation.errors.businessType} value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{(catalogs?.businessTypes ?? BUSINESS_TYPES).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <SearchSelect name="industry" invalid={!!validation.errors.industry} label="Industry Type" options={catalogs?.industryTypes ?? INDUSTRY_TYPES} value={industry} onChange={(value) => { setIndustry(value); setSaved(false) }} />
+        <SearchSelect name="registration" invalid={!!validation.errors.registration} label="Incorporation Type" required options={catalogs?.registrationTypes ?? REGISTRATION_TYPES} value={registration} onChange={(value) => { setRegistration(value); setSaved(false) }} />
+        </fieldset>
+        {Object.entries(validation.errors).map(([field,message])=><p key={field} role="alert" className="text-danger">{message}</p>)}
+        {live && locked && !saved && <p role="status">Retry uses this same business draft. Details stay locked until creation completes.</p>}
         {unavailableReason && <p className="create-business-preview" role="status">{unavailableReason}</p>}
         {saved && <p className="create-business-preview" role="status">{preview ? 'Business details saved for this preview.' : 'Business details saved.'}</p>}
       </form>

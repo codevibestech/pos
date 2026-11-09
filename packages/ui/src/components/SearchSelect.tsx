@@ -4,13 +4,15 @@ import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
 
 interface SearchSelectProps {
   label: string;
+  name?: string;
+  invalid?: boolean;
   options: readonly { readonly id: string; readonly label: string }[];
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
 }
 
-export function SearchSelect({ label, options, value, onChange, required = false }: SearchSelectProps) {
+export function SearchSelect({ name, invalid, label, options, value, onChange, required = false }: SearchSelectProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -26,7 +28,7 @@ export function SearchSelect({ label, options, value, onChange, required = false
     <label htmlFor={id}>{label}{required && <span className="text-danger"> *</span>}</label>
     <div ref={anchorRef} className="relative">
       <Search size={15} className="pointer-events-none absolute top-3 left-3" />
-      <input ref={inputRef} id={id} type="text" autoComplete="off" required={required} role="combobox" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
+      <input name={name} aria-invalid={invalid} ref={inputRef} id={id} type="text" autoComplete="off" required={required} role="combobox" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
         placeholder="Type to search" value={open ? query : selected?.label ?? ""}
         className="h-10 w-full rounded border border-border-strong bg-white pr-9 pl-9 text-xs text-ink-body outline-none focus:border-primary focus:ring-2 focus:ring-primary-tint"
         onClick={() => { setQuery(""); setOpen(true); }}

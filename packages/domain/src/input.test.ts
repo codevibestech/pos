@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseScaledDecimal } from "./input.ts";
+import { parseScaledDecimal, formatScaledInteger } from "./input.ts";
+
+test('editable scaled text round trips every paise at integer limits', () => {
+  for (const value of [0, 1, -1, 100, 101, Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER]) {
+    assert.equal(parseScaledDecimal(formatScaledInteger(value, 2), 2), value === 0 ? 0 : value);
+  }
+  assert.equal(formatScaledInteger(1, 2), '0.01');
+  assert.equal(formatScaledInteger(-123, 2), '-1.23');
+  assert.equal(formatScaledInteger(Number.MAX_SAFE_INTEGER, 2), '90071992547409.91');
+  assert.throws(() => formatScaledInteger(0.5, 2), RangeError);
+});
 import { financialYearTag, formatInvoiceNumber } from "./series.ts";
 
 test("decimal form input preserves exact paise, quantity and basis points", () => {

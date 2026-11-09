@@ -16,6 +16,7 @@ export * from "./manage-users.ts";
 export * from "./invoice-designer-settings.ts";
 export * from "./payment-preview.ts";
 export * from "./parties.ts";
+export * from './business-forms.ts';
 export * from './transactions.ts';
 export * from './financial-reports.ts';
 export * from "./inventory.ts";

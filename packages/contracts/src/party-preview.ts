@@ -17,10 +17,11 @@ export const partyAddressDraftSchema = z.object({
   state: text, city: text,
 });
 export const shippingAddressDraftSchema = partyAddressDraftSchema.extend({
+  id: z.string().uuid().optional(), isDefault: z.boolean().optional(),
   name: text.min(1, 'Enter the shipping name.'),
   address: z.string().trim().min(1, 'Enter the shipping address.').max(2000),
 });
-const amountText = z.string().trim().max(15).regex(/^\d+(?:\.\d{1,2})?$/, 'Use a non-negative amount with up to two decimal places.');
+const amountText = z.string().trim().max(20).regex(/^\d+(?:\.\d{1,2})?$/, 'Use a non-negative amount with up to two decimal places.');
 export const MAX_PARTY_SHIPPING_ADDRESSES = 20;
 export const MAX_PARTY_CUSTOM_FIELDS = 20;
 export const partyPreviewDraftSchema = z.object({
@@ -30,7 +31,7 @@ export const partyPreviewDraftSchema = z.object({
   email: optional(z.string().trim().max(254).email('Enter a valid email.')),
   openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']),
   billing: partyAddressDraftSchema, shipping: z.array(shippingAddressDraftSchema).max(MAX_PARTY_SHIPPING_ADDRESSES),
-  creditPeriod: z.string().regex(/^\d{1,4}$/, 'Enter a whole-number credit period.'), creditUnit: z.enum(['days', 'weeks', 'months']).default('days'), creditLimit: amountText,
+  creditPeriod: z.string().regex(/^\d{1,4}$/, 'Enter a whole-number credit period.'), creditUnit: z.enum(['days', 'weeks', 'months']).default('days'), creditLimit: z.union([z.literal(''), amountText]),
   customValues: z.record(z.string().max(2000)).default({}),
   contactName: text, dateOfBirth,
   bankNumber: bankAccount, bankConfirm: z.string().trim().max(34),

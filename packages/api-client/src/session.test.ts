@@ -16,6 +16,15 @@ function fixture(request: typeof fetch) {
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+test('tenant operations verify selected business and actor before invoking a client command', async () => {
+  const businessId='01900000-0000-7000-8000-000000000002', actor='01900000-0000-7000-8000-000000000001';
+  let requests=0, writes=0;
+  const controller=createSessionController({baseUrl:'https://test.local',read:()=>({...initial,businessId}),write:()=>{},exclusive:async operation=>operation(),fetch:async()=>{requests++;return json({userId:actor,businessId,role:'owner',deviceId:null})}});
+  await assert.rejects(controller.withBusiness(actor,actor,async()=>{writes++}),/changed/);assert.equal(requests,0);
+  await assert.rejects(controller.withBusiness(businessId,businessId,async()=>{writes++}),/changed/);assert.equal(writes,0);
+  await controller.withBusiness(actor,businessId,async()=>{writes++});assert.equal(writes,1);
+});
+
 test('restore rotates once and persists full session metadata', async () => {
   let rotations = 0;
   const state = fixture(async (url, init) => {

@@ -94,3 +94,5 @@
  .business-identity { grid-template-columns: minmax(0, 1fr); }
  .business-logo { align-self: flex-start; width: 90px; }
 }
+
+.business-edit-fields { border: 0; padding: 0; margin: 0; min-width: 0; }

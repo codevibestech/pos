@@ -1,10 +1,12 @@
 import { createContext } from 'react'
+import type { PartyIntegration } from './parties/PartyIntegration.ts'
 import type { PartyPreviewDraft, PartySettingsPreview, InvoiceDesignerSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
 import type { UserProfile } from '../types.ts'
 import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
 
 /** App-owned data and effects. UI drafts/filter state stay inside the views. */
 export interface WorkspaceUIAdapter {
+  partyIntegration?: PartyIntegration
   preview: boolean
   invoiceSettingsScope: string
   invoiceSettings: InvoiceDesignerSettings | null
@@ -29,6 +31,8 @@ export interface WorkspaceUIAdapter {
   billing: readonly BillingPayment[]
   saveAccount: (value: AccountPreview) => ActionResult
   save: (value: SettingsPreview) => ActionResult
+  businessCreationDraft?: NewBusinessInput
+  getBusinessCreationDraft?: () => NewBusinessInput | undefined
   businessCreationUnavailableReason?: string
   createBusiness: (value: NewBusinessInput) => ActionResult
   createParty: (value: PartyPreviewDraft) => ActionResult

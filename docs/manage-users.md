@@ -77,7 +77,7 @@ All tenant paths below start with `/businesses/current`.
 | Activity user filter | `activities({ actorUserId })` and matching stats if desired | Use member.userId, not membership.id. All Users omits the filter. Include revoked members when constructing historical-actor choices; deleted actors may still appear in event snapshots. |
 | Last7/Last30/All Time selector | `from` inclusive / `to` exclusive RFC3339 timestamps | Existing UI uses a rolling7/30-day window: send its computed start and current end. All Time omits both bounds. Format timestamps in the UI's Asia/Kolkata timezone; if later changing to calendar-day presets, compute explicit local boundaries before converting to ISO. |
 
-### Required adapter details and unsupported preview controls
+### Required adapter details
 
 Teammates moved the common views into `packages/ui/src/workspace` on main;
 app route files are thin wrappers. Connect each app's existing
@@ -119,23 +119,31 @@ a second executable label→role mapping inside an app. Shared
 `contactPhoneSchema` used by the preview dialog accepts a broader format and is
 not the invitation schema.
 
-The existing financial activity preview cannot be wired unchanged:
+### Gaps after wiring the available APIs
 
-- The transaction filter values `edited-old`, `edited`, `deleted`, `created` are
-  **not** valid API action values. The current feed accepts the six management
-  actions documented below. Financial voucher audit/filter APIs remain USERS-07.
-- Current activity responses have no party, amountPaise, invoice reference or
-  voucher-detail payload. Keep those financial controls in preview/deferred state
-  or adapt the table to management-event details; do not manufacture transactions
-  or route targetId to the sample audit-voucher page.
-- Free-text activity search and ascending activity sort are not server features.
-  Disable/defer these controls for real paginated data. Local filtering/reversing
-  a fetched page is not a search/sort over the entire history.
-- `REFERENCE_ROLE_MATRIX` and the Partner access-description checkbox remain
-  reference-only. Do not show them as a guarantee of enforced feature restrictions.
-- Summary.capabilities.automaticDelivery and caReportDelivery are false;
-  seats.enforced is false with limit=null. Do not show sent-invitation/report
-  success, a three-seat upgrade gate, or an enforced-permissions badge.
+1. **Invitation handoff.** Save creates a pending invitation. The API returns a
+   manual token, and the invited person must sign in with the invited phone and
+   accept before they get access. The screen still needs a pending section,
+   manual handoff and an invitee acceptance screen. List, resend, cancel and
+   accept already have endpoints. Automatic SMS, WhatsApp or email delivery
+   would need a separate backend capability if required.
+2. **Financial activity.** The existing activity table expects party names,
+   amounts, voucher references and created/edited/deleted transaction filters.
+   The API supplies invitation and membership events. Decide whether this tab
+   should show management events using the existing API or keep the financial
+   view for a future audit API. Server-wide free-text activity search and
+   ascending activity sort also need API support if those controls are retained.
+3. **Role permissions and ownership.** The role picker can use the existing
+   catalog. The detailed permission matrix and Partner access checkbox are
+   reference displays. Cross-module restrictions and per-user overrides are
+   deferred. Adding another owner or transferring ownership would need a
+   separate flow if requested.
+4. **CA report delivery.** Add Your CA can use the existing accountant invitation.
+   Automatic report sharing still needs decisions on report scope, consent,
+   scheduling and delivery. The API reports `caReportDelivery: false`.
+5. **Seat limits.** The summary can populate the user count. It reports
+   `seats.enforced: false` and `limit: null`. Any seat cap or upgrade gate needs
+   a subscription policy and backend enforcement if it becomes a requirement.
 
 ### Save, retry and refresh behavior
 

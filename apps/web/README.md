@@ -36,73 +36,25 @@ durable backend persistence. App routes are not yet auth-protected.
 
 ### Parties routes and table loading
 
-Parties → Reports → Receivable Ageing Report opens `/app/reports/ageing-report`.
-It includes grouped Not yet due/Overdue columns, party-name search, a total row
-and the shared report export controls. Only positive saved To Collect balances
-are shown in Total Amount; search also limits that total. Due/overdue bucket
-cells and totals remain unavailable (`—`) because the current preview has no
-invoice due dates. Opening balances must not be assigned invented ageing buckets.
-Email/download/print remain UI-only actions.
+Web Parties now uses the existing API through shared contracts/client and the
+coordinated browser session. Canonical routes are `/app/home/parties`, `/new`
+and `/:partyId`; old `/app/parties` links still redirect. Search, category/type
+filters, name sorting, page navigation and include-archived control real server
+queries. Page size is 25. All Parties counts active parties; the table footer
+shows the filtered count. Details load directly by ID and default to Profile.
 
-Parties → Reports → Item Report By Party opens
-`/app/reports/show?report_type=item%20report%20by%20party&source=parties`.
-Its category filter limits the available party list and clears an incompatible
-party selection. Date range defaults to This Week. The six report columns and
-empty state match the party-detail item report; item transactions are not yet
-connected, so choosing a party/date does not manufacture sales or purchase rows.
-Both report pages reuse the same header, favourite control and back-link handling.
+Owner profile/category/custom-field/shipping/credit/bank edits and party
+archive/restore are connected. Member reads exclude owner-only bank requests.
+Financial balances, transaction/ledger/item/report views, messaging, lookup and
+import/export remain unavailable. Existing standalone report layouts are still
+previews; Parties does not route unsupported actions into fake financial results.
+Opening entry dates and Months conversion await the user's backend decisions.
 
-Parties → Reports → Partywise Outstanding opens
-`/app/reports/show?report_type=party%20wise%20outstanding&source=parties`.
-The report uses the current session's saved preview party balances, category
-filters and All/To Collect/To Pay views. Header/filters stay above the scrollable
-table. Today is the only available report date; historical balances, email,
-Excel/PDF exports and printing are not implemented. Favourite is a local toggle.
-Directions are labelled explicitly rather than inferring the reference app's
-positive/negative balance convention. The back link restores the source Parties
-URL, including its query parameters.
-
-Row actions provide Edit and Delete. Edit reuses the validated party form and
-unsaved-changes confirmation; Delete requires confirmation. Preview edits and
-deletions update the table and summary only for the mounted workspace session.
-Party saves reject repeated submissions of the same draft revision, including
-after a fast save completes; failed saves remain retryable and Save & New accepts
-a fresh draft.
-Deleted preview rows are retained internally and excluded from the active list;
-no API, ledger records or persistent storage are changed.
-
-Party forms and nested category, shipping and settings dialogs share one
-navigation guard. Back/navigation prompts for unsaved drafts; Save Changes saves
-nested drafts before validating/saving the party. Invalid drafts keep the user
-on the form. The category selector offers No category, and a renamed/deleted
-active category filter resets to all parties.
-
-- `/app/home/parties` is the canonical web Parties URL.
-- Clicking a party row opens `/app/home/parties/:partyId`. The searchable party
-  list and Transactions/Profile/Ledger/Item Wise Report tabs share saved preview
-  party details. `tab=profile`, `tab=ledger` and `tab=items` preserve the selected
-  view on Back/Forward; changing tabs replaces history. Transactions and item
-  history start empty. Ledger shows only the entered opening balance, not a
-  calculated transaction statement. Export/print/share and invoice actions remain
-  unavailable until their workflows are implemented. Missing preview IDs show a
-  recovery link, including after refresh clears session-only parties.
-- `/app/home/parties/new` opens Create New Party.
-- Older `/app/parties` and `/app/parties/new` links redirect to the canonical
-  routes, preserving their query string and fragment.
-- Route composition belongs to the app. Web supplies `basePath` to the shared
-  Parties view; desktop keeps its existing route through the default prop.
-
-The current UI preview renders all matching in-memory parties in the scrollable
-table. It does not yet implement server pagination, incremental loading or list
-virtualization. The All Parties card shows the total count independently of
-search/category/balance filters. Query parameters such as `page`, `per_page` and
-`index_tab` are preserved on legacy redirects but do not currently control rows
-or filters. Do not add misleading pagination parameters to generated links.
-
-In a paginated implementation, `page=1&per_page=15` normally requests the first
-15 rows, while a total count of 22 still describes the entire matching dataset.
-A reference screenshot alone cannot establish whether that app appends later
-pages through infinite scrolling or uses another loading strategy.
+See [the Parties guide](../../docs/parties.md#web-integration-2026-11-06) for
+supported behavior, retry/partial-save limitations and verification, and
+[the shared backlog](../../docs/settings-backlog.md) for deferred work. Shared
+views retain desktop preview behavior unless an app supplies the optional live
+adapter. Browser tests always use the unchanged API and disposable database.
 
 ### Application structure
 

@@ -13,7 +13,7 @@ export {
 
 export { calcLine, calcInvoice } from "./gst.ts";
 export type { SupplyType, InvoiceLine, LineTax, InvoiceTotals } from "./gst.ts";
-export { parseScaledDecimal } from "./input.ts";
+export { parseScaledDecimal, formatScaledInteger } from "./input.ts";
 export { financialYearTag, formatInvoiceNumber } from "./series.ts";
 export { transactionDirections, transactionBalanceEffect, returnedAmount } from './transactions.ts';
 export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from './credit.ts';

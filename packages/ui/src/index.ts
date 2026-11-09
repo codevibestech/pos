@@ -58,4 +58,6 @@ export { useUnconnectedWorkspace } from './workspace/useUnconnectedWorkspace.ts'
 export { useMockAuthAdapter } from './workspace/authAdapter.ts';
 export type { AuthUIAdapter } from './workspace/authAdapter.ts';
 export { SessionForm } from './components/auth/SessionForm.tsx';
+export { partyForm, partyFormInput, partyFormBank } from './workspace/parties/partyForm.ts';
+export type { PartyIntegration } from './workspace/parties/PartyIntegration.ts';
 export type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './workspace/types.ts';
