@@ -13,6 +13,9 @@ export const BARCODE_A4_LABEL_SIZES = [
   { id: '70x37', width: 70, height: 37, perSheet: 24 },
 ] as const
 
+export const BARCODE_ROLL_PAGE = { width: 101.6, height: 25.4, label: BARCODE_LABEL_SIZES[0] } as const
+export const BARCODE_PRINT_JOB_LIMIT = 500
+
 export const BARCODE_PREVIEW_FIELDS = [
   { id: 'businessName', label: 'Business Name' },
   { id: 'itemCode', label: 'Item Code' },
@@ -24,6 +27,7 @@ export const BARCODE_PREVIEW_FIELDS = [
 export const BARCODE_PREVIEW_FONT_MIN = 8
 export const BARCODE_PREVIEW_FONT_MAX = 32
 export const barcodePreviewPrinterSchema = z.enum(['a4', 'label'])
+export const barcodeCodeSchema = z.string().min(1).max(100).regex(/^[ -~]+$/, 'Use printable ASCII characters for a barcode.')
 export const barcodePreviewSizeSchema = z.enum(['50x25', '38x25', '100x50'])
 export const barcodePreviewStyleSchema = z.object({
   visible: z.boolean(), bold: z.boolean(),

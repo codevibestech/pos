@@ -1,27 +1,25 @@
-import { Barcode, Info } from 'lucide-react'
-import { formatINR } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
+import { BarcodeLabel } from '../../components/BarcodeLabel.tsx'
+import { Link } from 'react-router-dom'
+import { Info } from 'lucide-react'
 import '../parties/party-dialog.css'
 
-export function ViewBarcodePreview({ businessName, item, onClose }: {
+export function ViewBarcodePreview({ businessName, item, onClose, printHref }: {
   businessName: string
   item: { name: string; code: string; sale: number }
   onClose: () => void
+  printHref?: string | undefined
 }) {
   return <Modal title="View Barcode" className="party-shipping-dialog inventory-barcode-dialog" onClose={onClose}>
     <div className="inventory-barcode-body">
-      <div className="party-form-card inventory-barcode-label">
-        <strong>{businessName}</strong>
-        <Barcode size={72} aria-hidden="true" />
-        <span>{item.code}</span>
-        <span>{item.name}</span>
-        <span>SP: {formatINR(item.sale)}</span>
-      </div>
-      <p className="party-custom-note"><Info size={15} /> Label preview. Barcode generation, settings and printing are pending.</p>
+      <BarcodeLabel businessName={businessName} {...item} />
+      {printHref ? <p className="party-custom-note"><Info size={15} aria-hidden="true" /> Customise your barcode from
+        <Link className="text-primary-deep" to="/app/settings/print-settings?tab=barcode" onClick={onClose}>Barcode Settings</Link>
+      </p> : <p className="party-custom-note">Label preview.</p>}
     </div>
     <footer className="party-dialog-footer party-settings-footer">
-      <button type="button" onClick={onClose}>Cancel</button>
-      <button type="button" className="party-dialog-save" disabled>Print</button>
+      <button type="button" onClick={onClose}>{printHref ? 'Cancel' : 'Close'}</button>
+      {printHref && <Link className="inventory-barcode-print" to={printHref} onClick={onClose}>Print</Link>}
     </footer>
   </Modal>
 }

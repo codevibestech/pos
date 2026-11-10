@@ -2,12 +2,13 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AsyncError, LoadingSpinner, Toaster } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
-import { AGEING_REPORT_PATH, PARTIES_PATH } from './config'
+import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
 
 const CreateAccount = lazy(() => import('./pages/CreateAccount'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Inventory = lazy(() => import('./pages/Inventory'))
+const BarcodePrinting = lazy(() => import('./pages/BarcodePrinting'))
 const Parties = lazy(() => import('./pages/Parties'))
 const PartyDetails = lazy(() => import('./pages/PartyDetails'))
 const Landing = lazy(() => import('./pages/Landing'))
@@ -48,6 +49,7 @@ function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="/app/items" element={<Navigate to="/app/home/items" replace />} />
           <Route path="/app/home/items" element={<Inventory />} />
+          <Route path={BARCODE_PRINT_PATH} element={<BarcodePrinting />} />
           <Route path="/app/items/godowns" element={<Navigate to="/app/home/items/godowns" replace />} />
           <Route path="/app/home/items/godowns" element={<Inventory showGodowns />} />
           <Route path={PARTIES_PATH} element={<Parties />} />

@@ -290,7 +290,7 @@
   > :is(input, select, textarea):focus,
   > :is(div, .party-input-group) > :is(input, select, button):focus,
   > input:is([value]:not([value=""]), :autofill),
-  > :is(div, .party-input-group) > input:is([value]:not([value=""]), :autofill),
+  > :is(div, .party-input-group, .search-select-anchor) > input:is([value]:not([value=""]), :autofill),
   > textarea:not(:placeholder-shown),
   > select > option:checked:not([value=""]),
   > div > select > option:checked:not([value=""]),
@@ -337,7 +337,7 @@
   inset-inline-start: 2rem;
 }
 
-:root .party-form-field:has(> .party-input-group > span) > .outlined-field-caption {
+:root .party-form-field:has(> .party-input-group > span:first-child) > .outlined-field-caption {
   inset-inline-start: 2.5rem;
 }
 

@@ -64,5 +64,6 @@ export { partyForm, partyFormInput, partyFormBank } from './workspace/parties/pa
 export type { PartyIntegration } from './workspace/parties/PartyIntegration.ts';
 export type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './workspace/types.ts';
 export { default as InventoryView } from './workspace/inventory/Inventory.tsx';
+export { BarcodePrintingView } from './workspace/inventory/BarcodePrinting.tsx';
 export { LiveInventoryView } from './workspace/inventory/LiveInventory.tsx';
 export type { InventoryIntegration, InventoryRead } from './workspace/inventory/InventoryIntegration.ts';

@@ -121,9 +121,13 @@ const previewItems = [
 export default function InventoryView({
   businessName = "My Business",
   inventory,
+  onPrintBarcode,
+  barcodePrintHref,
 }: {
   businessName?: string;
   inventory?: InventoryIntegration;
+  onPrintBarcode?: (itemId: string) => void;
+  barcodePrintHref?: (itemId: string) => string;
 }) {
   const createButton = useRef<HTMLButtonElement>(null);
   const [previewDetail, setPreviewDetail] = useState<string>();
@@ -131,6 +135,7 @@ export default function InventoryView({
   const setDetailCode = inventory ? inventory.selectItem : setPreviewDetail;
   const deleteAction = useUIAction();
   const [barcodeCode, setBarcodeCode] = useState<string>();
+  const openBarcode = onPrintBarcode ?? setBarcodeCode;
   const [deleteCode, setDeleteCode] = useState<string>();
   const deleteIntent = useMemo(() => ({}), [deleteCode]);
   const [stockAction, setStockAction] = useState<StockAction>();
@@ -141,9 +146,9 @@ export default function InventoryView({
   };
   const [editCode, setEditCode] = useState<string>();
   const [createOpen, setCreateOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"basic" | "custom">();
   const actionId = useId();
-  const openSettings = () => setSettingsOpen(true);
+  const openSettings = () => setSettingsSection("basic");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [previewRows, setItems] = useState(() =>
@@ -275,7 +280,7 @@ export default function InventoryView({
             setItemCategory("");
             setCreateOpen(true);
           }}
-          onBarcode={() => setBarcodeCode(detailItem.code)}
+          onBarcode={() => openBarcode(detailItem.code)}
           onAdjust={() => selectAdjustment(detailItem.code)}
           onEdit={() => {
             setItemCategory(inventory ? detailItem.live?.categoryId ?? "" : detailItem.category);
@@ -780,14 +785,10 @@ export default function InventoryView({
                             type="button"
                             onClick={(event) => {
                               event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                              setBarcodeCode(item.code);
+                              openBarcode(item.code);
                             }}
-                            disabled={!!inventory}
-                            title={
-                              inventory ? "Item barcode is not supported by the API" : undefined
-                            }
                           >
-                            View Barcode
+                            Print Barcode
                           </button>
                         )}
                         <button
@@ -879,6 +880,8 @@ export default function InventoryView({
       )}
       {(createOpen || editedItem) && (
         <CreateItemPreview
+          businessName={businessName}
+          printHref={editCode && barcodePrintHref ? barcodePrintHref(editCode) : undefined}
           item={editedItem}
           liveItem={inventory?.catalog.data?.items.find((row) => row.id === editCode)}
           inventory={inventory}
@@ -898,17 +901,13 @@ export default function InventoryView({
             setCreateOpen(false);
             setEditCode(undefined);
           }}
-          onSettings={() => {
-            setCreateOpen(false);
-            setEditCode(undefined);
-            openSettings();
-          }}
+          onSettings={() => setSettingsSection("custom")}
         />
       )}
       {barcodeItem && (
         <ViewBarcodePreview
           businessName={businessName}
-          item={barcodeItem}
+          item={{ ...barcodeItem, code: barcodeItem.live ? barcodeItem.live.sku ?? "" : barcodeItem.code }}
           onClose={() => setBarcodeCode(undefined)}
         />
       )}
@@ -988,7 +987,7 @@ export default function InventoryView({
           onClose={() => setStockAction(undefined)}
         />
       )}
-      {settingsOpen && <ItemSettingsPreview inventory={inventory} onClose={() => setSettingsOpen(false)} />}
+      {settingsSection && <ItemSettingsPreview inventory={inventory} initialSection={settingsSection} onClose={() => setSettingsSection(undefined)} />}
     </>
   );
 }

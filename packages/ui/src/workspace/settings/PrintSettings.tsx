@@ -5,7 +5,7 @@ import {
   barcodePreviewPrinterSchema, barcodePreviewSizeSchema, barcodePreviewStyleSchema,
 } from '@pos/contracts'
 import { formatINR } from '@pos/domain'
-import { UnsavedNavigation } from '../../components/UnsavedNavigation.tsx'
+import { LeavePageConfirmation } from '../../components/LeavePageConfirmation.tsx'
 import { DescriptionSelect } from '../../components/DescriptionSelect.tsx'
 import './print-settings.css'
 
@@ -38,7 +38,6 @@ export function PrintSettingsView({ businessName }: { businessName: string }) {
   const a4 = printer === 'a4'
   const dimensions = a4 ? a4Size : label
   const dirty = printer !== defaultPrinter || size !== defaultSize || a4Size !== defaultA4Size || JSON.stringify(fields) !== JSON.stringify(initialFields)
-  const reset = () => { setPrinter(defaultPrinter); setSize(defaultSize); setA4Size(defaultA4Size); setFields(initialFields) }
   const update = (field: Field, changes: Partial<FieldStyle>) => {
     setFields(current => {
       const result = barcodePreviewStyleSchema.safeParse({ ...current[field], ...changes })
@@ -126,6 +125,6 @@ export function PrintSettingsView({ businessName }: { businessName: string }) {
         </div>
       </div>
     </div>
-    <UnsavedNavigation dirty={dirty} onDiscard={reset} onSave={() => false} savingDisabled />
+    <LeavePageConfirmation title="Do you want to save your changes?" description={dirty ? 'Saving is unavailable. Leaving will discard your preview changes.' : 'There are no changes to save.'} />
   </section>
 }

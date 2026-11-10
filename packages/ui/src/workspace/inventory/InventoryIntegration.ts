@@ -6,6 +6,7 @@ export type InventoryBalance = ReturnType<typeof stockBalanceResponseSchema.pars
 export type InventoryHistory = ReturnType<typeof stockHistoryResponseSchema.parse>
 export type InventoryCategory = ReturnType<typeof itemCategorySchema.parse>
 type ItemSettingsSnapshot = ReturnType<typeof itemSettingsResponseSchema.parse>['itemSettings']
+export const itemSettingsQueryKey = (scope: string | undefined) => ['item-settings', scope] as const
 
 export type InventoryRead<T> = { data: T | undefined; pending: boolean; refreshing: boolean; error: boolean; retry: () => void }
 
@@ -29,7 +30,7 @@ export interface InventoryIntegration {
   }
   createCategory?: (input: CreateItemCategoryInput) => Promise<InventoryCategory>
   updateCategory?: (id: string, input: UpdateItemCategoryInput) => Promise<InventoryCategory>
-  createItem: (input: CreateItemRequest, batch?: Extract<ItemBatchMutation, { action: 'save' }>) => Promise<void>
+  createItem: (input: CreateItemRequest, batch?: Extract<ItemBatchMutation, { action: 'save' }>, opening?: readonly OpeningStockRequest[]) => Promise<void>
   updateItem: (id: string, input: UpdateItemRequest) => Promise<void>
   removeItem: (id: string) => Promise<void>
   createGodown: (input: CreateGodownRequest) => Promise<void>

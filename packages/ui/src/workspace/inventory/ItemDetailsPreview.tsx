@@ -80,7 +80,7 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
           <h1>{item.name}</h1><span className="inventory-preview">{status}</span><span className="party-detail-preview">Preview</span>
         </div>
         <div className="party-detail-header-actions">
-          {!serialized && <button type="button" className="party-detail-button" onClick={onBarcode} disabled={!!inventory} title={inventory ? 'Item barcode is not supported by the API' : undefined}><Barcode size={15} /> View Barcode</button>}
+          {!serialized && <button type="button" className="party-detail-button" onClick={onBarcode}><Barcode size={15} /> Print Barcode</button>}
           <button type="button" className="party-detail-button" onClick={onAdjust} disabled={serialized || (inventory && !inventory.canWrite)} title={serialized ? 'Serial adjustments are unavailable in preview' : undefined}><Boxes size={15} /> Adjust Stock</button>
           <button type="button" className="party-detail-button" disabled={inventory && !inventory.canWrite} onClick={onEdit}><SquarePen size={15} /> Edit</button>
           <button type="button" className="party-detail-button inventory-detail-icon" disabled={inventory && !inventory.canWrite} aria-label="Delete item" title="Delete item" onClick={onDelete}><Trash2 className="text-danger" size={16} /></button>

@@ -214,7 +214,7 @@ investigating Manage Users.
 | [ ] | DOC-01 | **Invoice preview, rendering and PDF/export: missing.** Implement the nine built-in layouts and saved colors; apply contact details, custom fields/columns, terms, bank details, QR and signature preferences. | Verified outputs for supported document types, with escaping and pagination. Snapshot seller/payment identity and resolved terms on issued documents so later edits cannot rewrite old invoices. Invoice creation/numbering/accounting remain their own workflows. |
 | [ ] | DOC-02 | **Preference-dependent data/domain support: missing or incomplete.** Supply real party balances, free quantity, alternate-unit conversion, item images, purchase prices and batch/expiry/manufacturing data. Verify timestamp/date/timezone conditions. | Tests of actual invoicing/item/party/stock behavior using @pos/domain where calculations are needed. Stored visibility flags do not create those capabilities. |
 | [ ] | PRINT-01 | **Thermal print settings APIs and renderer: missing, separate module.** Inspect Compact/Advanced/Simple/Classic themes, 2-inch/3-inch widths, page size, thermal mode, logo/document flags and persistence. | Full named control inventory, captured saves/reloads, shared contracts and real sample output. Thermal hardware selection/printing belongs to platform adapters. |
-| [ ] | PRINT-02 | **Barcode Print web preview implemented** at `/app/settings/print-settings`. A4/Label selection, four A4 sheet sizes and three Label roll sizes, visibility, font sizing and bold update an illustrative sample. Font bounds are preview choices. | Persisted settings, scannable barcode encoding, exact A4 and label output, platform printing and browser acceptance remain open. |
+| [ ] | PRINT-02 | **Barcode Print web preview implemented** at `/app/settings/print-settings`. A4/Label selection, four A4 sheet sizes and three Label roll sizes, visibility, font sizing and bold update an illustrative sample. Inventory opens a multi-item Code 128 print workspace with per-item counts and print-only code overrides. Output uses two 50 × 25 mm labels per 101.6 × 25.4 mm roll page. The browser print dialog also provides Save as PDF. | Persisted settings, applying preview preferences to output, scanner and hardware verification, exact A4 sheet output and browser acceptance remain open. |
 
 ### Saved print/barcode findings — for PRINT-01/02
 
@@ -1256,7 +1256,7 @@ UI inspection 2026-11-09 at /app/settings/account. No account changes submitted.
 
 | ID | Scope | Status and evidence |
 | --- | --- | --- |
-| ACCT-01 | Personal account profile | Backend implemented. GET and PATCH /account/profile cover name, optional contact email and read-only login phone. Account identity comes from the signed token and is shared across businesses. Both operations are in Swagger and the typed client. Migration 0015 is applied on shared Neon. Frontend integration and reference request capture remain open. |
+| ACCT-01 | Personal account profile | Backend and web form implemented. GET and PATCH /account/profile cover name, optional contact email and read-only login phone. Account identity comes from the signed token and is shared across businesses. Both operations are in Swagger and the typed client. Migration 0015 is applied on shared Neon. Desktop integration, live browser verification, and reference request capture remain open. |
 | ACCT-02 | Subscription and referrals | Deferred. Page shows current plan, expiry, Upgrade Plan, referral code and Apply. POS subscription/referral APIs are absent. Payment and entitlement behavior remain unverified. |
 | ACCT-03 | Billing history and receipts | Deferred. Page lists billing date, plan, reference, payment status, amount and Download Receipt. POS account billing history and receipt APIs are absent. Download/auth ownership rules need verification. |
 | ACCT-04 | Support and suggestions | Deferred. Page exposes Chat Support and Share Suggestion. Destination and submission behavior remain unverified. |
@@ -1280,6 +1280,10 @@ exposed no account deletion action.
   searchable category picker supports owner create, rename, and archive.
   Archiving requires active items to be unassigned first. Editing existing tracked records and resuming a partial batch
   creation after closing the editor remain open. Browser acceptance is pending.
+- Web Stock Details supports dated opening quantities per active godown for
+  new untracked products. The item is created first and each opening write
+  reuses its mutation ID on retry. Saved opening stock stays read-only in the
+  editor. The image-upload card remains disabled pending upload support.
 
 - INV-01. Added Product/Service, item categories, SKU, description and the
   online-store visibility preference to item persistence and API contracts.
@@ -1320,5 +1324,8 @@ exposed no account deletion action.
 - Web Item Settings now loads and saves the business preferences in the existing
   modal. Owners can add, rename and archive custom definitions. Browser
   verification remains pending.
-- Pending: connect definitions to item values, enforce feature toggles in dependent flows,
+- The web item editor uses active business definitions for per-item values,
+  opens Item Settings directly to Custom Field, and retains its draft while
+  the user manages definitions or opens Invoice Settings.
+- Pending: enforce feature toggles in dependent flows,
   implement valuation reports, expiry notifications and pricing behavior.

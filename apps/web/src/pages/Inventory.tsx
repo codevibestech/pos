@@ -6,6 +6,9 @@ import { createItemSchema, godownUuidSchema } from '@pos/contracts'
 import { InventoryView, LiveInventoryView, type InventoryIntegration, type InventoryRead } from '@pos/ui'
 import { useAuth } from '../platform/AuthProvider'
 import { sessionController } from '../platform/session'
+import { BARCODE_PRINT_PATH } from '../config'
+
+const barcodePrintHref = (id: string) => BARCODE_PRINT_PATH + '?' + new URLSearchParams({ printItems: id })
 
 function readState<T>(query: UseQueryResult<T>): InventoryRead<T> {
   return {
@@ -69,7 +72,7 @@ function InventoryWorkspace({ userId, businessId, canWrite, showGodowns, busines
       })
       setOffset(0)
     },
-    createItem: (input, batch) => write(async api => {
+    createItem: (input, batch, opening) => write(async api => {
       // A stable client ID lets us reconcile a lost create response before retrying.
       const { items } = await api.inventory.listItems()
       const existing = items.find(item => item.id === input.id)
@@ -95,6 +98,17 @@ function InventoryWorkspace({ userId, businessId, canWrite, showGodowns, busines
           throw Object.assign(new Error(message, { cause: error }), { status: rejected ? error.status : undefined })
         }
       }
+      if (opening?.length) {
+        try {
+          for (const entry of opening) await api.inventory.openingStock(entry)
+        } catch (error) {
+          void cache.invalidateQueries({ queryKey: prefix })
+          throw new Error(
+            'Item was created. Opening stock is incomplete or unconfirmed. Retry with the same values to avoid posting it twice.',
+            { cause: error },
+          )
+        }
+      }
     }),
     updateItem: (id, input) => write(api => api.items.update(id, input)),
     removeItem: id => write(async api => {
@@ -107,7 +121,8 @@ function InventoryWorkspace({ userId, businessId, canWrite, showGodowns, busines
     adjustStock: input => write(api => api.inventory.adjustStock(input)),
     transfer: input => write(api => api.inventory.transfer(input)),
   }
-  return <div className="workspace-list-panel">{showGodowns ? <LiveInventoryView inventory={integration} showGodowns onToggleGodowns={() => { void navigate('/app/home/items') }} /> : <InventoryView inventory={integration} businessName={businessName} />}</div>
+  return <div className="workspace-list-panel">{showGodowns ? <LiveInventoryView inventory={integration} showGodowns onToggleGodowns={() => { void navigate('/app/home/items') }} /> : <InventoryView inventory={integration} businessName={businessName}
+    barcodePrintHref={barcodePrintHref} onPrintBarcode={id => { void navigate(barcodePrintHref(id)) }} />}</div>
 }
 
 export default function Inventory({ showGodowns = false }: { showGodowns?: boolean }) {

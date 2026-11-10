@@ -1,6 +1,6 @@
 import { BusinessCreationError, completeBusinessCreation, type BusinessCreationStore } from './business-creation.ts';
 import { createApiClient, ApiError, type TokenStorage } from "./index.ts";
-import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
+import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchAccountProfileInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
 
 /** Platform supplies atomic persistence and an exclusive cross-tab lock. */
 export function createSessionController(options: {
@@ -53,6 +53,18 @@ export function createSessionController(options: {
     }
   };
   return {
+    accountProfile: (userId: string) => checked(async () => {
+      const { profile } = await client.account.profile();
+      if (profile.userId !== userId) throw new ApiError(409, 'conflict', 'Account changed. Reopen Account Settings.');
+      return profile;
+    }),
+    saveAccountProfile: (userId: string, input: PatchAccountProfileInput) => checked(async () => {
+      const identity = await client.account.me();
+      if (identity.userId !== userId) throw new ApiError(409, 'conflict', 'Account changed. Reopen Account Settings.');
+      const { profile } = await client.account.updateProfile(input);
+      if (profile.userId !== userId) throw new ApiError(409, 'conflict', 'Profile response does not match the save target.');
+      return profile;
+    }),
     /** Bind all tenant work to the actor and selected business under the rotation lock. */
     withBusiness: <T>(userId: string, businessId: string, operation: (api: ReturnType<typeof createApiClient>) => Promise<T>) => checked(async () => {
       const current = options.read();

@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Package, Server, Trash2 } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ExternalLink, Info, Package, Server, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { uuidv7 } from 'uuidv7'
 import {
   defaultItemSettingsValues, ITEM_BUILT_IN_FIELDS, ITEM_EXPIRY_ALERT_PRESETS,
@@ -11,7 +12,7 @@ import { AsyncError, ContentSkeleton, PendingButton } from '../../components/Asy
 import { Modal } from '../../components/Modal.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
-import type { InventoryIntegration } from './InventoryIntegration.ts'
+import { itemSettingsQueryKey, type InventoryIntegration } from './InventoryIntegration.ts'
 import '../parties/party-dialog.css'
 
 const basicOptions = [
@@ -29,10 +30,14 @@ const valuationLabels: Record<ItemSettingsValues['stockValuationMethod'], string
   'sales-without-tax': 'Sales Price Without Tax',
 }
 
-export function ItemSettingsPreview({ inventory, onClose }: { inventory?: InventoryIntegration | undefined; onClose: () => void }) {
+export function ItemSettingsPreview({ inventory, initialSection = 'basic', onClose }: {
+  inventory?: InventoryIntegration | undefined; initialSection?: 'basic' | 'custom'; onClose: () => void
+}) {
   const settings = inventory?.itemSettings
+  const cache = useQueryClient()
+  const queryKey = itemSettingsQueryKey(settings?.scope)
   const query = useQuery({
-    queryKey: ['item-settings', settings?.scope],
+    queryKey,
     enabled: Boolean(settings),
     queryFn: () => settings!.load(),
     retry: false,
@@ -40,7 +45,7 @@ export function ItemSettingsPreview({ inventory, onClose }: { inventory?: Invent
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
-  if (!settings) return <ItemSettingsForm initial={defaultItemSettingsValues()} version={0} onClose={onClose} />
+  if (!settings) return <ItemSettingsForm initial={defaultItemSettingsValues()} version={0} initialSection={initialSection} onClose={onClose} />
   if (!query.isFetchedAfterMount || !query.data || query.isError) {
     return <Modal title="Item Settings" className="party-create-dialog party-settings-dialog" onClose={onClose}>
       {query.isError || query.isPaused
@@ -48,19 +53,24 @@ export function ItemSettingsPreview({ inventory, onClose }: { inventory?: Invent
         : <ContentSkeleton label="Loading item settings" />}
     </Modal>
   }
-  return <ItemSettingsForm initial={query.data.values} version={query.data.version} live
-    save={inventory?.canWrite ? settings.save : undefined} onClose={onClose} />
+  return <ItemSettingsForm initial={query.data.values} version={query.data.version} initialSection={initialSection} live
+    save={inventory?.canWrite ? async input => {
+      const updated = await settings.save(input)
+      cache.setQueryData(queryKey, updated)
+      return updated
+    } : undefined} onClose={onClose} />
 }
 
-function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, live = false, save, onClose }: {
+function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initialSection, live = false, save, onClose }: {
   initial: ItemSettingsValues
   version: number
+  initialSection: 'basic' | 'custom'
   live?: boolean
   save?: NonNullable<InventoryIntegration['itemSettings']>['save'] | undefined
   onClose: () => void
 }) {
   const [{ initial, version }] = useState(() => ({ initial: loadedValues, version: loadedVersion }))
-  const [section, setSection] = useState('basic')
+  const [section, setSection] = useState(initialSection)
   const [draft, setDraft] = useState(initial)
   const [expiryDays, setExpiryDays] = useState(String(initial.expiryAlertDays))
   const [failure, setFailure] = useState('')
@@ -128,7 +138,11 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, live 
             </div>)}
           </> : <>
             <h3>Add item custom fields</h3>
-            <p className="party-custom-note">Manage invoice column visibility in Invoice Settings.</p>
+            <p className="party-custom-note"><Info size={15} aria-hidden="true" /> Manage invoice column visibility in
+              <Link to="/app/settings/invoice" target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-primary-deep">
+                Invoice Settings <ExternalLink size={12} aria-hidden="true" />
+              </Link>
+            </p>
             <p>Your Custom Fields</p>
             {ITEM_BUILT_IN_FIELDS.map(field => <input key={field.key} aria-label={field.label} disabled value={field.label} />)}
             {draft.customFields.filter(field => !field.archived).map((field, index) => <div key={field.id} className="flex items-center gap-2">
