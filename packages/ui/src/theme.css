@@ -239,13 +239,13 @@
 }
 
 /* The caption doubles as the empty-field hint and the focused field label. */
-:root :has(> .outlined-field-caption):not(:has(> .party-type-options)) {
+:root :has(> .outlined-field-caption) {
   position: relative;
   min-width: 0;
   margin-block-start: 0.45rem;
 }
 
-:root :has(> .outlined-field-caption):not(:has(> .party-type-options)) > .outlined-field-caption {
+:root :has(> .outlined-field-caption) > .outlined-field-caption {
   position: absolute;
   z-index: 1;
   pointer-events: none;
@@ -267,7 +267,7 @@
   margin-block-start: 0;
 }
 
-:root :has(> .outlined-field-caption):not(:has(> .party-type-options))
+:root :has(> .outlined-field-caption)
   > :is(input, select, textarea):focus,
 :root :has(> .outlined-field-caption) > div:not(.party-input-group)
   > :is(input, select, textarea):focus,
@@ -283,16 +283,18 @@
   outline-offset: -1px;
 }
 
+:root .outlined-field-caption[data-persistent],
 :root :has(> .outlined-field-caption):has(
+  > .party-type-options,
   > :is(input, select, textarea):focus,
-  > div > :is(input, select, button):focus,
+  > :is(div, .party-input-group) > :is(input, select, button):focus,
   > input:is([value]:not([value=""]), :autofill),
-  > div > input:is([value]:not([value=""]), :autofill),
+  > :is(div, .party-input-group) > input:is([value]:not([value=""]), :autofill),
   > textarea:not(:placeholder-shown),
   > select > option:checked:not([value=""]),
   > div > select > option:checked:not([value=""]),
   > div > button:is([data-has-value="true"], [aria-expanded="true"])
-):not(:has(> .party-type-options)) > .outlined-field-caption {
+) > .outlined-field-caption {
   inset-block-start: 0;
   background: var(--color-surface);
   font-size: 0.75rem;
@@ -301,14 +303,14 @@
 
 :root :has(> .outlined-field-caption):has(
   > :is(input, select, textarea):focus,
-  > div > :is(input, select, button):focus,
+  > :is(div, .party-input-group) > :is(input, select, button):focus,
   > div > button[aria-expanded="true"]
 ) > .outlined-field-caption {
   color: var(--color-primary-deep);
 }
 
 :root :has(> .outlined-field-caption) > :is(input, textarea):not(:focus)::placeholder,
-:root :has(> .outlined-field-caption) > div > input:not(:focus)::placeholder {
+:root :has(> .outlined-field-caption) > :is(div, .party-input-group) > input:not(:focus)::placeholder {
   color: transparent;
 }
 
@@ -330,6 +332,10 @@
 }
 
 /* Leave room for prefixes inside compound inputs. */
+:root :has(> .search-select-anchor) > .outlined-field-caption {
+  inset-inline-start: 2rem;
+}
+
 :root .party-form-field:has(> .party-input-group > span) > .outlined-field-caption {
   inset-inline-start: 2.5rem;
 }

@@ -1,7 +1,7 @@
 import { PendingButton } from '../../components/AsyncState.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, CreditCard, ExternalLink, Info, Landmark, Pencil, PhoneCall, Plus, Server, Trash2, UserRoundPlus } from 'lucide-react'
-import { partyDraftSchemaForDate, type PartyPreviewDraft } from '@pos/contracts'
+import { isPhoneInputEdit, partyDraftSchemaForDate, type PartyPreviewDraft } from '@pos/contracts'
 import { parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
@@ -95,13 +95,16 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
     const fresh = {...emptyDraft(), ...(live ? {creditLimit: ''} : {})}; setDraft(fresh); setBaseline(JSON.stringify(fresh)); setOperationId(crypto.randomUUID()); setAttempted(false); validation.reset(); setSection('basic')
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus())
   }
-  const input = (key: TextField, label: string, placeholder: string, extra: { required?: boolean; type?: string; maxLength?: number; max?: string; inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' } = {}) => {
-    const update = (event: { currentTarget: HTMLInputElement }) => change(key,event.currentTarget.value)
+  const input = (key: TextField, label: string, placeholder: string, extra: { required?: boolean; type?: string; maxLength?: number | undefined; max?: string; autoComplete?: string; inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' } = {}) => {
+    const update = (event: { currentTarget: HTMLInputElement }) => {
+      const value = event.currentTarget.value
+      if (key !== 'phone' || isPhoneInputEdit(value)) change(key, value)
+    }
     return <PartyInput label={label} name={key} value={String(draft[key])} onChange={update} onInput={extra.type === 'date' ? update : undefined} placeholder={placeholder} maxLength={200} error={errors[key]} {...extra} />
   }
 
   return <UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={() => setBaseline(JSON.stringify(draft))} savingDisabled={action.pending}><Modal title={initial ? 'Edit Party' : 'Create New Party'} className="party-create-dialog" onClose={requestClose}>
-    <form ref={formRef} className="party-create-form" inert={action.pending || closing} noValidate onBlurCapture={validation.onBlur} onSubmit={(event) => { event.preventDefault(); void submit(false) }}>
+    <form ref={formRef} className="party-create-form" inert={action.pending || closing} noValidate onSubmit={(event) => { event.preventDefault(); void submit(false) }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Party details sections">
           {SECTIONS.map(({ id, label, icon: Icon }, index) => <div key={id}>{index === 2 && <h3>Advance Details</h3>}<button type="button" aria-current={section === id ? 'step' : undefined} onClick={() => setSection(id)}><Icon size={20} /><span>{label}{id === 'basic' && <em>*</em>}</span>{Object.keys(errors).some((key) => sectionFor(key) === id) && <span className="party-section-error" aria-label="Contains errors">!</span>}</button></div>)}
@@ -111,9 +114,9 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
             <section className="party-form-card party-form-grid" aria-label="Basic details">
               <PartyField label="Party Type" required><div className="party-type-options" role="radiogroup" aria-label="Party Type">{(['Customer','Supplier'] as const).map((type) => <label key={type}>{type}<input type="radio" name="type" value={type} checked={draft.type === type} onChange={() => change('type', type)} /></label>)}</div></PartyField>
               <PartyCategorySelect onEditCategory={(initial) => setCategoryEditor({initial})} value={draft.category} onChange={(value) => change('category',value)} />              {input('name','Party Name','Enter Name',{required:true})}
-              {input('phone','Mobile Number','Enter Mobile Number',{inputMode:'tel',maxLength:16})}
+              {input('phone','Mobile Number','Enter Mobile Number',{type:'tel',autoComplete:'tel',maxLength:undefined})}
               {input('gstin','GSTIN','Ex: 29ABCDE1234F1Z5',{maxLength:15})}
-              {input('pan','PAN Number','Enter PAN Number',{maxLength:10})}
+              {input('pan','PAN Number','Enter PAN Number',{maxLength:undefined})}
               <p className="party-form-note party-form-wide">GSTIN lookup is not available. Enter details manually.</p>
             </section>
             <section className="party-form-card party-form-grid" aria-label="Email and opening balance">

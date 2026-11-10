@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "../store/toastStore.ts";
-
-const digitsOnly = (value: string, max: number) => value.replace(/\D/g, "").slice(0, max);
+import { isPhoneInputEdit, localMobileNumberSchema } from "@pos/contracts";
 
 interface UsePhoneFieldOptions {
   /** Skip autofocus while the host is hidden (a closed drawer, an earlier step). */
@@ -10,24 +8,27 @@ interface UsePhoneFieldOptions {
 
 /** The +91 mobile number field, shared by every auth screen. */
 export function usePhoneField({ active = true }: UsePhoneFieldOptions = {}) {
-  const [phone, setPhoneValue] = useState("");
+  const [phone, setPhone] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const parsed = localMobileNumberSchema.safeParse(phone);
+  const error = submitted && !parsed.success ? parsed.error.issues[0]?.message : undefined;
   const ref = useRef<HTMLInputElement>(null);
 
-  const setPhone = (value: string) => setPhoneValue(digitsOnly(value, 10));
-  const reset = () => setPhoneValue("");
+  const reset = () => { setPhone(""); setSubmitted(false); };
 
   useEffect(() => {
     if (active) ref.current?.focus();
   }, [active]);
 
   const validate = () => {
-    if (phone.length !== 10) {
-      toast.error("Enter a 10-digit mobile number.");
+    setSubmitted(true);
+    if (!parsed.success) {
       ref.current?.focus();
       return false;
     }
     return true;
   };
 
-  return { phone, setPhone, ref, validate, reset };
+  const changePhone = (value: string) => { if (isPhoneInputEdit(value, false)) setPhone(value); };
+  return { phone, setPhone: changePhone, ref, validate, reset, error };
 }

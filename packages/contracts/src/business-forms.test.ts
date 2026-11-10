@@ -22,3 +22,15 @@ test('profile validation reuses wire limits and stable UUID custom field rules',
   assert.equal(businessEditFormSchema.safeParse({ baseline, ...form, details: [{ id: '123', label: 'Website', value: 'example.com' }] }).success, false);
   assert.equal(businessCreationDraftSchema.safeParse({ id: baseline.id, mutationId: baseline.id, name: 'Shop', businessType: 'invalid', industry: '', registration: 'sole-proprietorship' }).success, false);
 });
+test('business contact errors identify the invalid field', () => {
+  const saved = { ...baseline, gstRegistered: false };
+  const form = businessProfileForm(saved);
+  const result = businessEditFormSchema.safeParse({
+    baseline: saved, ...form, draft: { ...form.draft, phone: '123abc4567', pan: 'invalid' },
+  });
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.match(result.error.issues.find(issue => issue.path[0] === 'phone')?.message ?? '', /digits/);
+    assert.match(result.error.issues.find(issue => issue.path[0] === 'pan')?.message ?? '', /^Invalid PAN/);
+  }
+});

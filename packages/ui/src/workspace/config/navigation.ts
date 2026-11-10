@@ -55,6 +55,8 @@ export type NavSection = {
 }
 
 export const SETTINGS_HOME = '/app/settings/company'
+export const CREATE_BUSINESS_PARAM = 'createBusiness'
+export const CREATE_BUSINESS_PATH = `${SETTINGS_HOME}?${CREATE_BUSINESS_PARAM}=1`
 
 export const MAIN_NAV: NavSection[] = [
   {

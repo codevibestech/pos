@@ -28,7 +28,7 @@ export function ShippingAddressDialog({ billing, initial, onSave, onClose }: {
   const guard = useUnsavedClose({ dirty, onClose, onSave: save, savingDisabled: action.pending })
   const close = () => { if (!action.pending) guard.requestClose() }
   return <UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title={initial ? 'Edit Shipping Address' : 'Add Shipping Address'} className="party-shipping-dialog" onClose={close}>
-    <form ref={formRef} inert={action.pending} onBlurCapture={validation.onBlur} className="party-shipping-form" noValidate onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
+    <form ref={formRef} inert={action.pending} className="party-shipping-form" noValidate onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
       <div className="party-form-grid">
         <div className="party-form-wide"><PartyInput label="Shipping Name" name="shipping.name" required maxLength={200} placeholder="Enter Name" value={draft.name} onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} error={errors['shipping.name']} /></div>
         <label className="party-shipping-same party-form-wide"><input type="checkbox" checked={same} onChange={(event) => { setSame(event.target.checked) }} />Same as Billing Address</label>

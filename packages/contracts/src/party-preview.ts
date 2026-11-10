@@ -1,12 +1,10 @@
 import { z } from 'zod';
-import { contactPhoneSchema, gstinSchema, panNumberSchema, pincodeSchema } from './primitives.ts';
+import { optionalContactPhoneInputSchema, gstinSchema, panNumberSchema, pincodeSchema } from './primitives.ts';
 import { previewBankAccountNumberSchema, bankIfscSchema, calendarDaySchema, previewUpiIdSchema } from './payment-preview.ts';
 
 // UI draft validation only. These schemas do not define a party API or ledger command.
 const text = z.string().trim().max(200, 'Use no more than 200 characters.');
 const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => typeof value === 'string' ? value.trim() : value, z.union([z.literal(''), schema]));
-const optionalPhone = optional(contactPhoneSchema);
-const partyPan = z.string().trim().toUpperCase().refine((value) => panNumberSchema.safeParse(value).success, 'Enter a valid PAN, e.g. ABCDE1234F.');
 export const partyGstinSchema = z.string().trim().toUpperCase().refine((value) => gstinSchema.safeParse(value).success && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value), 'Enter a valid 15-character GSTIN.');
 const bankAccount = optional(previewBankAccountNumberSchema);
 const ifscCode = optional(bankIfscSchema);
@@ -26,8 +24,8 @@ export const MAX_PARTY_SHIPPING_ADDRESSES = 20;
 export const MAX_PARTY_CUSTOM_FIELDS = 20;
 export const partyPreviewDraftSchema = z.object({
   type: z.enum(['Customer', 'Supplier']), category: text,
-  name: text.min(1, 'Enter the party name.'), phone: optionalPhone,
-  gstin: optional(partyGstinSchema), pan: optional(partyPan),
+  name: text.min(1, 'Enter the party name.'), phone: optionalContactPhoneInputSchema,
+  gstin: optional(partyGstinSchema), pan: optional(panNumberSchema),
   email: optional(z.string().trim().max(254).email('Enter a valid email.')),
   openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']),
   billing: partyAddressDraftSchema, shipping: z.array(shippingAddressDraftSchema).max(MAX_PARTY_SHIPPING_ADDRESSES),

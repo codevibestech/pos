@@ -39,7 +39,7 @@ export function InventoryCategoryDialog({ initial, categories, onClose, onSave, 
       }}>
         <div className="party-category-body">
           <PartyInput name="name" label="Category Name" autoFocus maxLength={200} value={name} error={error}
-            onBlur={validate} onChange={event => { setName(event.target.value); setError('') }} />
+            onChange={event => { setName(event.target.value); setError('') }} />
         </div>
         <footer className="party-dialog-footer">
           {initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>Delete Category</button>}

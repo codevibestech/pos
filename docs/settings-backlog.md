@@ -18,6 +18,14 @@ Updated: **2026-11-08, Asia/Kolkata**.
 
 ## Web authentication integration
 
+Client validation (2026-11-10): shared login validation rejects mixed-character
+input and accepts plain ten-digit Indian numbers or international numbers with
+a country code. Business and party forms reuse shared contact and PAN rules.
+Editable phone fields reject typed or pasted letters and allow a leading plus
+where a country code can be entered. PAN errors identify the field. Form errors appear after a submit attempt and
+update as users edit. Manual browser and native UI acceptance for
+these changes remains open.
+
 Merge resolution (2026-11-06): retained deployed `0008_parties` unchanged and
 sequenced optional business state as `0009_optional_business_state`, with a combined
 snapshot. The SQL only drops NOT NULL and can safely run after the earlier local
@@ -76,6 +84,12 @@ Unchecked items remain open. **Missing** means no complete backend feature exist
 name alone is not a specification for financial behavior.
 
 ## Web Manage Business integration
+
+The shared sidebar uses a scrollable business switcher with the current selection
+marked and a footer action that opens the existing Create Business dialog.
+The dashboard header links to Manage Business. Settings pages use a light
+business header without the gear. Full database-backed browser verification of
+the new switcher remains pending.
 
 User approved implementation on 2026-11-06. Existing business remains selected
 after another is created; the first business is selected when none is selected.
@@ -280,6 +294,10 @@ the original user-supplied HAR ignored/private. No new reference mutations were
 performed during this implementation; no temporary research derivatives retained.
 
 ## Parties — research before API implementation
+
+Party and item form rows share outlined captions and aligned control heights
+for text fields, category selectors and radio groups. Visual acceptance of the
+alignment on narrow screens remains pending.
 
 ### Verified reference scope —2026-11-04
 

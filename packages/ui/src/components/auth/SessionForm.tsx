@@ -27,11 +27,11 @@ export function SessionForm(props: SessionFormProps) {
   let submitLabel = props.register ? 'Create account' : 'Login';
   if (props.config.method === 'otp') submitLabel = 'Verify code';
   if (!form.codeRequested && (props.config.method === 'otp' || props.register)) submitLabel = 'Request code';
-  return <><form className="space-y-4" onBlur={form.validation.onBlur} onSubmit={event => { event.preventDefault(); void form.submit(); }}>
+  return <><form className="space-y-4" onSubmit={event => { event.preventDefault(); void form.submit(); }}>
     <fieldset disabled={form.pending} className="space-y-4">
-      <label className="block text-sm"><span className="outlined-field-caption">Mobile number</span><input id="auth-phone" name="phone" autoFocus autoComplete="tel" inputMode="tel" value={form.phone} readOnly={form.codeRequested}
+      <label className="block text-sm"><span className="outlined-field-caption">Mobile number</span><input id="auth-phone" name="phone" type="tel" autoFocus autoComplete="tel" inputMode="tel" value={form.phone} readOnly={form.codeRequested}
           placeholder="+91 mobile number" aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'auth-phone-error' : undefined}
-          className="mt-1 w-full rounded-lg border border-border p-3" onChange={event => form.setPhone(event.target.value)} />
+          className="mt-1 w-full rounded-lg border border-border p-3 aria-invalid:border-red-700" onChange={event => form.setPhone(event.target.value)} />
         {errors.phone && <p id="auth-phone-error" role="alert" className="text-xs text-red-700">{errors.phone}</p>}
       </label>
       {props.config.method === 'password' && <>

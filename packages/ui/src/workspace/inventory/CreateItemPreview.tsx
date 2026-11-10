@@ -2,6 +2,7 @@ import { Boxes, ClipboardList, Info, Layers, ReceiptText, ScanBarcode, Server, T
 import { calendarDaySchema, createItemSchema, ITEM_MEASURING_UNITS, ITEM_SERIAL_MAX_LENGTH, itemSerialNumberSchema } from '@pos/contracts'
 import { formatQty, formatScaledInteger, parseScaledDecimal } from '@pos/domain'
 import { useRef, useState } from 'react'
+import { PartyField } from '../parties/PartyFields.tsx'
 import { CategorySelect } from '../parties/PartyCategorySelect.tsx'
 import { uuidv7 } from 'uuidv7'
 import { PendingButton } from '../../components/AsyncState.tsx'
@@ -43,7 +44,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const [threshold, setThreshold] = useState(() => liveItem?.lowStockAtMilli == null ? '' : formatScaledInteger(liveItem.lowStockAtMilli, 3))
   const [unit, setUnit] = useState(item?.unit ?? 'PCS')
   const units = unit && !ITEM_MEASURING_UNITS.some(option => option.id === unit) ? [...ITEM_MEASURING_UNITS, { id: unit, label: unit }] : ITEM_MEASURING_UNITS
-  const measuringUnit = inventory ? <div className="party-form-field"><SearchSelect stackedLabel label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div> : <label className="party-form-field">Measuring Unit<select disabled><option>{item?.unit ?? 'Pieces (PCS)'}</option></select></label>
+  const measuringUnit = inventory ? <div className="party-form-field"><SearchSelect label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div> : <label className="party-form-field"><span className="outlined-field-caption">Measuring Unit</span><select disabled><option>{item?.unit ?? 'Pieces (PCS)'}</option></select></label>
   const [service, setService] = useState(false)
 
   const [name, setName] = useState(item?.name ?? '')
@@ -135,19 +136,19 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           {error && <p className="party-form-error mb-2" role="alert">{error}</p>}
           <div hidden={section !== 'Basic Details'} className="party-form-card">
             <div className="party-form-grid">
-              <fieldset className="party-form-field"><legend>Item Type *</legend><div className="party-type-options">
+              <PartyField label="Item Type" required><div className="party-type-options" role="radiogroup" aria-label="Item Type">
                 <label>Product <input type="radio" name="item-type" disabled={!!item || !!inventory} checked={!service} onChange={() => setService(false)} /></label>
                 <label>Service <input type="radio" name="item-type" disabled={!!item || !!inventory} checked={service} onChange={() => setService(true)} /></label>
-              </div></fieldset>
-              <CategorySelect stackedLabel disabled={!!inventory} label="Category" itemCategories categories={categories} value={category} onChange={onCategoryChange} onEditCategory={onEditCategory} />
-              <label className="party-form-field"><span>Item Name <em>*</em></span><input placeholder="Enter item name" maxLength={200} value={name} onChange={event => setName(event.target.value)} required /></label>
+              </div></PartyField>
+              <CategorySelect disabled={!!inventory} label="Category" itemCategories categories={categories} value={category} onChange={onCategoryChange} onEditCategory={onEditCategory} />
+              <label className="party-form-field"><span className="outlined-field-caption">Item Name <em>*</em></span><input placeholder="Enter item name" maxLength={200} value={name} onChange={event => setName(event.target.value)} required /></label>
               <label className="inventory-item-toggle inventory-item-online-toggle">Show Item in Online Store <input type="checkbox" role="switch" disabled /></label>
-              <label className="party-form-field">Sales Price
+              <label className="party-form-field"><span className="outlined-field-caption">Sales Price</span>
                 <span className="party-input-group"><span>₹</span><input inputMode="decimal" placeholder="0.00" disabled={(!item && !inventory) || !!batch} value={sale} onChange={event => setSale(event.target.value)} /><span>{inventory && !intent.item?.priceIsInclusive ? 'Without Tax' : 'With Tax'}</span></span>
               </label>
-              <label className="party-form-field">GST Tax Rate{inventory ? <input inputMode="decimal" aria-label="GST rate in percent" value={gst} onChange={event => setGst(event.target.value)} /> : <select disabled><option>None</option></select>}</label>
+              <label className="party-form-field"><span className="outlined-field-caption">GST Tax Rate</span>{inventory ? <input inputMode="decimal" aria-label="GST rate in percent" value={gst} onChange={event => setGst(event.target.value)} /> : <select disabled><option>None</option></select>}</label>
               {!batch && <>{measuringUnit}
-              <label className="party-form-field">Opening Stock<input disabled value={item ? formatQty(item.quantity) : ''} placeholder={service ? 'Unavailable for services' : 'Enter quantity'} /></label></>}
+              <label className="party-form-field"><span className="outlined-field-caption">Opening Stock</span><input disabled value={item ? formatQty(item.quantity) : ''} placeholder={service ? 'Unavailable for services' : 'Enter quantity'} /></label></>}
             </div>
           </div>
           <div hidden={section !== 'Basic Details'} className="inventory-item-tracking-options">

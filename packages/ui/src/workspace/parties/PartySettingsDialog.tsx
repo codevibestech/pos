@@ -40,7 +40,7 @@ export function PartySettingsDialog({ onClose, initialSection = 'greetings' }: {
   const guard = useUnsavedClose({ dirty, onClose, onSave: save, savingDisabled: action.pending })
   const close = () => { if (!action.pending) guard.requestClose() }
   return <UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title="Party Settings" className="party-create-dialog party-settings-dialog" onClose={close}>
-    <form ref={formRef} onBlurCapture={validation.onBlur} className="party-create-form" inert={action.pending} noValidate onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if(saved) onClose() }) }}>
+    <form ref={formRef} className="party-create-form" inert={action.pending} noValidate onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if(saved) onClose() }) }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Party settings sections">
           <button type="button" aria-current={section === 'greetings' ? 'step' : undefined} onClick={() => setSection('greetings')}><MessageSquareText size={20} />Send Smart Greetings</button>

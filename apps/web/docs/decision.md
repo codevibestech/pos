@@ -87,7 +87,7 @@ predicted. Routes now live in `App.tsx`: `/` â†’ `Landing`, `/create-account` â†
 
 ## 7. Brand name is a placeholder
 
-**Decision.** UI copy uses `BRAND` in `src/pages/Landing.tsx`, currently `'Acme Billing'`. The Dexie
+**Decision.** UI copy uses `BRAND` in `src/pages/Landing.tsx`, currently `'POS Billing'`. The Dexie
 database is still named `myBillBook`.
 
 **Why.** No final name yet. Keeping the display name in one constant makes the rename a one-line

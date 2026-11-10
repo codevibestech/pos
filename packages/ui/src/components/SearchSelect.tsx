@@ -30,8 +30,8 @@ export function SearchSelect({ name, invalid, label, placeholder = "Type to sear
 
   return <div ref={rootRef} className={`flex min-w-0 flex-col gap-1.5 text-ink-muted${stackedLabel ? '' : ' text-xs'}`}>
     <label className={hideLabel ? "sr-only" : stackedLabel ? undefined : "outlined-field-caption"} htmlFor={id}>{label}{required && <span className="text-danger"> *</span>}</label>
-    <div ref={anchorRef} className="relative">
-      <Search size={15} className="pointer-events-none absolute top-3 left-3" />
+    <div ref={anchorRef} className="search-select-anchor relative">
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
       <input name={name} aria-invalid={invalid} ref={inputRef} id={id} type="text" autoComplete="off" required={required} role="combobox" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${id}-option-${active}` : undefined}
         placeholder={placeholder} value={open ? query : selected?.label ?? ""}
         className={`${stackedLabel ? '' : 'h-10 '}w-full rounded border border-border-strong bg-white pr-9 pl-9 text-xs text-ink-body outline-none focus:border-primary focus:ring-2 focus:ring-primary-tint`}

@@ -169,10 +169,9 @@
   .inventory-detail .party-detail-header { grid-template-columns: minmax(0, 1fr); }
   .inventory-detail .party-detail-header-actions { overflow-x: auto; }
 }
-.inventory-item-form .party-type-options { gap: 8px; margin-top: 5px; }
-.inventory-item-form .party-type-options label { padding: 7px 10px; }
+.inventory-item-form .party-type-options { gap: 8px; }
 .inventory-item-form .inventory-item-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
-.inventory-item-form .inventory-item-online-toggle { align-self: end; min-height: 40px; }
+.inventory-item-form .inventory-item-online-toggle { align-self: end; min-height: 42px; }
 .inventory-serial-entry table { width: 100%; border-collapse: collapse; text-align: left; }
 .inventory-serial-entry :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--color-border-strong); }
 .inventory-serial-entry th { background: var(--color-surface-sunken); }

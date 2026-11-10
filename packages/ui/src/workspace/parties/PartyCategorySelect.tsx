@@ -33,7 +33,7 @@ export function CategoryDialog({ initial, onClose, onSaved, onDeleted }: { initi
   }
   const guard = useUnsavedClose({ dirty: name !== (initial ?? ''), onClose, onSave: save, savingDisabled: action.pending })
   return <UnsavedDraftScope dirty={name !== (initial ?? '')} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title={initial === null ? 'Create Category' : `Edit ${initial}`} className="party-shipping-dialog party-category-dialog" onClose={() => { if (!action.pending) guard.requestClose() }}>
-    <form onBlurCapture={validation.onBlur} noValidate inert={action.pending} onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
+    <form noValidate inert={action.pending} onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
       <div className="party-category-body"><PartyInput disabled={!!live && attempted} name="name" label="Category Name" autoFocus maxLength={200} value={name} onChange={(event) => { setName(event.target.value) }} error={validation.errors.name} /></div>
       <footer className="party-dialog-footer">{initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>{live ? 'Archive Category' : 'Delete Category'}</button>}<div><button type="button" onClick={guard.requestClose}>Cancel</button><PendingButton pending={action.pending && !deleting} type="submit" className="party-dialog-save">Add</PendingButton></div></footer>
     </form>

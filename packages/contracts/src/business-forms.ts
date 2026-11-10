@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createBusinessSchema } from './auth.ts';
+import { optionalContactPhoneInputSchema, panNumberSchema } from './primitives.ts';
 import { businessProfileSchema, patchBusinessSchema, profileChangesSchema, businessRegistrationIssue, type BusinessProfile } from './businesses.ts';
 /** Browser/desktop form state only; existing HTTP schemas remain unchanged. */
 export const businessSettingsDraftSchema = z.object({
@@ -8,6 +9,10 @@ export const businessSettingsDraftSchema = z.object({
   industry: z.string(), registration: z.string(), tds: z.boolean(), tcs: z.boolean(),
 });
 export type BusinessSettingsDraft = z.infer<typeof businessSettingsDraftSchema>;
+export const businessPreviewContactFormSchema = z.object({
+  phone: optionalContactPhoneInputSchema,
+  pan: z.string().trim().pipe(z.literal('').or(panNumberSchema)),
+});
 const fieldNames: Record<string, string> = { billingAddress: 'address', stateCode: 'state', panNumber: 'pan', gstRegistered: 'gst', businessTypes: 'types', industryType: 'industry', registrationType: 'registration', customFields: 'details' };
 export function businessProfileForm(profile: BusinessProfile) {
   return {

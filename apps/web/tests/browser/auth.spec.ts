@@ -15,11 +15,13 @@ test('password signup and second business creation through the original modal', 
   await page.getByLabel('Verification code').fill('123456');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Browser signup shop');
-  await page.goto('/app/settings/company');
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Browser signup shop');
+  await expect(page.getByTitle('Manage Business', { exact: true })).toBeVisible();
   let creates = 0;
   page.on('request', outgoing => { if (outgoing.method() === 'POST' && outgoing.url().endsWith('/account/businesses')) creates++; });
-  await page.getByRole('button', { name: 'Create new business', exact: true }).click();
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: '+ Create New Business', exact: true }).click();
+  await expect(page.getByTitle('Manage Business', { exact: true })).toHaveCount(0);
   const modal = page.getByRole('dialog', { name: 'Create Business', exact: true });
   await expect(modal).toBeVisible();
   await expect(modal.getByLabel('State / territory')).toHaveCount(0);
@@ -31,8 +33,10 @@ test('password signup and second business creation through the original modal', 
   await expect(modal).toHaveCount(0);
   expect(creates).toBe(1);
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Browser signup shop');
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option').filter({ hasText: 'Browser second shop' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Browser signup shop');
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await expect(page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Browser second shop', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.goto('/app/settings/users');
   await expect(page.getByText('demo-admin', { exact: true })).toHaveCount(0);
   await page.goto('/app/settings/company');
@@ -64,55 +68,60 @@ test('auth discard confirmation never submits and Escape/Stay retain the draft',
 test('sidebar switching respects dirty settings Escape and discard', async ({ page, request }) => {
   const identity = await account(request);
   await login(page, identity.phone);
-  const first = await createShop(page, 'First selection shop');
+  await createShop(page, 'First selection shop');
   await createShop(page, 'Second selection shop');
   await page.goto('/app/settings/company');
   const name = page.getByRole('textbox', { name: 'Business Name *', exact: true });
   await name.fill('Unsaved name');
-  await page.getByRole('combobox', { name: 'Switch business' }).first().selectOption(first);
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'First selection shop', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Do you want to save your changes?' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(name).toHaveValue('Unsaved name');
-  await page.getByRole('combobox', { name: 'Switch business' }).first().selectOption(first);
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'First selection shop', exact: true }).click();
   await page.getByRole('button', { name: "Don't Save", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first()).toHaveValue(first);
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: First selection shop');
 });
 
 test('failed sidebar switch preserves current context and allows retry', async ({ page, request }) => {
   const identity = await account(request);
   await login(page, identity.phone);
-  const first = await createShop(page, 'Retry first shop');
-  const second = await createShop(page, 'Retry second shop');
+  await createShop(page, 'Retry first shop');
+  await createShop(page, 'Retry second shop');
   await page.route('**/api/auth/switch-business', route => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'Access unavailable' } } }));
-  await page.getByRole('combobox', { name: 'Switch business' }).first().selectOption(first);
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Retry first shop', exact: true }).click();
   await expect(page.getByText('Access unavailable', { exact: true })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first()).toHaveValue(second);
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Retry second shop');
   await page.unroute('**/api/auth/switch-business');
-  await page.getByRole('combobox', { name: 'Switch business' }).first().selectOption(first);
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first()).toHaveValue(first);
+  await page.getByRole('button', { name: /^Switch business:/ }).click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Retry first shop', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Retry first shop');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first()).toHaveValue(first);
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Retry first shop');
 });
 
 test('rapid sidebar selection rotates once and disables further selection while pending', async ({ page, request }) => {
   const identity = await account(request);
   await login(page, identity.phone);
-  const first = await createShop(page, 'Rapid first shop');
+  await createShop(page, 'Rapid first shop');
   await createShop(page, 'Rapid second shop');
   let count = 0;
   let release: () => void = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/auth/switch-business', async route => { count++; await held; await route.continue(); });
-  const dropdown = page.getByRole('combobox', { name: 'Switch business' }).first();
-  await dropdown.evaluate((element, id) => {
-    for (let n = 0; n < 3; n++) { (element as HTMLSelectElement).value = id; element.dispatchEvent(new Event('change', { bubbles: true })); }
-  }, first);
+  const dropdown = page.getByRole('button', { name: /^Switch business:/ });
+  await dropdown.click();
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Rapid first shop', exact: true }).evaluate(button => {
+    for (let n = 0; n < 3; n++) (button as HTMLButtonElement).click();
+  });
   await expect(page.getByText('Switching business…', { exact: true })).toBeVisible();
   await expect(dropdown).toBeDisabled();
   expect(count).toBe(1);
   release();
-  await expect(dropdown).toHaveValue(first);
+  await expect(dropdown).toHaveAccessibleName('Switch business: Rapid first shop');
   await expect(dropdown).toBeEnabled();
   expect(count).toBe(1);
 });
@@ -124,13 +133,9 @@ test('narrow sidebar provides keyboard-accessible business selection', async ({ 
   await createShop(page, 'Narrow second shop');
   await page.setViewportSize({ width: 360, height: 520 });
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  const dropdown = page.getByRole('dialog', { name: 'Navigation', exact: true }).getByRole('combobox', { name: 'Switch business' });
-  await dropdown.focus();
-  const direction = await dropdown.evaluate((element, target) => {
-    const select = element as HTMLSelectElement;
-    return Array.from(select.options).findIndex(option => option.value === target) < select.selectedIndex ? 'ArrowUp' : 'ArrowDown';
-  }, first);
-  await dropdown.press(direction);
+  const dropdown = page.getByRole('dialog', { name: 'Navigation', exact: true }).getByRole('button', { name: /^Switch business:/ });
+  await dropdown.press('Enter');
+  await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Narrow first shop', exact: true }).press('Enter');
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).businessId, sessionKey)).toBe(first);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -164,7 +169,7 @@ test('two tabs serialize expired-session refresh and propagate logout', async ({
   await createShop(page, 'Two tab shop');
   const second = await context.newPage();
   await second.goto('/app/dashboard');
-  await expect(second.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Two tab shop');
+  await expect(second.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Two tab shop');
   await page.evaluate(key => {
     const value = JSON.parse(localStorage.getItem(key)!);
     value.accessToken = 'expired-for-browser-test';
@@ -173,8 +178,8 @@ test('two tabs serialize expired-session refresh and propagate logout', async ({
   }, sessionKey);
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).accessToken !== 'expired-for-browser-test', sessionKey)).toBe(true);
   await Promise.all([page.reload(), second.reload()]);
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Two tab shop');
-  await expect(second.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Two tab shop');
+  await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Two tab shop');
+  await expect(second.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Two tab shop');
   await logout(page);
   await expect(second).toHaveURL(origin + '/');
 });
@@ -219,7 +224,7 @@ test('persistent browser profile survives closing and relaunching the browser', 
     context = await chromium.launchPersistentContext(profile, { headless: true, baseURL: origin });
     const restored = await context.newPage();
     await restored.goto('/app/dashboard');
-    await expect(restored.getByRole('combobox', { name: 'Switch business' }).first().locator('option:checked')).toHaveText('Restarted browser shop');
+    await expect(restored.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Restarted browser shop');
   } finally { await context.close(); }
 });
 

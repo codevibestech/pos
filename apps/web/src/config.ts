@@ -1,5 +1,5 @@
 /** Placeholder brand name — single definition, swap here when the real name lands. */
-export const BRAND = 'Acme Billing'
+export const BRAND = 'Pos Billing'
 export const PARTIES_PATH = '/app/home/parties'
 export const PARTY_OUTSTANDING_REPORT_PATH = '/app/reports/show?report_type=party%20wise%20outstanding&source=parties'
 export const ITEM_PARTY_REPORT_PATH = '/app/reports/show?report_type=item%20report%20by%20party&source=parties'

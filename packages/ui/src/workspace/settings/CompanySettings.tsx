@@ -5,11 +5,11 @@ import type { BusinessProfile, BusinessCatalogs, PatchBusinessInput } from '@pos
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { emptyBusinessSettings } from '../types.ts'
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { cloneElement, isValidElement, useId, useCallback, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { CalendarDays, ImagePlus, Keyboard, MessageCircle, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
-import { businessProfileForm, businessEditFormSchema, businessCustomFieldSchema, GST_STATES, BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
+import { businessProfileForm, businessEditFormSchema, businessPreviewContactFormSchema, businessCustomFieldSchema, isPhoneInputEdit, GST_STATES, BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { UnsavedNavigation } from '../../components/UnsavedNavigation.tsx'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
@@ -21,6 +21,7 @@ import './company-settings.css'
 import CreateBusinessDialog from './CreateBusinessDialog.tsx'
 import DeleteBusinessDialog from './DeleteBusinessDialog.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
+import { CREATE_BUSINESS_PARAM } from '../config/navigation.ts'
 
 function Field({ label, children, error }: { label: string; children: ReactNode; error?: string | undefined }) {
   const errorId=useId()
@@ -40,8 +41,22 @@ export default function CompanySettingsView({integration}:{integration?:{
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const toggleShortcuts = useCallback(() => setShortcutsOpen((current) => !current), [])
   const [deleteBusinessOpen, setDeleteBusinessOpen] = useState(false)
-  const [createBusinessOpen, setCreateBusinessOpen] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const createFromSidebar = searchParams.get(CREATE_BUSINESS_PARAM) === '1'
+  const [createBusinessLocally, setCreateBusinessOpen] = useState(false)
   const [creationDraft,setCreationDraft]=useState(preview.businessCreationDraft)
+  const createBusinessOpen = createBusinessLocally || createFromSidebar
+  const initialCreationDraft = createFromSidebar && !preview.businessCreationUnavailableReason
+    ? preview.getBusinessCreationDraft?.() ?? preview.businessCreationDraft
+    : creationDraft
+  const closeCreateBusiness = () => {
+    setCreateBusinessOpen(false)
+    if (createFromSidebar) {
+      const next = new URLSearchParams(searchParams)
+      next.delete(CREATE_BUSINESS_PARAM)
+      setSearchParams(next, { replace: true })
+    }
+  }
   const { currentUser: user } = useWorkspaceUI()
   const [profile,setProfile]=useState(integration?.profile??null)
   const live=Boolean(integration)
@@ -66,7 +81,11 @@ export default function CompanySettingsView({integration}:{integration?:{
   const [detailLabel, setDetailLabel] = useState('Website')
   const [detailValue, setDetailValue] = useState('')
   const validation=useFormValidation(businessEditFormSchema,{baseline:profile,draft,types,details:details.map(item=>({...item,id:String(item.id)}))})
-  const errors=live?validation.errors:{}
+  const previewContacts = useFormValidation(businessPreviewContactFormSchema, {
+    phone: draft.phone === saved.phone ? '' : draft.phone,
+    pan: draft.pan === saved.pan ? '' : draft.pan,
+  })
+  const errors = live ? validation.errors : previewContacts.errors
   const [conflict,setConflict]=useState(false)
   const [detailError,setDetailError]=useState('')
   const revision = useMemo(() => ({}), [draft, types, live?null:logo, live?null:signature, details])
@@ -74,7 +93,10 @@ export default function CompanySettingsView({integration}:{integration?:{
   const detailRevision = useMemo(() => ({}), [detailLabel, detailValue])
   const dirty = JSON.stringify({ draft, types, ...(live?{}:{logo,signature}), details }) !== JSON.stringify({ draft: saved, types: savedTypes, ...(live?{}:savedImages), details: savedDetails })
   const update = (key: keyof typeof draft, value: string | boolean) => setDraft((current) => ({ ...current, [key]: value }))
-  const textInput = (key: keyof typeof draft, placeholder: string, type = 'text') => <input name={key} aria-invalid={Boolean(errors[key])} type={type} value={String(draft[key])} placeholder={placeholder} onChange={(event) => update(key, event.target.value)} />
+  const textInput = (key: keyof typeof draft, placeholder: string, type = 'text') => <input name={key} aria-invalid={Boolean(errors[key])} type={type} autoComplete={type === "tel" ? "tel" : undefined} value={String(draft[key])} placeholder={placeholder} onChange={(event) => {
+    const value = event.target.value
+    if (key !== 'phone' || isPhoneInputEdit(value)) update(key, value)
+  }} />
   const addDetail = () => {
     if (!detailLabel.trim() || !detailValue.trim()) return
     const parsed=businessCustomFieldSchema.safeParse({id:uuidv7(),label:detailLabel.trim(),value:detailValue.trim()})
@@ -109,8 +131,14 @@ export default function CompanySettingsView({integration}:{integration?:{
       setProfile(updated);setDraft(next.draft);setSaved(next.draft);setTypes(next.types);setSavedTypes(next.types);setDetails(next.details);setSavedDetails(next.details);setConflict(false);validation.reset()
       toast.success('Business details saved.')
     }else{
-      if (!await action.run(() => preview.save({ draft: { ...draft }, types: [...types], images: { logo, signature }, details: [...details] }), revision)) return false
-      setSaved({ ...draft }); setSavedTypes([...types]); setSavedImages({ logo, signature }); setSavedDetails([...details])
+      const contacts = previewContacts.validate()
+      if (!contacts) {
+        formRef.current?.querySelector<HTMLElement>('[name="' + previewContacts.firstError + '"]')?.focus()
+        return false
+      }
+      const next = { ...draft, phone: draft.phone === saved.phone ? saved.phone : contacts.phone, pan: draft.pan === saved.pan ? saved.pan : contacts.pan }
+      if (!await action.run(() => preview.save({ draft: next, types: [...types], images: { logo, signature }, details: [...details] }), revision)) return false
+      setDraft(next); setSaved(next); previewContacts.reset(); setSavedTypes([...types]); setSavedImages({ logo, signature }); setSavedDetails([...details])
     }
     return true
   }
@@ -138,7 +166,7 @@ export default function CompanySettingsView({integration}:{integration?:{
       {integration&&!profile&&<p role="status" className="px-4 py-2">No business selected. Create a business or select one from the sidebar.</p>}
       {conflict&&<div role="alert" className="px-4 py-2"><p>The business changed on the server. Your draft is retained. Reload discards this draft and loads the current profile.</p><button type="button" onClick={()=>{void action.run(async()=>{const updated=await integration!.reload();const next=toSettings(updated);setProfile(updated);setDraft(next.draft);setSaved(next.draft);setTypes(next.types);setSavedTypes(next.types);setDetails(next.details);setSavedDetails(next.details);setDetailValue('');setConflict(false);validation.reset()})}}>Discard draft and reload</button></div>}
       {integration&&profile&&!canEdit&&<p role="status" className="px-4 py-2">Only the current business owner can edit these details.</p>}
-      <form noValidate={live} onBlurCapture={live?validation.onBlur:undefined} inert={action.pending} ref={formRef} id="business-form" className="business-scroll" onSubmit={(event) => {
+      <form noValidate={live} inert={action.pending} ref={formRef} id="business-form" className="business-scroll" onSubmit={(event) => {
         event.preventDefault()
         void saveDraft()
 
@@ -177,10 +205,10 @@ export default function CompanySettingsView({integration}:{integration?:{
           </div>
           <div className="business-column">
             <div className="business-field-row business-classification">
-              <MultiSelect name="types" invalid={Boolean(errors.types)} label="Business Type (Select multiple, if applicable)" options={businessOptions} value={types} onChange={setTypes} />
+              <MultiSelect name="types" error={errors.types} label="Business Type" options={businessOptions} value={types} onChange={setTypes} />
               <Field label="Industry Type" error={errors.industry}><select name="industry" value={draft.industry} onChange={(event) => update('industry', event.target.value)}><option value="">Select industry</option>{catalogOptions(integration?.catalogs.industryTypes??INDUSTRY_TYPES,[draft.industry]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+              <Field label="Business Registration Type" error={errors.registration}><select name="registration" value={draft.registration} onChange={(event) => update('registration', event.target.value)}><option value="">Select registration type</option>{catalogOptions(integration?.catalogs.registrationTypes??REGISTRATION_TYPES,[draft.registration]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
             </div>
-            <div className="business-registration"><Field label="Business Registration Type" error={errors.registration}><select name="registration" value={draft.registration} onChange={(event) => update('registration', event.target.value)}><option value="">Select registration type</option>{catalogOptions(integration?.catalogs.registrationTypes??REGISTRATION_TYPES,[draft.registration]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field></div>
             <p className="business-note"><strong>Note:</strong> {live?'Logo and signature are local previews only; they are not uploaded or rendered on invoices.':'Terms & Conditions and Signature added below will be shown on your Invoices'}</p>
             <div className="business-field"><span>Signature</span><label className="business-signature">{signature ? <img src={signature} alt="Signature preview" /> : <><Plus size={16} /> Add Signature</>}<input aria-label="Upload signature" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { signaturePreview.read(event.target.files?.[0], setSignature); event.target.value = '' }} /></label>{signature && <button className="business-remove" type="button" onClick={() => { signaturePreview.cancel(); setSignature('') }}>Remove signature</button>}</div>
             <section className="business-details">{(errors.details||detailError)&&<p role="alert" className="text-danger">{errors.details||detailError}</p>}{errors.types&&<p role="alert" className="text-danger">{errors.types}</p>}<div className="business-details-heading"><h2>Add Business Details</h2><p>Add additional business information such as MSME number, Website etc.</p></div><div className="business-details-body" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); addDetail() } }}>{details.map((item) => <div className="business-detail-row" key={item.id}><span>{item.label}</span><span>=</span><span>{item.value}</span><button type="button" aria-label={`Remove ${item.label}`} onClick={() => setDetails((current) => current.filter((entry) => entry.id !== item.id))}><X size={16} /></button></div>)}<div className="business-detail-row"><input aria-label="Business detail name" placeholder="Website" value={detailLabel} onChange={(event) => setDetailLabel(event.target.value)} /><span>=</span><input aria-label="Business detail value" placeholder="www.website.com" value={detailValue} onChange={(event) => setDetailValue(event.target.value)} /><button className="business-save" type="button" disabled={!detailLabel.trim() || !detailValue.trim()} onClick={addDetail}>Add</button></div></div></section>
@@ -193,7 +221,7 @@ export default function CompanySettingsView({integration}:{integration?:{
       <UnsavedNavigation dirty={hasUnsaved} onSave={saveDraft} onDiscard={discardDraft} savingDisabled={imagePending || action.pending} />
       {cancelGuard.confirmation}
       {deleteBusinessOpen && <DeleteBusinessDialog preview={preview.preview} onDelete={preview.deleteBusiness} businessName={saved.name} onClose={() => setDeleteBusinessOpen(false)} />}
-      {createBusinessOpen && <CreateBusinessDialog {...(preview.businessCreationUnavailableReason ? { unavailableReason: preview.businessCreationUnavailableReason } : {})} {...(creationDraft?{initialDraft:creationDraft}:{})} {...(integration?{catalogs:integration.catalogs,live:true}:{})} preview={preview.preview} onSave={preview.createBusiness} onClose={() => setCreateBusinessOpen(false)} />}
+      {createBusinessOpen && <CreateBusinessDialog {...(preview.businessCreationUnavailableReason ? { unavailableReason: preview.businessCreationUnavailableReason } : {})} {...(initialCreationDraft?{initialDraft:initialCreationDraft}:{})} {...(integration?{catalogs:integration.catalogs,live:true}:{})} preview={preview.preview} onSave={preview.createBusiness} onClose={closeCreateBusiness} />}
     </section>
   )
 }
