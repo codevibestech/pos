@@ -2,7 +2,7 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ApiError, BusinessCreationError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, SessionStorageError } from '@pos/api-client'
+import { ApiError, BusinessCreationError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, partyWorkspaceOperations, SessionStorageError } from '@pos/api-client'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -72,8 +72,11 @@ export function registerAuthHandlers(rendererUrl: string) {
       return next
     },
     fetch: (url, init) => {
+      const base = new URL(baseUrl)
       const target = new URL(String(url))
-      if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password || target.hash || target.search) {
+      if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password ||
+          base.hash || base.search || target.origin !== base.origin || target.username ||
+          target.password || target.hash) {
         throw new Error('Invalid desktop API URL')
       }
       return fetch(target, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000) })
@@ -129,6 +132,15 @@ export function registerAuthHandlers(rendererUrl: string) {
   handle('completeBusinessCreation', async (input: Parameters<DesktopAuthOperations['completeBusinessCreation']>[0]) => {
     await controller.completeBusinessCreation(input)
   })
+  handle('partyRequest', async (...[scope, operation, args]: Parameters<DesktopAuthOperations['partyRequest']>) =>
+    controller.withBusiness(scope.userId, scope.businessId, async api => {
+      const operations = partyWorkspaceOperations(api.parties)
+      if (typeof operation !== 'string' || !Object.hasOwn(operations, operation) || !Array.isArray(args)) {
+        throw new ApiError(400, 'invalid_party_operation', 'This party operation is unavailable.')
+      }
+      return Reflect.apply(operations[operation], undefined, args) as Promise<unknown>
+    }),
+  )
   handle('logout', async () => {
     try { await controller.logout(); return true }
     catch (error) {

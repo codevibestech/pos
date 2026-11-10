@@ -1,6 +1,8 @@
 import { createPartySchema, patchPartySchema, setPartyBankDetailsSchema, type CreatePartyInput, type SetPartyBankDetailsInput, type PartyProfile } from '@pos/contracts';
 import type { createApiClient } from './index.ts';
 
+type PartySaveClient = { parties: Pick<ReturnType<typeof createApiClient>['parties'], 'create' | 'patch' | 'setBankDetails'> };
+
 /** In-memory editor command. Never persist private bank data in browser storage.
  * A retry replays identical commands, including after a lost response. */
 export function createPartySave(input: {
@@ -15,7 +17,7 @@ export function createPartySave(input: {
   let bankCommand: SetPartyBankDetailsInput | null = null;
   let complete = false;
   let running: Promise<void> | null = null;
-  const run = async (api: ReturnType<typeof createApiClient>) => {
+  const run = async (api: PartySaveClient) => {
     if (complete) return;
     saved ??= (patch ? await api.parties.patch(id, patch) : await api.parties.create(profile)).party;
     if (input.bankChanged) {
@@ -25,5 +27,5 @@ export function createPartySave(input: {
     }
     complete = true;
   };
-  return { save: (api: ReturnType<typeof createApiClient>) => running ??= run(api).finally(() => { running = null; }) };
+  return { save: (api: PartySaveClient) => running ??= run(api).finally(() => { running = null; }) };
 }

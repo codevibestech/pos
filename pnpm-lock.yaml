@@ -336,6 +336,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@pos/api-client':
+        specifier: workspace:*
+        version: link:../api-client
       '@pos/contracts':
         specifier: workspace:*
         version: link:../contracts

@@ -800,3 +800,11 @@ export { createSessionPersistence, SessionStorageError } from "./session-persist
 export { createRotationJournal } from "./rotation-journal.ts";
 export { BusinessCreationError, createBusinessCreationPersistence, type BusinessCreationStore } from "./business-creation.ts";
 export { createPartySave } from "./party-save.ts";
+export {
+  createPartyWorkspaceClient,
+  partyWorkspaceOperations,
+  type PartyWorkspaceApi,
+  type PartyWorkspaceOperation,
+  type PartyWorkspaceRunner,
+  type PartyWorkspaceScope,
+} from "./party-workspace.ts";

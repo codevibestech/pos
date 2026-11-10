@@ -1,4 +1,5 @@
 import type { AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot } from '@pos/contracts'
+import type { PartyWorkspaceOperation, PartyWorkspaceScope } from '@pos/api-client'
 
 export interface DesktopAuthOperations {
   config(): Promise<AuthConfig>
@@ -14,6 +15,7 @@ export interface DesktopAuthOperations {
   saveBusinessProfile(businessId: string, input: PatchBusinessInput): Promise<BusinessProfileResponse>
   businessCreationDraft(): Promise<BusinessCreationDraft | null>
   completeBusinessCreation(input: BusinessCreationDraft): Promise<void>
+  partyRequest(scope: PartyWorkspaceScope, operation: PartyWorkspaceOperation, args: unknown[]): Promise<unknown>
   logout(): Promise<boolean>
 }
 

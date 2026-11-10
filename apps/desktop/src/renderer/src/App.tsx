@@ -4,7 +4,7 @@ import { AuthGate } from '@pos/ui/auth'
 import AppLayout from './components/layout/AppLayout'
 import CreateAccount from './pages/CreateAccount'
 import Dashboard from './pages/Dashboard'
-import Parties from './pages/Parties'
+import Parties, { PartyDetails } from './pages/Parties'
 import Landing from './pages/Landing'
 import CompanySettings from './pages/settings/CompanySettings'
 import AccountSettings from './pages/settings/AccountSettings'
@@ -28,6 +28,7 @@ function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="parties" element={<Parties />} />
           <Route path="parties/new" element={<Parties />} />
+          <Route path="parties/:partyId" element={<PartyDetails />} />
           <Route path="settings/account" element={<AccountSettings />} />
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />

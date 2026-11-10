@@ -32,6 +32,7 @@ export const desktopAuth = {
   saveBusinessProfile: (businessId, input) => unwrap(window.api.auth.saveBusinessProfile(businessId, input), 'write'),
   businessCreationDraft: () => unwrap(window.api.auth.businessCreationDraft(), 'read'),
   completeBusinessCreation: input => unwrap(window.api.auth.completeBusinessCreation(input), 'write'),
+  partyRequest: (...args) => unwrap(window.api.auth.partyRequest(...args), 'read'),
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {
     listeners.add(listener)

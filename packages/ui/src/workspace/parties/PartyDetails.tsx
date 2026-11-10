@@ -66,7 +66,7 @@ export default function PartyDetailsView({ basePath = '/app/parties' }: { basePa
         <div id={`${id}-panel`} role={party || live?.selectedLoading ? 'tabpanel' : undefined} aria-labelledby={party || live?.selectedLoading ? `${id}-${tab}` : undefined} tabIndex={0} className={`party-detail-content ${tab === 'profile' ? 'party-detail-profile' : ''}`}>
           {!party ? (live?.selectedLoading ? <ContentSkeleton label="Loading party details" /> : <AsyncError title={live?.selectedNotFound || !live ? "Party not found." : "Could not load party details."} onRetry={live && !live.selectedNotFound ? live.retrySelected ?? live.retry : undefined}><Link to={listPath}>Back to Parties</Link></AsyncError>) : <>
           {live?.selectedError && <AsyncError title="Could not refresh party details." onRetry={live.retrySelected ?? live.retry} />}
-          {tab === 'profile' ? <PartyProfile party={party} onEdit={(section) => { if (!live || live.canWrite) setEditSection(section); else unavailable() }} /> : live ? <p role="status">This view requires financial APIs that are not available yet.</p> : <PartyDetailTables key={`${party.id}-${tab}`} party={party} tab={tab} />}
+          {tab === 'profile' ? <PartyProfile party={party} onEdit={(section) => { if (!live || live.canWrite) setEditSection(section); else unavailable() }} /> : live ? <p role="status">Financial data is not connected to this view yet.</p> : <PartyDetailTables key={`${party.id}-${tab}`} party={party} tab={tab} />}
           </>}
         </div>
     </div>
