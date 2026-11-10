@@ -1,12 +1,9 @@
-import {
-  businessCreationCheckpointSchema,
-  type BusinessCreationCheckpoint,
-  type SessionResponse,
-} from "@pos/contracts";
+import type { SessionResponse } from "@pos/contracts";
 import {
   createSessionController,
   createSessionPersistence,
   createRotationJournal,
+  createBusinessCreationPersistence,
   SessionStorageError,
 } from "@pos/api-client";
 import type { AuthSessionSource } from "@pos/ui/auth";
@@ -24,33 +21,7 @@ const rotation = createRotationJournal(
     return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
   },
 );
-const creationKey = "pos.web.business-creation.v1";
-export const creationStore = {
-  read: (): BusinessCreationCheckpoint | null => {
-    let raw: string | null;
-    try {
-      raw = localStorage.getItem(creationKey);
-    } catch {
-      throw new SessionStorageError();
-    }
-    if (!raw) return null;
-    try {
-      return businessCreationCheckpointSchema.parse(JSON.parse(raw));
-    } catch {
-      throw new Error(
-        "Saved business creation recovery data is invalid. Check the existing business before starting another creation.",
-      );
-    }
-  },
-  write: (value: BusinessCreationCheckpoint | null) => {
-    try {
-      if (value) localStorage.setItem(creationKey, JSON.stringify(value));
-      else localStorage.removeItem(creationKey);
-    } catch {
-      throw new SessionStorageError();
-    }
-  },
-};
+export const creationStore = createBusinessCreationPersistence(() => localStorage, "pos.web.business-creation.v1");
 export const sessionController = createSessionController({
   baseUrl: import.meta.env.VITE_API_URL || "/api",
   platform: "web",

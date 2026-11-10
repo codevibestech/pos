@@ -2,7 +2,7 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ApiError, createRotationJournal, createSessionController, createSessionPersistence, SessionStorageError } from '@pos/api-client'
+import { ApiError, BusinessCreationError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, SessionStorageError } from '@pos/api-client'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -49,6 +49,7 @@ export function registerAuthHandlers(rendererUrl: string) {
   const baseUrl = __POS_DESKTOP_API_URL__.replace(/\/$/, '')
   const endpoint = createHash('sha256').update(baseUrl).digest('hex').slice(0, 16)
   const persistence = createSessionPersistence(() => store, `pos-session.${endpoint}.v1`)
+  const creationStore = createBusinessCreationPersistence(() => store, `pos-business-creation.${endpoint}.v1`)
   const rotationKey = `pos-rotation.${endpoint}.v1`
   const rotation = createRotationJournal(() => store, rotationKey, async token => createHash('sha256').update(token).digest('hex'))
   const platform = process.platform === 'win32' ? 'windows' : undefined
@@ -57,6 +58,7 @@ export function registerAuthHandlers(rendererUrl: string) {
     baseUrl,
     platform,
     rotation,
+    creationStore,
     read: persistence.read,
     write: session => {
       persistence.write(session)
@@ -89,10 +91,11 @@ export function registerAuthHandlers(rendererUrl: string) {
       try { return { ok: true, value: await operation(...args) } }
       catch (error) {
         if (error instanceof ApiError) return { ok: false, status: error.status, message: error.message }
+        if (error instanceof BusinessCreationError) return { ok: false, message: error.message }
         if (error instanceof SessionStorageError) {
           return { ok: false, message: 'Secure desktop session storage is unavailable. Unlock your system credential store and try again.' }
         }
-        return { ok: false, message: 'Unable to complete authentication. Check the POS API connection and try again.' }
+        return { ok: false, message: 'Unable to complete the request. Check the POS API connection and try again.' }
       }
     })
   }
@@ -115,6 +118,16 @@ export function registerAuthHandlers(rendererUrl: string) {
   handle('verifyOtp', async (phone: string, code: string) => {
     store.requireEncryption()
     await controller.verifyOtp(phone, code)
+  })
+  handle('switchBusiness', async (businessId: string) => {
+    await controller.switchBusiness(businessId)
+  })
+  handle('businessCatalogs', controller.businessCatalogs)
+  handle('businessProfile', controller.businessProfile)
+  handle('saveBusinessProfile', controller.saveBusinessProfile)
+  handle('businessCreationDraft', controller.businessCreationDraft)
+  handle('completeBusinessCreation', async (input: Parameters<DesktopAuthOperations['completeBusinessCreation']>[0]) => {
+    await controller.completeBusinessCreation(input)
   })
   handle('logout', async () => {
     try { await controller.logout(); return true }

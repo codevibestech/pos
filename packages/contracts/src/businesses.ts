@@ -132,3 +132,4 @@ export function businessRegistrationIssue(profile: {
 }
 
 export type BusinessCatalogs = z.infer<typeof businessCatalogsResponseSchema>;
+export type BusinessProfileResponse = z.infer<typeof businessProfileResponseSchema>;

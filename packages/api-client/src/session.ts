@@ -1,4 +1,4 @@
-import { completeBusinessCreation, type BusinessCreationStore } from './business-creation.ts';
+import { BusinessCreationError, completeBusinessCreation, type BusinessCreationStore } from './business-creation.ts';
 import { createApiClient, ApiError, type TokenStorage } from "./index.ts";
 import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
 
@@ -79,6 +79,18 @@ export function createSessionController(options: {
     completeBusinessCreation:(input:BusinessCreationDraft)=>checked(async()=>{
       if(!options.creationStore)throw new Error('Creation recovery storage is required.');
       return completeBusinessCreation(input,{...options,checkpoint:options.creationStore});
+    }),
+    businessCreationDraft: () => checked(async () => {
+      const checkpoint = options.creationStore?.read();
+      if (!checkpoint) return null;
+      const actor = await client.account.me();
+      if (actor.userId !== checkpoint.userId) {
+        throw new BusinessCreationError('A pending business draft belongs to another account. Sign in with that account to recover it.');
+      }
+      if (checkpoint.originalBusinessId && actor.businessId !== checkpoint.originalBusinessId) {
+        throw new BusinessCreationError('Select the original business before retrying this creation draft.');
+      }
+      return checkpoint.input;
     }),
     config: client.auth.config,
     restore: () => checked(async () => {

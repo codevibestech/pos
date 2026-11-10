@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-08, Asia/Kolkata**.
+Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Development password signup
 
@@ -14,7 +14,8 @@ Updated: **2026-11-08, Asia/Kolkata**.
 | Open | ID | Remaining work / acceptance boundary |
 | --- | --- | --- |
 | [ ] | DAUTH-01 | **Desktop auth is wired to the backend.** Web and desktop use the shared login, signup, session gate and auth lifecycle. Electron keeps tokens and rotation state in OS-encrypted main-process storage. Desktop and web builds, shared typechecks and shared boundaries passed. Manual desktop acceptance is pending for mock signup, password login, session restore and logout against an API with migration `0010`. |
-| [ ] | DAUTH-02 | **Workspace integrations remain separate.** Desktop shows the business returned by the session. Sidebar switching, standalone business creation for older account-only sessions, and offline workspace unlock are outside this auth integration. The existing Business Settings form integration remains tracked under WAUTH-03. |
+| [ ] | DAUTH-02 | **Offline workspace unlock remains open.** Desktop's online profile and account-only business creation integration is tracked under DBIZ-01 and DBIZ-02. |
+| [ ] | DAUTH-03 | **Desktop business switching wired.** The shared sidebar selector requests the switch through Electron's main process. Desktop reloads the account context after switching and opens the dashboard on success. Manual acceptance is pending at the user's request. |
 
 ## Web authentication integration
 
@@ -86,6 +87,8 @@ Explicit GST Yes/No is required before profile Save. Existing design is retained
 | [x] | WBIZ-01 | Profile/catalog reads, owner-only versioned save, shared validation/diffing, optional clearing, UUID details, current-business scoping and server-baseline updates implemented. Unknown GST is not fabricated. A 409 retains the draft until explicit discard/reload. |
 | [x] | WBIZ-02 | Original create modal uses existing create/switch/profile APIs. Temporary tenant tokens never enter the UI. Existing selection is restored; first creation selects the new business. Checkpoints retain account, IDs, exact metadata request and phase, preventing duplicate creation on metadata retry. Ambiguous rotation requires reauthentication. |
 | [ ] | WBIZ-03 | Deferred backend/product capabilities remain: known-State clearing, media upload/rendering, TDS/TCS, e-invoicing, financial-year close, Tally, deletion and support delivery. Local logo/signature previews are labelled and excluded from API saves. No new backend endpoints or fabricated success. Broader browsers/assistive-technology remain unverified. |
+| [ ] | DBIZ-01 | Desktop uses the shared Manage Business screen for catalogs, selected profile reads and owner-only versioned saves through Electron. Manual acceptance is pending. |
+| [ ] | DBIZ-02 | The existing desktop Create Business modal uses the shared create/select/profile flow with encrypted, account-bound recovery storage. First-business selection, retention of the current business after additional creation, and retry after partial failure await manual acceptance. |
 
 Verification (2026-11-06): 21/21 browser scenarios pass on production web assets
 against the unchanged API and disposable PostgreSQL. Subsequent creation refinements

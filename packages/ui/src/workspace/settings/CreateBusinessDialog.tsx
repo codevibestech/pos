@@ -33,7 +33,10 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
     if(live)setLocked(true)
     if (!await action.run(() => onSave(parsed), value)) return false
     setSaved(true)
-    if(live)onClose()
+    if (live) {
+      toast.success('Business created and details saved.')
+      onClose()
+    }
     return true
   }
   const dirty = !saved && Boolean(name || businessType || industry || registration)

@@ -1,4 +1,4 @@
-import { restrictPreviewWorkspace, usePreviewWorkspace, toast } from '@pos/ui'
+import { restrictPreviewWorkspace, usePreviewWorkspace } from '@pos/ui'
 import { useAuth } from './AuthProvider'
 import { creationStore, sessionController } from './session'
 import type { BusinessCreationDraft } from '@pos/contracts'
@@ -19,7 +19,6 @@ export function useWorkspaceAdapter() {
     getBusinessCreationDraft:()=>{const draft=creationStore.read();return draft&&draft.userId===auth.context?.userId?draft.input:undefined},
     createBusiness:async(input:BusinessCreationDraft)=>{
       await sessionController.completeBusinessCreation(input)
-      toast.success('Business created and details saved.')
     },
   }
 }

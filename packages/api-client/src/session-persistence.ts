@@ -1,6 +1,6 @@
 import { sessionResponseSchema, type SessionResponse } from '@pos/contracts';
 
-interface SessionStore {
+export interface SessionStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;

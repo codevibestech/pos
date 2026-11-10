@@ -122,9 +122,11 @@ The Electron main process keeps tokens and the rotation journal in OS-encrypted
 storage, scoped to the configured API URL. The renderer receives auth status,
 account context and business summaries. Session restore validates `/account/me`
 and can rotate expired access tokens. Logout clears local credentials and
-attempts to revoke the server session. Desktop shows the selected business from
-auth. Business switching and the standalone business-creation form remain
-separate integrations.
+attempts to revoke the server session. The sidebar selector sends
+`POST /auth/switch-business` through Electron's main process. The shared session
+controller persists the rotated tokens, then desktop reloads the account context
+and opens the dashboard on success. Account-only sessions can create their first
+business from the existing Manage Business screen. See [Business Profile](business-profile.md).
 
 ## Configuration
 
