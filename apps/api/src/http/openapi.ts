@@ -1,4 +1,6 @@
 import {
+  itemSettingsResponseSchema,
+  patchItemSettingsSchema,
   itemBatchListQuerySchema,
   itemBatchMutationSchema,
   itemBatchListResponseSchema,
@@ -704,6 +706,38 @@ registry.registerPath({
     ...failures,
   },
 });
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "itemSettings"),
+  tags: ["inventory"],
+  summary: "Read business-wide Item Settings",
+  security: secured,
+  responses: {
+    200: {
+      description: "Settings, including version 0 defaults",
+      content: json(itemSettingsResponseSchema),
+    },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "patch",
+  path: openApiPath(apiRoutes.businesses, "itemSettings"),
+  tags: ["inventory"],
+  summary: "Save business-wide Item Settings",
+  description:
+    "Owner only. Send the current version and a UUID mutationId. Preferences merge by key, custom definitions merge by ID, and archived definitions retain their IDs.",
+  security: secured,
+  request: { body: body(patchItemSettingsSchema) },
+  responses: {
+    200: {
+      description: "Saved settings or original replay",
+      content: json(itemSettingsResponseSchema),
+    },
+    ...failures,
+  },
+});
+
 registry.registerPath({
   method: "get",
   path: openApiPath(apiRoutes.businesses, "invoiceSettings"),

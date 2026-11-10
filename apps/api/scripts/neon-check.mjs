@@ -28,6 +28,7 @@ try {
     "party_opening_entries",
     "items",
     "item_categories",
+    "business_item_settings",
     "invoices",
     "invoice_lines",
     "stock_movements",

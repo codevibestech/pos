@@ -20,6 +20,7 @@ export const apiRoutes = {
     base: "/businesses",
     current: "/current",
     catalogs: "/catalogs",
+    itemSettings: "/current/item-settings",
     invoiceSettings: "/current/invoice-settings",
     invoiceSettingsCatalogs: "/invoice-settings/catalogs",
   },

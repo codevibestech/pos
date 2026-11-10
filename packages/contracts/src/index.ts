@@ -24,3 +24,4 @@ export * from "./inventory.ts";
 
 export * from "./account-profile.ts";
 export * from "./item-batches.ts";
+export * from "./item-settings.ts";

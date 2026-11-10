@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from "./http/errors.ts";
 import { buildOpenApiDocument } from "./http/openapi.ts";
 import { accountRouter, authRouter } from "./modules/auth/auth.routes.ts";
 import { inventoryRouter } from "./modules/inventory/inventory.routes.ts";
+import { itemSettingsRouter } from "./modules/items/item-settings.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
 import { businessesRouter } from "./modules/businesses/businesses.routes.ts";
@@ -58,6 +59,7 @@ export function createApp(): Express {
   // Authenticated but not tenant-scoped: a new user has no business yet.
   app.use(apiRoutes.account.base, accountRouter);
   app.use(apiRoutes.businesses.base, businessesRouter);
+  app.use(apiRoutes.businesses.base, itemSettingsRouter);
   app.use(apiRoutes.businesses.base, invoiceSettingsRouter);
   app.use(apiRoutes.bankAccounts.base, bankAccountsRouter);
   app.use(apiRoutes.partyCategories.base, partyCategoriesRouter);

@@ -1265,3 +1265,18 @@ exposed no account deletion action.
 - The prior reference UI inspection informed these fields. Live Chrome access
   was disabled during this implementation pass, so new validation rules are
   POS rules and have no newly captured myBillBook contract.
+
+### Business-wide Item Settings API
+
+- INV-08. Live Chrome inspection on 2026-11-10 confirmed four valuation choices
+  (purchase/sales, each with/without tax), expiry presets 30/60/90 and a numeric
+  input, the serial field label, MRP discount preview, wholesale and party-wise
+  price toggles. The Custom Field tab showed three locked batch fields and a
+  name input for new definitions. Closed without saving reference changes.
+- Migration 0020 adds tenant-scoped Item Settings persistence, version checks,
+  replay, sync and shared field definitions. POS accepts a 1–365 day expiry lead
+  time and up to 100 stored definitions. Reference input limits and write rules
+  remain unverified.
+- Migration 0020 was applied on shared Neon on 2026-11-10 after clone testing.
+- Pending: frontend wiring, connect definitions to item values, enforce feature toggles in dependent flows,
+  implement valuation reports, expiry notifications and pricing behavior.

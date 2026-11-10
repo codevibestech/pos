@@ -141,6 +141,13 @@
       "when": 1794247148115,
       "tag": "0019_batch_stock_movements",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794280505049,
+      "tag": "0020_business_item_settings",
+      "breakpoints": true
     }
   ]
 }

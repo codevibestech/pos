@@ -581,6 +581,44 @@ test(
       assert.ok(movements.every((movement) => movement.batchId === batchId));
     });
 
+    await t.test("item settings are tenant-scoped, versioned and replay-safe", async () => {
+      const baseline = await owner.itemSettings.current();
+      assert.equal(baseline.itemSettings.version, 0);
+      assert.equal(baseline.itemSettings.values.expiryAlertDays, 30);
+      const field = { id: uuidv7(), name: "Finish", archived: false };
+      const save = {
+        baseVersion: 0,
+        mutationId: uuidv7(),
+        changes: { expiryAlertDays: 60, showDiscountOnMrp: true, customFields: [field] },
+      };
+      const saved = await owner.itemSettings.patch(save);
+      assert.equal(saved.itemSettings.version, 1);
+      assert.equal(saved.itemSettings.values.expiryAlertDays, 60);
+      assert.equal(saved.itemSettings.values.batchingEnabled, true);
+      assert.equal((await outsider.itemSettings.current()).itemSettings.version, 0);
+      await assert.rejects(
+        owner.itemSettings.patch({ ...save, mutationId: uuidv7() }),
+        status(409),
+      );
+      await assert.rejects(
+        owner.itemSettings.patch({
+          baseVersion: 1,
+          mutationId: uuidv7(),
+          changes: { customFields: [{ ...field, id: uuidv7(), name: "finish" }] },
+        }),
+        status(400),
+      );
+      const next = await owner.itemSettings.patch({
+        baseVersion: 1,
+        mutationId: uuidv7(),
+        changes: { customFields: [{ ...field, archived: true }] },
+      });
+      assert.equal(next.itemSettings.version, 2);
+      assert.deepEqual(next.itemSettings.values.customFields, [{ ...field, archived: true }]);
+      assert.deepEqual(await owner.itemSettings.patch(save), saved);
+      assert.deepEqual(await owner.itemSettings.current(), next);
+    });
+
     await t.test("catalogue metadata persists and service vouchers never move stock", async () => {
       const categoryInput = { name: "Services", mutationId: uuidv7() };
       const { category } = await owner.items.createCategory(categoryInput);

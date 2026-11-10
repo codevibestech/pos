@@ -1,4 +1,7 @@
 import {
+  itemSettingsResponseSchema,
+  patchItemSettingsSchema,
+  type PatchItemSettingsInput,
   itemBatchListQuerySchema,
   itemBatchMutationSchema,
   itemBatchListResponseSchema,
@@ -419,6 +422,19 @@ export function createApiClient(options: {
           "PATCH",
           patchBusinessSchema.parse(input),
           businessProfileResponseSchema,
+        ),
+    },
+    itemSettings: {
+      current: () =>
+        api(apiPath(apiRoutes.businesses, "itemSettings"), {
+          responseSchema: itemSettingsResponseSchema,
+        }),
+      patch: (input: PatchItemSettingsInput) =>
+        jsonRequest(
+          apiPath(apiRoutes.businesses, "itemSettings"),
+          "PATCH",
+          patchItemSettingsSchema.parse(input),
+          itemSettingsResponseSchema,
         ),
     },
     invoiceSettings: {

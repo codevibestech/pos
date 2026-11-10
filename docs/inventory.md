@@ -171,3 +171,32 @@ movement. An archive with stock appends a write-off for each affected godown.
 Archived metadata and original movements remain available. Batch stock
 movements include `batchId` in history and sync. Retrying the exact command
 with the same mutation ID replays the original result.
+
+### Business-wide Item Settings
+
+`GET /businesses/current/item-settings` returns the current business's
+preferences and field definitions. Any active member can read them. A business
+without a saved row gets version `0` and defaults without a write.
+
+`PATCH /businesses/current/item-settings` requires an owner and accepts
+`{mutationId, baseVersion, changes}`. Omitted settings stay unchanged. Retry
+the same request with the same mutation ID to receive the original response.
+The save and its `item-settings` sync event commit together.
+
+| Setting | API fields |
+| --- | --- |
+| Stock Value Calculation | `stockValuationMethod`: `purchase-with-tax`, `purchase-without-tax`, `sales-with-tax`, or `sales-without-tax`. |
+| Batching and expiry | `batchingEnabled`, `expiryAlertEnabled`, and `expiryAlertDays`. The UI presets are 30, 60, and 90. The POS API accepts 1–365 days. |
+| Serial Number/IMEI | `serialTrackingEnabled` and `serialFieldLabel`. |
+| Pricing | `mrpEnabled`, `showDiscountOnMrp`, `wholesalePriceEnabled`, and `partyWisePriceEnabled`. |
+| Custom Field tab | `customFields` contains `{id, name, archived}` definitions. Send only definitions to add or edit. Keep the UUID when renaming and set `archived: true` to retire a field. |
+
+Custom field names are unique among active definitions and cannot duplicate
+the reserved labels for Batch No., Exp. Date, and Mfg Date. The shared
+contract exports the valuation choices, expiry presets, and built-in fields.
+Invoice column visibility belongs to Invoice Settings.
+
+These APIs persist preferences and definitions. Valuation reports, expiry
+notification delivery, enforcement of feature toggles, pricing calculations,
+and linking the definitions to item values are separate integration work.
+Existing item values remain readable through the Items API.
