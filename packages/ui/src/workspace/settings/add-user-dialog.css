@@ -22,7 +22,6 @@
 .add-user-fields input:disabled { background: var(--color-bg); color: var(--color-ink-faint); }
 .edit-user-permission { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 26px; padding: 13px 16px; background: #edf4ff; color: var(--color-ink-body); font-size: 11px; }
 .edit-user-permission svg { color: var(--color-primary); background: var(--color-primary-tint); border-radius: 50%; padding: 2px; flex-shrink: 0; }
-.add-user-role-field > span { display: block; color: var(--color-ink-muted); margin-bottom: 7px; }
 .add-user-role-field .description-select { min-width: 0; }
 .add-user-role-field .description-select > div > button { min-height: 40px; }
 

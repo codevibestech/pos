@@ -24,7 +24,7 @@ import {
 import { RefreshIndicator, SkeletonBlock } from "../../components/AsyncState.tsx";
 import { StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
-import type { InventoryIntegration, InventoryItem } from "./InventoryIntegration.ts";
+import type { InventoryCategory, InventoryIntegration, InventoryItem } from "./InventoryIntegration.ts";
 import { Link } from "react-router-dom";
 import { CreateItemPreview, type ItemBatchPreview } from "./CreateItemPreview.tsx";
 import { CategorySelect } from "../parties/PartyCategorySelect.tsx";
@@ -121,9 +121,13 @@ const previewItems = [
 export default function InventoryView({
   businessName = "My Business",
   inventory,
+  onPrintBarcode,
+  barcodePrintHref,
 }: {
   businessName?: string;
   inventory?: InventoryIntegration;
+  onPrintBarcode?: (itemId: string) => void;
+  barcodePrintHref?: (itemId: string) => string;
 }) {
   const createButton = useRef<HTMLButtonElement>(null);
   const [previewDetail, setPreviewDetail] = useState<string>();
@@ -131,6 +135,7 @@ export default function InventoryView({
   const setDetailCode = inventory ? inventory.selectItem : setPreviewDetail;
   const deleteAction = useUIAction();
   const [barcodeCode, setBarcodeCode] = useState<string>();
+  const openBarcode = onPrintBarcode ?? setBarcodeCode;
   const [deleteCode, setDeleteCode] = useState<string>();
   const deleteIntent = useMemo(() => ({}), [deleteCode]);
   const [stockAction, setStockAction] = useState<StockAction>();
@@ -141,9 +146,9 @@ export default function InventoryView({
   };
   const [editCode, setEditCode] = useState<string>();
   const [createOpen, setCreateOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"basic" | "custom">();
   const actionId = useId();
-  const openSettings = () => setSettingsOpen(true);
+  const openSettings = () => setSettingsSection("basic");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [previewRows, setItems] = useState(() =>
@@ -173,7 +178,7 @@ export default function InventoryView({
     ? (inventory.catalog.data?.items ?? []).map((row) => ({
         code: row.id,
         name: row.name,
-        category: "",
+        category: inventory.categories?.data?.find((entry) => entry.id === row.categoryId)?.name ?? "",
         quantity: row.stockQtyMilli,
         unit: row.unit,
         sale: row.salePricePaise,
@@ -192,10 +197,18 @@ export default function InventoryView({
   const [categoryEditor, setCategoryEditor] = useState<{
     initial: string | null;
     fromItem: boolean;
+    live?: InventoryCategory;
   }>();
   const categoryDraft = categoryEditor?.initial;
+  const liveCategories = inventory?.categories?.data?.filter((row) => !row.archived) ?? [];
+  const categoryNames = inventory ? liveCategories.map((row) => row.name) : categories;
+  const canManageCategories = !inventory || Boolean(inventory.canWrite && inventory.createCategory && inventory.updateCategory);
+  const openCategoryEditor = (initial: string | null, fromItem: boolean) => {
+    const live = liveCategories.find((row) => row.name === initial);
+    setCategoryEditor({ initial, fromItem, ...(live ? { live } : {}) });
+  };
   const counts = new Map(
-    categories.map((name) => [name, items.filter((item) => item.category === name).length]),
+    categoryNames.map((name) => [name, items.filter((item) => item.category === name).length]),
   );
   const [lowOnly, setLowOnly] = useState(false);
   const [sort, setSort] = useState({ field: "name", direction: 1 });
@@ -235,10 +248,10 @@ export default function InventoryView({
   const visible = items
     .filter(
       (item) =>
-        (!category || item.category === category) &&
+        (!category || (item.live ? item.live.categoryId === category : item.category === category)) &&
         (!lowOnly || (item.live ? item.live.lowStock : item.quantity <= previewLowStockAtMilli)) &&
         (item.name.toLowerCase().includes(query) ||
-          (item.live ? (item.live.hsn ?? "").includes(query) : item.code.includes(query))),
+          (item.live ? [item.live.hsn, item.live.sku].some((code) => code?.toLowerCase().includes(query)) : item.code.includes(query))),
     )
     .sort(
       (a, b) =>
@@ -267,10 +280,10 @@ export default function InventoryView({
             setItemCategory("");
             setCreateOpen(true);
           }}
-          onBarcode={() => setBarcodeCode(detailItem.code)}
+          onBarcode={() => openBarcode(detailItem.code)}
           onAdjust={() => selectAdjustment(detailItem.code)}
           onEdit={() => {
-            setItemCategory(detailItem.category);
+            setItemCategory(inventory ? detailItem.live?.categoryId ?? "" : detailItem.category);
             setEditCode(detailItem.code);
           }}
           onDelete={() => setDeleteCode(detailItem.code)}
@@ -473,23 +486,24 @@ export default function InventoryView({
               <Search size={17} />
               <input
                 aria-label="Search items"
-                title={inventory ? "Search by item name or HSN" : undefined}
+                title={inventory ? "Search by item name, SKU or HSN" : undefined}
                 placeholder="Search by item name or code"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
             <CategorySelect
-              disabled={!!inventory}
               label="Item category"
               itemCategories
               hideLabel
-              categories={categories}
+              disabled={Boolean(inventory && !inventory.categories?.data)}
+              categories={categoryNames}
               counts={counts}
-              value={category}
-              onChange={setCategory}
-              onEditCategory={(initial) => setCategoryEditor({ initial, fromItem: false })}
+              value={inventory ? liveCategories.find((row) => row.id === category)?.name ?? "" : category}
+              onChange={(name) => setCategory(inventory ? liveCategories.find((row) => row.name === name)?.id ?? "" : name)}
+              onEditCategory={canManageCategories ? (initial) => openCategoryEditor(initial, false) : undefined}
             />
+            {inventory?.categories?.error && <button type="button" onClick={inventory.categories.retry}>Retry categories</button>}
             <button
               type="button"
               aria-pressed={lowOnly}
@@ -718,7 +732,7 @@ export default function InventoryView({
                         {item.name}
                       </button>
                     </td>
-                    <td>{item.live ? "—" : item.code}</td>
+                    <td>{item.live ? (item.live.sku ?? "—") : item.code}</td>
                     <td>
                       {formatQty(item.quantity)} {item.unit}
                     </td>
@@ -744,7 +758,7 @@ export default function InventoryView({
                           type="button"
                           onClick={(event) => {
                             event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            setItemCategory(item.category);
+                            setItemCategory(inventory ? item.live?.categoryId ?? "" : item.category);
                             setEditCode(item.code);
                           }}
                           disabled={inventory && !inventory.canWrite}
@@ -771,14 +785,10 @@ export default function InventoryView({
                             type="button"
                             onClick={(event) => {
                               event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                              setBarcodeCode(item.code);
+                              openBarcode(item.code);
                             }}
-                            disabled={!!inventory}
-                            title={
-                              inventory ? "Item barcode is not supported by the API" : undefined
-                            }
                           >
-                            View Barcode
+                            Print Barcode
                           </button>
                         )}
                         <button
@@ -814,9 +824,21 @@ export default function InventoryView({
       {categoryDraft !== undefined && (
         <InventoryCategoryDialog
           initial={categoryDraft}
-          categories={categories}
+          categories={categoryNames}
+          live={Boolean(inventory)}
           onClose={() => setCategoryEditor(undefined)}
-          onSave={(name) => {
+          onSave={async (name, mutationId) => {
+            if (inventory) {
+              const current = categoryEditor?.live;
+              if (categoryDraft !== null && !current) throw new Error("Category is no longer available.");
+              const saved = current
+                ? await inventory.updateCategory?.(current.id, { mutationId, baseVersion: current.version, name })
+                : await inventory.createCategory?.({ mutationId, name });
+              if (!saved) throw new Error("Category saving is unavailable.");
+              if (!current && categoryEditor?.fromItem) setItemCategory(saved.id);
+              setCategoryEditor(undefined);
+              return;
+            }
             setCategories((current) =>
               categoryDraft === null
                 ? [...current, name]
@@ -834,7 +856,16 @@ export default function InventoryView({
             if (categoryDraft === null && categoryEditor?.fromItem) setItemCategory(name);
             setCategoryEditor(undefined);
           }}
-          onDelete={() => {
+          onDelete={async (mutationId) => {
+            if (inventory) {
+              const current = categoryEditor?.live;
+              if (!current || !inventory.updateCategory) throw new Error("Category deletion is unavailable.");
+              await inventory.updateCategory(current.id, { mutationId, baseVersion: current.version, archived: true });
+              if (category === current.id) setCategory("");
+              if (itemCategory === current.id) setItemCategory("");
+              setCategoryEditor(undefined);
+              return;
+            }
             setCategories((current) => current.filter((name) => name !== categoryDraft));
             setItems((current) =>
               current.map((item) =>
@@ -849,6 +880,8 @@ export default function InventoryView({
       )}
       {(createOpen || editedItem) && (
         <CreateItemPreview
+          businessName={businessName}
+          printHref={editCode && barcodePrintHref ? barcodePrintHref(editCode) : undefined}
           item={editedItem}
           liveItem={inventory?.catalog.data?.items.find((row) => row.id === editCode)}
           inventory={inventory}
@@ -863,22 +896,18 @@ export default function InventoryView({
           categories={categories}
           category={itemCategory}
           onCategoryChange={setItemCategory}
-          onEditCategory={(initial) => setCategoryEditor({ initial, fromItem: true })}
+          onEditCategory={canManageCategories ? (initial) => openCategoryEditor(initial, true) : undefined}
           onClose={() => {
             setCreateOpen(false);
             setEditCode(undefined);
           }}
-          onSettings={() => {
-            setCreateOpen(false);
-            setEditCode(undefined);
-            openSettings();
-          }}
+          onSettings={() => setSettingsSection("custom")}
         />
       )}
       {barcodeItem && (
         <ViewBarcodePreview
           businessName={businessName}
-          item={barcodeItem}
+          item={{ ...barcodeItem, code: barcodeItem.live ? barcodeItem.live.sku ?? "" : barcodeItem.code }}
           onClose={() => setBarcodeCode(undefined)}
         />
       )}
@@ -958,7 +987,7 @@ export default function InventoryView({
           onClose={() => setStockAction(undefined)}
         />
       )}
-      {settingsOpen && <ItemSettingsPreview onClose={() => setSettingsOpen(false)} />}
+      {settingsSection && <ItemSettingsPreview inventory={inventory} initialSection={settingsSection} onClose={() => setSettingsSection(undefined)} />}
     </>
   );
 }

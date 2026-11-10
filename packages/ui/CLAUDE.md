@@ -2,6 +2,12 @@
 
 Read the root `CLAUDE.md` first.
 
+Keep shared form designs consistent across web and desktop. Match label
+placement, control heights, spacing and error states within each form row.
+Reuse the shared field styles for native and custom controls. Review the
+affected forms at desktop and narrow widths, including empty, filled, focused
+and invalid states, when changing shared styles.
+
 Shared design-system + auth-flow package for `apps/web` and `apps/desktop`.
 Extracted from `apps/web` because the two apps are meant to render the same
 screens (see `apps/desktop/README.md`) — copying them would mean every future

@@ -1,30 +1,44 @@
-import { Boxes, ClipboardList, Info, Layers, ReceiptText, ScanBarcode, Server, Trash2 } from 'lucide-react'
-import { calendarDaySchema, createItemSchema, ITEM_MEASURING_UNITS, ITEM_SERIAL_MAX_LENGTH, itemSerialNumberSchema } from '@pos/contracts'
+import { Boxes, CloudUpload, ExternalLink, Search, ClipboardList, Info, Layers, ReceiptText, ScanBarcode, Server, Trash2 } from 'lucide-react'
+import { barcodeCodeSchema, calendarDaySchema, createItemSchema, ITEM_MEASURING_UNITS, ITEM_GST_RATE_PRESETS_BP, ITEM_SERIAL_MAX_LENGTH, MAIN_GODOWN, itemAlternativeUnitError, itemBatchMutationSchema, itemSerialNumberSchema, openingStockSchema, type ItemCustomFields, type OpeningStockRequest } from '@pos/contracts'
 import { formatQty, formatScaledInteger, parseScaledDecimal } from '@pos/domain'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { PartyField } from '../parties/PartyFields.tsx'
 import { CategorySelect } from '../parties/PartyCategorySelect.tsx'
 import { uuidv7 } from 'uuidv7'
-import { PendingButton } from '../../components/AsyncState.tsx'
+import { AsyncError, PendingButton } from '../../components/AsyncState.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
-import type { InventoryIntegration, InventoryItem } from './InventoryIntegration.ts'
+import { itemSettingsQueryKey, type InventoryIntegration, type InventoryItem } from './InventoryIntegration.ts'
 import { SearchSelect } from '../../components/SearchSelect.tsx'
 import { Modal } from '../../components/Modal.tsx'
 import type { SerialPreview } from './ItemTrackingPreview.tsx'
+import { HsnFinder } from './HsnFinder.tsx'
+import { ViewBarcodePreview } from './ViewBarcodePreview.tsx'
+import { generateItemBarcodeCode } from './barcodeCode.ts'
+import { FieldHint } from '../../components/FieldHint.tsx'
+import { itemUnitLockHint, useItemUnitLock } from './useItemUnitLock.ts'
 import '../parties/party-dialog.css'
 
 const sectionIcons = { 'Basic Details': ClipboardList, 'Batch Details': Layers, 'IMEI/Serial No': ScanBarcode, 'Stock Details': Boxes, 'Pricing Details': ReceiptText, 'Custom Fields': Server }
 const sections = ['Basic Details', 'Batch Details', 'IMEI/Serial No', 'Stock Details', 'Pricing Details', 'Custom Fields'] as const
 const trackingConflict = 'Serialisation cannot be enabled with item batching. Either of these can be enabled.'
+const lowStockHint = 'Enable low stock quantity warning to receive alerts when inventory levels are running low.'
+const savedOpeningStockHint = 'Opening stock for a saved item cannot be edited. Please use Adjust Stock instead.'
+const newOpeningStockHint = 'Go to Stock Details to add opening stock to multiple godowns.'
 const serialDay = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date())
+const openingDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
+const newOpeningRow = (godownId: string, date: string) => ({ mutationId: uuidv7(), godownId, date, quantity: '' })
 const newSerial = (number = '') => ({ id: uuidv7(), number, created: serialDay(), reduced: false })
 
 export type ItemBatchPreview = { number: string; expiryDate: string; manufacturingDate: string; sale?: number; purchase?: number; created?: string; date?: string; openingQuantity?: number }
 
-export function CreateItemPreview({ categories, category, onCategoryChange, onEditCategory, onClose, onSettings, item, onSave, inventory, liveItem }: {
+export function CreateItemPreview({ categories, category, onCategoryChange, onEditCategory, onClose, onSettings, item, onSave, inventory, liveItem, businessName, printHref }: {
+  businessName: string
+  printHref?: string | undefined
   categories: readonly string[]
   category: string
   onCategoryChange: (name: string) => void
-  onEditCategory: (initial: string | null) => void
+  onEditCategory?: ((initial: string | null) => void) | undefined
   onClose: () => void
   onSettings: () => void
   item?: { name: string; code: string; quantity: number; unit: string; sale: number; purchase: number; batch: ItemBatchPreview | null; serials?: readonly SerialPreview[] | undefined } | undefined
@@ -33,18 +47,81 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   onSave: (changes: { name: string; sale: number; purchase: number; batch: ItemBatchPreview | null }) => void
 }) {
   const [section, setSection] = useState<(typeof sections)[number]>('Basic Details')
+  const fieldId = useId()
   const action = useUIAction()
-  const [intent, setIntent] = useState(() => ({ id: uuidv7(), item: liveItem }))
+  const [intent, setIntent] = useState(() => ({ id: uuidv7(), batchId: uuidv7(), batchMutationId: uuidv7(), item: liveItem }))
   const [saveAnother, setSaveAnother] = useState(false)
   const submitted = useRef<string | null>(null)
   const [hsn, setHsn] = useState(liveItem?.hsn ?? '')
-  const [gst, setGst] = useState(() => formatScaledInteger(liveItem?.gstRateBp ?? 0, 2))
+  const [hsnFinderOpen, setHsnFinderOpen] = useState(false)
+  const [gstRateBp, setGstRateBp] = useState(liveItem?.gstRateBp ?? 0)
+  const savedGstRateBp = liveItem?.gstRateBp ?? 0
+  const gstRates: readonly number[] = ITEM_GST_RATE_PRESETS_BP
+  const gstOptions = (gstRates.includes(savedGstRateBp) ? gstRates : [...gstRates, savedGstRateBp].sort((a, b) => a - b))
+    .map(rate => ({ id: String(rate), label: rate === 0 ? 'None' : 'GST @ ' + formatScaledInteger(rate, 2).replace(/\.?0+$/, '') + '%' }))
+  const gstPicker = (stackedLabel = false) => inventory ? <div className="party-form-field"><SearchSelect label="GST Tax Rate (%)" placeholder="Search GST rates"
+    stackedLabel={stackedLabel} options={gstOptions} value={String(gstRateBp)} onChange={id => setGstRateBp(Number(id))} clearOnSearch={false} menuHeight={280} /></div>
+    : <label className="party-form-field"><span className="outlined-field-caption">GST Tax Rate (%)</span><select disabled><option>None</option></select></label>
   const [thresholdOpen, setThresholdOpen] = useState(liveItem?.lowStockAtMilli != null)
-  const [threshold, setThreshold] = useState(() => liveItem?.lowStockAtMilli == null ? '' : formatScaledInteger(liveItem.lowStockAtMilli, 3))
+  const [threshold, setThreshold] = useState(() => liveItem?.lowStockAtMilli == null ? '' : formatQty(liveItem.lowStockAtMilli))
   const [unit, setUnit] = useState(item?.unit ?? 'PCS')
+  const unitLocked = useItemUnitLock(liveItem, inventory?.readItemActivity)
   const units = unit && !ITEM_MEASURING_UNITS.some(option => option.id === unit) ? [...ITEM_MEASURING_UNITS, { id: unit, label: unit }] : ITEM_MEASURING_UNITS
-  const measuringUnit = inventory ? <div className="party-form-field"><SearchSelect stackedLabel label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div> : <label className="party-form-field">Measuring Unit<select disabled><option>{item?.unit ?? 'Pieces (PCS)'}</option></select></label>
-  const [service, setService] = useState(false)
+  const measuringUnit = inventory && !unitLocked
+    ? <div className="party-form-field"><SearchSelect label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div>
+    : <FieldHint label="Measuring Unit" hint={unitLocked ? itemUnitLockHint : undefined}><label className="party-form-field"><span className="outlined-field-caption">Measuring Unit</span><span className="search-select-anchor relative"><Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" /><input disabled value={units.find(option => option.id === item?.unit)?.label ?? item?.unit ?? 'Pieces (PCS)'} /></span></label></FieldHint>
+  const [service, setService] = useState(liveItem?.type === 'service')
+  const [sku, setSku] = useState(liveItem?.sku ?? '')
+  const [barcodeOpen, setBarcodeOpen] = useState(false)
+  const barcodeCode = (item ? inventory ? liveItem?.sku ?? '' : item.code : sku).trim()
+  const canViewBarcode = barcodeCodeSchema.safeParse(barcodeCode).success
+  const [online, setOnline] = useState(liveItem?.showInOnlineStore ?? false)
+  const [description, setDescription] = useState(liveItem?.description ?? '')
+  const [alternative, setAlternative] = useState(liveItem?.alternativeUnit?.unit ?? '')
+  const [alternativeOpen, setAlternativeOpen] = useState(Boolean(liveItem?.alternativeUnit))
+  const alternativeOptions = (alternative && !units.some(option => option.id === alternative) ? [...units, { id: alternative, label: alternative }] : units).filter(option => option.id !== unit || option.id === alternative)
+  const [conversion, setConversion] = useState(() => liveItem?.alternativeUnit ? formatScaledInteger(liveItem.alternativeUnit.primaryQtyMilli, 3) : '')
+  const [discountKind, setDiscountKind] = useState(liveItem?.salesDiscount?.kind ?? 'percent')
+  const [priceIsInclusive, setPriceIsInclusive] = useState(Boolean(liveItem?.priceIsInclusive))
+  const taxModeSelect = <select aria-label="Item price tax mode" disabled={!inventory} value={priceIsInclusive ? 'with' : 'without'}
+    onChange={event => setPriceIsInclusive(event.target.value === 'with')}><option value="with">With Tax</option><option value="without">Without Tax</option></select>
+  const [discount, setDiscount] = useState(() => {
+    const saved = liveItem?.salesDiscount
+    return saved ? formatScaledInteger(saved.kind === 'percent' ? saved.basisPoints : saved.amountPaise, 2) : ''
+  })
+  const [customFields, setCustomFields] = useState<ItemCustomFields>(liveItem?.customFields ?? [])
+  const today = openingDay()
+  const [openingRows, setOpeningRows] = useState(() => [newOpeningRow(MAIN_GODOWN, today)])
+  const activeGodowns = [
+    { id: MAIN_GODOWN, name: 'Main Godown' },
+    ...(inventory?.godowns.data ?? []).filter(row => row.id !== MAIN_GODOWN && !row.archived),
+  ]
+  const changeOpening = (id: string, key: 'godownId' | 'date' | 'quantity', value: string) =>
+    setOpeningRows(current => current.map(row => row.mutationId === id ? { ...row, [key]: value } : row))
+  const nextGodown = activeGodowns.find(godown => !openingRows.some(row => row.godownId === godown.id))
+  const [batchOpening, setBatchOpening] = useState('')
+  const [batchDate, setBatchDate] = useState('')
+  const [batchGodown, setBatchGodown] = useState<string>(MAIN_GODOWN)
+  const activeCategories = inventory?.categories?.data?.filter(row => !row.archived) ?? []
+  const itemSettings = inventory?.itemSettings
+  const fieldSettings = useQuery({
+    queryKey: itemSettingsQueryKey(itemSettings?.scope),
+    queryFn: () => itemSettings!.load(),
+    enabled: Boolean(itemSettings && section === 'Custom Fields'),
+    retry: false,
+  })
+  const definitions = fieldSettings.data?.values.customFields ?? []
+  const fieldDefinitions = [
+    ...definitions.filter(field => !field.archived),
+    ...(intent.item?.customFields ?? []).filter(field => !definitions.some(definition => definition.id === field.id)),
+  ]
+  const changeCustomField = (id: string, name: string, value: string) => {
+    setCustomFields(current => {
+      const existing = current.find(field => field.id === id)
+      if (!value.trim()) return current.filter(field => field.id !== id)
+      return existing ? current.map(field => field.id === id ? { id, name, value } : field) : [...current, { id, name, value }]
+    })
+  }
 
   const [name, setName] = useState(item?.name ?? '')
   const [sale, setSale] = useState(() => item ? formatScaledInteger(item.sale, 2) : inventory ? '0' : '')
@@ -55,7 +132,8 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const serialInputs = useRef(new Map<string, HTMLInputElement>())
   const [error, setError] = useState('')
   const nameSchema = createItemSchema.shape.name
-  const trackingNeedsApi = Boolean((inventory && batch) || (serialised && (inventory || !item?.serials)))
+  const canSetOpeningStock = Boolean(inventory && !item && !service && !batch && !serialised)
+  const trackingNeedsApi = !inventory && serialised && !item?.serials
 
   function addSerial(scan = false) {
     const empty = scan ? serials.find(row => !row.number.trim()) : undefined
@@ -89,9 +167,62 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
       }
     }
     if (inventory) {
-      const parsed = createItemSchema.safeParse({ id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: unit.trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp: parseScaledDecimal(gst, 2), cessRateBp: intent.item?.cessRateBp ?? 0, priceIsInclusive: Boolean(intent.item?.priceIsInclusive), lowStockAtMilli: threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
-      if (!parsed.success || !unit.trim()) { setError('Check the measuring unit, HSN, GST rate and low stock quantity.'); return }
-      const snapshot = JSON.stringify(parsed.data)
+      if (!service && thresholdOpen && !threshold.trim()) {
+        setSection('Stock Details')
+        setError('Enter a low stock quantity or remove the warning.')
+        return
+      }
+      const alternativeUnit = !service && alternativeOpen
+        ? { unit: alternative, primaryQtyMilli: parseScaledDecimal(conversion, 3) } : null
+      const discountAmount = parseScaledDecimal(discount, 2)
+      const salesDiscount = !discount.trim() ? null : discountKind === 'percent'
+        ? { kind: 'percent', basisPoints: discountAmount } : { kind: 'fixed', amountPaise: discountAmount }
+      const tracking = intent.item?.tracking ?? (batch ? { mode: 'batch', batches: [] }
+        : serialised ? { mode: 'serial', serials: serials.map(row => ({ id: row.id, number: row.number, openingGodownId: MAIN_GODOWN })) } : { mode: 'none' })
+      const batchQty = batchOpening.trim() ? parseScaledDecimal(batchOpening, 3) : 0
+      const batchSave = batch && !intent.item ? itemBatchMutationSchema.safeParse({
+        action: 'save', itemId: intent.id, mutationId: intent.batchMutationId, baseVersion: 1,
+        batch: { id: intent.batchId, number: batch.number, manufacturedOn: batch.manufacturingDate || null,
+          expiresOn: batch.expiryDate || null, openingDate: batchDate || null,
+          openingAllocations: batchQty ? [{ godownId: batchGodown, qtyMilli: batchQty }] : [] },
+      }) : undefined
+      if (batchSave && (!batchSave.success || batchQty === null)) {
+        setSection('Batch Details')
+        setError(!batchSave.success ? batchSave.error.issues[0]?.message ?? 'Check the batch details.' : 'Enter a valid opening stock quantity.')
+        return
+      }
+      const parsed = createItemSchema.safeParse({ type: service ? 'service' : 'product', categoryId: category || null,
+        sku: sku.trim() || null, description: description.trim() || null, showInOnlineStore: online,
+        alternativeUnit, salesDiscount, tracking, customFields, image: intent.item?.image ?? null, id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: (unitLocked ? intent.item?.unit ?? unit : unit).trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp, cessRateBp: intent.item?.cessRateBp ?? 0, priceIsInclusive, lowStockAtMilli: !service && threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
+      if (!parsed.success || !unit.trim()) {
+        const issue = parsed.success ? undefined : parsed.error.issues[0]
+        const field = issue?.path[0]
+        setSection(field === 'tracking' && serialised ? 'IMEI/Serial No' : field === 'customFields' ? 'Custom Fields'
+          : field === 'salesDiscount' ? 'Pricing Details' : field === 'alternativeUnit' || field === 'sku' || field === 'lowStockAtMilli' ? 'Stock Details' : 'Basic Details')
+        setError(issue ? issue.path.join('.') + ': ' + issue.message : 'Enter a measuring unit.')
+        return
+      }
+      const unitError = itemAlternativeUnitError(parsed.data.type, parsed.data.unit, parsed.data.alternativeUnit)
+      if (unitError) { setSection('Stock Details'); setError(unitError); return }
+      const batchRequest = batchSave?.success && batchSave.data.action === 'save' ? batchSave.data : undefined
+      const opening: OpeningStockRequest[] = []
+      if (canSetOpeningStock) {
+        for (const row of openingRows.filter(entry => entry.quantity.trim())) {
+          const qtyMilli = parseScaledDecimal(row.quantity, 3)
+          if (qtyMilli === 0) continue
+          const result = openingStockSchema.safeParse({
+            mutationId: row.mutationId, godownId: row.godownId, date: row.date, itemId: intent.id, qtyMilli,
+          })
+          if (!result.success || row.date > today || !activeGodowns.some(godown => godown.id === row.godownId) ||
+            opening.some(entry => entry.godownId === row.godownId)) {
+            setSection('Stock Details')
+            setError('Enter a positive opening quantity, an active godown and an As of Date of today or earlier. Use each godown once.')
+            return
+          }
+          opening.push(result.data)
+        }
+      }
+      const snapshot = JSON.stringify([parsed.data, batchRequest, opening])
       if (submitted.current !== null && submitted.current !== snapshot) { setError('Restore the previous values before retrying an uncertain save.'); return }
       if (action.pending) return
       setSaveAnother(another)
@@ -99,14 +230,18 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
         setError('')
         try {
           if (intent.item) {
-            const { id: _id, hsn: code, ...values } = parsed.data
-            await inventory.updateItem(intent.item.id, { ...values, ...(code !== (intent.item.hsn || undefined) ? { hsn: code ?? '' } : {}), baseVersion: intent.item.version })
-          } else await inventory.createItem(parsed.data)
+            const { id: _id, hsn: code, tracking: _tracking, categoryId: nextCategory, ...values } = parsed.data
+            await inventory.updateItem(intent.item.id, { ...values, ...(nextCategory === intent.item.categoryId ? {} : { categoryId: nextCategory }), ...(code !== (intent.item.hsn || undefined) ? { hsn: code ?? '' } : {}), baseVersion: intent.item.version })
+          } else await inventory.createItem(parsed.data, batchRequest, opening)
           if (another && !intent.item) {
-            setIntent({ id: uuidv7(), item: undefined })
+            setIntent({ id: uuidv7(), batchId: uuidv7(), batchMutationId: uuidv7(), item: undefined })
             submitted.current = null
-            setName(''); setHsn(''); setGst('0.00'); setUnit('PCS'); setSale('0'); setPurchase('0')
+            setName(''); setHsn(''); setGstRateBp(0); setUnit('PCS'); setSale('0'); setPurchase('0')
             setThreshold(''); setThresholdOpen(false); setSection('Basic Details')
+            setService(false); onCategoryChange(''); setSku(''); setOnline(false); setDescription('')
+            setAlternative(''); setAlternativeOpen(false); setConversion(''); setDiscountKind('percent'); setDiscount(''); setPriceIsInclusive(false); setCustomFields([])
+            setBatch(null); setSerialised(false); setSerials([]); setBatchOpening(''); setBatchDate(''); setBatchGodown(MAIN_GODOWN)
+            setOpeningRows([newOpeningRow(MAIN_GODOWN, today)])
           } else onClose()
           return true
         } catch (failure) {
@@ -121,7 +256,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
     onSave({ name: itemName.data, sale: salePaise, purchase: purchasePaise, batch: batch && { ...batch, number: batch.number.trim() } })
   }
 
-  return <Modal title={item ? 'Edit Item' : 'Create New Item'} className="party-create-dialog party-settings-dialog" onClose={() => { if (!action.pending) onClose() }}>
+  return <><Modal title={item ? 'Edit Item' : 'Create New Item'} className="party-create-dialog party-settings-dialog" onClose={() => { if (!action.pending) onClose() }}>
     <form inert={action.pending} className="party-create-form inventory-item-form" noValidate onSubmit={event => { event.preventDefault(); if (item || inventory?.canWrite) save() }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Item details sections">
@@ -131,30 +266,43 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           </div>)}
         </nav>
         <div className="party-section-content">
-          <p className="mb-3 text-ink-muted">{inventory ? 'Fields without API support stay visible and are disabled.' : item ? 'Preview. Changes apply to this Inventory session.' : 'Preview. Item saving is unavailable.'}</p>
+          <p className="mb-3 text-ink-muted">{inventory ? 'Store visibility and discounts are saved as item preferences. Serial setup does not post stock.' : item ? 'Preview. Changes apply to this Inventory session.' : 'Preview. Item saving is unavailable.'}</p>
           {error && <p className="party-form-error mb-2" role="alert">{error}</p>}
           <div hidden={section !== 'Basic Details'} className="party-form-card">
             <div className="party-form-grid">
-              <fieldset className="party-form-field"><legend>Item Type *</legend><div className="party-type-options">
-                <label>Product <input type="radio" name="item-type" disabled={!!item || !!inventory} checked={!service} onChange={() => setService(false)} /></label>
-                <label>Service <input type="radio" name="item-type" disabled={!!item || !!inventory} checked={service} onChange={() => setService(true)} /></label>
-              </div></fieldset>
-              <CategorySelect stackedLabel disabled={!!inventory} label="Category" itemCategories categories={categories} value={category} onChange={onCategoryChange} onEditCategory={onEditCategory} />
-              <label className="party-form-field"><span>Item Name <em>*</em></span><input placeholder="Enter item name" maxLength={200} value={name} onChange={event => setName(event.target.value)} required /></label>
-              <label className="inventory-item-toggle inventory-item-online-toggle">Show Item in Online Store <input type="checkbox" role="switch" disabled /></label>
-              <label className="party-form-field">Sales Price
-                <span className="party-input-group"><span>₹</span><input inputMode="decimal" placeholder="0.00" disabled={(!item && !inventory) || !!batch} value={sale} onChange={event => setSale(event.target.value)} /><span>{inventory && !intent.item?.priceIsInclusive ? 'Without Tax' : 'With Tax'}</span></span>
+              <PartyField label="Item Type" required><div className="party-type-options" role="radiogroup" aria-label="Item Type">
+                <label>Product <input type="radio" name="item-type" disabled={!!item} checked={!service} onChange={() => setService(false)} /></label>
+                <label>Service <input type="radio" name="item-type" disabled={!!item} checked={service} onChange={() => { setService(true); setBatch(null); setSerialised(false) }} /></label>
+              </div></PartyField>
+              <CategorySelect label="Category" itemCategories
+                disabled={Boolean(inventory && !inventory.categories?.data)}
+                categories={inventory ? activeCategories.map(row => row.name) : categories}
+                value={inventory ? inventory.categories?.data?.find(row => row.id === category)?.name ?? (category ? 'Current category' : '') : category}
+                onChange={name => onCategoryChange(inventory ? activeCategories.find(row => row.name === name)?.id ?? '' : name)}
+                onEditCategory={onEditCategory} />
+              <label className="party-form-field"><span className="outlined-field-caption">Item Name <em>*</em></span><input placeholder="Enter item name" maxLength={200} value={name} onChange={event => setName(event.target.value)} required /></label>
+              <label className="inventory-item-toggle inventory-item-online-toggle">Show Item in Online Store <input type="checkbox" role="switch" disabled={!inventory} checked={online} onChange={event => setOnline(event.target.checked)} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">Sales Price</span>
+                <span className="party-input-group"><span>₹</span><input inputMode="decimal" placeholder="0.00" disabled={(!item && !inventory) || !!batch} value={sale} onChange={event => setSale(event.target.value)} />{inventory ? taxModeSelect : <span>With Tax</span>}</span>
               </label>
-              <label className="party-form-field">GST Tax Rate{inventory ? <input inputMode="decimal" aria-label="GST rate in percent" value={gst} onChange={event => setGst(event.target.value)} /> : <select disabled><option>None</option></select>}</label>
+              {gstPicker()}
               {!batch && <>{measuringUnit}
-              <label className="party-form-field">Opening Stock<input disabled value={item ? formatQty(item.quantity) : ''} placeholder={service ? 'Unavailable for services' : 'Enter quantity'} /></label></>}
+              <FieldHint label="Opening Stock" aboveField={!item} hint={liveItem && !service ? savedOpeningStockHint : canSetOpeningStock ? newOpeningStockHint : undefined}>
+                <label className="party-form-field inventory-basic-opening-stock">
+                  <span className="outlined-field-caption" data-persistent>Opening Stock</span>
+                  <span className="party-input-group">
+                    <input disabled value={liveItem ? '—' : item ? formatQty(item.quantity) : ''} placeholder={service ? 'Unavailable for services' : `ex: 150 ${unit}`} />
+                    {!service && <span className={inventory && item ? 'inventory-opening-stock-unit' : undefined}>{unit}</span>}
+                  </span>
+                </label>
+              </FieldHint></>}
             </div>
           </div>
           <div hidden={section !== 'Basic Details'} className="inventory-item-tracking-options">
             <div className="party-form-grid">
               <label className="inventory-item-toggle">
                 <span>Enable Batching <Info size={14} aria-label="Track stock by batch" /></span>
-                <input type="checkbox" role="switch" title={serialised ? trackingConflict : undefined} disabled={serialised || !!item?.batch} checked={!!batch} onChange={event => {
+                <input type="checkbox" role="switch" title={serialised ? trackingConflict : undefined} disabled={service || serialised || !!item?.batch || !!liveItem} checked={!!batch || liveItem?.tracking.mode === "batch"} onChange={event => {
                   if (event.target.checked) {
                     setBatch({ number: 'Batch #1', expiryDate: '', manufacturingDate: '' })
                     setSection('Batch Details')
@@ -164,7 +312,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                   setError('')
                 }} />
               </label>
-              <label className="inventory-item-toggle"><span>Enable Serialisation <Info size={14} aria-label="Track individual units by serial number" /></span><input type="checkbox" role="switch" title={batch ? trackingConflict : undefined} disabled={!!batch || !!item?.serials} checked={serialised} onChange={event => {
+              <label className="inventory-item-toggle"><span>Enable Serialisation <Info size={14} aria-label="Track individual units by serial number" /></span><input type="checkbox" role="switch" title={batch ? trackingConflict : undefined} disabled={service || !!batch || !!item?.serials || !!liveItem} checked={serialised || liveItem?.tracking.mode === "serial"} onChange={event => {
                 setSerialised(event.target.checked)
                 if (event.target.checked) {
                   if (!serials.length) setSerials([newSerial()])
@@ -173,21 +321,26 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                 setError('')
               }} /></label>
               {(batch || serialised) && <small className="party-form-wide">{trackingConflict}</small>}
+              {liveItem?.tracking.mode !== undefined && liveItem.tracking.mode !== 'none' && <small className="party-form-wide">Existing tracking records are preserved when saving this form.</small>}
             </div>
           </div>
           {batch && <div hidden={section !== 'Batch Details'} className="party-form-card">
             <div className="party-form-grid">
-              <label className="party-form-field">Batch No. *<input required disabled={!batch} maxLength={120} value={batch?.number ?? ''} onChange={event => { if (batch) setBatch({ ...batch, number: event.target.value }) }} /></label>
-              <label className="party-form-field">Measuring Unit<input disabled value={item?.unit ?? unit} /></label>
-              <label className="party-form-field">Opening Stock<input disabled placeholder="Unavailable in preview" /></label>
-              <label className="party-form-field">As of Date<input disabled placeholder="Unavailable in preview" /></label>
-              <label className="party-form-field">Exp Date<input type="date" disabled={!batch} min={batch?.manufacturingDate || undefined} value={batch?.expiryDate ?? ''} onChange={event => { if (batch) setBatch({ ...batch, expiryDate: event.target.value }) }} /></label>
-              <label className="party-form-field">MFG Date<input type="date" disabled={!batch} max={batch?.expiryDate || undefined} value={batch?.manufacturingDate ?? ''} onChange={event => { if (batch) setBatch({ ...batch, manufacturingDate: event.target.value }) }} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">Batch No. *</span><input required disabled={!batch} maxLength={100} value={batch?.number ?? ''} onChange={event => { if (batch) setBatch({ ...batch, number: event.target.value }) }} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">Measuring Unit</span><input disabled value={item?.unit ?? unit} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">Opening Stock</span><input inputMode="decimal" disabled={!inventory} value={batchOpening} onChange={event => setBatchOpening(event.target.value)} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">As of Date</span><input type="date" disabled={!inventory} value={batchDate} onChange={event => setBatchDate(event.target.value)} /></label>
+              {inventory && <label className="party-form-field"><span className="outlined-field-caption">Opening Godown</span><select value={batchGodown} onChange={event => setBatchGodown(event.target.value)}>
+                <option value={MAIN_GODOWN}>Main Godown</option>
+                {inventory.godowns.data?.filter(row => row.id !== MAIN_GODOWN && !row.archived).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label>}
+              <label className="party-form-field"><span className="outlined-field-caption">Exp Date</span><input type="date" disabled={!batch} min={batch?.manufacturingDate || undefined} value={batch?.expiryDate ?? ''} onChange={event => { if (batch) setBatch({ ...batch, expiryDate: event.target.value }) }} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">MFG Date</span><input type="date" disabled={!batch} max={batch?.expiryDate || undefined} value={batch?.manufacturingDate ?? ''} onChange={event => { if (batch) setBatch({ ...batch, manufacturingDate: event.target.value }) }} /></label>
             </div>
           </div>}
           {serialised && <div hidden={section !== 'IMEI/Serial No'} className="party-form-card">
             <div className="party-form-grid">
-              <label className="party-form-field">Opening Stock<input readOnly value={new Set(serials.filter(row => itemSerialNumberSchema.safeParse(row.number).success).map(row => row.number.trim().toLowerCase())).size} /></label>
+              <label className="party-form-field"><span className="outlined-field-caption">Opening Stock</span><input readOnly value={new Set(serials.filter(row => itemSerialNumberSchema.safeParse(row.number).success).map(row => row.number.trim().toLowerCase())).size} /></label>
               {measuringUnit}
               <p className="party-form-note party-form-wide"><Info size={16} /> You can copy Serial Numbers from Excel or Google Sheets and paste here.</p>
               <div className="inventory-table-wrap party-form-wide inventory-serial-entry">
@@ -215,31 +368,120 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           </div>}
           <div hidden={section !== 'Stock Details'} className="party-form-card">
             <div className="party-form-grid">
-              <label className="party-form-field">Item Code<input disabled value={inventory ? '' : item?.code ?? ''} placeholder="Enter code" /></label>
-              <label className="party-form-field">HSN Code<input disabled={!inventory} maxLength={8} value={hsn} onChange={event => setHsn(event.target.value)} placeholder="Enter HSN code" /></label>
+              <div className="party-form-field">
+                <label className="outlined-field-caption" htmlFor={fieldId + '-sku'}>Item Code / SKU</label>
+                <div className="party-input-group inventory-sku-group">
+                  <input id={fieldId + '-sku'} disabled={!inventory} maxLength={100} value={inventory ? sku : item?.code ?? ''} onChange={event => setSku(event.target.value)} placeholder="Enter code" />
+                  {!item && inventory && !canViewBarcode && <button type="button" onClick={() => setSku(generateItemBarcodeCode())}>Generate Barcode</button>}
+                  {(item || (inventory && canViewBarcode)) && <button type="button" disabled={!canViewBarcode} title={canViewBarcode ? 'Preview the item barcode' : 'Save a printable item code to view its barcode'}
+                    onClick={() => setBarcodeOpen(true)}>View Barcode</button>}
+                </div>
+              </div>
+              <div className="party-form-field">
+                <label className="outlined-field-caption" htmlFor={fieldId + '-hsn'}>HSN Code</label>
+                <input id={fieldId + '-hsn'} disabled={!inventory} maxLength={8} value={hsn} onChange={event => setHsn(event.target.value)} placeholder="Enter HSN code" />
+                {inventory && <button className="inventory-stock-link" type="button" onClick={() => setHsnFinderOpen(true)}>Find HSN Code</button>}
+              </div>
               {measuringUnit}
-              <button type="button" className="party-add-shipping" disabled>+ Alternative Unit</button>
-              <label className="party-form-field">Godown<select disabled><option>Main Godown</option></select></label>
-              <label className="party-form-field">Opening Stock<input disabled value={item ? formatQty(item.quantity) : ''} placeholder="Enter quantity" /></label>
-              <label className="party-form-field">As of Date<input type="date" disabled /></label>
-              <button type="button" className="party-add-shipping" disabled>+ Add Stock to Another Godown</button>
-              <button type="button" className="party-add-shipping party-form-wide" disabled={!inventory} aria-expanded={thresholdOpen} onClick={() => setThresholdOpen(true)}>+ Enable Low Stock Quantity Warning</button>
-              {thresholdOpen && <label className="party-form-field">Low Stock Quantity<input inputMode="decimal" value={threshold} onChange={event => setThreshold(event.target.value)} /></label>}
-              <label className="party-form-field party-form-wide">Description<textarea disabled placeholder="Enter description" /></label>
-              <p className="text-ink-muted">Item image upload is unavailable in this preview.</p>
+              <div className="party-form-wide">
+                {!alternativeOpen || service ? <button type="button" className="inventory-stock-link" disabled={!inventory || service} onClick={() => setAlternativeOpen(true)}>+ Alternative Unit</button>
+                  : <div className="party-form-grid inventory-stock-options">
+                    <div className="party-form-field"><SearchSelect label="Secondary Unit" placeholder="Select Secondary Unit" options={alternativeOptions} value={alternative} onChange={setAlternative} clearOnSearch={false} /></div>
+                    <label className="party-form-field"><span className="outlined-field-caption" data-persistent>Conversion Rate <em>*</em></span>
+                      <span className="party-input-group"><span>1 {alternative || 'unit'} =</span><input inputMode="decimal" value={conversion} onChange={event => setConversion(event.target.value)} /><span>{unit}</span></span>
+                    </label>
+                    <button type="button" className="inventory-stock-link party-form-wide" onClick={() => { setAlternativeOpen(false); setAlternative(''); setConversion('') }}>× Remove Alternative Unit</button>
+                  </div>}
+              </div>
+              {canSetOpeningStock ? <div className="party-form-wide inventory-stock-options inventory-opening-rows">
+                {openingRows.map((row, index) => <div className="inventory-opening-row" key={row.mutationId}>
+                  <label className="party-form-field"><span>Godown</span>
+                    <select aria-label={`Opening stock godown ${index + 1}`} value={row.godownId} onChange={event => changeOpening(row.mutationId, 'godownId', event.target.value)}>
+                      {activeGodowns.filter(godown => godown.id === row.godownId ||
+                        !openingRows.some(entry => entry.godownId === godown.id)).map(godown => <option key={godown.id} value={godown.id}>{godown.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="party-form-field"><span>Opening Stock</span>
+                    <span className="party-input-group"><input inputMode="decimal" aria-label={`Opening stock quantity ${index + 1}`}
+                      placeholder={`ex: 150 ${unit}`} value={row.quantity} onChange={event => changeOpening(row.mutationId, 'quantity', event.target.value)} /><span>{unit}</span></span>
+                  </label>
+                  <label className="party-form-field"><span>As of Date</span>
+                    <input type="date" max={today} aria-label={`Opening stock date ${index + 1}`} value={row.date} onChange={event => changeOpening(row.mutationId, 'date', event.target.value)} />
+                  </label>
+                  {openingRows.length > 1 && <button type="button" className="inventory-stock-link" onClick={() => setOpeningRows(current => current.filter(entry => entry.mutationId !== row.mutationId))}>Remove godown</button>}
+                </div>)}
+                <button type="button" className="inventory-stock-link" disabled={!nextGodown} onClick={() => {
+                  if (nextGodown) setOpeningRows(current => [...current, newOpeningRow(nextGodown.id, today)])
+                }}>+ Add Stock to Another Godown</button>
+              </div> : <>
+                <label className="party-form-field"><span className="outlined-field-caption">Godown</span><select disabled><option>Main Godown</option></select></label>
+                <FieldHint label="Opening Stock" hint={liveItem && !service ? savedOpeningStockHint : undefined}><label className="party-form-field"><span className="outlined-field-caption">Opening Stock</span><input disabled value={liveItem ? '—' : item ? formatQty(item.quantity) : ''} placeholder="Enter quantity" /></label></FieldHint>
+                <label className="party-form-field"><span className="outlined-field-caption">As of Date</span><input disabled value="—" /></label>
+              </>}
+              <div className={`party-form-wide${thresholdOpen && !service ? ' inventory-stock-options' : ''}`}>
+                {thresholdOpen && !service && <label className="party-form-field inventory-low-stock-input"><span>Low Stock Quantity</span>
+                  <span className="party-input-group"><input inputMode="decimal" placeholder="Enter Low Stock Quantity" value={threshold} onChange={event => setThreshold(event.target.value)} /><span>{unit}</span></span>
+                </label>}
+                <FieldHint label="Low stock quantity warning" hint={lowStockHint} inline>
+                  <button type="button" className="inventory-stock-link" disabled={!inventory || service} aria-expanded={thresholdOpen && !service}
+                    onClick={() => { if (thresholdOpen) setThreshold(''); setThresholdOpen(!thresholdOpen) }}>
+                    {thresholdOpen && !service ? '× Remove Low Stock Quantity Warning' : '+ Enable Low Stock Quantity Warning'}
+                  </button>
+                </FieldHint>
+              </div>
+              <label className="party-form-field party-form-wide"><span className="outlined-field-caption">Description</span><textarea disabled={!inventory} maxLength={2000} placeholder="Enter description" value={description} onChange={event => setDescription(event.target.value)} /></label>
+              <div className="party-form-wide inventory-image-upload" aria-disabled="true" title="Image upload is unavailable">
+                <CloudUpload size={24} aria-hidden="true" />
+                <div><p>Select or drag and drop up to 5 files.</p><small>PNG or JPEG, up to 5 MB per image.</small></div>
+                <button type="button" disabled>Select File</button>
+              </div>
             </div>
           </div>
           <div hidden={section !== 'Pricing Details'} className="party-form-card">
-            <div className="party-form-grid">
-              <label className="party-form-field">Sales Price<input inputMode="decimal" disabled={!item && !inventory} value={sale} onChange={event => setSale(event.target.value)} placeholder="₹ 0.00" /></label>
-              <label className="party-form-field">Purchase Price<input inputMode="decimal" disabled={!item && !inventory} value={purchase} onChange={event => setPurchase(event.target.value)} placeholder="₹ 0.00" /></label>
-              <label className="party-form-field">GST Tax Rate{inventory ? <input inputMode="decimal" value={gst} onChange={event => setGst(event.target.value)} /> : <select disabled><option>None</option></select>}</label>
-              <label className="party-form-field">Discount on Sales Price<input disabled placeholder="0%" /></label>
+            <div className="party-form-grid inventory-pricing-grid">
+              <div className="party-form-field inventory-pricing-field">
+                <label htmlFor={fieldId + '-sale'}>Sales Price</label>
+                <div className="party-input-group"><span aria-hidden="true">₹</span>
+                  <input id={fieldId + '-sale'} inputMode="decimal" disabled={!item && !inventory} value={sale} onChange={event => setSale(event.target.value)} placeholder="ex: 200" />
+                  {inventory && taxModeSelect}
+                </div>
+              </div>
+              <div className="party-form-field inventory-pricing-field">
+                <label htmlFor={fieldId + '-purchase'}>Purchase Price</label>
+                <div className="party-input-group"><span aria-hidden="true">₹</span>
+                  <input id={fieldId + '-purchase'} inputMode="decimal" disabled={!item && !inventory} value={purchase} onChange={event => setPurchase(event.target.value)} placeholder="ex: 200" />
+                </div>
+              </div>
+              {gstPicker(true)}
+              <div className="party-form-field inventory-pricing-field">
+                <FieldHint label="Discount on Sales Price" hint="Stores a percentage or fixed-amount discount. Leave blank for no discount." inline>
+                  <label htmlFor={fieldId + '-discount'}>Discount on Sales Price</label>
+                </FieldHint>
+                <div className="party-input-group">
+                  <input id={fieldId + '-discount'} inputMode="decimal" disabled={!inventory} value={discount} onChange={event => setDiscount(event.target.value)} placeholder="ex: 12" />
+                  <select aria-label="Sales discount type" disabled={!inventory} value={discountKind}
+                    onChange={event => setDiscountKind(event.target.value === 'fixed' ? 'fixed' : 'percent')}>
+                    <option value="percent">%</option><option value="fixed">₹</option>
+                  </select>
+                </div>
+              </div>
+              {inventory && <small className="party-form-wide text-ink-muted">The item catalogue stores one tax mode. Purchase price has no separate tax setting.</small>}
             </div>
           </div>
           {section === 'Custom Fields' && <div className="party-form-card">
-            <p className="party-custom-note">Manage item custom fields in <button type="button" onClick={onSettings}>Item Settings</button></p>
-            <p className="mt-4 text-ink-muted">No custom fields in this preview.</p>
+            <p className="party-custom-note"><Info size={15} aria-hidden="true" /> To add or manage item custom fields, go to
+              <button type="button" className="inline-flex items-center gap-1" onClick={onSettings}>Item Settings <ExternalLink size={12} aria-hidden="true" /></button>
+            </p>
+            {itemSettings && fieldSettings.isFetching && !fieldSettings.data && <p className="mt-4 text-ink-muted" role="status">Loading custom fields…</p>}
+            {itemSettings && (fieldSettings.isError || fieldSettings.isPaused) && !fieldSettings.data &&
+              <AsyncError title="Could not load custom fields." onRetry={() => { void fieldSettings.refetch() }} />}
+            {fieldDefinitions.length ? <div className="party-form-grid mt-4">
+              {fieldDefinitions.map(field => <label className="party-form-field" key={field.id}>
+                <span className="outlined-field-caption">{field.name}</span>
+                <input maxLength={1000} placeholder="Enter Value" value={customFields.find(row => row.id === field.id)?.value ?? ''}
+                  onChange={event => changeCustomField(field.id, field.name, event.target.value)} />
+              </label>)}
+            </div> : (!itemSettings || fieldSettings.data) && <p className="mt-4 text-ink-muted">No custom fields configured.</p>}
           </div>}
         </div>
       </div>
@@ -250,4 +492,9 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
       </footer>
     </form>
   </Modal>
+    {barcodeOpen && <ViewBarcodePreview businessName={businessName} printHref={printHref}
+      item={{ name: item?.name ?? (name.trim() || 'New Item'), code: barcodeCode, sale: item?.sale ?? parseScaledDecimal(sale, 2) ?? 0 }} onClose={() => setBarcodeOpen(false)} />}
+    {hsnFinderOpen && <HsnFinder items={inventory?.catalog.data?.items ?? []} onClose={() => setHsnFinderOpen(false)}
+      onSelect={code => { setHsn(code); setHsnFinderOpen(false) }} />}
+  </>
 }

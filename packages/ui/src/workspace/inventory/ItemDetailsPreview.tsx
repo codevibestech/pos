@@ -80,7 +80,7 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
           <h1>{item.name}</h1><span className="inventory-preview">{status}</span><span className="party-detail-preview">Preview</span>
         </div>
         <div className="party-detail-header-actions">
-          {!serialized && <button type="button" className="party-detail-button" onClick={onBarcode} disabled={!!inventory} title={inventory ? 'Item barcode is not supported by the API' : undefined}><Barcode size={15} /> View Barcode</button>}
+          {!serialized && <button type="button" className="party-detail-button" onClick={onBarcode}><Barcode size={15} /> Print Barcode</button>}
           <button type="button" className="party-detail-button" onClick={onAdjust} disabled={serialized || (inventory && !inventory.canWrite)} title={serialized ? 'Serial adjustments are unavailable in preview' : undefined}><Boxes size={15} /> Adjust Stock</button>
           <button type="button" className="party-detail-button" disabled={inventory && !inventory.canWrite} onClick={onEdit}><SquarePen size={15} /> Edit</button>
           <button type="button" className="party-detail-button inventory-detail-icon" disabled={inventory && !inventory.canWrite} aria-label="Delete item" title="Delete item" onClick={onDelete}><Trash2 className="text-danger" size={16} /></button>
@@ -99,7 +99,7 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
       <div id={id + '-panel'} role="tabpanel" tabIndex={0} aria-labelledby={id + tab} className="party-detail-content party-detail-profile">
         {tab === 0 && <><div className="party-profile-columns">
           <div><DetailCard title="General Details" values={[
-            ['Item Name', item.name], ['Item Code', liveItem ? '—' : item.code], ['Category', item.category || '—'], ['Current Stock', quantity],
+            ['Item Name', item.name], ['Item Code', liveItem ? (liveItem.sku ?? '—') : item.code], ['Category', item.category || '—'], ['Current Stock', quantity],
             ['Stock Value', '—'], ['Low Stock Quantity', liveItem?.lowStockAtMilli === null ? '—' : formatQty(liveItem?.lowStockAtMilli ?? lowStockAt) + ' ' + item.unit],
           ]} /></div>
           <div><DetailCard title="Pricing Details" values={[
@@ -110,7 +110,6 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
           sale={item.sale} purchase={item.purchase} quantity={item.quantity} unit={item.unit} itemName={item.name} extraBatches={extraBatches} onSaveBatch={onSaveBatch} onDeleteBatch={onDeleteBatch} onRenameSerial={onRenameSerial} />}
         </>}
         {tab === 1 && <>
-          {inventory?.canWrite && <div className="inventory-actions"><button type="button" className="party-detail-button" disabled={!inventory.godowns.data?.length} onClick={() => onStockAction?.('Opening Stock')}>Record Opening Stock</button></div>}
           {inventory?.history.refreshing && <RefreshIndicator />}
           {inventory?.history.error && <AsyncError title="Could not load stock movements." onRetry={inventory.history.retry} />}
           {inventory?.history.pending ? <ContentSkeleton label="Loading stock movements" /> : (!inventory || inventory.history.data) && <StockDetailsPreview live={!!inventory} movements={inventory ? (inventory.history.data?.movements ?? []).map(row => ({ date: row.date, type: row.reason.replaceAll('_', ' '), quantity: row.qtyMilli, closing: null })) : movements} unit={item.unit} batched={!!item.batch} />}

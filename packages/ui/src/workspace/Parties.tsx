@@ -15,6 +15,7 @@ import { toast } from '../store/toastStore.ts'
 import './parties.css'
 import CreatePartyDialog from './parties/CreatePartyDialog.tsx'
 import { PartySettingsDialog } from './parties/PartySettingsDialog.tsx'
+import { CategoryDialog, CategorySelect } from './parties/PartyCategorySelect.tsx'
 import { PARTY_REPORT_OPTIONS } from './reports/partyReports.ts'
 
 export default function PartiesView({ basePath = '/app/parties', onOpenParty, onOpenReport }: { basePath?: string; onOpenParty?: (id: string) => void; onOpenReport?: (report: typeof PARTY_REPORT_OPTIONS[number]['id']) => void }) {
@@ -27,6 +28,12 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [category, setCategory] = useState('all')
+  const [categoryEditor, setCategoryEditor] = useState<{ initial: string | null }>()
+  const categoryFilterRef = useRef<HTMLDivElement>(null)
+  const closeCategoryEditor = () => {
+    setCategoryEditor(undefined)
+    requestAnimationFrame(() => categoryFilterRef.current?.querySelector('input')?.focus())
+  }
   const [filter, setFilter] = useState('all')
   const [descending, setDescending] = useState(false)
   const [selected, setSelected] = useState<PartyRow | null>(null)
@@ -96,7 +103,12 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
           <button type="button" className="parties-icon" aria-label="Search parties" aria-expanded={searchOpen} onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()) }}><Search size={18} /></button>
           {searchOpen && <><input ref={searchRef} aria-label="Search parties by name or mobile" placeholder="Search name or mobile" value={live?.query.search ?? query} onChange={(event) => { setQuery(event.target.value); live?.setQuery({ search: event.target.value }) }} /><button type="button" className="parties-icon" aria-label="Close search" onClick={() => { setQuery(''); live?.setQuery({search: undefined}); setSearchOpen(false) }}><X size={16} /></button></>}
         </div>
-        <select aria-label="Filter parties by category" value={activeCategory} onChange={(event) => { setCategory(event.target.value); live?.filterCategory(event.target.value === 'all' ? '' : event.target.value) }}><option value="all">Search Categories</option>{categories.map((value) => <option key={value}>{value}</option>)}</select>
+        <div className="parties-category-filter" ref={categoryFilterRef}>
+          <CategorySelect hideLabel label="Filter parties by category" categories={categories}
+            value={activeCategory === 'all' ? '' : activeCategory}
+            onChange={(name) => { setCategory(name || 'all'); live?.filterCategory(name) }}
+            onEditCategory={!live || live.canWrite ? (initial) => setCategoryEditor({ initial }) : undefined} />
+        </div>
         {live && <select aria-label="Filter party type" value={live.query.type ?? ''} onChange={event=>live.setQuery({type:event.target.value === 'customer' ? 'customer' : event.target.value === 'supplier' ? 'supplier' : undefined})}><option value="">All types</option><option value="customer">Customer</option><option value="supplier">Supplier</option></select>}<div className="parties-filter-actions">
           <ActionMenu label="Bulk Action" pending={exportAction.pending} menuWidth={180} triggerClassName="parties-bulk" trigger={<><Layers size={17} />Bulk Action<ChevronDown size={15} /></>} actions={[{ label: 'Export Parties', onClick: () => { if (!live?.loading && !live?.error) void exportAction.run(() => exportParties(rows)) } }]} />
           <button type="button" className="parties-primary" disabled={!!live && (!live.canWrite || live.loading || !!live.error)} onClick={createParty}>Create Party</button>
@@ -120,7 +132,7 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
           <tbody aria-busy={live?.loading || undefined}>{live?.loading ? Array.from({ length: 6 }, (_, row) => <tr key={row} aria-hidden="true">{Array.from({ length: 6 }, (_, cell) => <td key={cell}><SkeletonBlock /></td>)}</tr>) : rows.map((party) => <tr key={party.id} className={onOpenParty ? 'parties-clickable-row' : undefined} tabIndex={onOpenParty ? 0 : undefined} aria-label={onOpenParty ? `Open ${party.name}` : undefined} onClick={(event) => { if (onOpenParty && !(event.target instanceof Element && event.target.closest('button,a,input,select'))) openParty(party) }} onKeyDown={(event) => { if (onOpenParty && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openParty(party) } }}>
             <td><button type="button" onClick={() => openParty(party)} className="parties-name">{party.name}</button></td>
             <td>{party.category || '—'}</td><td>{party.phone || '—'}</td><td>{party.type}</td>
-            <td>{live ? <span title="Balances are not connected to this view">—</span> : <span className={`parties-balance parties-balance-${party.direction}`}>{party.direction !== 'settled' && (party.direction === 'collect' ? <ArrowDownLeft aria-label="To collect" size={17} /> : <ArrowUpRight aria-label="To pay" size={17} />)}₹ {party.displayBalance}</span>}</td>
+            <td>{party.displayBalance === '—' ? <span title="Balance unavailable">—</span> : <span className={`parties-balance parties-balance-${party.direction}`}>{party.direction !== 'settled' && (party.direction === 'collect' ? <ArrowDownLeft aria-label="To collect" size={17} /> : <ArrowUpRight aria-label="To pay" size={17} />)}₹ {party.displayBalance}</span>}</td>
             <td>{(!live || live.canWrite) && <ActionMenu label={`Actions for ${party.name}`} actions={[
               ...(!party.archived ? [{ label: 'Edit', onClick: () => { void editParty(party) } }] : []),
               party.archived && live ? {label: 'Restore', onClick: () => { void action.run(() => live.restore(party.id), party) }} : { label: live ? 'Archive' : 'Delete', danger: true, onClick: () => setDeleting(party) },
@@ -133,9 +145,12 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
       <footer className={`parties-footer ${live ? 'parties-footer-live' : ''}`}>{live?.loading ? <span className="sr-only" role="status">Loading parties</span> : !live?.error && <>Showing {rows.length} of {live?.total ?? parties.length} parties</>}{live && <><button type="button" disabled={Number(live.query.page) <= 1} onClick={() => live.setQuery({page: Number(live.query.page)-1})}>Previous</button><span> Page {live.query.page} </span><button type="button" disabled={Number(live.query.page)*live.query.perPage >= live.total} onClick={() => live.setQuery({page: Number(live.query.page)+1})}>Next</button><label><input type="checkbox" checked={live.query.includeArchived === 'true'} onChange={event => live.setQuery({includeArchived: event.target.checked ? 'true' : 'false'})} />Include archived</label></>}</footer>
     </>}
     <Drawer open={selected !== null} onClose={() => setSelected(null)} title={selected?.name ?? 'Party details'}>
-      {selected && <dl className="space-y-5 text-sm">{[['Mobile number', selected.phone || '—'], ['Category', selected.category || '—'], ['Party type', selected.type], ['Balance', `₹ ${selected.displayBalance}`], ['Balance status', selected.direction === 'collect' ? 'To collect' : selected.direction === 'pay' ? 'To pay' : 'Settled']].map(([label, value]) => <div key={label}><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 font-medium text-ink">{value}</dd></div>)}{preview && <p className="flex items-center gap-2 text-xs text-ink-muted"><Wallet className="size-4" />Preview only</p>}</dl>}
+      {selected && <dl className="space-y-5 text-sm">{[['Mobile number', selected.phone || '—'], ['Category', selected.category || '—'], ['Party type', selected.type], ['Balance', selected.displayBalance === '—' ? '—' : `₹ ${selected.displayBalance}`], ['Balance status', selected.displayBalance === '—' ? '—' : selected.direction === 'collect' ? 'To collect' : selected.direction === 'pay' ? 'To pay' : 'Settled']].map(([label, value]) => <div key={label}><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 font-medium text-ink">{value}</dd></div>)}{preview && <p className="flex items-center gap-2 text-xs text-ink-muted"><Wallet className="size-4" />Preview only</p>}</dl>}
     </Drawer>
     {creating && live && !live.canWrite && <p role="status">Only the business owner can create parties.</p>}
+    {categoryEditor && <CategoryDialog key={live?.scope} initial={categoryEditor.initial} onClose={closeCategoryEditor}
+      onSaved={(name) => { if (!live && categoryEditor.initial === activeCategory) setCategory(name) }}
+      onDeleted={() => { if (categoryEditor.initial === activeCategory) { setCategory('all'); live?.filterCategory('') } }} />}
     {creating && (!live || live.canWrite) && <CreatePartyDialog key={live?.scope} onSave={saveParty} onClose={() => { setQuery(''); setCategory('all'); setFilter('all'); navigate(basePath) }} />}
     {editorRequest && <Modal title="Edit Party" className="party-shipping-dialog" onClose={closeEditorRequest}>
       {editorRequest.failed ? <AsyncError title="Could not load party details." onRetry={() => { void editParty(editorRequest.party) }} /> : <ContentSkeleton label="Loading party editor" />}
@@ -143,6 +158,6 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
     {editing && <CreatePartyDialog key={`${live?.scope}:${editing.id}`} initial={editing} onSave={(draft) => updateParty(editing.id, draft)} onClose={() => setEditing(null)} />}
     {deleting && <ConfirmationDialog title={live ? "Archive Party?" : "Delete Party?"} description={live ? `Archive ${deleting.name}? Parties with opening entries or transaction history cannot be archived.` : `Are you sure you want to delete ${deleting.name}?${preview ? ' This only changes the current preview.' : ''}`} pending={action.pending} confirmLabel={live ? 'Archive' : 'Yes, Delete'} onClose={() => { if (!action.pending) setDeleting(null) }} onConfirm={() => { if (!action.pending) void action.run(() => deleteParty(deleting.id), deleting).then((saved) => { if (saved) setDeleting(null) }) }} />}
     {settingsOpen && <PartySettingsDialog onClose={() => setSettingsOpen(false)} />}
-    <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen((open) => !open)} enabled={!creating && !editing && !deleting && selected === null} groups={BUSINESS_SHORTCUT_GROUPS} />
+    <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen((open) => !open)} enabled={!creating && !editing && !deleting && !categoryEditor && selected === null} groups={BUSINESS_SHORTCUT_GROUPS} />
   </section>
 }

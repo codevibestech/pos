@@ -132,6 +132,8 @@
 .inventory-barcode-body { display: grid; gap: 10px; padding: 12px; min-height: 0; overflow: auto; }
 .inventory-barcode-label { display: grid; justify-items: center; gap: 4px; padding: 16px; color: var(--color-ink); text-align: center; overflow-wrap: anywhere; }
 .inventory-barcode-label strong { font-size: 16px; }
+.inventory-barcode-print { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 9px 16px; border-radius: 4px; background: var(--color-primary); color: white; font-weight: 600; }
+.inventory-barcode-print:focus-visible { outline: 2px solid var(--color-primary-deep); outline-offset: 2px; }
 .inventory-barcode-label svg { width: min(220px, 100%); height: 60px; }
 .inventory-detail { display: flex; flex: 1; min-height: 0; }
 .inventory-detail .party-detail-list > button { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 8px 10px; text-align: start; cursor: pointer; }
@@ -169,10 +171,9 @@
   .inventory-detail .party-detail-header { grid-template-columns: minmax(0, 1fr); }
   .inventory-detail .party-detail-header-actions { overflow-x: auto; }
 }
-.inventory-item-form .party-type-options { gap: 8px; margin-top: 5px; }
-.inventory-item-form .party-type-options label { padding: 7px 10px; }
+.inventory-item-form .party-type-options { gap: 8px; }
 .inventory-item-form .inventory-item-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
-.inventory-item-form .inventory-item-online-toggle { align-self: end; min-height: 40px; }
+.inventory-item-form .inventory-item-online-toggle { align-self: end; min-height: 42px; }
 .inventory-serial-entry table { width: 100%; border-collapse: collapse; text-align: left; }
 .inventory-serial-entry :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--color-border-strong); }
 .inventory-serial-entry th { background: var(--color-surface-sunken); }
@@ -186,6 +187,33 @@
 .inventory-item-form input[role="switch"] { flex-shrink: 0; }
 .inventory-item-form input[role="switch"]:disabled { cursor: not-allowed; opacity: .65; }
 .inventory-item-form .inventory-item-tracking-options { margin-top: 12px; padding: 10px; border-radius: 8px; background: var(--color-surface-sunken); }
+.inventory-stock-options { padding: 12px; border-radius: 8px; background: var(--color-surface-sunken); }
+.inventory-stock-options .outlined-field-caption { background: var(--color-surface-sunken); }
+.inventory-stock-link, .inventory-sku-group button { color: var(--color-primary-deep); font-size: 12px; font-weight: 600; cursor: pointer; }
+.inventory-stock-link { justify-self: start; align-self: flex-start; min-height: 32px; text-align: left; }
+.inventory-stock-link:disabled { opacity: .5; cursor: default; }
+.inventory-sku-group button { flex: 0 0 auto; max-width: 50%; padding: 4px 8px; background: var(--color-primary-tint); }
+.inventory-sku-group button:focus-visible, .inventory-stock-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.inventory-low-stock-input { max-width: 300px; margin-bottom: 6px; }
+.inventory-pricing-grid label { line-height: 24px; }
+.inventory-item-form .party-input-group > select { width: auto; flex-shrink: 0; }
+.inventory-pricing-field .party-input-group > input { border-radius: 0; }
+.inventory-pricing-field .party-input-group:focus-within { border-color: var(--color-primary-deep); box-shadow: 0 0 0 1px var(--color-primary-deep); }
+.inventory-pricing-field .party-input-group > :is(input, select):focus { outline: none; }
+.party-input-group > .inventory-opening-stock-unit { padding-inline-end: 36px; }
+.inventory-opening-rows { display: grid; gap: 10px; }
+.inventory-opening-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.inventory-opening-row .party-form-field > span:first-child { font-size: 12px; }
+.inventory-opening-row .party-input-group > input { border-radius: 0; }
+.inventory-opening-row .party-input-group:focus-within { border-color: var(--color-primary-deep); box-shadow: 0 0 0 1px var(--color-primary-deep); }
+.inventory-opening-row .party-input-group > input:focus { outline: none; }
+.inventory-opening-row > button { grid-column: 1 / -1; }
+.inventory-image-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px; border: 1px dashed var(--color-border-strong); border-radius: 8px; color: var(--color-ink-muted); }
+.inventory-image-upload > svg { flex-shrink: 0; }
+.inventory-image-upload > div { flex: 1 1 180px; min-width: 0; }
+.inventory-image-upload button { padding: 7px 12px; border-radius: 4px; background: var(--color-primary-tint); color: var(--color-primary-deep); opacity: .65; }
+@media (max-width: 620px) { .inventory-opening-row { grid-template-columns: minmax(0, 1fr); } }
+:root .inventory-item-form .inventory-basic-opening-stock .party-input-group > input:disabled::placeholder { color: var(--color-ink-muted); }
 .inventory-item-tracking-options .inventory-item-toggle { padding: 6px 10px; border: 1px solid var(--color-border-strong); border-radius: 5px; background: var(--color-surface); }
 .inventory-godown-search { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px; border: 1px solid var(--color-border-strong); border-radius: 5px; color: var(--color-ink-muted); }
 .inventory-tracking .inventory-godown-search input { border: 0; padding: 0; background: transparent; }
@@ -201,7 +229,12 @@
 .inventory-live-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; padding: 16px; border: 1px solid var(--color-border-strong); border-radius: 8px; }
 .inventory-live-values dt { color: var(--color-ink-muted); }
 .inventory-live-values dd { margin-top: 4px; font-weight: 600; }
-.inventory-live-dialog { height: auto; max-height: calc(100dvh - 32px); overflow: auto; }
+.inventory-live-dialog.party-shipping-dialog { height: auto; max-height: calc(100dvh - 32px); overflow: auto; }
 .inventory-live-dialog form { display: block; }
 .inventory-live-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; min-width: 0; padding: 16px; }
+.inventory-live-fields:has(> .inventory-stock-item) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.inventory-stock-item { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .inventory-live-fields:has(> .inventory-stock-item) { grid-template-columns: minmax(0, 1fr); }
+}
 .inventory-live-error { padding: 0 16px 8px; }

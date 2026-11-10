@@ -77,7 +77,6 @@ export function PartySettingsDialog({
       >
         <form
           ref={formRef}
-          onBlurCapture={validation.onBlur}
           className="party-create-form"
           inert={action.pending}
           noValidate

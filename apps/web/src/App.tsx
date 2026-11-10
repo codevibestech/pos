@@ -2,17 +2,19 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AsyncError, LoadingSpinner, Toaster } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
-import { AGEING_REPORT_PATH, PARTIES_PATH } from './config'
+import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
 
 const CreateAccount = lazy(() => import('./pages/CreateAccount'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Inventory = lazy(() => import('./pages/Inventory'))
+const BarcodePrinting = lazy(() => import('./pages/BarcodePrinting'))
 const Parties = lazy(() => import('./pages/Parties'))
 const PartyDetails = lazy(() => import('./pages/PartyDetails'))
 const Landing = lazy(() => import('./pages/Landing'))
 const CompanySettings = lazy(() => import('./pages/settings/CompanySettings'))
 const AccountSettings = lazy(() => import('./pages/settings/AccountSettings'))
+const PrintSettings = lazy(() => import('./pages/settings/PrintSettings'))
 const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'))
 const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
 const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
@@ -47,6 +49,7 @@ function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="/app/items" element={<Navigate to="/app/home/items" replace />} />
           <Route path="/app/home/items" element={<Inventory />} />
+          <Route path={BARCODE_PRINT_PATH} element={<BarcodePrinting />} />
           <Route path="/app/items/godowns" element={<Navigate to="/app/home/items/godowns" replace />} />
           <Route path="/app/home/items/godowns" element={<Inventory showGodowns />} />
           <Route path={PARTIES_PATH} element={<Parties />} />
@@ -55,6 +58,7 @@ function App() {
           <Route path="parties" element={<LegacyPartiesRedirect />} />
           <Route path="parties/new" element={<LegacyPartiesRedirect />} />
           <Route path="settings/account" element={<AccountSettings />} />
+          <Route path="settings/print-settings" element={<PrintSettings />} />
           <Route path="settings/invoice" element={<InvoiceSettingsPage />} />
           <Route path="settings/invoice/customise" element={<WebInvoiceCustomizePage />} />
           <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace />} />

@@ -54,12 +54,11 @@ test('additional business creation preserves selected business and saves classif
  let creates=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/account/businesses')){creates++;expect(r.postDataJSON()).not.toHaveProperty('stateCode')}});
  const modal=await creation(page,'Additional business');
  await modal.getByRole('button',{name:'Save',exact:true}).evaluate(button=>{for(let n=0;n<3;n++)(button as HTMLButtonElement).click()});
- await expect(modal).toHaveCount(0);expect(creates).toBe(1);await expect(page.getByRole('combobox',{name:'Switch business'}).first()).toHaveValue(original);
+ await expect(modal).toHaveCount(0);expect(creates).toBe(1);await expect.poll(async()=>(await current(page)).id).toBe(original);
  const restored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),sessionKey);expect(restored.deviceId).toBe(originalSession.deviceId);expect(restored.counterCode).toBe(originalSession.counterCode);
- const selected=await page.getByRole('combobox',{name:'Switch business'}).first().locator('option').evaluateAll(options=>options.map(o=>({value:(o as HTMLOptionElement).value,text:o.textContent})));
- const id=selected.find(o=>o.text==='Additional business')!.value;
- await page.getByRole('combobox',{name:'Switch business'}).first().selectOption(id);
- await expect.poll(async()=>(await current(page)).id).toBe(id);
+ await page.getByRole('button', { name: /^Switch business:/ }).click();
+ await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Additional business', exact: true }).click();
+ await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Additional business');
  const created=await current(page);expect(created.stateCode).toBeNull();expect(created.registrationType).toBe('sole-proprietorship');expect(created.businessTypes).toEqual(['retailer']);
 });
 test('lost classification response retains checkpoint and reopens the same draft for classification-only retry',async({page,request})=>{
@@ -74,7 +73,7 @@ test('lost classification response retains checkpoint and reopens the same draft
  const modal=await creation(page,'Retained creation');await modal.getByRole('button',{name:'Save',exact:true}).click();
  await expect(modal.getByRole('button',{name:'Save',exact:true})).toBeEnabled();
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('pos.web.business-creation.v1')!).created)).toBe(true);
- await expect(page.getByRole('combobox',{name:'Switch business'}).first()).toHaveValue(original);
+ await expect.poll(async()=>(await current(page)).id).toBe(original);
  await modal.getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('button',{name:"Don't Save",exact:true}).click();
  await page.getByRole('button',{name:'Create new business',exact:true}).click();await expect(modal.getByPlaceholder('Enter business name')).toHaveValue('Retained creation');
  await modal.getByRole('button',{name:'Save',exact:true}).click();await expect(modal).toHaveCount(0);

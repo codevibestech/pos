@@ -14,31 +14,77 @@ export interface SidebarProps {
   onLogout: () => void
   onCreateInvoice: () => void
 }
-import { useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { UserProfile } from '../../types.ts'
-import { ArrowLeft, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
 
-import { CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
+import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
+import { CREATE_BUSINESS_PATH, CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 
-function ProfileBlock({ currentUser, businessLabel, businessSelection }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection'>) {
-  const name = businessLabel ?? currentUser?.name ?? 'My Business'
+function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean }) {
+  const selected = businessSelection?.options.find(business => business.id === businessSelection.selectedId)
+  const name = selected?.name ?? businessLabel ?? currentUser?.name ?? 'My Business'
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+  const close = useCallback(() => setOpen(false), [])
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 400)
+  useLayoutEffect(() => {
+    if (!open) return
+    const panel = menuRef.current
+    const firstChoice = panel?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? panel?.querySelector('button')
+    firstChoice?.focus()
+  }, [open, menuRef])
+  const identity = <>
+    <span aria-hidden="true" className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${settings ? 'bg-primary-tint text-primary-deep' : 'bg-white/10 text-white ring-1 ring-white/15'}`}>{name.charAt(0).toUpperCase()}</span>
+    <span className="grid min-w-0 flex-1 gap-0.5">
+      <span className="truncate text-[13px] font-semibold leading-tight tracking-tight">{name}</span>
+      {currentUser?.phone && <span className={`truncate text-[11px] ${settings ? 'text-ink-muted' : 'text-[#bac6d7]'}`}>{currentUser.phone}</span>}
+    </span>
+  </>
+  const identityClass = 'flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left'
 
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-sm font-bold text-white">
-        {name.charAt(0).toUpperCase()}
-      </span>
-      <div className="min-w-0">
-        {businessSelection && businessSelection.options.length > 0 ? <select
-          aria-label="Switch business" value={businessSelection.selectedId ?? ''}
-          disabled={businessSelection.pending}
-          className="w-full min-w-0 cursor-pointer rounded bg-transparent text-[13px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-primary"
-          onChange={event => businessSelection.onSelect(event.target.value)}>
-          {!businessSelection.selectedId && <option value="" disabled>Select business</option>}
-          {businessSelection.options.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
-        </select> : <p className="truncate text-[13px] font-semibold text-ink">{name}</p>}
-        {currentUser?.phone && <p className="truncate text-[11px] text-ink-muted">{currentUser.phone}</p>}
+    <div ref={rootRef}>
+      <div ref={anchorRef} className={`flex min-h-11 items-center gap-1 rounded-xl px-1 py-0.5 ${settings ? 'text-ink' : 'bg-[#0f172a] text-white'}`}>
+        {businessSelection ? <button type="button" title={name} aria-label={`Switch business: ${name}`}
+          aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={businessSelection.pending}
+          onClick={() => setOpen(current => !current)}
+          className={`${identityClass} cursor-pointer rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-inset disabled:cursor-wait ${settings ? 'hover:bg-bg focus-visible:outline-primary' : 'hover:bg-white/8 focus-visible:outline-white'}`}>
+          {identity}
+          <ChevronDown aria-hidden="true" className={`size-3 shrink-0 opacity-65 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button> : <div title={name} className={identityClass}>{identity}</div>}
+        {!settings && <button type="button" title="Manage Business" aria-label="Manage Business" onClick={() => { close(); onNavigate(SETTINGS_ENTRY.path) }}
+          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-white">
+          <SETTINGS_ENTRY.icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
+        </button>}
       </div>
+      {open && businessSelection && <div ref={menuRef} id={panelId} popover="manual" role="group" aria-label="Switch Business"
+        style={{ position: 'fixed', margin: 0, ...position }}
+        className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-ink-body shadow-lg">
+        <p className="shrink-0 px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted">Switch Business</p>
+        <div className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+          {businessSelection.options.map(business => {
+            const active = business.id === businessSelection.selectedId
+            return <button key={business.id} type="button" aria-pressed={active} title={business.name}
+              onClick={() => {
+                close()
+                anchorRef.current?.querySelector('button')?.focus()
+                if (!active) businessSelection.onSelect(business.id)
+              }}
+              className={`flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary ${active ? 'bg-primary-tint font-semibold text-primary-deep' : 'hover:bg-bg'}`}>
+              <span className="min-w-0 truncate">{business.name}</span>
+              {active && <Check aria-hidden="true" className="size-4 shrink-0" />}
+            </button>
+          })}
+          {!businessSelection.options.length && <p className="py-2 text-xs text-ink-muted">No businesses yet.</p>}
+        </div>
+        <div className="shrink-0 border-t border-border p-1.5">
+          <button type="button" aria-label="+ Create New Business" onClick={() => { close(); onNavigate(CREATE_BUSINESS_PATH) }}
+            className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-semibold text-primary-deep transition-colors hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary">
+            <Plus aria-hidden="true" className="size-4" /> Create New Business
+          </button>
+        </div>
+      </div>}
     </div>
   )
 }
@@ -75,7 +121,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="relative border-b border-border px-3 py-3">
-        <ProfileBlock currentUser={currentUser} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
+        <ProfileBlock currentUser={currentUser} onNavigate={navigate} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
 
         <div className="mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
           <button
@@ -221,7 +267,7 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
   return (
     <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="border-b border-border px-3 py-3">
-        <ProfileBlock currentUser={currentUser} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
+        <ProfileBlock settings currentUser={currentUser} onNavigate={navigate} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
         <button
           type="button"
           onClick={() => navigate('/app/dashboard')}

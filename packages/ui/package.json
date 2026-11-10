@@ -24,16 +24,17 @@
   },
   "dependencies": {
     "@pos/api-client": "workspace:*",
-    "uuidv7": "^1.0.2",
-    "lucide-react": "^1.46.0",
-    "zustand": "^5.0.15",
     "@pos/contracts": "workspace:*",
-    "@pos/domain": "workspace:*"
+    "@pos/domain": "workspace:*",
+    "jsbarcode": "^3.12.3",
+    "lucide-react": "^1.46.0",
+    "uuidv7": "^1.0.2",
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@types/node": "^22.19.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "typescript": "^5.7.0",
-    "@types/node": "^22.19.1"
+    "typescript": "^5.7.0"
   }
 }

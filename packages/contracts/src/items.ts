@@ -10,6 +10,8 @@ export const ITEM_SERIAL_MAX_LENGTH = 25;
 export const itemSerialNumberSchema = z.string().trim().min(1).max(ITEM_SERIAL_MAX_LENGTH);
 
 export const itemTypeSchema = z.enum(["product", "service"]);
+// Item editor presets in basis points. Existing items can carry other rates.
+export const ITEM_GST_RATE_PRESETS_BP = [0, 25, 150, 300, 500, 600, 890, 1200, 1800, 2800] as const;
 // One alternative unit contains this many thousandths of the primary unit.
 export const itemAlternativeUnitSchema = z
   .object({

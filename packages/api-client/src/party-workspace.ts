@@ -3,12 +3,14 @@ import type { createApiClient } from './index.ts'
 
 type Parties = ReturnType<typeof createApiClient>['parties']
 
-// Explicit workspace operations. Financial endpoints use a separate integration.
+// Explicit workspace operations. Financial reports use a separate integration.
 const select = {
   list: (parties: Parties) => parties.list,
   get: (parties: Parties) => parties.get,
+  balance: (parties: Parties) => parties.balance,
   create: (parties: Parties) => parties.create,
   patch: (parties: Parties) => parties.patch,
+  createOpeningEntry: (parties: Parties) => parties.createOpeningEntry,
   archive: (parties: Parties) => parties.archive,
   restore: (parties: Parties) => parties.restore,
   bankDetails: (parties: Parties) => parties.bankDetails,

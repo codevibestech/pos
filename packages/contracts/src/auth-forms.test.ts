@@ -3,8 +3,27 @@ import assert from 'node:assert/strict';
 import { authFormDraftSchema } from './auth-forms.ts';
 import { businessOnboardingSchema, GST_STATES } from './gst-states.ts';
 import { createBusinessSchema } from './auth.ts';
+import { isPhoneInputEdit } from './primitives.ts';
 
 const draft = { method: 'password', register: true, phone: '+919876543210', password: 'unchanged password ', confirmPassword: 'unchanged password ', businessName: 'Shop', code: '', codeRequested: false };
+test('phone edits allow partial digits and a single optional leading plus', () => {
+  for (const input of ['', '+', '9', '+91', '9876543210']) assert.equal(isPhoneInputEdit(input), true);
+  for (const input of ['a', '+91808sdhcjcbashc', '98765abc43210', '91+98', '++91', '91 98']) {
+    assert.equal(isPhoneInputEdit(input), false);
+  }
+  assert.equal(isPhoneInputEdit('+91', false), false);
+});
+test('auth accepts local and international mobile numbers and rejects malformed input', () => {
+  for (const method of ['password', 'otp']) {
+    assert.equal(authFormDraftSchema.parse({ ...draft, method, phone: ' 9876543210 ' }).phone, '+919876543210');
+    assert.equal(authFormDraftSchema.parse({ ...draft, method, phone: '+1234567890' }).phone, '+1234567890');
+    for (const phone of ['+91808sdhcjcbashc', '98765abc43210', '98765432101', '']) {
+      const result = authFormDraftSchema.safeParse({ ...draft, method, phone });
+      assert.equal(result.success, false);
+      if (!result.success) assert.equal(result.error.issues[0]?.path[0], 'phone');
+    }
+  }
+});
 test('signup confirmation uses canonical password rules and preserves whitespace', () => {
   assert.equal(authFormDraftSchema.parse(draft).password, draft.password);
   assert.equal(authFormDraftSchema.safeParse({ ...draft, confirmPassword: draft.password.trim() }).success, false);

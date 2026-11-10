@@ -19,6 +19,14 @@ Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Web authentication integration
 
+Client validation (2026-11-10): shared login validation rejects mixed-character
+input and accepts plain ten-digit Indian numbers or international numbers with
+a country code. Business and party forms reuse shared contact and PAN rules.
+Editable phone fields reject typed or pasted letters and allow a leading plus
+where a country code can be entered. PAN errors identify the field. Form errors appear after a submit attempt and
+update as users edit. Manual browser and native UI acceptance for
+these changes remains open.
+
 Merge resolution (2026-11-06): retained deployed `0008_parties` unchanged and
 sequenced optional business state as `0009_optional_business_state`, with a combined
 snapshot. The SQL only drops NOT NULL and can safely run after the earlier local
@@ -77,6 +85,12 @@ Unchecked items remain open. **Missing** means no complete backend feature exist
 name alone is not a specification for financial behavior.
 
 ## Web Manage Business integration
+
+The shared sidebar uses a scrollable business switcher with the current selection
+marked and a footer action that opens the existing Create Business dialog.
+The dashboard header links to Manage Business. Settings pages use a light
+business header without the gear. Full database-backed browser verification of
+the new switcher remains pending.
 
 User approved implementation on 2026-11-06. Existing business remains selected
 after another is created; the first business is selected when none is selected.
@@ -200,7 +214,7 @@ investigating Manage Users.
 | [ ] | DOC-01 | **Invoice preview, rendering and PDF/export: missing.** Implement the nine built-in layouts and saved colors; apply contact details, custom fields/columns, terms, bank details, QR and signature preferences. | Verified outputs for supported document types, with escaping and pagination. Snapshot seller/payment identity and resolved terms on issued documents so later edits cannot rewrite old invoices. Invoice creation/numbering/accounting remain their own workflows. |
 | [ ] | DOC-02 | **Preference-dependent data/domain support: missing or incomplete.** Supply real party balances, free quantity, alternate-unit conversion, item images, purchase prices and batch/expiry/manufacturing data. Verify timestamp/date/timezone conditions. | Tests of actual invoicing/item/party/stock behavior using @pos/domain where calculations are needed. Stored visibility flags do not create those capabilities. |
 | [ ] | PRINT-01 | **Thermal print settings APIs and renderer: missing, separate module.** Inspect Compact/Advanced/Simple/Classic themes, 2-inch/3-inch widths, page size, thermal mode, logo/document flags and persistence. | Full named control inventory, captured saves/reloads, shared contracts and real sample output. Thermal hardware selection/printing belongs to platform adapters. |
-| [ ] | PRINT-02 | **Barcode print settings APIs and renderer: missing, separate module.** Inspect A4/Label modes, size catalog, columns per row, fields, font sizes, bold and visibility rules. | Verified save/reload, exact label geometry, encoded barcode and sample printing. Observed UI examples are not universal defaults or validated ranges. |
+| [ ] | PRINT-02 | **Barcode Print web preview implemented** at `/app/settings/print-settings`. A4/Label selection, four A4 sheet sizes and three Label roll sizes, visibility, font sizing and bold update an illustrative sample. Inventory opens a multi-item Code 128 print workspace with per-item counts and print-only code overrides. Output uses two 50 × 25 mm labels per 101.6 × 25.4 mm roll page. The browser print dialog also provides Save as PDF. | Persisted settings, applying preview preferences to output, scanner and hardware verification, exact A4 sheet output and browser acceptance remain open. |
 
 ### Saved print/barcode findings — for PRINT-01/02
 
@@ -283,6 +297,19 @@ the original user-supplied HAR ignored/private. No new reference mutations were
 performed during this implementation; no temporary research derivatives retained.
 
 ## Parties — research before API implementation
+
+The live Parties editor now saves dated opening balances on create and can add
+one opening entry to an active existing party before accounting activity.
+Existing entries are read-only. Shared client retries retain the original
+mutation IDs. Live browser verification remains pending.
+
+The Parties list and detail sidebar now read as-of balances from the per-party
+API for the loaded page and refresh them after opening-entry saves. Business-wide
+To Collect and To Pay cards still need an aggregate of current party balances.
+
+Party and item form rows share outlined captions and aligned control heights
+for text fields, category selectors and radio groups. Visual acceptance of the
+alignment on narrow screens remains pending.
 
 ### Verified reference scope —2026-11-04
 
@@ -1229,7 +1256,7 @@ UI inspection 2026-11-09 at /app/settings/account. No account changes submitted.
 
 | ID | Scope | Status and evidence |
 | --- | --- | --- |
-| ACCT-01 | Personal account profile | Backend implemented. GET and PATCH /account/profile cover name, optional contact email and read-only login phone. Account identity comes from the signed token and is shared across businesses. Both operations are in Swagger and the typed client. Migration 0015 is applied on shared Neon. Frontend integration and reference request capture remain open. |
+| ACCT-01 | Personal account profile | Backend and web form implemented. GET and PATCH /account/profile cover name, optional contact email and read-only login phone. Account identity comes from the signed token and is shared across businesses. Both operations are in Swagger and the typed client. Migration 0015 is applied on shared Neon. Desktop integration, live browser verification, and reference request capture remain open. |
 | ACCT-02 | Subscription and referrals | Deferred. Page shows current plan, expiry, Upgrade Plan, referral code and Apply. POS subscription/referral APIs are absent. Payment and entitlement behavior remain unverified. |
 | ACCT-03 | Billing history and receipts | Deferred. Page lists billing date, plan, reference, payment status, amount and Download Receipt. POS account billing history and receipt APIs are absent. Download/auth ownership rules need verification. |
 | ACCT-04 | Support and suggestions | Deferred. Page exposes Chat Support and Share Suggestion. Destination and submission behavior remain unverified. |
@@ -1245,6 +1272,18 @@ account profile writes stay outside business sync feeds. The reference page
 exposed no account deletion action.
 
 ### Item catalogue API implementation
+
+- Web item form now saves catalogue metadata, assigns existing categories,
+  and configures serials or an initial batch on creation. Dated batch opening
+  stock posts through the batch mutation endpoint. If the second write is
+  interrupted, the open editor can retry with the same mutation ID. The
+  searchable category picker supports owner create, rename, and archive.
+  Archiving requires active items to be unassigned first. Editing existing tracked records and resuming a partial batch
+  creation after closing the editor remain open. Browser acceptance is pending.
+- Web Stock Details supports dated opening quantities per active godown for
+  new untracked products. The item is created first and each opening write
+  reuses its mutation ID on retry. Saved opening stock stays read-only in the
+  editor. The image-upload card remains disabled pending upload support.
 
 - INV-01. Added Product/Service, item categories, SKU, description and the
   online-store visibility preference to item persistence and API contracts.
@@ -1282,5 +1321,11 @@ exposed no account deletion action.
   time and up to 100 stored definitions. Reference input limits and write rules
   remain unverified.
 - Migration 0020 was applied on shared Neon on 2026-11-10 after clone testing.
-- Pending: frontend wiring, connect definitions to item values, enforce feature toggles in dependent flows,
+- Web Item Settings now loads and saves the business preferences in the existing
+  modal. Owners can add, rename and archive custom definitions. Browser
+  verification remains pending.
+- The web item editor uses active business definitions for per-item values,
+  opens Item Settings directly to Custom Field, and retains its draft while
+  the user manages definitions or opens Invoice Settings.
+- Pending: enforce feature toggles in dependent flows,
   implement valuation reports, expiry notifications and pricing behavior.

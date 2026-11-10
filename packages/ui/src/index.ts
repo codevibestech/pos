@@ -41,6 +41,7 @@ export { default as PartyDetailsView } from './workspace/parties/PartyDetails.ts
 export { default as AccountSettingsView } from './workspace/settings/AccountSettings.tsx';
 export { default as CompanySettingsView } from './workspace/settings/CompanySettings.tsx';
 export { default as InvoiceSettingsView } from './workspace/settings/invoice/InvoiceSettings.tsx';
+export { PrintSettingsView } from './workspace/settings/PrintSettings.tsx';
 export { default as ManageUsersView } from './workspace/settings/ManageUsers.tsx';
 export { default as TallyExportView } from './workspace/settings/TallyExport.tsx';
 export { default as AuditVoucherView } from './workspace/reports/AuditVoucher.tsx';
@@ -63,5 +64,6 @@ export { partyForm, partyFormInput, partyFormBank } from './workspace/parties/pa
 export type { PartyIntegration } from './workspace/parties/PartyIntegration.ts';
 export type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './workspace/types.ts';
 export { default as InventoryView } from './workspace/inventory/Inventory.tsx';
+export { BarcodePrintingView } from './workspace/inventory/BarcodePrinting.tsx';
 export { LiveInventoryView } from './workspace/inventory/LiveInventory.tsx';
 export type { InventoryIntegration, InventoryRead } from './workspace/inventory/InventoryIntegration.ts';

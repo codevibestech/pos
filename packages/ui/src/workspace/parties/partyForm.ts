@@ -10,6 +10,7 @@ export function partyForm(profile: PartyProfile, category: string, bank: PartyBa
     name: profile.name, type: profile.type === 'customer' ? 'Customer' : 'Supplier', category,
     phone: profile.phone ?? '', email: profile.email ?? '', gstin: profile.gstin ?? '', pan: profile.pan ?? '',
     openingBalance: amount(Math.abs(profile.openingEntry?.amountPaise ?? 0)), openingDirection: (profile.openingEntry?.amountPaise ?? 0) < 0 ? 'pay' : 'collect',
+    openingAsOfDate: profile.openingEntry?.asOfDate ?? '',
     billing: { address: profile.address ?? '', state: profile.stateCode === null ? '' : String(profile.stateCode), city: profile.city ?? '', pincode: profile.pincode ?? '' },
     shipping: profile.shipping.addresses.map(row => ({ id: row.id, name: row.name, address: row.address, state: row.stateCode === null ? '' : String(row.stateCode), city: row.city ?? '', pincode: row.pincode ?? '', isDefault: row.id === profile.shipping.defaultAddressId })),
     creditPeriod: String(profile.creditPeriodDays), creditUnit: 'days', creditLimit: profile.creditLimitPaise === null ? '' : amount(profile.creditLimitPaise),
@@ -18,7 +19,7 @@ export function partyForm(profile: PartyProfile, category: string, bank: PartyBa
   }
 }
 
-export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | null, id: string, mutationId: string) {
+export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | null, id: string, mutationId: string, openingId?: string) {
   if (draft.creditUnit === 'months') throw new Error('Months conversion is pending backend clarification. Choose Days or Weeks.');
   const limit = draft.creditLimit === '' ? null : parseScaledDecimal(draft.creditLimit, 2);
   if (draft.creditLimit !== '' && limit === null) throw new Error('Enter a valid credit limit.');
@@ -28,6 +29,8 @@ export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | nu
   });
   const defaults = draft.shipping.filter(row => row.isDefault);
   if (shipping.length && defaults.length !== 1) throw new Error('Choose one default shipping address.');
+  const openingPaise = openingId ? parseScaledDecimal(draft.openingBalance, 2) : 0;
+  if (openingPaise === null || openingPaise < 0) throw new Error('Enter a valid opening balance.');
   return createPartySchema.parse({
     id, mutationId, name: draft.name, type: draft.type === 'Customer' ? 'customer' : 'supplier', categoryId,
     phone: text(draft.phone), email: text(draft.email), gstin: text(draft.gstin), pan: text(draft.pan),
@@ -35,6 +38,10 @@ export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | nu
     contactName: text(draft.contactName), dateOfBirth: text(draft.dateOfBirth), creditPeriodDays: Number(draft.creditPeriod) * (draft.creditUnit === 'weeks' ? 7 : 1), creditLimitPaise: limit,
     shipping: { addresses: shipping, defaultAddressId: defaults[0]?.id ?? null },
     customValues: Object.entries(draft.customValues).filter(([, value]) => value.trim()).map(([fieldId, value]) => ({ fieldId, value })),
+    ...(openingId && openingPaise ? { openingEntry: {
+      id: openingId, amountPaise: draft.openingDirection === 'pay' ? -openingPaise : openingPaise,
+      asOfDate: draft.openingAsOfDate,
+    } } : {}),
   });
 }
 

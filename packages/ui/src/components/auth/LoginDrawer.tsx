@@ -190,6 +190,7 @@ export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: Lo
               phone={phoneField.phone}
               onPhoneChange={phoneField.setPhone}
               phoneRef={phoneField.ref}
+              phoneError={phoneField.error}
               phoneReadOnly={false}
             />
           )}

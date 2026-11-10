@@ -48,7 +48,16 @@ even when the task does not explicitly request them. Make essential guidance
 visible inline and associate it with the control for assistive technology.
 Tooltips for interactive controls should also be reachable with keyboard focus.
 
+When wiring an existing UI to an API, preserve its controls and actions unless
+the user requests a redesign. Find every surface that uses the changed control,
+including list filters and create/edit dialogs. Verify those surfaces in the
+browser before claiming UI parity and record any checks that could not run.
+
 ## Mandatory input validation
+
+Use the shared outlined caption and field styles for controls in the same form
+row. A persistent caption, such as a radio group title, should float at the
+same border as the other controls instead of adding a separate label row.
 
 Every existing form changed in a task and every new form must validate its inputs.
 Use appropriate required/optional rules, trimmed values, lengths, formats, numeric
@@ -60,8 +69,9 @@ spaces, punctuation or non-English characters.
 Portable rules belong in @pos/contracts, with inferred types. Money parsing and
 calculation belong in @pos/domain. Reuse shared field components and validation
 hooks; avoid per-field copies, large condition chains and duplicate regexes in
-apps. Validate on blur, revalidate visible errors as the user edits, and validate
-the entire draft on submission, including hidden sections. Show clear inline
+apps. Show validation errors only after a submit attempt, then revalidate as
+the user edits. Validate the entire draft on submission, including hidden
+sections. Show clear inline
 errors, mark invalid controls accessibly and focus/reveal the first invalid field.
 Do not save or close after validation or platform-save failures. The backend must
 validate independently when real integration is added.

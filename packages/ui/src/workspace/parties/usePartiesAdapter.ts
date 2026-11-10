@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { uuidv7 } from 'uuidv7'
+import { formatINR } from '@pos/domain'
 import { createPartySave, type PartyWorkspaceApi, type PartyWorkspaceRunner } from '@pos/api-client'
 import { partiesQuerySchema, type PartyProfile, type PartyDefinition, type PartyPreviewDraft, type PartySettingsPreview } from '@pos/contracts'
 import { useAuth } from '../../components/auth/AuthProvider.tsx'
@@ -39,8 +40,32 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
   }) })
   const listing = useQuery({ queryKey: [...prefix, 'list', listQuery], enabled, retry: false, queryFn: () => call(api => api.list(listQuery)) })
   const count = useQuery({ queryKey: [...prefix, 'count'], enabled, retry: false, queryFn: () => call(api => api.list({ perPage: 1 })) })
+  const partyIds = listing.data?.parties.map(party => party.id) ?? []
+  const balances = useQuery({
+    queryKey: [...prefix, 'balances', partyIds], enabled: enabled && partyIds.length > 0, retry: false,
+    queryFn: () => call(async api => {
+      const results: Record<string, number> = {}
+      // The balance endpoint is per party. Keep fan-out limited to this page.
+      for (let start = 0; start < partyIds.length; start += 5) {
+        const batch = await Promise.allSettled(partyIds.slice(start, start + 5).map(id => api.balance(id)))
+        for (const result of batch) {
+          if (result.status === 'fulfilled') results[result.value.partyId] = result.value.balancePaise
+        }
+      }
+      return results
+    }),
+  })
   const categories = metadata.data?.categories ?? []
-  const row = (profile: Pick<PartyProfile,'id'|'name'|'phone'|'type'|'categoryId'|'archivedAt'>): PartyRow => ({ id: profile.id, name: profile.name, phone: profile.phone ?? '', type: profile.type === 'customer' ? 'Customer' : 'Supplier', category: categories.find(item => item.id === profile.categoryId)?.name ?? '', direction: 'settled', displayBalance: '—', archived: !!profile.archivedAt })
+  const row = (profile: Pick<PartyProfile,'id'|'name'|'phone'|'type'|'categoryId'|'archivedAt'>): PartyRow => {
+    const balance = balances.data?.[profile.id]
+    return {
+      id: profile.id, name: profile.name, phone: profile.phone ?? '', type: profile.type === 'customer' ? 'Customer' : 'Supplier',
+      category: categories.find(item => item.id === profile.categoryId)?.name ?? '',
+      direction: balance === undefined || balance === 0 ? 'settled' : balance > 0 ? 'collect' : 'pay',
+      displayBalance: balance === undefined ? '—' : formatINR(Math.abs(balance)).slice(1),
+      archived: !!profile.archivedAt,
+    }
+  }
   const editors = useRef(new Map<string, { profile: PartyProfile; draft: PartyPreviewDraft; scope: string }>())
   const commands = useRef(new Map<string, { json: string; save: ReturnType<typeof createPartySave>; scope: string }>())
   // Commands and bank data never survive account/business changes.
@@ -112,12 +137,12 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
       if (!command) {
         const existing = initial ? editors.current.get(`${initial.id}:${initial.version}`) : undefined
         if (id && (!existing || existing.scope !== scope)) throw new Error('Load this party again before editing.')
-        if (!id && draft.openingBalance !== '0' && draft.openingBalance !== '0.00') throw new Error('Opening balance entry is pending backend clarification.')
         const category = draft.category ? categories.find(item => item.name === draft.category) : null
         if (draft.category && !category) throw new Error('Choose an existing category.')
-        const profile = partyFormInput(draft, category?.id ?? null, id ?? uuidv7(), uuidv7())
+        const canAddOpening = !existing || (!existing.profile.openingEntry && !existing.profile.archivedAt)
+        const profile = partyFormInput(draft, category?.id ?? null, id ?? uuidv7(), uuidv7(), canAddOpening ? uuidv7() : undefined)
         const bank = partyFormBank(draft)
-        command = { json, scope, save: createPartySave({ profile, ...(existing ? { existing: existing.profile } : {}), bank, bankChanged: JSON.stringify(bank) !== JSON.stringify(existing ? partyFormBank(existing.draft) : null), bankMutationId: uuidv7() }) }
+        command = { json, scope, save: createPartySave({ profile, ...(existing ? { existing: existing.profile } : {}), bank, bankChanged: JSON.stringify(bank) !== JSON.stringify(existing ? partyFormBank(existing.draft) : null), bankMutationId: uuidv7(), openingMutationId: uuidv7() }) }
         commands.current.set(operationId, command)
       }
       await call(api => command.save.save({ parties: api }))

@@ -108,6 +108,7 @@ export default function CreateAccountView({ brand: BRAND, auth, onSuccess }: { b
                   phone={phoneField.phone}
                   onPhoneChange={phoneField.setPhone}
                   phoneRef={phoneField.ref}
+                  phoneError={phoneField.error}
                   phoneReadOnly={step === 'otp'}
                   otp={otpStep.otp}
                   onOtpChange={otpStep.setOtp}

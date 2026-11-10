@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPartySchema, partySchema } from '@pos/contracts';
 import { partyForm, partyFormInput } from './partyForm.ts';
+
+test('dated opening balances preserve the direction and omit zero amounts', () => {
+  const draft = partyForm(fixture(), '', null);
+  assert.equal(partyFormInput(draft, null, id, id, id).openingEntry, undefined);
+  draft.openingBalance = '12.34';
+  draft.openingAsOfDate = '2026-11-10';
+  assert.equal(partyFormInput(draft, null, id, id, id).openingEntry?.amountPaise, 1234);
+  draft.openingDirection = 'pay';
+  assert.deepEqual(partyFormInput(draft, null, id, id, id).openingEntry, { id, amountPaise: -1234, asOfDate: '2026-11-10' });
+  assert.equal(partyFormInput(draft, null, id, id).openingEntry, undefined);
+});
 const id='01900000-0000-7000-8000-000000000001';
 function fixture() {
   const {mutationId:_,...values}=createPartySchema.parse({id,mutationId:id,name:'Party',creditLimitPaise:Number.MAX_SAFE_INTEGER,shipping:{addresses:[{id,name:'Shipping',address:'Street',stateCode:29,city:null,pincode:null}],defaultAddressId:id},customValues:[{fieldId:id,value:'Retain archived field'}]});

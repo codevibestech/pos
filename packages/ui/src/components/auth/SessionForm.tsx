@@ -38,7 +38,6 @@ export function SessionForm(props: SessionFormProps) {
     <>
       <form
         className="space-y-4"
-        onBlur={form.validation.onBlur}
         onSubmit={(event) => {
           event.preventDefault();
           void form.submit();
@@ -50,6 +49,7 @@ export function SessionForm(props: SessionFormProps) {
             <input
               id="auth-phone"
               name="phone"
+              type="tel"
               autoFocus
               autoComplete="tel"
               inputMode="tel"
@@ -58,7 +58,7 @@ export function SessionForm(props: SessionFormProps) {
               placeholder="+91 mobile number"
               aria-invalid={!!errors.phone}
               aria-describedby={errors.phone ? "auth-phone-error" : undefined}
-              className="mt-1 w-full rounded-lg border border-border p-3"
+              className="mt-1 w-full rounded-lg border border-border p-3 aria-invalid:border-red-700"
               onChange={(event) => form.setPhone(event.target.value)}
             />
             {errors.phone && (

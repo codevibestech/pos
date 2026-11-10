@@ -10,6 +10,7 @@ interface OtpFieldsProps {
   phoneReadOnly: boolean;
   onPhoneChange?: (value: string) => void;
   phoneRef?: Ref<HTMLInputElement>;
+  phoneError?: string | undefined;
   otp?: string;
   onOtpChange?: (value: string) => void;
   otpRef?: Ref<HTMLInputElement>;
@@ -31,6 +32,7 @@ export function OtpFields({
   phoneReadOnly,
   onPhoneChange = () => {},
   phoneRef,
+  phoneError,
   otp = "",
   onOtpChange = () => {},
   otpRef,
@@ -71,11 +73,15 @@ export function OtpFields({
             placeholder="Mobile Number"
             value={phone}
             readOnly={phoneReadOnly}
+            aria-invalid={!!phoneError}
+            aria-describedby={phoneError ? `${phoneId}-error` : undefined}
             onChange={(event) => onPhoneChange(event.target.value)}
             className={`${authFieldClass} tabular-nums read-only:bg-surface-alt read-only:text-ink-muted`}
           />
         </div>
       </div>
+
+      {phoneError && <p id={`${phoneId}-error`} role="alert" className="text-xs text-red-700">{phoneError}</p>}
 
       {phoneReadOnly && (
         <div>

@@ -1,0 +1,54 @@
+.barcode-job { display: grid; grid-template-columns: minmax(175px, 225px) minmax(0, 1fr); height: calc(var(--workspace-height, 100dvh) - 16px); margin: 8px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-ink-body); font-size: 13px; }
+.barcode-job :is(button, input, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.barcode-job button:disabled { cursor: default; opacity: .45; }
+.barcode-job-queue { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; padding: 12px; border-inline-end: 1px solid var(--color-border); }
+.barcode-job-queue-heading { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--color-ink-muted); }
+.barcode-job-queue-heading h2 { color: var(--color-ink); font-weight: 600; }
+.barcode-job-queue ul { min-height: 0; overflow: auto; }
+.barcode-job-queue li { display: flex; align-items: center; gap: 4px; margin-bottom: 7px; }
+.barcode-job-queue li > button:first-child { min-width: 0; flex: 1; display: grid; gap: 3px; padding: 9px; border: 1px solid var(--color-border); border-radius: 7px; text-align: left; cursor: pointer; }
+.barcode-job-queue li > button[aria-pressed=true] { background: var(--color-primary-tint); border-color: var(--color-primary); }
+.barcode-job-queue li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.barcode-job-queue li span { display: flex; justify-content: space-between; gap: 4px; overflow-wrap: anywhere; font-size: 11px; color: var(--color-ink-muted); }
+.barcode-job-queue li > button:last-child { padding: 5px; color: var(--color-danger); cursor: pointer; }
+.barcode-job-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.barcode-job-header, .barcode-job-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; padding: 10px 14px; }
+.barcode-job-header { border-bottom: 1px solid var(--color-border); }
+.barcode-job-header h1 { color: var(--color-ink); font-size: 17px; font-weight: 650; }
+.barcode-job-header > div, .barcode-job-header :is(button, a) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.barcode-job-header :is(button, a) { min-height: 32px; padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.barcode-job-header .barcode-job-print { border-color: var(--color-primary); background: var(--color-primary); color: white; }
+.barcode-job-print .pos-pending-label { display: inline-flex; align-items: center; gap: 6px; }
+.barcode-job-scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px 14px; }
+.barcode-job-editor { display: grid; gap: 12px; width: min(100%, 430px); margin: clamp(0px, 5vh, 48px) auto 0; }
+.barcode-job-preview { display: grid; align-items: center; aspect-ratio: 2; padding: 14px; border: 1px solid var(--color-border); border-radius: 7px; box-shadow: 0 2px 12px #0001; }
+.barcode-job-preview .inventory-barcode-label { padding: 0; font-size: clamp(13px, 2vw, 20px); line-height: 1.2; }
+.barcode-job-preview .inventory-barcode-label strong { font-size: inherit; }
+.barcode-job-preview .inventory-barcode-label svg { width: 82%; height: 42px; }
+.barcode-job-paper { display: flex; align-items: center; gap: 6px; padding: 9px 10px; border-radius: 6px; background: var(--color-surface-sunken); font-size: 12px; }
+.barcode-job-paper svg { flex-shrink: 0; }
+.barcode-job-fields { display: grid; gap: 12px; padding: 10px; border: 1px solid var(--color-border); border-radius: 5px; }
+.barcode-job-count { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.barcode-job-count > div { display: flex; align-items: center; gap: 8px; }
+.barcode-job-count output { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+.barcode-job-count button, .barcode-job-code button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 4px 7px; color: var(--color-primary-deep); cursor: pointer; }
+.barcode-job-count button { border: 1px solid var(--color-border); border-radius: 4px; }
+.barcode-job-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.barcode-job-code > div, .barcode-job-code > :is(p, small) { grid-column: 1 / -1; }
+.barcode-job-code > div { display: flex; min-height: 36px; border: 1px solid var(--color-border); border-radius: 4px; }
+.barcode-job-code input { min-width: 0; flex: 1; padding: 5px 8px; }
+.barcode-job-code small, .barcode-job-footer, .barcode-job-empty { color: var(--color-ink-muted); }
+.barcode-job-code p { color: var(--color-danger); }
+.barcode-job-footer { border-top: 1px solid var(--color-border); font-size: 11px; }
+@media (min-width: 1024px) { .barcode-job { margin-inline-start: -16px; } }
+@media (max-width: 700px) {
+  .barcode-job { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .barcode-job-queue { border-inline-end: 0; border-bottom: 1px solid var(--color-border); padding: 8px 10px; }
+  .barcode-job-queue ul { display: flex; gap: 6px; overflow-x: auto; }
+  .barcode-job-queue li { flex: 0 0 135px; margin-bottom: 0; }
+}
+
+.barcode-item-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; }
+.barcode-item-option > span:nth-child(2n) { text-align: end; white-space: nowrap; }
+.barcode-item-option > span:nth-child(n+3) { color: var(--color-ink-muted); font-size: 10px; }
+.barcode-item-option small { margin-inline-start: 4px; padding: 1px 4px; border-radius: 3px; background: var(--color-primary-tint); color: var(--color-primary-deep); }
