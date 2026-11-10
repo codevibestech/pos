@@ -26,6 +26,8 @@
 .parties-search { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .parties-search input { min-width: 0; width: 190px; height: 40px; border: 1px solid var(--color-border-strong); border-radius: 4px; padding: 8px 10px; }
 .parties-filters select { width: 230px; text-align: left; color: var(--color-ink-muted); }
+.parties-category-filter { width: 230px; }
+.parties-category-filter .party-category-anchor input { min-height: 40px; height: 40px; padding-inline: 12px 36px; }
 .parties-filter-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 .parties-bulk { color: var(--color-ink-muted); }
 .parties-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 24px; background: var(--color-primary); color: white; border: 1px solid var(--color-primary); border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -63,7 +65,7 @@
 .parties-no-results p { margin: 7px 0 14px; }
 .parties-no-results button { color: var(--color-primary-deep); text-decoration: underline; }
 .parties-page :is(button, input, select, .parties-table-scroll):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-@media (max-width: 1200px) { .parties-header-actions { gap: 8px; } .parties-filters { gap: 10px; } .parties-filters select { width: 190px; } .parties-filter-actions { gap: 10px; } }
+@media (max-width: 1200px) { .parties-header-actions { gap: 8px; } .parties-filters { gap: 10px; } .parties-filters select, .parties-category-filter { width: 190px; } .parties-filter-actions { gap: 10px; } }
 @media (max-width: 1023px) { .parties-page, .workspace-list-panel { margin: 0 8px; } }
 @media (max-width: 700px) {
  .parties-top { padding: 12px 12px 0; }
@@ -78,7 +80,7 @@
  .parties-filters { gap: 10px; padding-top: 14px; }
  .parties-search { max-width: 100%; }
  .parties-search input { width: 100%; }
- .parties-filters select { width: auto; flex: 1; min-width: 130px; }
+ .parties-filters select, .parties-category-filter { width: auto; flex: 1; min-width: 130px; }
  .parties-filter-actions { width: 100%; justify-content: space-between; }
  .parties-table-scroll { margin-inline: 12px; }
  .parties-empty { padding-top: 32px; }

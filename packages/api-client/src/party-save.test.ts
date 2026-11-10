@@ -24,3 +24,30 @@ test('bank retry preserves the committed party and exact bank command', async ()
   await command.save(client); await command.save(client);
   assert.equal(calls.length,3); assert.equal(calls[0]?.path,'/parties'); assert.deepEqual(calls[1],calls[2]);
 });
+
+test('an existing party opening retry replays the command before saving the profile', async () => {
+  const openingEntry = { id: mutationId, amountPaise: -1234, asOfDate: '2026-11-10' };
+  const opened = { ...saved, version: 2, openingEntry: {
+    ...openingEntry, partyId: id, businessId: id, createdByUserId: id, createdAt: saved.createdAt,
+  } };
+  const calls: { path: string; body: { baseVersion: number } }[] = [];
+  const client = createApiClient({
+    baseUrl: 'https://test.local',
+    tokens: { getAccessToken: async () => 'test', getRefreshToken: async () => null, saveTokens: async () => {}, clearTokens: async () => {} },
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      calls.push({ path, body: JSON.parse(String(init?.body)) });
+      if (calls.length === 1) throw new Error('response lost');
+      return Response.json({ party: opened });
+    },
+  });
+  const command = createPartySave({
+    profile: { ...profile, openingEntry }, existing: saved,
+    openingMutationId: mutationId, bankChanged: false, bank: null, bankMutationId: mutationId,
+  });
+  await assert.rejects(command.save(client));
+  await command.save(client);
+  assert.equal(calls[0]?.path, `/parties/${id}/opening-entry`);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[2]?.body.baseVersion, 2);
+});

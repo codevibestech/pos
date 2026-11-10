@@ -1,5 +1,6 @@
-import { CompanySettingsView } from '@pos/ui'
+import { ConnectedCompanySettings } from '@pos/ui/business-settings'
+import { desktopAuth } from '../../platform/auth'
 
 export default function CompanySettings() {
-  return <CompanySettingsView />
+  return <ConnectedCompanySettings source={desktopAuth} />
 }

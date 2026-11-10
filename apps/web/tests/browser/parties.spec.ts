@@ -11,7 +11,8 @@ test('parties create, edit and direct profile reload use real data without mock 
   await page.getByRole('button', { name: 'Create Party', exact: true }).click();
   const dialog = page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Create New Party',exact:true})});
   await dialog.locator('input[name="name"]').fill('Synthetic customer');
-  await expect(dialog.getByRole('textbox', { name: 'Opening Balance', exact: true })).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Opening Balance', exact: true }).fill('125.50');
+  await dialog.getByLabel('As of Date', { exact: false }).fill('2024-02-29');
   await dialog.getByLabel('Email', { exact: true }).fill('party@example.test');
   await dialog.getByRole('button', { name: 'Credit Settings', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Credit Limit', exact: true })).toHaveValue('');
@@ -19,10 +20,12 @@ test('parties create, edit and direct profile reload use real data without mock 
   await dialog.getByRole('combobox', { name: 'Credit period unit' }).selectOption('weeks');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Synthetic customer/ })).toContainText('125.50');
   const response = await request.get(api + '/parties', { headers }); expect(response.status()).toBe(200);
   const rows = (await response.json()).parties; expect(rows).toHaveLength(1);
   const profile = (await (await request.get(api + '/parties/' + rows[0].id, { headers })).json()).party;
-  expect(profile.creditPeriodDays).toBe(14); expect(profile.creditLimitPaise).toBeNull(); expect(profile.openingEntry).toBeNull();
+  expect(profile.creditPeriodDays).toBe(14); expect(profile.creditLimitPaise).toBeNull();
+  expect(profile.openingEntry).toMatchObject({ amountPaise: 12550, asOfDate: '2024-02-29' });
   await page.goto(path + '/' + profile.id);
   await expect(page.getByRole('heading', { name: 'Synthetic customer', exact: true })).toBeVisible();
   await expect(page.getByText('party@example.test', { exact: true })).toBeVisible();
@@ -97,6 +100,14 @@ test('party categories, custom definitions and stable shipping defaults survive 
   const rows=(await (await request.get(api+'/parties',{headers})).json()).parties;const id=rows[0].id;
   let profile=(await (await request.get(api+'/parties/'+id,{headers})).json()).party;
   expect(profile.categoryId).not.toBeNull();expect(profile.customValues[0].value).toBe('Stable custom value');
+  const categoryFilter = page.getByRole('combobox', { name: 'Filter parties by category' });
+  await categoryFilter.fill('Whole');
+  const categoryMenu = page.getByRole('dialog', { name: 'Party categories', exact: true });
+  await expect(categoryMenu.getByRole('button', { name: 'Create Category', exact: true })).toBeVisible();
+  await expect(categoryMenu.getByRole('button', { name: 'Edit category Wholesale', exact: true })).toBeVisible();
+  await categoryMenu.getByRole('button', { name: 'Wholesale', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('categoryId=' + profile.categoryId));
+  await expect(categoryFilter).toHaveValue('Wholesale');
   const first=crypto.randomUUID(),second=crypto.randomUUID();
   const update=await request.patch(api+'/parties/'+id,{headers,data:{mutationId:crypto.randomUUID(),baseVersion:profile.version,changes:{shipping:{addresses:[{id:first,name:'First',address:'One',stateCode:29,city:null,pincode:null},{id:second,name:'Second',address:'Two',stateCode:27,city:null,pincode:null}],defaultAddressId:first}}}});expect(update.status()).toBe(200);
   await page.goto(path+'/'+id);await page.getByRole('button',{name:'Manage Shipping Addresses',exact:true}).click();

@@ -163,3 +163,12 @@ Both entries were preserved, and the migration left the existing
 `registration_challenges` table intact on the clone. The shared check passed with
 TLS, restricted `pos_app`, 18 FORCE-RLS tables, a rolled-back pooled read/write
 transaction, and zero rows without a tenant context.
+
+On 2026-11-09, migrations `0015_account_profile` through
+`0019_batch_stock_movements` were tested twice with the normal runner on a
+temporary Neon clone, then applied to shared Neon. Each SQL checksum and
+journal timestamp matched exactly once. Existing journal entries were
+preserved and the clone was removed. The shared check passed with verified
+TLS, 23 FORCE-RLS tables, a rolled-back pooled transaction, and zero rows
+without tenant context. API health and OpenAPI returned HTTP 200. All 119
+API integration tests and 22 fresh workspace tasks passed.

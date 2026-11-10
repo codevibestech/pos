@@ -41,6 +41,7 @@ export { default as PartyDetailsView } from './workspace/parties/PartyDetails.ts
 export { default as AccountSettingsView } from './workspace/settings/AccountSettings.tsx';
 export { default as CompanySettingsView } from './workspace/settings/CompanySettings.tsx';
 export { default as InvoiceSettingsView } from './workspace/settings/invoice/InvoiceSettings.tsx';
+export { PrintSettingsView } from './workspace/settings/PrintSettings.tsx';
 export { default as ManageUsersView } from './workspace/settings/ManageUsers.tsx';
 export { default as TallyExportView } from './workspace/settings/TallyExport.tsx';
 export { default as AuditVoucherView } from './workspace/reports/AuditVoucher.tsx';

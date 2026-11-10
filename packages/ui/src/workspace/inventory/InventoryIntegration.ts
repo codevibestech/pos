@@ -1,9 +1,11 @@
-import type { AdjustStockRequest, CreateGodownRequest, CreateItemRequest, Godown, OpeningStockRequest, PatchGodownRequest, TransferStockRequest, UpdateItemInput, inventoryListResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
+import type { AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
 
 export type InventoryCatalog = ReturnType<typeof inventoryListResponseSchema.parse>
 export type InventoryItem = InventoryCatalog['items'][number]
 export type InventoryBalance = ReturnType<typeof stockBalanceResponseSchema.parse>
 export type InventoryHistory = ReturnType<typeof stockHistoryResponseSchema.parse>
+export type InventoryCategory = ReturnType<typeof itemCategorySchema.parse>
+type ItemSettingsSnapshot = ReturnType<typeof itemSettingsResponseSchema.parse>['itemSettings']
 
 export type InventoryRead<T> = { data: T | undefined; pending: boolean; refreshing: boolean; error: boolean; retry: () => void }
 
@@ -13,13 +15,22 @@ export interface InventoryIntegration {
   godowns: InventoryRead<Godown[]>
   balances: InventoryRead<InventoryBalance>
   history: InventoryRead<InventoryHistory>
+  readItemActivity?: (id: string) => Promise<boolean>
   itemId: string | undefined
   selectItem: (id: string | undefined) => void
   selectBalanceItem?: (id: string | undefined) => void
   offset: number
   setOffset: (offset: number) => void
-  createItem: (input: CreateItemRequest) => Promise<void>
-  updateItem: (id: string, input: UpdateItemInput) => Promise<void>
+  categories?: InventoryRead<InventoryCategory[]>
+  itemSettings?: {
+    scope: string
+    load: () => Promise<ItemSettingsSnapshot>
+    save: (input: PatchItemSettingsInput) => Promise<ItemSettingsSnapshot>
+  }
+  createCategory?: (input: CreateItemCategoryInput) => Promise<InventoryCategory>
+  updateCategory?: (id: string, input: UpdateItemCategoryInput) => Promise<InventoryCategory>
+  createItem: (input: CreateItemRequest, batch?: Extract<ItemBatchMutation, { action: 'save' }>) => Promise<void>
+  updateItem: (id: string, input: UpdateItemRequest) => Promise<void>
   removeItem: (id: string) => Promise<void>
   createGodown: (input: CreateGodownRequest) => Promise<void>
   patchGodown: (id: string, input: PatchGodownRequest) => Promise<void>

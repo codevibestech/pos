@@ -1,9 +1,36 @@
 import { createApiClient, ApiError } from './index.ts';
 import { businessCreationDraftSchema, businessCreationChanges, businessCreationCheckpointSchema, type BusinessCreationDraft, type BusinessCreationCheckpoint, type SessionResponse, type DeviceInput } from '@pos/contracts';
+import { SessionStorageError, type SessionStore } from './session-persistence.ts';
+
+export class BusinessCreationError extends Error {}
+
 export interface BusinessCreationStore {
   read(): BusinessCreationCheckpoint | null;
   write(value: BusinessCreationCheckpoint | null): void;
 }
+
+export function createBusinessCreationPersistence(
+  storage: () => SessionStore, key: string,
+): BusinessCreationStore {
+  return {
+    read() {
+      let raw: string | null;
+      try { raw = storage().getItem(key); } catch { throw new SessionStorageError(); }
+      if (raw === null) return null;
+      try { return businessCreationCheckpointSchema.parse(JSON.parse(raw)); }
+      catch {
+        throw new BusinessCreationError('Saved business creation recovery data is invalid. Check the existing business before starting another creation.');
+      }
+    },
+    write(value) {
+      try {
+        if (value === null) storage().removeItem(key);
+        else storage().setItem(key, JSON.stringify(value));
+      } catch { throw new SessionStorageError(); }
+    },
+  };
+}
+
 /** Runs inside the consumer's session lock. Temporary tenant tokens never enter the UI. */
 export async function completeBusinessCreation(input: BusinessCreationDraft, options: {
   baseUrl: string;
@@ -56,11 +83,11 @@ export async function completeBusinessCreation(input: BusinessCreationDraft, opt
     const stored = options.checkpoint.read();
     const previous = stored ? businessCreationCheckpointSchema.parse(stored) : null;
     if (previous && previous.userId !== actor.userId)
-      throw new Error('A creation draft belongs to another account. Sign in with that account to recover it.');
+      throw new BusinessCreationError('A creation draft belongs to another account. Sign in with that account to recover it.');
     if (previous && JSON.stringify(previous.input) !== JSON.stringify(draft))
-      throw new Error('Finish the pending business creation before starting or editing another draft.');
+      throw new BusinessCreationError('Finish the pending business creation before starting or editing another draft.');
     if (previous?.originalBusinessId && previous.originalBusinessId !== initial.businessId)
-      throw new Error('Select the original business before retrying this creation draft.');
+      throw new BusinessCreationError('Select the original business before retrying this creation draft.');
     checkpoint = previous ?? { userId: actor.userId, originalBusinessId: initial.businessId, input: draft, created: false, complete: false };
     options.checkpoint.write(checkpoint);
     if (!checkpoint.created) {
@@ -97,7 +124,7 @@ export async function completeBusinessCreation(input: BusinessCreationDraft, opt
     if (!checkpoint.complete) {
       await select(draft.id);
       const { business } = await client.businesses.current();
-      if (business.id !== draft.id) throw new Error('Business context changed. No details were saved.');
+      if (business.id !== draft.id) throw new BusinessCreationError('Business context changed. No details were saved.');
       const patch = checkpoint.patch ?? { mutationId: draft.mutationId, baseVersion: business.version, changes: businessCreationChanges(draft) };
       checkpoint = { ...checkpoint, patch };
       options.checkpoint.write(checkpoint);
@@ -108,7 +135,7 @@ export async function completeBusinessCreation(input: BusinessCreationDraft, opt
         const fresh = (await client.businesses.current()).business;
         const wanted = businessCreationChanges(draft);
         const matches = fresh.id === draft.id && JSON.stringify(fresh.businessTypes) === JSON.stringify(wanted.businessTypes) && fresh.industryType === wanted.industryType && fresh.registrationType === wanted.registrationType;
-        if (!matches) throw new Error('Business was created, but its classification changed on the server. Review the created business profile before retrying this retained draft.');
+        if (!matches) throw new BusinessCreationError('Business was created, but its classification changed on the server. Review the created business profile before retrying this retained draft.');
         // A verified matching end state needs no overwrite or second create.
       }
       checkpoint = { ...checkpoint, complete: true };
@@ -135,7 +162,7 @@ export async function completeBusinessCreation(input: BusinessCreationDraft, opt
     }
     if (!working || ambiguous) {
       options.write(null);
-      throw new Error('Business creation was interrupted. Sign in again and retry the retained draft; do not create another business.');
+      throw new ApiError(401, 'business_creation_interrupted', 'Business creation was interrupted. Sign in again and retry the retained draft.');
     }
     options.write(working);
     if (rotated)

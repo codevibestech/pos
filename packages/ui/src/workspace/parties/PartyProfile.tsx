@@ -23,7 +23,8 @@ export function PartyProfile({ party, onEdit }: { party: PartyRow; onEdit: (sect
     <div>
       <Card title="General Details" icon={<FileText size={16} />}><Details items={[
         ['Party Name', party.name], ['Party Type', party.type], ['Mobile Number', party.phone], ['Party Category', party.category], ['Email', draft?.email],
-        ['Opening Balance', <>{money(draft?.openingBalance)}{draft && draft.openingBalance !== '0' ? ` · ${draft.openingDirection === 'collect' ? 'To Collect' : 'To Pay'}` : ''}</>],
+        ['Opening Balance', <>{money(draft?.openingBalance)}{draft && (parseScaledDecimal(draft.openingBalance, 2) ?? 0) > 0 ? ` · ${draft.openingDirection === 'collect' ? 'To Collect' : 'To Pay'}` : ''}</>],
+        ...(draft?.openingAsOfDate ? [['Opening Balance As of Date', draft.openingAsOfDate] as const] : []),
       ]} /></Card>
       <Card title="Credit Details" icon={<CreditCard size={16} />}><Details items={[
         ['Credit Period', draft ? `${draft.creditPeriod} ${draft.creditUnit === 'days' ? 'Days' : draft.creditUnit === 'weeks' ? 'Weeks' : 'Months'}` : '—'], ['Credit Limit', live && draft?.creditLimit === '' ? 'Not set' : money(draft?.creditLimit)],

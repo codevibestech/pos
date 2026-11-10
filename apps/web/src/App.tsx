@@ -13,6 +13,7 @@ const PartyDetails = lazy(() => import('./pages/PartyDetails'))
 const Landing = lazy(() => import('./pages/Landing'))
 const CompanySettings = lazy(() => import('./pages/settings/CompanySettings'))
 const AccountSettings = lazy(() => import('./pages/settings/AccountSettings'))
+const PrintSettings = lazy(() => import('./pages/settings/PrintSettings'))
 const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'))
 const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
 const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
@@ -55,6 +56,7 @@ function App() {
           <Route path="parties" element={<LegacyPartiesRedirect />} />
           <Route path="parties/new" element={<LegacyPartiesRedirect />} />
           <Route path="settings/account" element={<AccountSettings />} />
+          <Route path="settings/print-settings" element={<PrintSettings />} />
           <Route path="settings/invoice" element={<InvoiceSettingsPage />} />
           <Route path="settings/invoice/customise" element={<WebInvoiceCustomizePage />} />
           <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace />} />

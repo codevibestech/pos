@@ -1,13 +1,15 @@
-import { restrictPreviewWorkspace, usePreviewWorkspace, toast } from '@pos/ui'
+import { restrictPreviewWorkspace, usePreviewWorkspace } from '@pos/ui'
 import { useAuth } from './AuthProvider'
 import { creationStore, sessionController } from './session'
 import type { BusinessCreationDraft } from '@pos/contracts'
-import { usePartiesAdapter } from './partiesAdapter'
+import { usePartiesAdapter } from '@pos/ui/parties'
+import { PARTIES_PATH } from '../config'
+import { runWebPartyWorkspace } from './partiesAdapter'
 
 export function useWorkspaceAdapter() {
   const auth=useAuth()
   const preview=usePreviewWorkspace(null,{emptyParties:true})
-  const parties=usePartiesAdapter()
+  const parties=usePartiesAdapter(PARTIES_PATH, runWebPartyWorkspace)
   let pending:ReturnType<typeof creationStore.read>=null
   let reason:string|undefined
   try { pending=creationStore.read();if(pending&&pending.userId!==auth.context?.userId)reason='A pending business draft belongs to another account. Sign in with that account to recover it.' }
@@ -19,7 +21,6 @@ export function useWorkspaceAdapter() {
     getBusinessCreationDraft:()=>{const draft=creationStore.read();return draft&&draft.userId===auth.context?.userId?draft.input:undefined},
     createBusiness:async(input:BusinessCreationDraft)=>{
       await sessionController.completeBusinessCreation(input)
-      toast.success('Business created and details saved.')
     },
   }
 }

@@ -117,8 +117,8 @@ limit. Re-running the migration runner succeeded.
 
 Web's existing `/app/home/parties` screens now use the shared typed client through
 the coordinated session controller. Reads/writes are bound to the actor and
-selected business under the same cross-tab refresh lock. Desktop keeps its
-preview adapter; no backend routes, services or migrations changed in this pass.
+selected business under the same cross-tab refresh lock. This web delivery used
+the existing backend routes, services and migrations.
 
 - List search, category/type filters, name sorting, pagination, filtered counts
   and include-archived are server-backed. Search is debounced. Profile routes
@@ -171,3 +171,16 @@ financial posting, history, balance and running-statement APIs, including origin
 opening entries. The web Parties screens still need adapters for these financial APIs. Outstanding
 and ageing cover posted invoices. Import, provider lookups and messaging
 remain in [the shared backlog](settings-backlog.md).
+
+## Desktop integration (2026-11-10)
+
+Desktop uses the same Parties list, detail views and adapter as web. Its
+`/app/parties/:partyId` route opens a profile independently of the active list
+page. The shared adapter covers party and definition management, profile and
+shipping edits, and owner-only bank details and mutations.
+
+Electron's main process accepts an explicit set of Parties operations over the
+existing bridge. Each operation checks the actor and selected business under the
+session lock. Profile and bank retries reuse the shared in-memory save command.
+Desktop manual acceptance is pending. Financial balances, ledgers, opening entry
+input and the deferred web features above remain separate.

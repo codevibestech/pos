@@ -55,7 +55,7 @@ export function CategorySelect({ categories, label, hideLabel, itemCategories, c
   counts?: ReadonlyMap<string, number>
   value: string
   onChange: (value: string) => void
-  onEditCategory: (initial: string | null) => void
+  onEditCategory?: ((initial: string | null) => void) | undefined
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -73,9 +73,9 @@ export function CategorySelect({ categories, label, hideLabel, itemCategories, c
     }} /><button type="button" disabled={disabled} aria-label={itemCategories ? 'Show item categories' : 'Show party categories'} aria-expanded={open} onClick={() => { setQuery(''); setOpen(!open) }}><ChevronDown size={16} /></button></div>
     {open && <div ref={menuRef} id={`${id}-options`} popover="manual" role="dialog" aria-label={itemCategories ? 'Item categories' : 'Party categories'} className="party-category-options" style={{ position: 'fixed', margin: 0, overflowY: 'auto', ...position }}>
       {value && <div className="party-category-row"><button type="button" onClick={() => choose('')}>{hideLabel ? 'All categories' : 'No category'}</button></div>}
-      {filtered.map((name) => <div className="party-category-row" key={name}><button type="button" aria-pressed={value === name} onClick={() => choose(name)}>{name}{counts && ` (${counts.get(name) ?? 0})`}</button><button type="button" aria-label={`Edit category ${name}`} onClick={() => { close(); onEditCategory(name) }}><Pencil size={18} /></button></div>)}
+      {filtered.map((name) => <div className="party-category-row" key={name}><button type="button" aria-pressed={value === name} onClick={() => choose(name)}>{name}{counts && ` (${counts.get(name) ?? 0})`}</button>{onEditCategory && <button type="button" aria-label={`Edit category ${name}`} onClick={() => { close(); onEditCategory(name) }}><Pencil size={18} /></button>}</div>)}
       {!filtered.length && <p>No categories found.</p>}
-      <button type="button" className="party-add-shipping" onClick={() => { close(); onEditCategory(null) }}><Plus size={16} />{itemCategories ? 'Add Category' : 'Create Category'}</button>
+      {onEditCategory && <button type="button" className="party-add-shipping" onClick={() => { close(); onEditCategory(null) }}><Plus size={16} />{itemCategories ? 'Add Category' : 'Create Category'}</button>}
     </div>}
   </div></>
 }

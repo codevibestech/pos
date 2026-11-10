@@ -1,49 +1,154 @@
-import { useState } from 'react'
-import { Package, Server } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Package, Server, Trash2 } from 'lucide-react'
+import { uuidv7 } from 'uuidv7'
+import {
+  defaultItemSettingsValues, ITEM_BUILT_IN_FIELDS, ITEM_EXPIRY_ALERT_PRESETS,
+  ITEM_STOCK_VALUATION_METHODS, itemSettingsValuesSchema, mergeItemSettings,
+  type ItemSettingsValues, type PatchItemSettingsInput,
+} from '@pos/contracts'
+import { AsyncError, ContentSkeleton, PendingButton } from '../../components/AsyncState.tsx'
 import { Modal } from '../../components/Modal.tsx'
+import { useUIAction } from '../../hooks/useUIAction.ts'
+import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
+import type { InventoryIntegration } from './InventoryIntegration.ts'
 import '../parties/party-dialog.css'
 
 const basicOptions = [
-  ['Enable Item Batching & Expiry', 'Track manufacturing and expiry dates for each batch', true],
-  ['Alert Before Expiry', 'Show an alert before a batch expires', true],
-  ['Enable Serial Number/IMEI', 'Track items by serial number or IMEI', true],
-  ['MRP', '', false],
-  ['Wholesale Price', '', false],
-  ['Party Wise Item Price', 'Set custom selling prices for individual parties', false],
+  ['batchingEnabled', 'Enable Item Batching & Expiry', 'Track manufacturing and expiry dates for each batch'],
+  ['expiryAlertEnabled', 'Alert Before Expiry', 'Show an alert before a batch expires'],
+  ['serialTrackingEnabled', 'Enable Serial Number/IMEI', 'Track items by serial number or IMEI'],
+  ['mrpEnabled', 'MRP', ''],
+  ['wholesalePriceEnabled', 'Wholesale Price', ''],
+  ['partyWisePriceEnabled', 'Party Wise Item Price', 'Set custom selling prices for individual parties'],
 ] as const
+const valuationLabels: Record<ItemSettingsValues['stockValuationMethod'], string> = {
+  'purchase-with-tax': 'Purchase Price With Tax',
+  'purchase-without-tax': 'Purchase Price Without Tax',
+  'sales-with-tax': 'Sales Price With Tax',
+  'sales-without-tax': 'Sales Price Without Tax',
+}
 
-export function ItemSettingsPreview({ onClose }: { onClose: () => void }) {
+export function ItemSettingsPreview({ inventory, onClose }: { inventory?: InventoryIntegration | undefined; onClose: () => void }) {
+  const settings = inventory?.itemSettings
+  const query = useQuery({
+    queryKey: ['item-settings', settings?.scope],
+    enabled: Boolean(settings),
+    queryFn: () => settings!.load(),
+    retry: false,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  if (!settings) return <ItemSettingsForm initial={defaultItemSettingsValues()} version={0} onClose={onClose} />
+  if (!query.isFetchedAfterMount || !query.data || query.isError) {
+    return <Modal title="Item Settings" className="party-create-dialog party-settings-dialog" onClose={onClose}>
+      {query.isError || query.isPaused
+        ? <AsyncError title="Could not load item settings." onRetry={() => { void query.refetch() }} />
+        : <ContentSkeleton label="Loading item settings" />}
+    </Modal>
+  }
+  return <ItemSettingsForm initial={query.data.values} version={query.data.version} live
+    save={inventory?.canWrite ? settings.save : undefined} onClose={onClose} />
+}
+
+function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, live = false, save, onClose }: {
+  initial: ItemSettingsValues
+  version: number
+  live?: boolean
+  save?: NonNullable<InventoryIntegration['itemSettings']>['save'] | undefined
+  onClose: () => void
+}) {
+  const [{ initial, version }] = useState(() => ({ initial: loadedValues, version: loadedVersion }))
   const [section, setSection] = useState('basic')
+  const [draft, setDraft] = useState(initial)
+  const [expiryDays, setExpiryDays] = useState(String(initial.expiryAlertDays))
+  const [failure, setFailure] = useState('')
+  const action = useUIAction()
+  const expiryOptions = useId()
+  const intent = useMemo(() => ({ mutationId: uuidv7() }), [draft, expiryDays])
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || expiryDays !== String(initial.expiryAlertDays)
+  const change = <K extends keyof ItemSettingsValues>(key: K, value: ItemSettingsValues[K]) =>
+    setDraft(current => ({ ...current, [key]: value }))
+  const saveDraft = async () => {
+    if (!save || !dirty) return !dirty
+    const parsed = itemSettingsValuesSchema.safeParse({ ...draft, expiryAlertDays: Number(expiryDays) })
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      setSection(issue?.path[0] === 'customFields' ? 'custom' : 'basic')
+      setFailure(issue?.path[0] === 'expiryAlertDays' ? 'Enter a whole number from 1 to 365 for expiry notice.'
+        : issue?.path[0] === 'serialFieldLabel' ? 'Enter a serial field label of up to 120 characters.'
+        : 'Enter a name for every custom field.')
+      return false
+    }
+    if (!mergeItemSettings(initial, parsed.data)) {
+      setSection('custom')
+      setFailure('Custom field names must be unique and different from the built-in fields.')
+      return false
+    }
+    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([key, value]) =>
+      JSON.stringify(value) !== JSON.stringify(initial[key as keyof ItemSettingsValues]))) as PatchItemSettingsInput['changes']
+    if (!Object.keys(changes).length) return true
+    return action.run(async () => {
+      setFailure('')
+      try { await save({ ...intent, baseVersion: version, changes }); return true }
+      catch (error) {
+        setFailure(error instanceof Error ? error.message : 'Could not save item settings.')
+        return false
+      }
+    }, intent)
+  }
+  const guard = useUnsavedClose({ dirty, onClose, onSave: saveDraft, savingDisabled: action.pending })
+  const close = () => { if (!action.pending) guard.requestClose() }
 
-  return <Modal title="Item Settings" className="party-create-dialog party-settings-dialog" onClose={onClose}>
-    <div className="party-create-form">
+  return <><Modal title="Item Settings" className="party-create-dialog party-settings-dialog" onClose={close}>
+    <form className="party-create-form" noValidate inert={action.pending} onSubmit={event => {
+      event.preventDefault()
+      void saveDraft().then(saved => { if (saved) onClose() })
+    }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Item settings sections">
           <button type="button" aria-current={section === 'basic' ? 'step' : undefined} onClick={() => setSection('basic')}><Package size={20} />Basic Details</button>
           <button type="button" aria-current={section === 'custom' ? 'step' : undefined} onClick={() => setSection('custom')}><Server size={20} />Custom Field</button>
         </nav>
-        <div className="party-section-content"><div className="party-form-card inventory-settings-fields">
-          <p className="text-ink-muted">Preview</p>
+        <div className="party-section-content"><fieldset disabled={!save} className="party-form-card inventory-settings-fields">
+          {!live && <p className="text-ink-muted">Preview</p>}
+          {live && !save && <p className="text-ink-muted">Only the business owner can change these settings.</p>}
+          {failure && <p className="party-form-error" role="alert">{failure}</p>}
           {section === 'basic' ? <>
-            <label>Stock Value Calculation <select disabled defaultValue="purchase"><option value="purchase">Purchase Price Without Tax</option></select></label>
-            {basicOptions.map(([label, help, checked], index) => <div key={label}>
-              <label><span>{label}{help && <small>{help}</small>}</span><input type="checkbox" role="switch" disabled checked={checked} /></label>
-              {index === 1 && <label>Expires <input aria-label="Expiry notice in days" disabled value="30 days" /></label>}
-              {index === 2 && <label>Custom Field <input aria-label="Serial field label" disabled value="IMEI/Serial No" /></label>}
+            <label>Stock Value Calculation <select value={draft.stockValuationMethod} onChange={event => change('stockValuationMethod', event.target.value as ItemSettingsValues['stockValuationMethod'])}>
+              {ITEM_STOCK_VALUATION_METHODS.map(method => <option key={method} value={method}>{valuationLabels[method]}</option>)}
+            </select></label>
+            {basicOptions.map(([key, label, help]) => <div key={key}>
+              <label><span>{label}{help && <small>{help}</small>}</span><input type="checkbox" role="switch" checked={draft[key]} onChange={event => change(key, event.target.checked)} /></label>
+              {key === 'expiryAlertEnabled' && <label>Expires <input type="number" min={1} max={365} step={1} list={expiryOptions} aria-label="Expiry notice in days" value={expiryDays} onChange={event => setExpiryDays(event.target.value)} />
+                <datalist id={expiryOptions}>{ITEM_EXPIRY_ALERT_PRESETS.map(days => <option key={days} value={days} />)}</datalist></label>}
+              {key === 'serialTrackingEnabled' && <label>Custom Field <input aria-label="Serial field label" maxLength={120} value={draft.serialFieldLabel} onChange={event => change('serialFieldLabel', event.target.value)} /></label>}
+              {key === 'mrpEnabled' && draft.mrpEnabled && <label>Show Discount on MRP <input type="checkbox" role="switch" checked={draft.showDiscountOnMrp} onChange={event => change('showDiscountOnMrp', event.target.checked)} /></label>}
             </div>)}
           </> : <>
             <h3>Add item custom fields</h3>
             <p className="party-custom-note">Manage invoice column visibility in Invoice Settings.</p>
             <p>Your Custom Fields</p>
-            {['batch no.', 'exp. date', 'mfg date'].map(field => <input key={field} aria-label={field} disabled value={field} />)}
-            <button type="button" className="party-add-shipping" disabled>+ Add New Field</button>
+            {ITEM_BUILT_IN_FIELDS.map(field => <input key={field.key} aria-label={field.label} disabled value={field.label} />)}
+            {draft.customFields.filter(field => !field.archived).map((field, index) => <div key={field.id} className="flex items-center gap-2">
+              <input className="min-w-0 flex-1" aria-label={`Custom field ${index + 1} name`} maxLength={120} value={field.name}
+                onChange={event => change('customFields', draft.customFields.map(row => row.id === field.id ? { ...row, name: event.target.value } : row))} />
+              <button type="button" aria-label={`Remove custom field ${index + 1}`} onClick={() => {
+                change('customFields', initial.customFields.some(row => row.id === field.id)
+                  ? draft.customFields.map(row => row.id === field.id ? { ...row, archived: true } : row)
+                  : draft.customFields.filter(row => row.id !== field.id))
+              }}><Trash2 size={16} /></button>
+            </div>)}
+            <button type="button" className="party-add-shipping" disabled={draft.customFields.length >= 100}
+              onClick={() => change('customFields', [...draft.customFields, { id: uuidv7(), name: '', archived: false }])}>+ Add New Field</button>
           </>}
-        </div></div>
+        </fieldset></div>
       </div>
       <footer className="party-dialog-footer party-settings-footer">
-        <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" className="party-dialog-save" disabled>Save</button>
+        <button type="button" onClick={close}>Cancel</button>
+        <PendingButton type="submit" pending={action.pending} className="party-dialog-save" disabled={!save || !dirty}>Save</PendingButton>
       </footer>
-    </div>
-  </Modal>
+    </form>
+  </Modal>{guard.confirmation}</>
 }

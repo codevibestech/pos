@@ -11,6 +11,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "affected": "turbo run build test --filter=...[origin/main]",
+    "format": "prettier --write",
+    "format:check": "prettier --check",
     "check:shared": "node scripts/check-shared.mjs",
     "docker:setup": "node scripts/dev.mjs setup",
     "docker:db": "node scripts/dev.mjs db",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "@neon/config": "^1.10.0",
     "@neon/env": "^1.6.8",
+    "prettier": "3.9.10",
     "turbo": "^2.3.0",
     "typescript": "^5.7.0"
   }

@@ -1,40 +1,125 @@
 import {
-  inventoryListResponseSchema, adjustStockSchema, createGodownSchema, godownResponseSchema, godownsResponseSchema, openingStockSchema,
-  patchGodownSchema, stockBalanceQuerySchema, stockBalanceResponseSchema, stockHistoryQuerySchema, stockHistoryResponseSchema,
-  stockWriteResponseSchema, transferStockSchema,
+  itemSettingsResponseSchema,
+  patchItemSettingsSchema,
+  itemBatchListQuerySchema,
+  itemBatchMutationSchema,
+  itemBatchListResponseSchema,
+  itemBatchMutationResponseSchema,
+  createItemCategorySchema,
+  updateItemCategorySchema,
+  itemCategoriesResponseSchema,
+  itemCategoryResponseSchema,
+  accountProfileResponseSchema,
+  patchAccountProfileSchema,
+  inventoryListResponseSchema,
+  adjustStockSchema,
+  createGodownSchema,
+  godownResponseSchema,
+  godownsResponseSchema,
+  openingStockSchema,
+  patchGodownSchema,
+  stockBalanceQuerySchema,
+  stockBalanceResponseSchema,
+  stockHistoryQuerySchema,
+  stockHistoryResponseSchema,
+  stockWriteResponseSchema,
+  transferStockSchema,
+  financialReportQuerySchema,
+  outstandingResponseSchema,
+  ageingResponseSchema,
+  allocatePaymentSchema,
+  cancelTransactionSchema,
+  createTransactionPaymentSchema,
+  createTransactionReturnSchema,
+  createTransactionSchema,
+  partyLedgerQuerySchema,
+  partyLedgerResponseSchema,
+  partyBalanceQuerySchema,
+  partyBalanceResponseSchema,
+  paymentAllocationResponseSchema,
+  transactionResponseSchema,
+  transactionsQuerySchema,
+  transactionsResponseSchema,
+  healthResponseSchema,
+  otpRequestResponseSchema,
+  uuidSchema,
+  errorResponseSchema,
+  businessSummarySchema,
+  sessionResponseSchema,
+  authConfigResponseSchema,
+  businessCreatedResponseSchema,
+  accountContextResponseSchema,
+  itemResponseSchema,
+  itemsResponseSchema,
+  pullQuerySchema,
+  pullResponseSchema,
+  apiRoutes,
+  openApiPath,
+  createBusinessSchema,
+  refreshSchema,
+  requestOtpSchema,
+  switchBusinessSchema,
+  verifyOtpSchema,
+  loginSchema,
+  registerSchema,
+  createItemSchema,
+  updateItemSchema,
+  businessCatalogsResponseSchema,
+  businessProfileResponseSchema,
+  patchBusinessSchema,
+  invoiceSettingsResponseSchema,
+  invoiceSettingsCatalogsSchema,
+  patchInvoiceSettingsSchema,
+  bankAccountResponseSchema,
+  bankAccountsResponseSchema,
+  createBankAccountSchema,
+  patchBankAccountSchema,
+  archiveBankAccountSchema,
+  bankAccountIdParamsSchema,
+  bankAccountsQuerySchema,
+  paymentQrResponseSchema,
+  membersQuerySchema,
+  invitationsQuerySchema,
+  userActivitiesQuerySchema,
+  userActivityFiltersSchema,
+  memberResponseSchema,
+  membersResponseSchema,
+  invitationsResponseSchema,
+  invitationResponseSchema,
+  invitationDeliveryResponseSchema,
+  userRolesResponseSchema,
+  userManagementSummarySchema,
+  userActivitiesResponseSchema,
+  userActivityStatsResponseSchema,
+  createUserInvitationSchema,
+  patchMemberSchema,
+  memberMutationSchema,
+  acceptUserInvitationSchema,
+  acceptUserInvitationResponseSchema,
+  memberIdParamsSchema,
+  createPartyOpeningEntrySchema,
+  createPartySchema,
+  patchPartySchema,
+  partiesQuerySchema,
+  partyResponseSchema,
+  partiesResponseSchema,
+  partyMutationSchema,
+  partyIdParamsSchema,
+  partyDefinitionsQuerySchema,
+  partyDefinitionsResponseSchema,
+  createPartyDefinitionSchema,
+  renamePartyDefinitionSchema,
+  partyDefinitionResponseSchema,
+  partyBankDetailsResponseSchema,
+  partyBankMutationResponseSchema,
+  setPartyBankDetailsSchema,
 } from "@pos/contracts";
-import { financialReportQuerySchema, outstandingResponseSchema, ageingResponseSchema } from '@pos/contracts';
-import {
-  allocatePaymentSchema, cancelTransactionSchema, createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema,
-  partyLedgerQuerySchema, partyLedgerResponseSchema, partyBalanceQuerySchema, partyBalanceResponseSchema, paymentAllocationResponseSchema, transactionResponseSchema, transactionsQuerySchema, transactionsResponseSchema,
-} from '@pos/contracts';
 import {
   OpenAPIRegistry,
   OpenApiGeneratorV3,
   extendZodWithOpenApi,
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-
-import {
-  healthResponseSchema, otpRequestResponseSchema, uuidSchema, errorResponseSchema,
-  businessSummarySchema, sessionResponseSchema, authConfigResponseSchema,
-  businessCreatedResponseSchema, accountContextResponseSchema, itemResponseSchema,
-  itemsResponseSchema, pullQuerySchema, pullResponseSchema, apiRoutes, openApiPath,
-  createBusinessSchema, refreshSchema, requestOtpSchema, switchBusinessSchema,
-  verifyOtpSchema, loginSchema, registerSchema, createItemSchema, updateItemSchema,
-  businessCatalogsResponseSchema, businessProfileResponseSchema, patchBusinessSchema,
-  invoiceSettingsResponseSchema, invoiceSettingsCatalogsSchema, patchInvoiceSettingsSchema,
-  bankAccountResponseSchema, bankAccountsResponseSchema, createBankAccountSchema, patchBankAccountSchema,
-  archiveBankAccountSchema, bankAccountIdParamsSchema, bankAccountsQuerySchema, paymentQrResponseSchema,
-  membersQuerySchema, invitationsQuerySchema, userActivitiesQuerySchema, userActivityFiltersSchema,
-  memberResponseSchema, membersResponseSchema, invitationsResponseSchema, invitationResponseSchema, invitationDeliveryResponseSchema,
-  userRolesResponseSchema, userManagementSummarySchema, userActivitiesResponseSchema, userActivityStatsResponseSchema,
-  createUserInvitationSchema, patchMemberSchema, memberMutationSchema, acceptUserInvitationSchema, acceptUserInvitationResponseSchema, memberIdParamsSchema,
-  createPartyOpeningEntrySchema, createPartySchema, patchPartySchema, partiesQuerySchema, partyResponseSchema, partiesResponseSchema,
-  partyMutationSchema, partyIdParamsSchema, partyDefinitionsQuerySchema, partyDefinitionsResponseSchema,
-  createPartyDefinitionSchema, renamePartyDefinitionSchema, partyDefinitionResponseSchema,
-  partyBankDetailsResponseSchema, partyBankMutationResponseSchema, setPartyBankDetailsSchema,
-} from "@pos/contracts";
 
 /**
  * The spec is GENERATED from the same zod schemas the routes validate with.
@@ -72,181 +157,619 @@ const failures = {
   403: { description: "Business required or method disabled", content: json(errorResponse) },
 };
 
-const userFailures = { ...failures,
+const userFailures = {
+  ...failures,
   404: { description: "Business, member or invitation not found", content: json(errorResponse) },
-  409: { description: "Stale version, duplicate membership/invitation, protected owner, expired invitation or replay conflict", content: json(errorResponse) },
+  409: {
+    description:
+      "Stale version, duplicate membership/invitation, protected owner, expired invitation or replay conflict",
+    content: json(errorResponse),
+  },
 };
 for (const route of [
-  { key: "users", query: membersQuerySchema, response: membersResponseSchema, summary: "Search and paginate business memberships" },
-  { key: "self", response: memberResponseSchema, summary: "Read your current membership (any active member)" },
-  { key: "member", params: memberIdParamsSchema, response: memberResponseSchema, summary: "Read a member including revoked state" },
-  { key: "roles", response: userRolesResponseSchema, summary: "Read assignable roles; detailed permission enforcement deferred" },
-  { key: "summary", response: userManagementSummarySchema, summary: "Active members, pending invitations and configured capabilities" },
-  { key: "invitations", query: invitationsQuerySchema, response: invitationsResponseSchema, summary: "List invitations without bearer tokens" },
-  { key: "activities", query: userActivitiesQuerySchema, response: userActivitiesResponseSchema, summary: "Read immutable user-management activity history" },
-  { key: "activityStats", query: userActivityFiltersSchema, response: userActivityStatsResponseSchema, summary: "Count activities using the same actor/action/time filters as the list" },
-] as const) registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.manageUsers, route.key), tags: ["manage-users"], security: secured, summary: route.summary,
-  description: "Owner only except own membership. Tenant comes from the verified access JWT. Activity from is inclusive, to exclusive RFC3339; no date bounds means all recorded user-management events. Financial transaction events and subscription policy are separate modules.",
-  request: { ...("query" in route ? { query: route.query } : {}), ...("params" in route ? { params: route.params } : {}) },
-  responses: { 200: { description: "Result", content: json(route.response) }, ...userFailures },
-});
+  {
+    key: "users",
+    query: membersQuerySchema,
+    response: membersResponseSchema,
+    summary: "Search and paginate business memberships",
+  },
+  {
+    key: "self",
+    response: memberResponseSchema,
+    summary: "Read your current membership (any active member)",
+  },
+  {
+    key: "member",
+    params: memberIdParamsSchema,
+    response: memberResponseSchema,
+    summary: "Read a member including revoked state",
+  },
+  {
+    key: "roles",
+    response: userRolesResponseSchema,
+    summary: "Read assignable roles; detailed permission enforcement deferred",
+  },
+  {
+    key: "summary",
+    response: userManagementSummarySchema,
+    summary: "Active members, pending invitations and configured capabilities",
+  },
+  {
+    key: "invitations",
+    query: invitationsQuerySchema,
+    response: invitationsResponseSchema,
+    summary: "List invitations without bearer tokens",
+  },
+  {
+    key: "activities",
+    query: userActivitiesQuerySchema,
+    response: userActivitiesResponseSchema,
+    summary: "Read immutable user-management activity history",
+  },
+  {
+    key: "activityStats",
+    query: userActivityFiltersSchema,
+    response: userActivityStatsResponseSchema,
+    summary: "Count activities using the same actor/action/time filters as the list",
+  },
+] as const)
+  registry.registerPath({
+    method: "get",
+    path: openApiPath(apiRoutes.manageUsers, route.key),
+    tags: ["manage-users"],
+    security: secured,
+    summary: route.summary,
+    description:
+      "Owner only except own membership. Tenant comes from the verified access JWT. Activity from is inclusive, to exclusive RFC3339; no date bounds means all recorded user-management events. Financial transaction events and subscription policy are separate modules.",
+    request: {
+      ...("query" in route ? { query: route.query } : {}),
+      ...("params" in route ? { params: route.params } : {}),
+    },
+    responses: { 200: { description: "Result", content: json(route.response) }, ...userFailures },
+  });
 for (const route of [
-  { key: "invitations", method: "post", input: createUserInvitationSchema, response: invitationDeliveryResponseSchema, summary: "Create a seven-day, phone-bound manual invitation", created: true },
-  { key: "resend", method: "post", input: memberMutationSchema, response: invitationDeliveryResponseSchema, summary: "Rotate an invitation token and renew expiry" },
-  { key: "cancel", method: "post", input: memberMutationSchema, response: invitationResponseSchema, summary: "Cancel a pending or expired invitation" },
-  { key: "member", method: "patch", input: patchMemberSchema, response: memberResponseSchema, summary: "Update business-local display name/email or assigned non-owner role" },
-  { key: "revoke", method: "post", input: memberMutationSchema, response: memberResponseSchema, summary: "Revoke a non-owner membership and its online business sessions" },
-] as const) registry.registerPath({
-  method: route.method, path: openApiPath(apiRoutes.manageUsers, route.key), tags: ["manage-users"], security: secured, summary: route.summary,
-  description: "Current owner only, rechecked under the business lock. Strict shared schemas; client UUID mutationId, optimistic baseVersion on updates. Identical actor/request retries return the original response. Owner memberships cannot be edited/revoked/promoted through these endpoints. Writes, immutable audit, replay and sanitized sync invalidation commit together. Invitation token is returned only for create/resend, never stored in replay/sync/audit. Manual delivery; no SMS/email is sent. Role labels do not implement granular restrictions yet.",
-  request: { body: body(route.input), ...(route.key === "invitations" ? {} : { params: memberIdParamsSchema }) },
-  responses: { ["created" in route ? 201 : 200]: { description: "Saved result or original replay", content: json(route.response) }, ...userFailures },
-});
+  {
+    key: "invitations",
+    method: "post",
+    input: createUserInvitationSchema,
+    response: invitationDeliveryResponseSchema,
+    summary: "Create a seven-day, phone-bound manual invitation",
+    created: true,
+  },
+  {
+    key: "resend",
+    method: "post",
+    input: memberMutationSchema,
+    response: invitationDeliveryResponseSchema,
+    summary: "Rotate an invitation token and renew expiry",
+  },
+  {
+    key: "cancel",
+    method: "post",
+    input: memberMutationSchema,
+    response: invitationResponseSchema,
+    summary: "Cancel a pending or expired invitation",
+  },
+  {
+    key: "member",
+    method: "patch",
+    input: patchMemberSchema,
+    response: memberResponseSchema,
+    summary: "Update business-local display name/email or assigned non-owner role",
+  },
+  {
+    key: "revoke",
+    method: "post",
+    input: memberMutationSchema,
+    response: memberResponseSchema,
+    summary: "Revoke a non-owner membership and its online business sessions",
+  },
+] as const)
+  registry.registerPath({
+    method: route.method,
+    path: openApiPath(apiRoutes.manageUsers, route.key),
+    tags: ["manage-users"],
+    security: secured,
+    summary: route.summary,
+    description:
+      "Current owner only, rechecked under the business lock. Strict shared schemas; client UUID mutationId, optimistic baseVersion on updates. Identical actor/request retries return the original response. Owner memberships cannot be edited/revoked/promoted through these endpoints. Writes, immutable audit, replay and sanitized sync invalidation commit together. Invitation token is returned only for create/resend, never stored in replay/sync/audit. Manual delivery; no SMS/email is sent. Role labels do not implement granular restrictions yet.",
+    request: {
+      body: body(route.input),
+      ...(route.key === "invitations" ? {} : { params: memberIdParamsSchema }),
+    },
+    responses: {
+      ["created" in route ? 201 : 200]: {
+        description: "Saved result or original replay",
+        content: json(route.response),
+      },
+      ...userFailures,
+    },
+  });
 registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.accountInvitations, "accept"), tags: ["manage-users"], security: secured,
+  method: "post",
+  path: openApiPath(apiRoutes.accountInvitations, "accept"),
+  tags: ["manage-users"],
+  security: secured,
   summary: "Accept a signed invitation as its authenticated phone account",
-  description: "Account authentication, including biz=null, plus a valid capability bound to invitation ID/business/version. No caller-selected tenant. Does not register accounts or change credentials. New users use the configured auth enrollment first. Re-add reuses a revoked membership; old access/refresh tokens remain invalid. Switch business after accepting to obtain its session.",
+  description:
+    "Account authentication, including biz=null, plus a valid capability bound to invitation ID/business/version. No caller-selected tenant. Does not register accounts or change credentials. New users use the configured auth enrollment first. Re-add reuses a revoked membership; old access/refresh tokens remain invalid. Switch business after accepting to obtain its session.",
   request: { params: memberIdParamsSchema, body: body(acceptUserInvitationSchema) },
-  responses: { 200: { description: "Accepted invitation and active membership", content: json(acceptUserInvitationResponseSchema) }, ...userFailures },
+  responses: {
+    200: {
+      description: "Accepted invitation and active membership",
+      content: json(acceptUserInvitationResponseSchema),
+    },
+    ...userFailures,
+  },
 });
 
 const partyFailures = {
   ...failures,
   404: { description: "Business, party or definition not found", content: json(errorResponse) },
-  409: { description: "Stale version, duplicate name or ID, lifecycle restriction or mutation replay conflict", content: json(errorResponse) },
+  409: {
+    description:
+      "Stale version, duplicate name or ID, lifecycle restriction or mutation replay conflict",
+    content: json(errorResponse),
+  },
 };
-const partyWriteDescription = "Current owner only. Send a client-generated mutationId and the last baseVersion for edits. Identical retries return the original response. Data, replay result and sync commit together.";
+const partyWriteDescription =
+  "Current owner only. Send a client-generated mutationId and the last baseVersion for edits. Identical retries return the original response. Data, replay result and sync commit together.";
 const partyParams = { params: partyIdParamsSchema };
 for (const route of [
-  { key: "collection", method: "get", summary: "Search and paginate parties", request: { query: partiesQuerySchema }, response: partiesResponseSchema },
-  { key: "byId", method: "get", summary: "Read the party profile and original opening entry", request: partyParams, response: partyResponseSchema },
-  { key: "collection", method: "post", summary: "Create a party with an optional immutable opening entry", request: { body: body(createPartySchema) }, response: partyResponseSchema },
-  { key: "openingEntry", method: "post", summary: "Add the original opening entry to an active party without accounting history", request: { ...partyParams, body: body(createPartyOpeningEntrySchema) }, response: partyResponseSchema },
-  { key: "byId", method: "patch", summary: "Update a party profile, shipping selection or custom values", request: { ...partyParams, body: body(patchPartySchema) }, response: partyResponseSchema },
-  { key: "archive", method: "post", summary: "Archive a party without accounting history", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
-  { key: "restore", method: "post", summary: "Restore an archived party", request: { ...partyParams, body: body(partyMutationSchema) }, response: partyResponseSchema },
-  { key: "bankDetails", method: "get", summary: "Read a party's bank details as current owner", request: partyParams, response: partyBankDetailsResponseSchema },
-  { key: "bankDetails", method: "patch", summary: "Replace or clear party bank metadata as current owner", request: { ...partyParams, body: body(setPartyBankDetailsSchema) }, response: partyBankMutationResponseSchema },
-] as const) registry.registerPath({
-  method: route.method, path: openApiPath(apiRoutes.parties, route.key), tags: ["parties"], security: secured,
-  summary: route.summary, request: route.request,
-  description: route.method === "get"
-    ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
-    : partyWriteDescription,
-  responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
-});
-registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'balance'), tags: ['parties'], security: secured,
-  summary: 'Read derived party balance including the original opening exactly once', request: { ...partyParams, query: partyBalanceQuerySchema },
-  responses: { 200: { description: 'Signed integer paise as of the India calendar date', content: json(partyBalanceResponseSchema) }, ...partyFailures },
-});
-registry.registerPath({ method: 'get', path: openApiPath(apiRoutes.parties, 'ledger'), tags: ['parties'], security: secured,
-  summary: 'Read immutable party movements and running balances over a date range', request: { ...partyParams, query: partyLedgerQuerySchema },
-  responses: { 200: { description: 'Opening, closing and paged running balances in signed integer paise', content: json(partyLedgerResponseSchema) }, ...partyFailures },
-});
-for (const route of [
-  { key: 'collection', method: 'get', summary: 'List posted sales, purchases, payments and returns', request: { query: transactionsQuerySchema }, response: transactionsResponseSchema },
-  { key: 'byId', method: 'get', summary: 'Read transaction snapshots and derived settlement status', request: partyParams, response: transactionResponseSchema },
-  { key: 'collection', method: 'post', summary: 'Post a sales or purchase invoice with optional split initial payments', request: { body: body(createTransactionSchema) }, response: transactionResponseSchema },
-  { key: 'returns', method: 'post', summary: 'Return original invoice quantities with historical tax snapshots', request: { body: body(createTransactionReturnSchema) }, response: transactionResponseSchema },
-  { key: 'payments', method: 'post', summary: 'Record Payment In or Out with optional allocations and advance', request: { body: body(createTransactionPaymentSchema) }, response: transactionResponseSchema },
-  { key: 'allocations', method: 'post', summary: 'Allocate an available advance payment to pending invoices', request: { ...partyParams, body: body(allocatePaymentSchema) }, response: paymentAllocationResponseSchema },
-  { key: 'cancel', method: 'post', summary: 'Append a cancellation and reverse ledger and stock effects', request: { ...partyParams, body: body(cancelTransactionSchema) }, response: transactionResponseSchema },
-] as const) registry.registerPath({
-  method: route.method, path: openApiPath(apiRoutes.transactions, route.key), tags: ['transactions'], security: secured,
-  summary: route.summary, request: route.request,
-  description: route.method === 'get' ? 'Active business members only. Settlement is derived from immutable payments, returns and cancellations.' : partyWriteDescription + ' Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.',
+  {
+    key: "collection",
+    method: "get",
+    summary: "Search and paginate parties",
+    request: { query: partiesQuerySchema },
+    response: partiesResponseSchema,
+  },
+  {
+    key: "byId",
+    method: "get",
+    summary: "Read the party profile and original opening entry",
+    request: partyParams,
+    response: partyResponseSchema,
+  },
+  {
+    key: "collection",
+    method: "post",
+    summary: "Create a party with an optional immutable opening entry",
+    request: { body: body(createPartySchema) },
+    response: partyResponseSchema,
+  },
+  {
+    key: "openingEntry",
+    method: "post",
+    summary: "Add the original opening entry to an active party without accounting history",
+    request: { ...partyParams, body: body(createPartyOpeningEntrySchema) },
+    response: partyResponseSchema,
+  },
+  {
+    key: "byId",
+    method: "patch",
+    summary: "Update a party profile, shipping selection or custom values",
+    request: { ...partyParams, body: body(patchPartySchema) },
+    response: partyResponseSchema,
+  },
+  {
+    key: "archive",
+    method: "post",
+    summary: "Archive a party without accounting history",
+    request: { ...partyParams, body: body(partyMutationSchema) },
+    response: partyResponseSchema,
+  },
+  {
+    key: "restore",
+    method: "post",
+    summary: "Restore an archived party",
+    request: { ...partyParams, body: body(partyMutationSchema) },
+    response: partyResponseSchema,
+  },
+  {
+    key: "bankDetails",
+    method: "get",
+    summary: "Read a party's bank details as current owner",
+    request: partyParams,
+    response: partyBankDetailsResponseSchema,
+  },
+  {
+    key: "bankDetails",
+    method: "patch",
+    summary: "Replace or clear party bank metadata as current owner",
+    request: { ...partyParams, body: body(setPartyBankDetailsSchema) },
+    response: partyBankMutationResponseSchema,
+  },
+] as const)
+  registry.registerPath({
+    method: route.method,
+    path: openApiPath(apiRoutes.parties, route.key),
+    tags: ["parties"],
+    security: secured,
+    summary: route.summary,
+    request: route.request,
+    description:
+      route.method === "get"
+        ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
+        : partyWriteDescription,
+    responses: {
+      [route.method === "post" && route.key === "collection" ? 201 : 200]: {
+        description: "Result",
+        content: json(route.response),
+      },
+      ...partyFailures,
+    },
+  });
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.parties, "balance"),
+  tags: ["parties"],
+  security: secured,
+  summary: "Read derived party balance including the original opening exactly once",
+  request: { ...partyParams, query: partyBalanceQuerySchema },
   responses: {
+    200: {
+      description: "Signed integer paise as of the India calendar date",
+      content: json(partyBalanceResponseSchema),
+    },
     ...partyFailures,
-    [route.method === 'post' && ['collection', 'returns', 'payments'].includes(route.key) ? 201 : 200]: { description: 'Result', content: json(route.response) },
-    409: route.method === 'post' && route.key === 'collection'
-      ? { ...partyFailures[409], description: partyFailures[409].description + '. An unpaid sale exceeding the party credit limit returns credit_limit_exceeded.' }
-      : partyFailures[409],
   },
 });
-for (const report of ['outstanding', 'ageing'] as const) registry.registerPath({
-  method: 'get', path: openApiPath(apiRoutes.reports, report), tags: ['reports'], security: secured,
-  summary: report === 'outstanding' ? 'Read invoice outstanding amounts as of a calendar date' : 'Read per-party invoice ageing with explicit due-date buckets',
-  description: 'Active business members only. Scope is posted invoices. Payments, allocations, returns and cancellations are applied by effective date. Unallocated payments are shown separately and are not automatically assigned. Original opening balances and legacy invoices require their separate settlement/backfill workflows.',
-  request: { query: financialReportQuerySchema },
-  responses: { 200: { description: 'Paginated report with totals over all filtered rows', content: json(report === 'outstanding' ? outstandingResponseSchema : ageingResponseSchema) }, ...partyFailures },
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.parties, "ledger"),
+  tags: ["parties"],
+  security: secured,
+  summary: "Read immutable party movements and running balances over a date range",
+  request: { ...partyParams, query: partyLedgerQuerySchema },
+  responses: {
+    200: {
+      description: "Opening, closing and paged running balances in signed integer paise",
+      content: json(partyLedgerResponseSchema),
+    },
+    ...partyFailures,
+  },
 });
+for (const route of [
+  {
+    key: "collection",
+    method: "get",
+    summary: "List posted sales, purchases, payments and returns",
+    request: { query: transactionsQuerySchema },
+    response: transactionsResponseSchema,
+  },
+  {
+    key: "byId",
+    method: "get",
+    summary: "Read transaction snapshots and derived settlement status",
+    request: partyParams,
+    response: transactionResponseSchema,
+  },
+  {
+    key: "collection",
+    method: "post",
+    summary: "Post a sales or purchase invoice with optional split initial payments",
+    request: { body: body(createTransactionSchema) },
+    response: transactionResponseSchema,
+  },
+  {
+    key: "returns",
+    method: "post",
+    summary: "Return original invoice quantities with historical tax snapshots",
+    request: { body: body(createTransactionReturnSchema) },
+    response: transactionResponseSchema,
+  },
+  {
+    key: "payments",
+    method: "post",
+    summary: "Record Payment In or Out with optional allocations and advance",
+    request: { body: body(createTransactionPaymentSchema) },
+    response: transactionResponseSchema,
+  },
+  {
+    key: "allocations",
+    method: "post",
+    summary: "Allocate an available advance payment to pending invoices",
+    request: { ...partyParams, body: body(allocatePaymentSchema) },
+    response: paymentAllocationResponseSchema,
+  },
+  {
+    key: "cancel",
+    method: "post",
+    summary: "Append a cancellation and reverse ledger and stock effects",
+    request: { ...partyParams, body: body(cancelTransactionSchema) },
+    response: transactionResponseSchema,
+  },
+] as const)
+  registry.registerPath({
+    method: route.method,
+    path: openApiPath(apiRoutes.transactions, route.key),
+    tags: ["transactions"],
+    security: secured,
+    summary: route.summary,
+    request: route.request,
+    description:
+      route.method === "get"
+        ? "Active business members only. Settlement is derived from immutable payments, returns and cancellations."
+        : partyWriteDescription +
+          " Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.",
+    responses: {
+      ...partyFailures,
+      [route.method === "post" && ["collection", "returns", "payments"].includes(route.key)
+        ? 201
+        : 200]: { description: "Result", content: json(route.response) },
+      409:
+        route.method === "post" && route.key === "collection"
+          ? {
+              ...partyFailures[409],
+              description:
+                partyFailures[409].description +
+                ". An unpaid sale exceeding the party credit limit returns credit_limit_exceeded.",
+            }
+          : partyFailures[409],
+    },
+  });
+for (const report of ["outstanding", "ageing"] as const)
+  registry.registerPath({
+    method: "get",
+    path: openApiPath(apiRoutes.reports, report),
+    tags: ["reports"],
+    security: secured,
+    summary:
+      report === "outstanding"
+        ? "Read invoice outstanding amounts as of a calendar date"
+        : "Read per-party invoice ageing with explicit due-date buckets",
+    description:
+      "Active business members only. Scope is posted invoices. Payments, allocations, returns and cancellations are applied by effective date. Unallocated payments are shown separately and are not automatically assigned. Original opening balances and legacy invoices require their separate settlement/backfill workflows.",
+    request: { query: financialReportQuerySchema },
+    responses: {
+      200: {
+        description: "Paginated report with totals over all filtered rows",
+        content: json(report === "outstanding" ? outstandingResponseSchema : ageingResponseSchema),
+      },
+      ...partyFailures,
+    },
+  });
 for (const paths of [apiRoutes.partyCategories, apiRoutes.partyCustomFields]) {
   const kind = paths === apiRoutes.partyCategories ? "party category" : "party custom field";
   for (const route of [
-    { key: "collection", method: "get", summary: `List ${kind} definitions`, request: { query: partyDefinitionsQuerySchema }, response: partyDefinitionsResponseSchema },
-    { key: "collection", method: "post", summary: `Create a ${kind} definition`, request: { body: body(createPartyDefinitionSchema) }, response: partyDefinitionResponseSchema },
-    { key: "byId", method: "patch", summary: `Rename a ${kind} definition`, request: { ...partyParams, body: body(renamePartyDefinitionSchema) }, response: partyDefinitionResponseSchema },
-    { key: "archive", method: "post", summary: `Archive a ${kind} definition`, request: { ...partyParams, body: body(partyMutationSchema) }, response: partyDefinitionResponseSchema },
-    { key: "restore", method: "post", summary: `Restore a ${kind} definition`, request: { ...partyParams, body: body(partyMutationSchema) }, response: partyDefinitionResponseSchema },
-  ] as const) registry.registerPath({
-    method: route.method, path: openApiPath(paths, route.key), tags: ["parties"], security: secured,
-    summary: route.summary, request: route.request,
-    description: route.method === "get" ? "Selected-business definitions. Archived definitions are optional." : partyWriteDescription,
-    responses: { [route.method === "post" && route.key === "collection" ? 201 : 200]: { description: "Result", content: json(route.response) }, ...partyFailures },
-  });
+    {
+      key: "collection",
+      method: "get",
+      summary: `List ${kind} definitions`,
+      request: { query: partyDefinitionsQuerySchema },
+      response: partyDefinitionsResponseSchema,
+    },
+    {
+      key: "collection",
+      method: "post",
+      summary: `Create a ${kind} definition`,
+      request: { body: body(createPartyDefinitionSchema) },
+      response: partyDefinitionResponseSchema,
+    },
+    {
+      key: "byId",
+      method: "patch",
+      summary: `Rename a ${kind} definition`,
+      request: { ...partyParams, body: body(renamePartyDefinitionSchema) },
+      response: partyDefinitionResponseSchema,
+    },
+    {
+      key: "archive",
+      method: "post",
+      summary: `Archive a ${kind} definition`,
+      request: { ...partyParams, body: body(partyMutationSchema) },
+      response: partyDefinitionResponseSchema,
+    },
+    {
+      key: "restore",
+      method: "post",
+      summary: `Restore a ${kind} definition`,
+      request: { ...partyParams, body: body(partyMutationSchema) },
+      response: partyDefinitionResponseSchema,
+    },
+  ] as const)
+    registry.registerPath({
+      method: route.method,
+      path: openApiPath(paths, route.key),
+      tags: ["parties"],
+      security: secured,
+      summary: route.summary,
+      request: route.request,
+      description:
+        route.method === "get"
+          ? "Selected-business definitions. Archived definitions are optional."
+          : partyWriteDescription,
+      responses: {
+        [route.method === "post" && route.key === "collection" ? 201 : 200]: {
+          description: "Result",
+          content: json(route.response),
+        },
+        ...partyFailures,
+      },
+    });
 }
 
-const bankFailures = { ...failures, 404: { description: "Business or account not found", content: json(errorResponse) },
-  409: { description: "Version, mutation ID, account ID or selected-account conflict", content: json(errorResponse) } };
+const bankFailures = {
+  ...failures,
+  404: { description: "Business or account not found", content: json(errorResponse) },
+  409: {
+    description: "Version, mutation ID, account ID or selected-account conflict",
+    content: json(errorResponse),
+  },
+};
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.bankAccounts, "collection"), tags: ["bank-accounts"], security: secured,
-  summary: "List the selected business's bank accounts", request: { query: bankAccountsQuerySchema },
-  description: "All business roles may read. Active accounts by default; includeArchived=true includes recoverably archived accounts. No running balance is stored or returned.",
-  responses: { 200: { description: "Accounts", content: json(bankAccountsResponseSchema) }, ...bankFailures },
+  method: "get",
+  path: openApiPath(apiRoutes.bankAccounts, "collection"),
+  tags: ["bank-accounts"],
+  security: secured,
+  summary: "List the selected business's bank accounts",
+  request: { query: bankAccountsQuerySchema },
+  description:
+    "All business roles may read. Active accounts by default; includeArchived=true includes recoverably archived accounts. No running balance is stored or returned.",
+  responses: {
+    200: { description: "Accounts", content: json(bankAccountsResponseSchema) },
+    ...bankFailures,
+  },
 });
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.bankAccounts, "byId"), tags: ["bank-accounts"], security: secured,
-  summary: "Read a bank account, including archived metadata", request: { params: bankAccountIdParamsSchema },
-  responses: { 200: { description: "Account", content: json(bankAccountResponseSchema) }, ...bankFailures },
+  method: "get",
+  path: openApiPath(apiRoutes.bankAccounts, "byId"),
+  tags: ["bank-accounts"],
+  security: secured,
+  summary: "Read a bank account, including archived metadata",
+  request: { params: bankAccountIdParamsSchema },
+  responses: {
+    200: { description: "Account", content: json(bankAccountResponseSchema) },
+    ...bankFailures,
+  },
 });
 registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.bankAccounts, "collection"), tags: ["bank-accounts"], security: secured,
-  summary: "Create a bank account and optional immutable opening entry", request: { body: body(createBankAccountSchema) },
-  description: "Owner only. Client UUIDs identify account, mutation and optional opening entry. Signed integer paise and an explicit calendar date are preserved as one immutable opening fact. Metadata, opening entry, replay and sync events commit together. Details and UPI are independently optional; neither is verified with a bank or PSP. Replay returns the original 201 response.",
-  responses: { 201: { description: "Created account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
+  method: "post",
+  path: openApiPath(apiRoutes.bankAccounts, "collection"),
+  tags: ["bank-accounts"],
+  security: secured,
+  summary: "Create a bank account and optional immutable opening entry",
+  request: { body: body(createBankAccountSchema) },
+  description:
+    "Owner only. Client UUIDs identify account, mutation and optional opening entry. Signed integer paise and an explicit calendar date are preserved as one immutable opening fact. Metadata, opening entry, replay and sync events commit together. Details and UPI are independently optional; neither is verified with a bank or PSP. Replay returns the original 201 response.",
+  responses: {
+    201: {
+      description: "Created account or original replay",
+      content: json(bankAccountResponseSchema),
+    },
+    ...bankFailures,
+  },
 });
 registry.registerPath({
-  method: "patch", path: openApiPath(apiRoutes.bankAccounts, "byId"), tags: ["bank-accounts"], security: secured,
-  summary: "Edit active bank account metadata", request: { params: bankAccountIdParamsSchema, body: body(patchBankAccountSchema) },
-  description: "Owner only, optimistic version and actor-bound mutation replay. Omitted fields survive; details replaces the whole details object. Opening entry cannot be edited. Clear Invoice Settings selection before removing its required details or UPI ID.",
-  responses: { 200: { description: "Updated account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
+  method: "patch",
+  path: openApiPath(apiRoutes.bankAccounts, "byId"),
+  tags: ["bank-accounts"],
+  security: secured,
+  summary: "Edit active bank account metadata",
+  request: { params: bankAccountIdParamsSchema, body: body(patchBankAccountSchema) },
+  description:
+    "Owner only, optimistic version and actor-bound mutation replay. Omitted fields survive; details replaces the whole details object. Opening entry cannot be edited. Clear Invoice Settings selection before removing its required details or UPI ID.",
+  responses: {
+    200: {
+      description: "Updated account or original replay",
+      content: json(bankAccountResponseSchema),
+    },
+    ...bankFailures,
+  },
 });
-for (const operation of ["archive", "restore"] as const) registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.bankAccounts, operation), tags: ["bank-accounts"], security: secured,
-  summary: operation === "archive" ? "Recoverably archive a bank account" : "Restore an archived bank account",
-  request: { params: bankAccountIdParamsSchema, body: body(archiveBankAccountSchema) },
-  description: "Owner only. Versioned and replay-safe. Clear both Invoice Settings selectors before archiving. Historical opening entries remain intact. Publishes a bank-account update with archivedAt state.",
-  responses: { 200: { description: "Account or original replay", content: json(bankAccountResponseSchema) }, ...bankFailures },
-});
+for (const operation of ["archive", "restore"] as const)
+  registry.registerPath({
+    method: "post",
+    path: openApiPath(apiRoutes.bankAccounts, operation),
+    tags: ["bank-accounts"],
+    security: secured,
+    summary:
+      operation === "archive"
+        ? "Recoverably archive a bank account"
+        : "Restore an archived bank account",
+    request: { params: bankAccountIdParamsSchema, body: body(archiveBankAccountSchema) },
+    description:
+      "Owner only. Versioned and replay-safe. Clear both Invoice Settings selectors before archiving. Historical opening entries remain intact. Publishes a bank-account update with archivedAt state.",
+    responses: {
+      200: { description: "Account or original replay", content: json(bankAccountResponseSchema) },
+      ...bankFailures,
+    },
+  });
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.bankAccounts, "paymentQr"), tags: ["bank-accounts"], security: secured,
-  summary: "Generate a static UPI payment URI and scannable SVG QR", request: { params: bankAccountIdParamsSchema },
-  description: "Active account with UPI required. Generates locally from its UPI ID and holder name (or account name). Contains no amount or transaction reference. No bank verification, payment execution, payment status or external QR service. No-store response includes accountVersion for cache freshness.",
-  responses: { 200: { description: "Unverified payment identity with encoded QR", content: json(paymentQrResponseSchema) }, ...bankFailures },
+  method: "get",
+  path: openApiPath(apiRoutes.bankAccounts, "paymentQr"),
+  tags: ["bank-accounts"],
+  security: secured,
+  summary: "Generate a static UPI payment URI and scannable SVG QR",
+  request: { params: bankAccountIdParamsSchema },
+  description:
+    "Active account with UPI required. Generates locally from its UPI ID and holder name (or account name). Contains no amount or transaction reference. No bank verification, payment execution, payment status or external QR service. No-store response includes accountVersion for cache freshness.",
+  responses: {
+    200: {
+      description: "Unverified payment identity with encoded QR",
+      content: json(paymentQrResponseSchema),
+    },
+    ...bankFailures,
+  },
 });
 
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.businesses, "invoiceSettingsCatalogs"), tags: ["invoice-settings"],
-  summary: "Invoice Settings catalogs, limits and implementation capabilities", security: secured,
-  description: "Account sessions may read. IDs are POS-owned. Disabled capabilities identify dependent modules, not plan entitlements.",
-  responses: { 200: { description: "Catalogs", content: json(invoiceSettingsCatalogsSchema) }, ...failures },
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "invoiceSettingsCatalogs"),
+  tags: ["invoice-settings"],
+  summary: "Invoice Settings catalogs, limits and implementation capabilities",
+  security: secured,
+  description:
+    "Account sessions may read. IDs are POS-owned. Disabled capabilities identify dependent modules, not plan entitlements.",
+  responses: {
+    200: { description: "Catalogs", content: json(invoiceSettingsCatalogsSchema) },
+    ...failures,
+  },
 });
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.businesses, "invoiceSettings"), tags: ["invoice-settings"],
-  summary: "Read the selected business's Invoice Settings", security: secured,
-  description: "All business roles may read. A business without stored settings gets explicit schema-v1 defaults, version 0 and null audit metadata. GET performs no write. Bank and QR selections are independent tenant-owned account IDs; media stays null.",
-  responses: { 200: { description: "Complete settings", content: json(invoiceSettingsResponseSchema) },
-    404: { description: "Business not found", content: json(errorResponse) }, ...failures },
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "itemSettings"),
+  tags: ["inventory"],
+  summary: "Read business-wide Item Settings",
+  security: secured,
+  responses: {
+    200: {
+      description: "Settings, including version 0 defaults",
+      content: json(itemSettingsResponseSchema),
+    },
+    ...failures,
+  },
 });
 registry.registerPath({
-  method: "patch", path: openApiPath(apiRoutes.businesses, "invoiceSettings"), tags: ["invoice-settings"],
-  summary: "Update Invoice Settings with version checks and safe retries", security: secured,
-  description: "Owner only. Use the last settings version, including 0 on first save, and a fresh UUID mutationId. Group fields merge; arrays replace in order. Terms document maps merge by document type: null inherits defaultText, empty string suppresses terms. bankAccountId requires an active account with bank details; paymentQrBankAccountId requires an active account with UPI, both in this business. Null clears either selection. No invoice recalculation or historical-document mutation. Settings, original actor-bound replay response and one invoice-settings sync event commit together. Retrying an identical mutation returns its original response even after later edits. Rejects unknown financial/tax/asset controls.",
-  request: { body: body(patchInvoiceSettingsSchema) },
-  responses: { 200: { description: "Saved settings or original replay response", content: json(invoiceSettingsResponseSchema) },
+  method: "patch",
+  path: openApiPath(apiRoutes.businesses, "itemSettings"),
+  tags: ["inventory"],
+  summary: "Save business-wide Item Settings",
+  description:
+    "Owner only. Send the current version and a UUID mutationId. Preferences merge by key, custom definitions merge by ID, and archived definitions retain their IDs.",
+  security: secured,
+  request: { body: body(patchItemSettingsSchema) },
+  responses: {
+    200: {
+      description: "Saved settings or original replay",
+      content: json(itemSettingsResponseSchema),
+    },
+    ...failures,
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "invoiceSettings"),
+  tags: ["invoice-settings"],
+  summary: "Read the selected business's Invoice Settings",
+  security: secured,
+  description:
+    "All business roles may read. A business without stored settings gets explicit schema-v1 defaults, version 0 and null audit metadata. GET performs no write. Bank and QR selections are independent tenant-owned account IDs; media stays null.",
+  responses: {
+    200: { description: "Complete settings", content: json(invoiceSettingsResponseSchema) },
     404: { description: "Business not found", content: json(errorResponse) },
-    409: { description: "Stale version or mutation ID conflict", content: json(errorResponse) }, ...failures },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "patch",
+  path: openApiPath(apiRoutes.businesses, "invoiceSettings"),
+  tags: ["invoice-settings"],
+  summary: "Update Invoice Settings with version checks and safe retries",
+  security: secured,
+  description:
+    "Owner only. Use the last settings version, including 0 on first save, and a fresh UUID mutationId. Group fields merge; arrays replace in order. Terms document maps merge by document type: null inherits defaultText, empty string suppresses terms. bankAccountId requires an active account with bank details; paymentQrBankAccountId requires an active account with UPI, both in this business. Null clears either selection. No invoice recalculation or historical-document mutation. Settings, original actor-bound replay response and one invoice-settings sync event commit together. Retrying an identical mutation returns its original response even after later edits. Rejects unknown financial/tax/asset controls.",
+  request: { body: body(patchInvoiceSettingsSchema) },
+  responses: {
+    200: {
+      description: "Saved settings or original replay response",
+      content: json(invoiceSettingsResponseSchema),
+    },
+    404: { description: "Business not found", content: json(errorResponse) },
+    409: { description: "Stale version or mutation ID conflict", content: json(errorResponse) },
+    ...failures,
+  },
 });
 
 /* ---------------------------------------------------------------- */
@@ -254,37 +777,75 @@ registry.registerPath({
 /* ---------------------------------------------------------------- */
 
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.auth, "config"), tags: ["auth"], summary: "Enabled authentication method",
+  method: "get",
+  path: openApiPath(apiRoutes.auth, "config"),
+  tags: ["auth"],
+  summary: "Enabled authentication method",
   responses: { 200: { description: "Configuration", content: json(authConfigResponseSchema) } },
 });
 registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.auth, "registrationOtp"), tags: ["auth"], summary: "Request a mock signup code",
-  description: "Development/test password signup only. Use 123456 within five minutes. No SMS is sent.",
+  method: "post",
+  path: openApiPath(apiRoutes.auth, "registrationOtp"),
+  tags: ["auth"],
+  summary: "Request a mock signup code",
+  description:
+    "Development/test password signup only. Use 123456 within five minutes. No SMS is sent.",
   request: { body: body(requestOtpSchema) },
-  responses: { 202: { description: "Mock challenge created", content: json(otpRequestResponseSchema) },
-    429: { description: "Too many codes requested", content: json(errorResponse) }, ...failures },
+  responses: {
+    202: { description: "Mock challenge created", content: json(otpRequestResponseSchema) },
+    429: { description: "Too many codes requested", content: json(errorResponse) },
+    ...failures,
+  },
 });
 registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.auth, "register"), tags: ["auth"], summary: "Create a development password account",
-  description: "Request the mock code for the same phone first. Use an 8–128 character password. " +
+  method: "post",
+  path: openApiPath(apiRoutes.auth, "register"),
+  tags: ["auth"],
+  summary: "Create a development password account",
+  description:
+    "Request the mock code for the same phone first. Use an 8–128 character password. " +
     "Supply a client-generated business ID and name. State code and GSTIN are optional. " +
     "Successful signup creates the business and owner membership, saves it as the login default, and issues business-scoped tokens.",
-  request: { body: { content: { "application/json": { schema: registerSchema,
-    example: { phone: "+919876543210", password: "demo-password", code: "123456",
-      business: { id: "01900000-0000-7000-8000-000000000001", name: "Example shop" } },
-  } } } },
-  responses: { 201: { description: "Account and first business created", content: json(session) },
-    409: { description: "Account, business ID or device ID conflicts", content: json(errorResponse) },
-    429: { description: "Too many requests" }, ...failures,
-    401: { description: "Missing, expired or incorrect signup code", content: json(errorResponse) } },
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: registerSchema,
+          example: {
+            phone: "+919876543210",
+            password: "demo-password",
+            code: "123456",
+            business: { id: "01900000-0000-7000-8000-000000000001", name: "Example shop" },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    201: { description: "Account and first business created", content: json(session) },
+    409: {
+      description: "Account, business ID or device ID conflicts",
+      content: json(errorResponse),
+    },
+    429: { description: "Too many requests" },
+    ...failures,
+    401: { description: "Missing, expired or incorrect signup code", content: json(errorResponse) },
+  },
 });
 registry.registerPath({
-  method: "post", path: openApiPath(apiRoutes.auth, "login"), tags: ["auth"], summary: "Sign in with phone and password",
-  description: "Requires AUTH_METHOD=password. Selects the signup business when it is still accessible. " +
+  method: "post",
+  path: openApiPath(apiRoutes.auth, "login"),
+  tags: ["auth"],
+  summary: "Sign in with phone and password",
+  description:
+    "Requires AUTH_METHOD=password. Selects the signup business when it is still accessible. " +
     "Accounts without an accessible business receive an account-scoped session.",
   request: { body: body(loginSchema) },
-  responses: { 200: { description: "Signed in", content: json(session) },
-    429: { description: "Too many requests" }, ...failures },
+  responses: {
+    200: { description: "Signed in", content: json(session) },
+    429: { description: "Too many requests" },
+    ...failures,
+  },
 });
 
 registry.registerPath({
@@ -299,7 +860,10 @@ registry.registerPath({
     "provider wired up, so that log line is how you sign in.",
   request: { body: body(requestOtpSchema) },
   responses: {
-    202: { description: "Code sent (or silently not, if the number is unknown)", content: json(otpRequestResponseSchema) },
+    202: {
+      description: "Code sent (or silently not, if the number is unknown)",
+      content: json(otpRequestResponseSchema),
+    },
     429: { description: "Too many codes requested", content: json(errorResponse) },
     ...failures,
   },
@@ -393,23 +957,41 @@ registry.registerPath({
 /* ---------------------------------------------------------------- */
 
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.businesses, "catalogs"), tags: ["businesses"],
-  summary: "Versioned business classifications", security: secured,
-  description: "Available to account-only and selected-business sessions. IDs belong to this application.",
-  responses: { 200: { description: "Catalogs", content: json(businessCatalogsResponseSchema) }, ...failures },
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "catalogs"),
+  tags: ["businesses"],
+  summary: "Versioned business classifications",
+  security: secured,
+  description:
+    "Available to account-only and selected-business sessions. IDs belong to this application.",
+  responses: {
+    200: { description: "Catalogs", content: json(businessCatalogsResponseSchema) },
+    ...failures,
+  },
 });
 registry.registerPath({
-  method: "get", path: openApiPath(apiRoutes.businesses, "current"), tags: ["businesses"],
-  summary: "Read the selected business profile", security: secured,
-  description: "Business selection comes only from the verified token. All three business roles may read. " +
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "current"),
+  tags: ["businesses"],
+  summary: "Read the selected business profile",
+  security: secured,
+  description:
+    "Business selection comes only from the verified token. All three business roles may read. " +
     "Fetch this after selecting a business to bootstrap its current profile.",
-  responses: { 200: { description: "Profile", content: json(businessProfileResponseSchema) },
-    404: { description: "Business not found", content: json(errorResponse) }, ...failures },
+  responses: {
+    200: { description: "Profile", content: json(businessProfileResponseSchema) },
+    404: { description: "Business not found", content: json(errorResponse) },
+    ...failures,
+  },
 });
 registry.registerPath({
-  method: "patch", path: openApiPath(apiRoutes.businesses, "current"), tags: ["businesses"],
-  summary: "Update the selected business profile", security: secured,
-  description: "Owner only. Send mutationId, baseVersion and a nonempty changes object. " +
+  method: "patch",
+  path: openApiPath(apiRoutes.businesses, "current"),
+  tags: ["businesses"],
+  summary: "Update the selected business profile",
+  security: secured,
+  description:
+    "Owner only. Send mutationId, baseVersion and a nonempty changes object. " +
     "Omission preserves a field; null clears nullable fields; arrays replace the entire field. " +
     "Retries of the same normalized request by the same actor return the stored response, " +
     "even after later edits. Changed payloads/actors using that ID conflict. Unknown fields are rejected. " +
@@ -417,9 +999,15 @@ registry.registerPath({
     "Profile version, mutation result and one business sync event commit together. " +
     "Online requests resolve the current membership and role; revocation invalidates its access and refresh sessions.",
   request: { body: body(patchBusinessSchema) },
-  responses: { 200: { description: "Updated profile or original replay result", content: json(businessProfileResponseSchema) },
+  responses: {
+    200: {
+      description: "Updated profile or original replay result",
+      content: json(businessProfileResponseSchema),
+    },
     404: { description: "Business not found", content: json(errorResponse) },
-    409: { description: "Stale version or reused mutation ID", content: json(errorResponse) }, ...failures },
+    409: { description: "Stale version or reused mutation ID", content: json(errorResponse) },
+    ...failures,
+  },
 });
 
 /* ---------------------------------------------------------------- */
@@ -451,7 +1039,8 @@ registry.registerPath({
   description:
     "Money is integer **paise** and rates are **basis points** — ₹99.50 is " +
     "`9950`, and 18% GST is `1800`. Devices create items offline, so `id` is " +
-    "generated by the client.",
+    "generated by the client. Batch and serial opening data is saved as item setup only. " +
+    "The image field accepts a placeholder marker.",
   security: secured,
   request: { body: body(createItemSchema) },
   responses: {
@@ -467,7 +1056,9 @@ registry.registerPath({
   summary: "Update an item",
   description:
     "Send the `baseVersion` you last read. If it no longer matches, the item " +
-    "changed on the server and you get a 409 rather than a silent overwrite.",
+    "changed on the server and you get a 409 rather than a silent overwrite. " +
+    "Omit tracking, customFields or image to preserve them. Sending tracking or customFields " +
+    "replaces that collection, and image can be cleared with null.",
   security: secured,
   request: { params: itemIdParam, body: body(updateItemSchema) },
   responses: {
@@ -525,36 +1116,157 @@ registry.registerPath({
 });
 
 const inventoryReads = [
+  [
+    "batches",
+    "Search item batches and read stock by godown",
+    itemBatchListQuerySchema,
+    itemBatchListResponseSchema,
+  ],
   ["catalog", "List inventory items with current stock", undefined, inventoryListResponseSchema],
   ["godowns", "List main, active and archived godowns", undefined, godownsResponseSchema],
   ["balances", "Read item stock by godown", stockBalanceQuerySchema, stockBalanceResponseSchema],
-  ["history", "Read paginated item stock movements", stockHistoryQuerySchema, stockHistoryResponseSchema],
+  [
+    "history",
+    "Read paginated item stock movements",
+    stockHistoryQuerySchema,
+    stockHistoryResponseSchema,
+  ],
 ] as const;
 for (const [key, summary, query, response] of inventoryReads) {
   registry.registerPath({
-    method: "get", path: openApiPath(apiRoutes.inventory, key), summary,
-    tags: ["inventory"], security: secured,
+    method: "get",
+    path: openApiPath(apiRoutes.inventory, key),
+    summary,
+    tags: ["inventory"],
+    security: secured,
     ...(query ? { request: { query } } : {}),
     responses: { 200: { description: "Inventory data", content: json(response) }, ...failures },
   });
 }
 
 const inventoryWrites = [
+  [
+    "batches",
+    "post",
+    "Save, transfer or archive a batch",
+    itemBatchMutationSchema,
+    itemBatchMutationResponseSchema,
+  ],
   ["godowns", "post", "Create an additional godown", createGodownSchema, godownResponseSchema],
-  ["godown", "patch", "Update, archive or restore a godown", patchGodownSchema, godownResponseSchema],
-  ["opening", "post", "Record opening stock at a godown", openingStockSchema, stockWriteResponseSchema],
-  ["adjustment", "post", "Record a signed stock adjustment", adjustStockSchema, stockWriteResponseSchema],
-  ["transfer", "post", "Transfer stock between godowns atomically", transferStockSchema, stockWriteResponseSchema],
+  [
+    "godown",
+    "patch",
+    "Update, archive or restore a godown",
+    patchGodownSchema,
+    godownResponseSchema,
+  ],
+  [
+    "opening",
+    "post",
+    "Record opening stock at a godown",
+    openingStockSchema,
+    stockWriteResponseSchema,
+  ],
+  [
+    "adjustment",
+    "post",
+    "Record a signed stock adjustment",
+    adjustStockSchema,
+    stockWriteResponseSchema,
+  ],
+  [
+    "transfer",
+    "post",
+    "Transfer stock between godowns atomically",
+    transferStockSchema,
+    stockWriteResponseSchema,
+  ],
 ] as const;
 for (const [key, method, summary, body, response] of inventoryWrites) {
   registry.registerPath({
-    method, path: openApiPath(apiRoutes.inventory, key), summary,
-    description: "Requires current business owner membership. Retry with the same mutation ID and request.",
-    tags: ["inventory"], security: secured,
-    request: { body: { required: true, content: json(body) }, ...(key === "godown" ? { params: z.object({ id: uuidSchema }) } : {}) },
-    responses: { [method === "patch" ? 200 : 201]: { description: "Saved", content: json(response) }, ...failures },
+    method,
+    path: openApiPath(apiRoutes.inventory, key),
+    summary,
+    description:
+      "Requires current business owner membership. Retry with the same mutation ID and request.",
+    tags: ["inventory"],
+    security: secured,
+    request: {
+      body: { required: true, content: json(body) },
+      ...(key === "godown" ? { params: z.object({ id: uuidSchema }) } : {}),
+    },
+    responses: {
+      [method === "patch" ? 200 : 201]: { description: "Saved", content: json(response) },
+      ...failures,
+    },
   });
 }
+
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.account, "profile"),
+  tags: ["account"],
+  summary: "Read your personal account profile",
+  security: secured,
+  description:
+    "Available with an account-only or business token. Identity comes from the verified token.",
+  responses: {
+    200: { description: "Account profile", content: json(accountProfileResponseSchema) },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "patch",
+  path: openApiPath(apiRoutes.account, "profile"),
+  tags: ["account"],
+  summary: "Update your name or email",
+  security: secured,
+  description:
+    "Self only. Send mutationId, baseVersion and changes. Email may be cleared with null and is unverified contact metadata. Phone is read-only. Retries return the original response.",
+  request: { body: { required: true, content: json(patchAccountProfileSchema) } },
+  responses: {
+    200: { description: "Saved profile", content: json(accountProfileResponseSchema) },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.items, "categories"),
+  tags: ["items"],
+  summary: "List item categories",
+  security: secured,
+  responses: {
+    200: { description: "Item categories", content: json(itemCategoriesResponseSchema) },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "post",
+  path: openApiPath(apiRoutes.items, "categories"),
+  tags: ["items"],
+  summary: "Create an item category",
+  security: secured,
+  request: { body: { required: true, content: json(createItemCategorySchema) } },
+  responses: {
+    201: { description: "Created", content: json(itemCategoryResponseSchema) },
+    ...failures,
+  },
+});
+registry.registerPath({
+  method: "patch",
+  path: openApiPath(apiRoutes.items, "category"),
+  tags: ["items"],
+  summary: "Rename, archive or restore an item category",
+  security: secured,
+  request: {
+    params: z.object({ id: uuidSchema }),
+    body: { required: true, content: json(updateItemCategorySchema) },
+  },
+  responses: {
+    200: { description: "Saved", content: json(itemCategoryResponseSchema) },
+    ...failures,
+  },
+});
 
 export function buildOpenApiDocument() {
   return new OpenApiGeneratorV3(registry.definitions).generateDocument({
@@ -578,13 +1290,29 @@ export function buildOpenApiDocument() {
     },
     servers: [{ url: "/" }],
     tags: [
-      { name: "auth", description: "Phone + password in development. OTP is an explicitly selected alternative." },
+      {
+        name: "auth",
+        description: "Phone + password in development. OTP is an explicitly selected alternative.",
+      },
       { name: "account", description: "The user, and the businesses they can open." },
       { name: "businesses", description: "Selected-business profile and classification catalogs." },
-      { name: "invoice-settings", description: "Versioned invoice preferences and tenant-owned bank selections." },
-      { name: "parties", description: "Customer and supplier profiles, addresses, definitions and bank metadata." },
-      { name: "bank-accounts", description: "Bank metadata, immutable opening entries and static UPI QR." },
-      { name: "manage-users", description: "Business memberships, manual invitations and immutable management activity. Granular permissions deferred." },
+      {
+        name: "invoice-settings",
+        description: "Versioned invoice preferences and tenant-owned bank selections.",
+      },
+      {
+        name: "parties",
+        description: "Customer and supplier profiles, addresses, definitions and bank metadata.",
+      },
+      {
+        name: "bank-accounts",
+        description: "Bank metadata, immutable opening entries and static UPI QR.",
+      },
+      {
+        name: "manage-users",
+        description:
+          "Business memberships, manual invitations and immutable management activity. Granular permissions deferred.",
+      },
       { name: "items", description: "Product catalogue." },
       { name: "inventory", description: "Godowns, stock balances and movements." },
       { name: "sync", description: "Offline change feed." },

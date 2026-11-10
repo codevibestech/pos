@@ -10,6 +10,8 @@ import { PendingButton } from '../../components/AsyncState.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { PartyInput } from '../parties/PartyFields.tsx'
 import type { InventoryIntegration, InventoryItem } from './InventoryIntegration.ts'
+import { FieldHint } from '../../components/FieldHint.tsx'
+import { itemUnitLockHint, useItemUnitLock } from './useItemUnitLock.ts'
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim()
 const amount = (form: FormData, name: string, scale: number) => parseScaledDecimal(text(form, name), scale)
@@ -65,7 +67,7 @@ function InventoryForm({ title, onClose, onSave, children }: {
 }
 
 export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryIntegration; item?: InventoryItem | undefined; onClose: () => void }) {
-  const [lockUnit] = useState(() => Boolean(inventory.history.data?.movements.length))
+  const lockUnit = useItemUnitLock(item, inventory.readItemActivity)
   const decimal = (value: number | undefined, scale = 2) => formatScaledInteger(value ?? 0, scale)
   return <InventoryForm title={item ? 'Edit Item' : 'Create Item'} onClose={onClose} onSave={async (form, id) => {
     const input = createItemSchema.parse({
@@ -77,13 +79,15 @@ export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryI
     })
     if (!input.unit) throw new InventoryInputError('Enter a primary unit.')
     if (!item) return inventory.createItem(input)
-    const { id: _id, hsn, ...changes } = input
+    const { id: _id, hsn, type: _type, categoryId: _category, sku: _sku, tracking: _tracking,
+      alternativeUnit: _alternative, salesDiscount: _discount, image: _image, description: _description,
+      customFields: _customFields, showInOnlineStore: _online, ...changes } = input
     return inventory.updateItem(item.id, {
       ...changes, ...(hsn !== (item.hsn || undefined) ? { hsn: hsn ?? '' } : {}), baseVersion: item.version,
     })
   }}>
     <PartyInput label="Item Name" name="name" required maxLength={200} defaultValue={item?.name ?? ''} />
-    <PartyInput label="Primary Unit" name="unit" required maxLength={16} readOnly={lockUnit} defaultValue={item?.unit ?? 'PCS'} />
+    <FieldHint label="Primary Unit" hint={lockUnit ? itemUnitLockHint : undefined}><PartyInput label="Primary Unit" name="unit" required maxLength={16} readOnly={lockUnit} defaultValue={item?.unit ?? 'PCS'} /></FieldHint>
     <PartyInput label="HSN" name="hsn" maxLength={8} defaultValue={item?.hsn ?? ''} />
     <PartyInput label="Selling Price" name="sale" required inputMode="decimal" defaultValue={decimal(item?.salePricePaise)} />
     <PartyInput label="Purchase Price" name="purchase" required inputMode="decimal" defaultValue={decimal(item?.purchasePricePaise)} />
@@ -122,10 +126,10 @@ export function StockEditor({ inventory, item, mode, onClose }: { inventory: Inv
     if (mode === 'Opening Stock') return inventory.openingStock(openingStockSchema.parse(input))
     return inventory.adjustStock(adjustStockSchema.parse({ ...input, qtyMilli: text(form, 'direction') === 'reduce' ? -qtyMilli : qtyMilli }))
   }}>
-    <p>{item.name}</p>
-    <label className="party-form-field">{mode === 'Transfer Stock' ? 'From Godown' : 'Godown'}<select name="godown" required defaultValue={MAIN_GODOWN}>{options}</select></label>
-    {mode === 'Transfer Stock' && <label className="party-form-field">To Godown<select name="destination" required defaultValue=""><option value="">Select a godown</option>{options}</select></label>}
-    {mode === 'Adjust Stock' && <label className="party-form-field">Adjustment<select name="direction"><option value="add">Add stock</option><option value="reduce">Reduce stock</option></select></label>}
+    <p className="inventory-stock-item party-form-wide">{item.name}</p>
+    <label className="party-form-field"><span className="outlined-field-caption">{mode === 'Transfer Stock' ? 'From Godown' : 'Godown'}</span><select name="godown" required defaultValue={MAIN_GODOWN}>{options}</select></label>
+    {mode === 'Transfer Stock' && <label className="party-form-field"><span className="outlined-field-caption">To Godown</span><select name="destination" required defaultValue=""><option value="">Select a godown</option>{options}</select></label>}
+    {mode === 'Adjust Stock' && <label className="party-form-field"><span className="outlined-field-caption">Adjustment</span><select name="direction"><option value="add">Add stock</option><option value="reduce">Reduce stock</option></select></label>}
     <PartyInput label={`Quantity (${item.unit})`} name="quantity" required inputMode="decimal" />
     <PartyInput label="Effective Date" name="date" type="date" required defaultValue={today} max={today} />
     <PartyInput label="Note" name="note" maxLength={1000} />

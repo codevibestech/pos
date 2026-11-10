@@ -4,7 +4,7 @@ import { db, type Tx } from "./client.ts";
  * Runs `fn` in a transaction WITHOUT a tenant set.
  *
  * This exists for exactly two things:
- *   1. authentication — a user exists before any business does, and membership
+ *   1. authentication and self-only account profile reads/updates — a user exists before any business does, and membership
  *      lookups are inherently cross-business
  *   2. creating a business at signup, where the tenant does not exist yet
  *

@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-08, Asia/Kolkata**.
+Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Development password signup
 
@@ -14,7 +14,8 @@ Updated: **2026-11-08, Asia/Kolkata**.
 | Open | ID | Remaining work / acceptance boundary |
 | --- | --- | --- |
 | [ ] | DAUTH-01 | **Desktop auth is wired to the backend.** Web and desktop use the shared login, signup, session gate and auth lifecycle. Electron keeps tokens and rotation state in OS-encrypted main-process storage. Desktop and web builds, shared typechecks and shared boundaries passed. Manual desktop acceptance is pending for mock signup, password login, session restore and logout against an API with migration `0010`. |
-| [ ] | DAUTH-02 | **Workspace integrations remain separate.** Desktop shows the business returned by the session. Sidebar switching, standalone business creation for older account-only sessions, and offline workspace unlock are outside this auth integration. The existing Business Settings form integration remains tracked under WAUTH-03. |
+| [ ] | DAUTH-02 | **Offline workspace unlock remains open.** Desktop's online profile and account-only business creation integration is tracked under DBIZ-01 and DBIZ-02. |
+| [ ] | DAUTH-03 | **Desktop business switching wired.** The shared sidebar selector requests the switch through Electron's main process. Desktop reloads the account context after switching and opens the dashboard on success. Manual acceptance is pending at the user's request. |
 
 ## Web authentication integration
 
@@ -100,6 +101,8 @@ Explicit GST Yes/No is required before profile Save. Existing design is retained
 | [x] | WBIZ-01 | Profile/catalog reads, owner-only versioned save, shared validation/diffing, optional clearing, UUID details, current-business scoping and server-baseline updates implemented. Unknown GST is not fabricated. A 409 retains the draft until explicit discard/reload. |
 | [x] | WBIZ-02 | Original create modal uses existing create/switch/profile APIs. Temporary tenant tokens never enter the UI. Existing selection is restored; first creation selects the new business. Checkpoints retain account, IDs, exact metadata request and phase, preventing duplicate creation on metadata retry. Ambiguous rotation requires reauthentication. |
 | [ ] | WBIZ-03 | Deferred backend/product capabilities remain: known-State clearing, media upload/rendering, TDS/TCS, e-invoicing, financial-year close, Tally, deletion and support delivery. Local logo/signature previews are labelled and excluded from API saves. No new backend endpoints or fabricated success. Broader browsers/assistive-technology remain unverified. |
+| [ ] | DBIZ-01 | Desktop uses the shared Manage Business screen for catalogs, selected profile reads and owner-only versioned saves through Electron. Manual acceptance is pending. |
+| [ ] | DBIZ-02 | The existing desktop Create Business modal uses the shared create/select/profile flow with encrypted, account-bound recovery storage. First-business selection, retention of the current business after additional creation, and retry after partial failure await manual acceptance. |
 
 Verification (2026-11-06): 21/21 browser scenarios pass on production web assets
 against the unchanged API and disposable PostgreSQL. Subsequent creation refinements
@@ -211,7 +214,7 @@ investigating Manage Users.
 | [ ] | DOC-01 | **Invoice preview, rendering and PDF/export: missing.** Implement the nine built-in layouts and saved colors; apply contact details, custom fields/columns, terms, bank details, QR and signature preferences. | Verified outputs for supported document types, with escaping and pagination. Snapshot seller/payment identity and resolved terms on issued documents so later edits cannot rewrite old invoices. Invoice creation/numbering/accounting remain their own workflows. |
 | [ ] | DOC-02 | **Preference-dependent data/domain support: missing or incomplete.** Supply real party balances, free quantity, alternate-unit conversion, item images, purchase prices and batch/expiry/manufacturing data. Verify timestamp/date/timezone conditions. | Tests of actual invoicing/item/party/stock behavior using @pos/domain where calculations are needed. Stored visibility flags do not create those capabilities. |
 | [ ] | PRINT-01 | **Thermal print settings APIs and renderer: missing, separate module.** Inspect Compact/Advanced/Simple/Classic themes, 2-inch/3-inch widths, page size, thermal mode, logo/document flags and persistence. | Full named control inventory, captured saves/reloads, shared contracts and real sample output. Thermal hardware selection/printing belongs to platform adapters. |
-| [ ] | PRINT-02 | **Barcode print settings APIs and renderer: missing, separate module.** Inspect A4/Label modes, size catalog, columns per row, fields, font sizes, bold and visibility rules. | Verified save/reload, exact label geometry, encoded barcode and sample printing. Observed UI examples are not universal defaults or validated ranges. |
+| [ ] | PRINT-02 | **Barcode Print web preview implemented** at `/app/settings/print-settings`. A4/Label selection, four A4 sheet sizes and three Label roll sizes, visibility, font sizing and bold update an illustrative sample. Font bounds are preview choices. | Persisted settings, scannable barcode encoding, exact A4 and label output, platform printing and browser acceptance remain open. |
 
 ### Saved print/barcode findings — for PRINT-01/02
 
@@ -294,6 +297,15 @@ the original user-supplied HAR ignored/private. No new reference mutations were
 performed during this implementation; no temporary research derivatives retained.
 
 ## Parties — research before API implementation
+
+The live Parties editor now saves dated opening balances on create and can add
+one opening entry to an active existing party before accounting activity.
+Existing entries are read-only. Shared client retries retain the original
+mutation IDs. Live browser verification remains pending.
+
+The Parties list and detail sidebar now read as-of balances from the per-party
+API for the loaded page and refresh them after opening-entry saves. Business-wide
+To Collect and To Pay cards still need an aggregate of current party balances.
 
 Party and item form rows share outlined captions and aligned control heights
 for text fields, category selectors and radio groups. Visual acceptance of the
@@ -615,8 +627,9 @@ observations and POS tests have separate scopes.
 | [ ] | PART-11 | **Sample CSV/PDF output and manual WhatsApp reminder verified; POS output and messaging missing.** | Ledger CSV/print preview and item CSV/PDF checked; verify other reports, custom fields, large output and physical printing; specify authorized recipients/providers and safe retries. Requires reports/rendering (DOC-01); sending is separately authorized. |
 | [ ] | PART-12 | **Bulk template and empty job UI verified; nonempty import/API contract missing.** | Template has 15 columns and advertises 4000 rows; empty job succeeds. Verify row validation/duplicates, preview/commit atomicity, jobs/status/errors/retry/cancel/reset and resume; no broad clear/import on existing data. |
 | [ ] | PART-13 | **SharedLedger/provider/loyalty adjacent features unverified.** | Inspect portal/sharing/link lifecycle, authorization/consent, loyalty and virtual-account/collections scope before deciding what belongs to Parties versus separate modules. A field/control is not a complete requirement. |
-| [ ] | PART-14 | **Role/platform/client integration unverified.** | Add granular enforcement when USERS-05/08 resumes; preserve owner/tenant guards now. Integrate teammate adapters, mobile offline read/write/sync and test Android/Windows/web roles/plans separately. |
+| [ ] | PART-14 | **Role/platform/client integration unverified.** | Add granular enforcement when USERS-05/08 resumes and preserve owner/tenant guards now. Desktop adapter acceptance is tracked in PART-16. Mobile offline read/write/sync and platform role/plan checks remain open. |
 | [ ] | PART-15 | **Synthetic party deleted with explicit approval; category/definition cleanup pending.** Renamed test category (0 parties), original-name test custom definition and the separate ₹1 reminder fixture remain. | Zero-balance party deletion UI verified (23→22 parties); category/definition deletion still needs exact-action approval and verification. Save & New/duplicate failures/lifecycle restrictions and server error contracts still need test coverage. |
+| [ ] | PART-16 | **Desktop core Parties adapter wired.** Web and desktop share the live list, details, editor, definition and retry logic. Electron scopes each bridged operation to the current actor and business. | User manual acceptance is pending for reads, owner writes, profile/bank retries and business isolation. Financial views remain under PART-05/09/10. |
 
 Web integration update (2026-11-06, PART-02..07/14): existing Parties views now
 have an opt-in web API adapter, owner writes/member reads, server list controls,
@@ -1141,3 +1154,171 @@ INV-01, INV-06, INV-07 and INV-08 above.
 | [ ] | INVENTORY-WEB-01 | **Item form and search.** The existing Items layout and fields are the UI contract. The item API needs SKU/item code, categories, product/service distinction, images, descriptions, alternate units, barcode settings and custom fields. Keep unsupported controls visible while adapting the API. The live screen searches name/HSN and edits supported catalog fields. |
 | [ ] | INVENTORY-WEB-02 | **Stock and reports.** Batch, expiry, serial/IMEI, stock valuation, party-wise reports, bulk actions and warehouse-wide item lists need matching APIs. The Items editor exposes mutually exclusive batching and serialisation drafts with spreadsheet paste and keyboard scanner entry. Tracked item saves are blocked until API support is available. Opening stock is a separate API call. The transfer API accepts multiple lines while this screen submits one item. Godown address is free text. |
 | [ ] | INVENTORY-WEB-03 | **Item mutation safeguards.** Item PATCH has optimistic version checks but no replay key. Item DELETE has no base version. Item CRUD is authenticated and tenant-scoped, but lacks the owner guard used by inventory stock and godown writes. Web restricts its write controls to the owner. Align backend policy and replay before broader rollout. |
+
+### Linked voucher allocation research — 2026-11-09
+
+- INV-05. Created a Sales Return draft for REA Inventory QA Party and linked
+  Sales Invoice #25 through the invoice picker. The source batch, expiry,
+  original quantity 1 PCS and rate 20 were filled automatically. Price,
+  discount, description and additional-charge controls were disabled.
+- INV-05. Clicking the linked line quantity opened Select Returnable Item.
+  It showed only REA Inventory QA Warehouse, which the source sale used.
+  The displayed Stock: 0 PCS did not match the previously verified current
+  batch balance of 1 PCS. Its exact meaning remains unresolved.
+- INV-05. Saved Sales Return #1 for 0.25 PCS at rate 20, total 5. After navigating
+  back to the item, total batch-product stock was 5.25 PCS. For the expired
+  batch, main stayed 0 and the test warehouse rose from 1 to 1.25 PCS.
+  Party search showed its receivable fell from 20 to 15. This verifies a
+  partial linked sales return restores the original warehouse and batch.
+- INV-05. Quantity 0.5 was accepted in the draft and calculated total 10.
+  Native input during a later attempted upper-bound check resulted in 0.25
+  being shown. The actual submitted return was reviewed as 0.25 / total 5.
+  No conclusion about an upper return limit follows from that input attempt.
+- INV-05. Started Purchase Invoice #9 as an unsaved draft for the same
+  contact-free synthetic party. The plain Product B selector showed main
+  stock 8 and View All Godowns. The Mac locked before choosing the empty
+  test warehouse. No purchase invoice was submitted in this pass.
+  Resume this draft to test incoming allocation and its linked purchase return.
+- Sales Invoice #25 remains active. Its irreversible cancellation still
+  requires action-time confirmation. A linked partial return now exists,
+  so inspect cancellation dependencies before proceeding. All findings in this
+  pass came from UI observation. Fresh request/response recording remains open.
+
+### Purchase and split-sale verification — 2026-11-09
+
+- INV-05. Saved Purchase Invoice #9 for REA Inventory QA Party, plain Product B,
+  quantity 2 PCS at rate 10, total 20, unpaid. Selected the previously empty
+  test warehouse through View All Godowns. After posting, Main remained 8 PCS
+  and the test warehouse became 2 PCS. The party's previous net receivable 15
+  became a payable of 5.
+- INV-05. Created linked Purchase Return #1 from invoice #9. The item quantity
+  and rate were inherited. Quantity selection showed only the original test
+  warehouse with stock 2. Entering 3 and choosing Save left the dialog open
+  without an explicit error in the snapshot. Entering 1 allowed closing it.
+  This is a UI observation of this case, not a verified general return ceiling.
+  Saved 1 PCS at rate 10, total 10. Product B then had Main 8 / warehouse 1,
+  total 9. Party history showed purchase #9 partial with 10 unpaid, sale #25
+  partial with 15 unpaid, and net balance 5.
+- INV-05. Saved Sales Invoice #26 for the same synthetic party and Product B,
+  2 PCS at rate 10, total 20, split as 1 PCS Main and 1 PCS test warehouse.
+  Reloaded item stock showed Main 7 and warehouse 0.
+- INV-05. Linked Sales Return #2 inherited invoice #26 as one line. The return
+  quantity dialog retained both source allocations, each with quantity 1.
+  Saved the full 2 PCS / total 20 return. Reload showed Main restored to 8
+  and the test warehouse restored to 1. Thus the tested split sale and full
+  linked return preserved the original location distribution.
+- Current reference fixtures include active unpaid sales #25 and #26, purchase
+  #9, Sales Returns #1 and #2, and Purchase Return #1. These are bookkeeping
+  records in the test business with a contact-free synthetic party.
+  Cancellation and cancellation dependencies remain unverified. Sales #25
+  and #26 both now have linked returns, so dependency checks must precede any
+  irreversible cancellation test.
+- Next implementation can use saved per-line warehouse allocations, required
+  sum equality against line quantity, original location/batch lineage for linked
+  returns, and atomic stock and party ledger posting. These are implementation
+  requirements informed by the successful cases, not verified vendor behavior
+  for every invalid input or race. Capture exact request/response contracts
+  separately if needed. Current findings have UI provenance.
+
+### Saved item tracking controls
+
+- INV-06. Opened Edit Item on the existing batched and serialised test
+  products. Both tracking toggles and the Service option were disabled in
+  each form. This verifies the edit UI locks tracking mode for these saved
+  tracked items. Conversion of a saved untracked product remains unverified.
+- Core batch evidence covers opening stock, duplicate batch numbers on the
+  tested item, warehouse transfers, expired batch sales and partial linked
+  sales returns. Serial evidence covers stock addition and reduction, with
+  addition directed to Main. Exact duplicate scope, serial allocation on
+  purchases, sales, returns and transfers, tracked purchase returns and
+  cancellation reversals remain open. These are live UI observations.
+
+### Batch detail actions from the supplied screenshots
+
+- INV-06. The batch list shows creation date, batch number, sales and purchase
+  prices, on-hand stock, expiry and manufacturing dates. It exposes search, a
+  Show All filter, Add New Batch, Edit Batch, Transfer Batch and Delete Batch.
+  The screenshots show the filter control with Show All selected.
+- INV-06. Create New Batch shows separate sales and purchase prices with tax
+  treatment and an opening stock as-of date. POS stores batch numbers,
+  manufacture and expiry dates, and opening allocations. Batch pricing, tax
+  treatment, creation timestamps and the opening date remain open.
+- INV-06. Transfer Batch takes a date, source godown, quantity and destination
+  godown for the selected batch. Batch-specific transfer and on-hand reporting
+  remain open in POS. The reference delete warning says the batch and its stock
+  quantity are removed permanently. The screenshot establishes the warning;
+  the effect on posted vouchers and stock history remains unverified. Design
+  the POS removal flow to preserve ledger history.
+
+## Account Settings
+
+UI inspection 2026-11-09 at /app/settings/account. No account changes submitted.
+
+| ID | Scope | Status and evidence |
+| --- | --- | --- |
+| ACCT-01 | Personal account profile | Backend implemented. GET and PATCH /account/profile cover name, optional contact email and read-only login phone. Account identity comes from the signed token and is shared across businesses. Both operations are in Swagger and the typed client. Migration 0015 is applied on shared Neon. Frontend integration and reference request capture remain open. |
+| ACCT-02 | Subscription and referrals | Deferred. Page shows current plan, expiry, Upgrade Plan, referral code and Apply. POS subscription/referral APIs are absent. Payment and entitlement behavior remain unverified. |
+| ACCT-03 | Billing history and receipts | Deferred. Page lists billing date, plan, reference, payment status, amount and Download Receipt. POS account billing history and receipt APIs are absent. Download/auth ownership rules need verification. |
+| ACCT-04 | Support and suggestions | Deferred. Page exposes Chat Support and Share Suggestion. Destination and submission behavior remain unverified. |
+
+Read with `client.account.profile()`. To update, call
+`client.account.updateProfile({ mutationId, baseVersion, changes })`, using
+the version from the last read. Omit a field to preserve it and send
+`email: null` to clear it. Existing accounts can return a null name until
+they set one. Successful writes return the updated profile. Reusing the same
+mutation ID and payload returns the original response. A stale version or
+reuse with a different payload returns 409. Contact email is unverified and
+account profile writes stay outside business sync feeds. The reference page
+exposed no account deletion action.
+
+### Item catalogue API implementation
+
+- Web item form now saves catalogue metadata, assigns existing categories,
+  and configures serials or an initial batch on creation. Dated batch opening
+  stock posts through the batch mutation endpoint. If the second write is
+  interrupted, the open editor can retry with the same mutation ID. The
+  searchable category picker supports owner create, rename, and archive.
+  Archiving requires active items to be unassigned first. Editing existing tracked records and resuming a partial batch
+  creation after closing the editor remain open. Browser acceptance is pending.
+
+- INV-01. Added Product/Service, item categories, SKU, description and the
+  online-store visibility preference to item persistence and API contracts.
+  Existing items default to Product. SKU uniqueness is scoped to active items
+  in the current business. Service voucher lines affect the party ledger and
+  skip stock movements. Category writes are owner-only and versioned.
+- The catalogue and category APIs are in Swagger and the typed client. Frontend
+  field integration remains pending. Migration 0016 is applied on shared Neon.
+- INV-02. Alternate-unit and sales-discount catalogue fields implemented in
+  migration 0017 and the shared item contracts. Pending: draft discount defaults,
+  fixed amount behavior on multi-quantity lines, alternate-unit quantity and price
+  conversion in vouchers and stock operations, and client integration.
+- INV-06/08. Migration 0018 and item contracts implement batch and serial setup,
+  per-item custom field values, and a dummy image marker. Migration 0019 and
+  the batch API implement batch pricing, tax flags, dated opening, live
+  balances, search, filters, godown transfers, and archive with explicit
+  append-only write-offs. Pending: tracked voucher allocations and reversals,
+  general batch adjustments, serial stock posting, shared custom-field
+  definitions, actual image storage, and frontend integration.
+  Store publishing is separate
+  from saving the item's visibility preference.
+- The prior reference UI inspection informed these fields. Live Chrome access
+  was disabled during this implementation pass, so new validation rules are
+  POS rules and have no newly captured myBillBook contract.
+
+### Business-wide Item Settings API
+
+- INV-08. Live Chrome inspection on 2026-11-10 confirmed four valuation choices
+  (purchase/sales, each with/without tax), expiry presets 30/60/90 and a numeric
+  input, the serial field label, MRP discount preview, wholesale and party-wise
+  price toggles. The Custom Field tab showed three locked batch fields and a
+  name input for new definitions. Closed without saving reference changes.
+- Migration 0020 adds tenant-scoped Item Settings persistence, version checks,
+  replay, sync and shared field definitions. POS accepts a 1–365 day expiry lead
+  time and up to 100 stored definitions. Reference input limits and write rules
+  remain unverified.
+- Migration 0020 was applied on shared Neon on 2026-11-10 after clone testing.
+- Web Item Settings now loads and saves the business preferences in the existing
+  modal. Owners can add, rename and archive custom definitions. Browser
+  verification remains pending.
+- Pending: connect definitions to item values, enforce feature toggles in dependent flows,
+  implement valuation reports, expiry notifications and pricing behavior.

@@ -60,6 +60,11 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
   const fieldsKey = JSON.stringify(partySettings.customFields)
   const value = useMemo(() => ({...draft,customValues:{...(live ? draft.customValues : {}),...Object.fromEntries(partySettings.customFields.map((field) => [field.id,draft.customValues[field.id] ?? '']))}}), [draft,fieldsKey,!!live])
   const extraErrors: Record<string,string> = {}
+  const openingLocked = Boolean(live && (initial?.archived || initial?.details?.openingAsOfDate))
+  const hasOpening = (parseScaledDecimal(draft.openingBalance, 2) ?? 0) > 0
+  if (live && !openingLocked && hasOpening && !draft.openingAsOfDate) {
+    extraErrors.openingAsOfDate = 'Enter the opening balance date.'
+  }
   for (const key of ['openingBalance','creditLimit'] as const) {
     if (live && key === 'creditLimit' && draft[key] === '') continue
     const amount = parseScaledDecimal(draft[key], 2)
@@ -95,12 +100,12 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
     const fresh = {...emptyDraft(), ...(live ? {creditLimit: ''} : {})}; setDraft(fresh); setBaseline(JSON.stringify(fresh)); setOperationId(crypto.randomUUID()); setAttempted(false); validation.reset(); setSection('basic')
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus())
   }
-  const input = (key: TextField, label: string, placeholder: string, extra: { required?: boolean; type?: string; maxLength?: number | undefined; max?: string; autoComplete?: string; inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' } = {}) => {
+  const input = (key: TextField, label: string, placeholder: string, extra: { required?: boolean; disabled?: boolean; type?: string; maxLength?: number | undefined; max?: string; autoComplete?: string; inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' } = {}) => {
     const update = (event: { currentTarget: HTMLInputElement }) => {
       const value = event.currentTarget.value
       if (key !== 'phone' || isPhoneInputEdit(value)) change(key, value)
     }
-    return <PartyInput label={label} name={key} value={String(draft[key])} onChange={update} onInput={extra.type === 'date' ? update : undefined} placeholder={placeholder} maxLength={200} error={errors[key]} {...extra} />
+    return <PartyInput label={label} name={key} value={String(draft[key] ?? '')} onChange={update} onInput={extra.type === 'date' ? update : undefined} placeholder={placeholder} maxLength={200} error={errors[key]} {...extra} />
   }
 
   return <UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={() => setBaseline(JSON.stringify(draft))} savingDisabled={action.pending}><Modal title={initial ? 'Edit Party' : 'Create New Party'} className="party-create-dialog" onClose={requestClose}>
@@ -121,7 +126,8 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
             </section>
             <section className="party-form-card party-form-grid" aria-label="Email and opening balance">
               {input('email','Email','Enter Email',{type:'email',maxLength:254})}
-              <PartyField label="Opening Balance" error={errors.openingBalance}><div className="party-input-group"><span>₹</span><input disabled={!!live} aria-invalid={Boolean(errors.openingBalance)} aria-label="Opening Balance" name="openingBalance" inputMode="decimal" maxLength={20} value={draft.openingBalance} onChange={(event) => change('openingBalance',event.target.value)} /><select disabled={!!live} aria-label="Opening balance direction" value={draft.openingDirection} onChange={(event) => change('openingDirection',event.target.value as 'collect' | 'pay')}><option value="collect">To Collect</option><option value="pay">To Pay</option></select></div>{live && <small>{initial ? 'Original opening entry is read-only.' : 'Opening balance entry is pending backend clarification.'}</small>}</PartyField>
+              <PartyField label="Opening Balance" error={errors.openingBalance}><div className="party-input-group"><span>₹</span><input disabled={openingLocked} aria-invalid={Boolean(errors.openingBalance)} aria-label="Opening Balance" name="openingBalance" inputMode="decimal" maxLength={20} value={draft.openingBalance} onChange={(event) => change('openingBalance',event.target.value)} /><select disabled={openingLocked} aria-label="Opening balance direction" value={draft.openingDirection} onChange={(event) => change('openingDirection',event.target.value as 'collect' | 'pay')}><option value="collect">To Collect</option><option value="pay">To Pay</option></select></div>{live && <small>{openingLocked ? 'Saved opening entries are read-only.' : initial ? 'An opening balance can be added once, before accounting activity.' : 'Optional. A non-zero balance requires an As of Date.'}</small>}</PartyField>
+              {live && (hasOpening || Boolean(draft.openingAsOfDate)) && input('openingAsOfDate', 'As of Date', '', { type: 'date', disabled: openingLocked, required: hasOpening && !openingLocked })}
             </section>
           </>}
           {section === 'address' && <>

@@ -27,7 +27,7 @@ export const partyPreviewDraftSchema = z.object({
   name: text.min(1, 'Enter the party name.'), phone: optionalContactPhoneInputSchema,
   gstin: optional(partyGstinSchema), pan: optional(panNumberSchema),
   email: optional(z.string().trim().max(254).email('Enter a valid email.')),
-  openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']),
+  openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']), openingAsOfDate: optional(calendarDaySchema).optional(),
   billing: partyAddressDraftSchema, shipping: z.array(shippingAddressDraftSchema).max(MAX_PARTY_SHIPPING_ADDRESSES),
   creditPeriod: z.string().regex(/^\d{1,4}$/, 'Enter a whole-number credit period.'), creditUnit: z.enum(['days', 'weeks', 'months']).default('days'), creditLimit: z.union([z.literal(''), amountText]),
   customValues: z.record(z.string().max(2000)).default({}),

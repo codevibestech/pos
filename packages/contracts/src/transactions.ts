@@ -1,69 +1,237 @@
-import { z } from 'zod';
-import { calendarDaySchema } from './payment-preview.ts';
-import { uuidSchema } from './primitives.ts';
+import { z } from "zod";
+import { itemTypeSchema } from "./items.ts";
+import { calendarDaySchema } from "./payment-preview.ts";
+import { uuidSchema } from "./primitives.ts";
 
-const id = uuidSchema.transform(value => value.toLowerCase());
+const id = uuidSchema.transform((value) => value.toLowerCase());
 const paise = z.number().int().nonnegative().safe();
 const signedPaise = z.number().int().safe();
 const qty = z.number().int().positive().safe();
-export const transactionKindSchema = z.enum(['sale', 'purchase', 'sales-return', 'purchase-return', 'payment-in', 'payment-out']);
-const base = z.object({ id, mutationId: id, partyId: id, number: z.string().trim().min(1).max(40), date: calendarDaySchema, note: z.string().trim().max(4000).default('') }).strict();
-export const transactionPaymentSchema = z.object({
-  amountPaise: paise.refine(value => value > 0), mode: z.enum(['cash', 'bank', 'upi', 'cheque']), bankAccountId: id.nullable().default(null),
-}).strict().superRefine((value, ctx) => {
-  if ((value.mode === 'cash') !== (value.bankAccountId === null)) ctx.addIssue({ code: 'custom', path: ['bankAccountId'], message: 'Cash has no bank account; other modes require an active business bank account' });
-});
-export const transactionLineInputSchema = z.object({
-  id, itemId: id, qtyMilli: qty, ratePaise: paise, gstRateBp: z.number().int().min(0).max(10000),
-  cessRateBp: z.number().int().min(0).max(10000).default(0), discountPaise: paise.default(0), rateIsInclusive: z.boolean().default(false),
-}).strict();
-export const createTransactionSchema = base.extend({
-  kind: z.enum(['sale', 'purchase']), supplyType: z.enum(['intra', 'inter']), dueDate: calendarDaySchema.nullable().default(null),
-  roundOff: z.boolean().default(false), lines: z.array(transactionLineInputSchema).min(1).max(500),
-  payments: z.array(transactionPaymentSchema).max(10).default([]),
-}).strict().superRefine((value, ctx) => {
-  if (new Set(value.lines.map(line => line.id)).size !== value.lines.length) ctx.addIssue({ code: 'custom', path: ['lines'], message: 'Line IDs must be unique' });
-  if (value.dueDate && value.dueDate < value.date) ctx.addIssue({ code: 'custom', path: ['dueDate'], message: 'Due date cannot precede invoice date' });
-});
-export const createTransactionReturnSchema = base.omit({ partyId: true }).extend({
-  sourceId: id, lines: z.array(z.object({ id, sourceLineId: id, qtyMilli: qty }).strict()).min(1).max(500),
-}).strict().superRefine((value, ctx) => {
-  for (const key of ['id', 'sourceLineId'] as const) if (new Set(value.lines.map(line => line[key])).size !== value.lines.length) ctx.addIssue({ code: 'custom', path: ['lines'], message: 'Return line IDs and source line IDs must be unique' });
-});
-export const paymentAllocationInputSchema = z.object({ transactionId: id, amountPaise: paise.refine(value => value > 0) }).strict();
-export const allocatePaymentSchema = z.object({ mutationId: id, date: calendarDaySchema.optional(), allocations: z.array(paymentAllocationInputSchema).min(1).max(500) }).strict()
-  .refine(value => new Set(value.allocations.map(row => row.transactionId)).size === value.allocations.length, 'Allocation targets must be unique');
-export const createTransactionPaymentSchema = base.extend({
-  kind: z.enum(['payment-in', 'payment-out']), payments: z.array(transactionPaymentSchema).min(1).max(10),
-  allocations: z.array(paymentAllocationInputSchema).max(500).default([]),
-}).strict().refine(value => new Set(value.allocations.map(row => row.transactionId)).size === value.allocations.length, 'Allocation targets must be unique');
-export const cancelTransactionSchema = z.object({ id, mutationId: id, date: calendarDaySchema, reason: z.string().trim().min(1).max(1000) }).strict();
-const taxFields = { grossPaise: paise, discountPaise: paise, taxablePaise: paise, cgstPaise: paise, sgstPaise: paise, igstPaise: paise, cessPaise: paise, totalPaise: paise };
-export const postedTransactionLineSchema = transactionLineInputSchema.extend({
-  nameSnapshot: z.string(), hsnSnapshot: z.string().nullable(), unitSnapshot: z.string(), sourceLineId: id.nullable(), ...taxFields,
-}).strict();
-export const postedTransactionSchema = z.object({
-  id, businessId: id, createdByUserId: id, deviceId: id.nullable(), kind: transactionKindSchema, number: z.string(), date: calendarDaySchema,
-  partyId: id, partyNameSnapshot: z.string(), partyGstinSnapshot: z.string().nullable(),
-  partyAddressSnapshot: z.string().nullable(), dueDate: calendarDaySchema.nullable(), supplyType: z.enum(['intra', 'inter']).nullable(),
-  sourceId: id.nullable(), note: z.string(), lines: z.array(postedTransactionLineSchema), payments: z.array(transactionPaymentSchema),
-  totals: z.object({ taxablePaise: paise, cgstPaise: paise, sgstPaise: paise, igstPaise: paise, cessPaise: paise, subTotalPaise: paise, roundOffPaise: signedPaise, totalPaise: paise }).strict(),
-  balanceEffectPaise: signedPaise, createdAt: z.string().datetime({ offset: true }),
-}).strict();
-export const transactionCancellationSchema = z.object({ id, date: calendarDaySchema, reason: z.string() }).strict();
-export const transactionResponseSchema = z.object({
-  transaction: postedTransactionSchema, cancellation: transactionCancellationSchema.nullable(),
-  settledPaise: paise, remainingPaise: paise, unallocatedPaise: paise, isOverdue: z.boolean(),
-  status: z.enum(['unpaid', 'partial', 'paid', 'cancelled', 'posted']),
-}).strict();
-export const transactionsQuerySchema = z.object({
-  partyId: id.optional(), kind: transactionKindSchema.optional(), startDate: calendarDaySchema.optional(), endDate: calendarDaySchema.optional(),
-  page: z.coerce.number().int().min(1).max(10000).default(1), perPage: z.coerce.number().int().min(1).max(100).default(25),
-}).strict().refine(value => !value.startDate || !value.endDate || value.startDate <= value.endDate, 'Invalid date range');
-export const transactionsResponseSchema = z.object({ transactions: z.array(transactionResponseSchema), totalCount: z.number().int().nonnegative(), page: z.number().int().positive(), perPage: z.number().int().positive() }).strict();
-export const partyBalanceQuerySchema = z.object({ asOfDate: calendarDaySchema.optional() }).strict();
-export const partyBalanceResponseSchema = z.object({ partyId: id, asOfDate: calendarDaySchema, balancePaise: signedPaise, receivablePaise: paise, payablePaise: paise }).strict();
-export const paymentAllocationResponseSchema = z.object({ paymentId: id, allocatedPaise: paise, unallocatedPaise: paise }).strict();
+export const transactionKindSchema = z.enum([
+  "sale",
+  "purchase",
+  "sales-return",
+  "purchase-return",
+  "payment-in",
+  "payment-out",
+]);
+const base = z
+  .object({
+    id,
+    mutationId: id,
+    partyId: id,
+    number: z.string().trim().min(1).max(40),
+    date: calendarDaySchema,
+    note: z.string().trim().max(4000).default(""),
+  })
+  .strict();
+export const transactionPaymentSchema = z
+  .object({
+    amountPaise: paise.refine((value) => value > 0),
+    mode: z.enum(["cash", "bank", "upi", "cheque"]),
+    bankAccountId: id.nullable().default(null),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if ((value.mode === "cash") !== (value.bankAccountId === null))
+      ctx.addIssue({
+        code: "custom",
+        path: ["bankAccountId"],
+        message: "Cash has no bank account; other modes require an active business bank account",
+      });
+  });
+export const transactionLineInputSchema = z
+  .object({
+    id,
+    itemId: id,
+    qtyMilli: qty,
+    ratePaise: paise,
+    gstRateBp: z.number().int().min(0).max(10000),
+    cessRateBp: z.number().int().min(0).max(10000).default(0),
+    discountPaise: paise.default(0),
+    rateIsInclusive: z.boolean().default(false),
+  })
+  .strict();
+export const createTransactionSchema = base
+  .extend({
+    kind: z.enum(["sale", "purchase"]),
+    supplyType: z.enum(["intra", "inter"]),
+    dueDate: calendarDaySchema.nullable().default(null),
+    roundOff: z.boolean().default(false),
+    lines: z.array(transactionLineInputSchema).min(1).max(500),
+    payments: z.array(transactionPaymentSchema).max(10).default([]),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (new Set(value.lines.map((line) => line.id)).size !== value.lines.length)
+      ctx.addIssue({ code: "custom", path: ["lines"], message: "Line IDs must be unique" });
+    if (value.dueDate && value.dueDate < value.date)
+      ctx.addIssue({
+        code: "custom",
+        path: ["dueDate"],
+        message: "Due date cannot precede invoice date",
+      });
+  });
+export const createTransactionReturnSchema = base
+  .omit({ partyId: true })
+  .extend({
+    sourceId: id,
+    lines: z
+      .array(z.object({ id, sourceLineId: id, qtyMilli: qty }).strict())
+      .min(1)
+      .max(500),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    for (const key of ["id", "sourceLineId"] as const)
+      if (new Set(value.lines.map((line) => line[key])).size !== value.lines.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["lines"],
+          message: "Return line IDs and source line IDs must be unique",
+        });
+  });
+export const paymentAllocationInputSchema = z
+  .object({ transactionId: id, amountPaise: paise.refine((value) => value > 0) })
+  .strict();
+export const allocatePaymentSchema = z
+  .object({
+    mutationId: id,
+    date: calendarDaySchema.optional(),
+    allocations: z.array(paymentAllocationInputSchema).min(1).max(500),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      new Set(value.allocations.map((row) => row.transactionId)).size === value.allocations.length,
+    "Allocation targets must be unique",
+  );
+export const createTransactionPaymentSchema = base
+  .extend({
+    kind: z.enum(["payment-in", "payment-out"]),
+    payments: z.array(transactionPaymentSchema).min(1).max(10),
+    allocations: z.array(paymentAllocationInputSchema).max(500).default([]),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      new Set(value.allocations.map((row) => row.transactionId)).size === value.allocations.length,
+    "Allocation targets must be unique",
+  );
+export const cancelTransactionSchema = z
+  .object({
+    id,
+    mutationId: id,
+    date: calendarDaySchema,
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+const taxFields = {
+  grossPaise: paise,
+  discountPaise: paise,
+  taxablePaise: paise,
+  cgstPaise: paise,
+  sgstPaise: paise,
+  igstPaise: paise,
+  cessPaise: paise,
+  totalPaise: paise,
+};
+export const postedTransactionLineSchema = transactionLineInputSchema
+  .extend({
+    itemTypeSnapshot: itemTypeSchema.optional(),
+    nameSnapshot: z.string(),
+    hsnSnapshot: z.string().nullable(),
+    unitSnapshot: z.string(),
+    sourceLineId: id.nullable(),
+    ...taxFields,
+  })
+  .strict();
+export const postedTransactionSchema = z
+  .object({
+    id,
+    businessId: id,
+    createdByUserId: id,
+    deviceId: id.nullable(),
+    kind: transactionKindSchema,
+    number: z.string(),
+    date: calendarDaySchema,
+    partyId: id,
+    partyNameSnapshot: z.string(),
+    partyGstinSnapshot: z.string().nullable(),
+    partyAddressSnapshot: z.string().nullable(),
+    dueDate: calendarDaySchema.nullable(),
+    supplyType: z.enum(["intra", "inter"]).nullable(),
+    sourceId: id.nullable(),
+    note: z.string(),
+    lines: z.array(postedTransactionLineSchema),
+    payments: z.array(transactionPaymentSchema),
+    totals: z
+      .object({
+        taxablePaise: paise,
+        cgstPaise: paise,
+        sgstPaise: paise,
+        igstPaise: paise,
+        cessPaise: paise,
+        subTotalPaise: paise,
+        roundOffPaise: signedPaise,
+        totalPaise: paise,
+      })
+      .strict(),
+    balanceEffectPaise: signedPaise,
+    createdAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export const transactionCancellationSchema = z
+  .object({ id, date: calendarDaySchema, reason: z.string() })
+  .strict();
+export const transactionResponseSchema = z
+  .object({
+    transaction: postedTransactionSchema,
+    cancellation: transactionCancellationSchema.nullable(),
+    settledPaise: paise,
+    remainingPaise: paise,
+    unallocatedPaise: paise,
+    isOverdue: z.boolean(),
+    status: z.enum(["unpaid", "partial", "paid", "cancelled", "posted"]),
+  })
+  .strict();
+export const transactionsQuerySchema = z
+  .object({
+    partyId: id.optional(),
+    kind: transactionKindSchema.optional(),
+    startDate: calendarDaySchema.optional(),
+    endDate: calendarDaySchema.optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    perPage: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict()
+  .refine(
+    (value) => !value.startDate || !value.endDate || value.startDate <= value.endDate,
+    "Invalid date range",
+  );
+export const transactionsResponseSchema = z
+  .object({
+    transactions: z.array(transactionResponseSchema),
+    totalCount: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    perPage: z.number().int().positive(),
+  })
+  .strict();
+export const partyBalanceQuerySchema = z
+  .object({ asOfDate: calendarDaySchema.optional() })
+  .strict();
+export const partyBalanceResponseSchema = z
+  .object({
+    partyId: id,
+    asOfDate: calendarDaySchema,
+    balancePaise: signedPaise,
+    receivablePaise: paise,
+    payablePaise: paise,
+  })
+  .strict();
+export const paymentAllocationResponseSchema = z
+  .object({ paymentId: id, allocatedPaise: paise, unallocatedPaise: paise })
+  .strict();
 export type CreateTransactionInput = z.input<typeof createTransactionSchema>;
 export type CreateTransactionReturnInput = z.input<typeof createTransactionReturnSchema>;
 export type CreateTransactionPaymentInput = z.input<typeof createTransactionPaymentSchema>;
@@ -74,14 +242,41 @@ export type PostedTransactionLine = z.infer<typeof postedTransactionLineSchema>;
 export type TransactionsQuery = z.input<typeof transactionsQuerySchema>;
 export type PartyBalanceQuery = z.input<typeof partyBalanceQuerySchema>;
 
-export const partyLedgerQuerySchema = z.object({
-  startDate: calendarDaySchema.optional(), endDate: calendarDaySchema.optional(),
-  page: z.coerce.number().int().min(1).max(10000).default(1), perPage: z.coerce.number().int().min(1).max(100).default(25),
-}).strict().refine(value => !value.startDate || !value.endDate || value.startDate <= value.endDate, 'Invalid ledger date range');
-export const partyLedgerResponseSchema = z.object({
-  partyId: id, startDate: calendarDaySchema, endDate: calendarDaySchema,
-  openingBalancePaise: signedPaise, closingBalancePaise: signedPaise,
-  entries: z.array(z.object({ id, date: calendarDaySchema, kind: z.string(), referenceId: id.nullable(), note: z.string().nullable(), amountPaise: signedPaise, runningBalancePaise: signedPaise }).strict()),
-  totalCount: z.number().int().nonnegative(), page: z.number().int().positive(), perPage: z.number().int().positive(),
-}).strict();
+export const partyLedgerQuerySchema = z
+  .object({
+    startDate: calendarDaySchema.optional(),
+    endDate: calendarDaySchema.optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    perPage: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict()
+  .refine(
+    (value) => !value.startDate || !value.endDate || value.startDate <= value.endDate,
+    "Invalid ledger date range",
+  );
+export const partyLedgerResponseSchema = z
+  .object({
+    partyId: id,
+    startDate: calendarDaySchema,
+    endDate: calendarDaySchema,
+    openingBalancePaise: signedPaise,
+    closingBalancePaise: signedPaise,
+    entries: z.array(
+      z
+        .object({
+          id,
+          date: calendarDaySchema,
+          kind: z.string(),
+          referenceId: id.nullable(),
+          note: z.string().nullable(),
+          amountPaise: signedPaise,
+          runningBalancePaise: signedPaise,
+        })
+        .strict(),
+    ),
+    totalCount: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    perPage: z.number().int().positive(),
+  })
+  .strict();
 export type PartyLedgerQuery = z.input<typeof partyLedgerQuerySchema>;

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -14,69 +14,67 @@ import {
   Users,
   WifiOff,
   X,
-} from 'lucide-react'
-import type { ReactNode } from 'react'
-import type { UserProfile } from '../types.ts'
-import { Link } from 'react-router-dom'
-
+} from "lucide-react";
+import type { UserProfile } from "../types.ts";
+import { Link } from "react-router-dom";
 
 const navLinks = [
-  { label: 'Features', href: '#features' },
-  { label: 'Billing', href: '#billing' },
-  { label: 'Pricing', href: '#pricing' },
-  { label: 'Support', href: '#support' },
-]
+  { label: "Features", href: "#features" },
+  { label: "Billing", href: "#billing" },
+  { label: "Pricing", href: "#pricing" },
+  { label: "Support", href: "#support" },
+];
 
 const features = [
   {
     icon: WifiOff,
-    title: 'Bills even when the net drops',
-    body: 'Every invoice saves to the device first and syncs on its own the moment you are back online. Your counter never stops.',
+    title: "Bills even when the net drops",
+    body: "Every invoice saves to the device first and syncs on its own the moment you are back online. Your counter never stops.",
   },
   {
     icon: FileText,
-    title: 'GST invoicing, done right',
-    body: 'Automatic CGST + SGST split for intra-state and IGST for inter-state. Inclusive or exclusive pricing, both to the paisa.',
+    title: "GST invoicing, done right",
+    body: "Automatic CGST + SGST split for intra-state and IGST for inter-state. Inclusive or exclusive pricing, both to the paisa.",
   },
   {
     icon: ScanBarcode,
-    title: 'Scan and go',
-    body: 'Plug in any USB barcode scanner. Items land on the bill instantly — no field to click into, no setup screen.',
+    title: "Scan and go",
+    body: "Plug in any USB barcode scanner. Items land on the bill instantly — no field to click into, no setup screen.",
   },
   {
     icon: Package,
-    title: 'Live inventory',
-    body: 'Stock moves the second a bill is saved. Low-stock alerts, batch rates, and purchase price tracking built in.',
+    title: "Live inventory",
+    body: "Stock moves the second a bill is saved. Low-stock alerts, batch rates, and purchase price tracking built in.",
   },
   {
     icon: Users,
-    title: 'Staff with limits',
-    body: 'Salesman, store manager, accountant, admin. Margins and purchase prices stay hidden from whoever should not see them.',
+    title: "Staff with limits",
+    body: "Salesman, store manager, accountant, admin. Margins and purchase prices stay hidden from whoever should not see them.",
   },
   {
     icon: BarChart3,
-    title: 'Reports that file themselves',
-    body: 'GSTR-ready summaries, daily sales, party ledgers and outstanding balances — exportable whenever your CA asks.',
+    title: "Reports that file themselves",
+    body: "GSTR-ready summaries, daily sales, party ledgers and outstanding balances — exportable whenever your CA asks.",
   },
-]
+];
 
 const stats = [
-  { value: '12,000+', label: 'shops billing daily' },
-  { value: '₹840 Cr', label: 'invoiced last year' },
-  { value: '0s', label: 'downtime when offline' },
-  { value: '4.8/5', label: 'average store rating' },
-]
+  { value: "12,000+", label: "shops billing daily" },
+  { value: "₹840 Cr", label: "invoiced last year" },
+  { value: "0s", label: "downtime when offline" },
+  { value: "4.8/5", label: "average store rating" },
+];
 
 const billItems = [
-  { name: 'Parle-G 250g', qty: 12, rate: 25, amount: '300' },
-  { name: 'Tata Salt 1kg', qty: 4, rate: 28, amount: '112' },
-  { name: 'Amul Butter 500g', qty: 2, rate: 285, amount: '570' },
-]
+  { name: "Parle-G 250g", qty: 12, rate: 25, amount: "300" },
+  { name: "Tata Salt 1kg", qty: 4, rate: 28, amount: "112" },
+  { name: "Amul Butter 500g", qty: 2, rate: 285, amount: "570" },
+];
 
 function InvoicePreview() {
   // Static marketing illustration, not an invoice calculation.
-  const subtotal = '982'
-  const tax = '88.38'
+  const subtotal = "982";
+  const tax = "88.38";
 
   return (
     <div className="rounded-2xl border border-border bg-white p-5 shadow-xl shadow-ink/5 sm:p-6">
@@ -106,9 +104,7 @@ function InvoicePreview() {
               <td className="py-2.5 pr-2 text-ink-body">{item.name}</td>
               <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.qty}</td>
               <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.rate}</td>
-              <td className="py-2.5 text-right font-medium tabular-nums text-ink">
-                {item.amount}
-              </td>
+              <td className="py-2.5 text-right font-medium tabular-nums text-ink">{item.amount}</td>
             </tr>
           ))}
         </tbody>
@@ -129,7 +125,7 @@ function InvoicePreview() {
         </div>
         <div className="flex items-center justify-between border-t border-border pt-3 font-display text-base font-bold text-ink">
           <dt>Grand total</dt>
-          <dd className="tabular-nums">₹{'1,158.76'}</dd>
+          <dd className="tabular-nums">₹{"1,158.76"}</dd>
         </div>
       </dl>
 
@@ -141,27 +137,36 @@ function InvoicePreview() {
         Print 80mm
       </button>
     </div>
-  )
+  );
 }
 
-export default function LandingView({ brand: BRAND, currentUser, renderLogin, initiallyShowLogin = false }: {
-  brand: string
-  currentUser: UserProfile | null
-  initiallyShowLogin?: boolean
-  renderLogin: (props: { open: boolean; onClose: () => void }) => ReactNode
+export default function LandingView({
+  brand: BRAND,
+  currentUser,
+  renderLogin,
+  initiallyShowLogin = false,
+}: {
+  brand: string;
+  currentUser: UserProfile | null;
+  initiallyShowLogin?: boolean;
+  renderLogin: (props: { open: boolean; onClose: () => void }) => ReactNode;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(initiallyShowLogin)
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(initiallyShowLogin);
 
   return (
-    <div className="min-h-screen bg-white text-ink-body" onClick={(event) => {
-      const anchor = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null
-      const id = anchor?.getAttribute('href')?.slice(1)
-      if (id !== undefined) {
-        event.preventDefault()
-        document.getElementById(id || 'top')?.scrollIntoView({ behavior: 'smooth' })
-      }
-    }}>
+    <div
+      className="min-h-screen bg-white text-ink-body"
+      onClick={(event) => {
+        const anchor =
+          event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+        const id = anchor?.getAttribute("href")?.slice(1);
+        if (id !== undefined) {
+          event.preventDefault();
+          document.getElementById(id || "top")?.scrollIntoView({ behavior: "smooth" });
+        }
+      }}
+    >
       <header className="sticky top-0 z-50 border-b border-border bg-white/80 backdrop-blur">
         <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5">
@@ -234,8 +239,8 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin, in
             <button
               type="button"
               onClick={() => {
-                setMenuOpen(false)
-                setLoginOpen(true)
+                setMenuOpen(false);
+                setLoginOpen(true);
               }}
               className="mt-2 block w-full rounded-lg px-2 py-2 text-left text-sm font-medium transition hover:bg-bg hover:text-ink"
             >
@@ -268,8 +273,8 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin, in
               </h1>
 
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty">
-                GST invoices, barcode billing, and live inventory for Indian retail — running fully on
-                your counter machine, syncing to the cloud on its own.
+                GST invoices, barcode billing, and live inventory for Indian retail — running fully
+                on your counter machine, syncing to the cloud on its own.
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -289,7 +294,7 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin, in
               </div>
 
               <ul className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                {['No card needed', 'GSTR-ready', '58mm & 80mm printers'].map((item) => (
+                {["No card needed", "GSTR-ready", "58mm & 80mm printers"].map((item) => (
                   <li key={item} className="flex items-center gap-1.5">
                     <Check className="size-4 text-primary" />
                     {item}
@@ -357,9 +362,9 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin, in
               </p>
               <ul className="mt-8 space-y-4">
                 {[
-                  { icon: IndianRupee, text: 'Inclusive and exclusive GST, rounded to the paisa' },
-                  { icon: Shield, text: 'Role-based access so staff never see your margins' },
-                  { icon: Printer, text: 'Thermal print templates for 58mm and 80mm rolls' },
+                  { icon: IndianRupee, text: "Inclusive and exclusive GST, rounded to the paisa" },
+                  { icon: Shield, text: "Role-based access so staff never see your margins" },
+                  { icon: Printer, text: "Thermal print templates for 58mm and 80mm rolls" },
                 ].map(({ icon: Icon, text }) => (
                   <li key={text} className="flex gap-3">
                     <Icon className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -438,5 +443,5 @@ export default function LandingView({ brand: BRAND, currentUser, renderLogin, in
 
       {renderLogin({ open: loginOpen, onClose: () => setLoginOpen(false) })}
     </div>
-  )
+  );
 }

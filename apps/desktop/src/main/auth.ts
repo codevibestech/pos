@@ -2,7 +2,7 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ApiError, createRotationJournal, createSessionController, createSessionPersistence, SessionStorageError } from '@pos/api-client'
+import { ApiError, BusinessCreationError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, partyWorkspaceOperations, SessionStorageError } from '@pos/api-client'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -49,6 +49,7 @@ export function registerAuthHandlers(rendererUrl: string) {
   const baseUrl = __POS_DESKTOP_API_URL__.replace(/\/$/, '')
   const endpoint = createHash('sha256').update(baseUrl).digest('hex').slice(0, 16)
   const persistence = createSessionPersistence(() => store, `pos-session.${endpoint}.v1`)
+  const creationStore = createBusinessCreationPersistence(() => store, `pos-business-creation.${endpoint}.v1`)
   const rotationKey = `pos-rotation.${endpoint}.v1`
   const rotation = createRotationJournal(() => store, rotationKey, async token => createHash('sha256').update(token).digest('hex'))
   const platform = process.platform === 'win32' ? 'windows' : undefined
@@ -57,6 +58,7 @@ export function registerAuthHandlers(rendererUrl: string) {
     baseUrl,
     platform,
     rotation,
+    creationStore,
     read: persistence.read,
     write: session => {
       persistence.write(session)
@@ -70,8 +72,11 @@ export function registerAuthHandlers(rendererUrl: string) {
       return next
     },
     fetch: (url, init) => {
+      const base = new URL(baseUrl)
       const target = new URL(String(url))
-      if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password || target.hash || target.search) {
+      if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password ||
+          base.hash || base.search || target.origin !== base.origin || target.username ||
+          target.password || target.hash) {
         throw new Error('Invalid desktop API URL')
       }
       return fetch(target, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000) })
@@ -89,10 +94,11 @@ export function registerAuthHandlers(rendererUrl: string) {
       try { return { ok: true, value: await operation(...args) } }
       catch (error) {
         if (error instanceof ApiError) return { ok: false, status: error.status, message: error.message }
+        if (error instanceof BusinessCreationError) return { ok: false, message: error.message }
         if (error instanceof SessionStorageError) {
           return { ok: false, message: 'Secure desktop session storage is unavailable. Unlock your system credential store and try again.' }
         }
-        return { ok: false, message: 'Unable to complete authentication. Check the POS API connection and try again.' }
+        return { ok: false, message: 'Unable to complete the request. Check the POS API connection and try again.' }
       }
     })
   }
@@ -116,6 +122,25 @@ export function registerAuthHandlers(rendererUrl: string) {
     store.requireEncryption()
     await controller.verifyOtp(phone, code)
   })
+  handle('switchBusiness', async (businessId: string) => {
+    await controller.switchBusiness(businessId)
+  })
+  handle('businessCatalogs', controller.businessCatalogs)
+  handle('businessProfile', controller.businessProfile)
+  handle('saveBusinessProfile', controller.saveBusinessProfile)
+  handle('businessCreationDraft', controller.businessCreationDraft)
+  handle('completeBusinessCreation', async (input: Parameters<DesktopAuthOperations['completeBusinessCreation']>[0]) => {
+    await controller.completeBusinessCreation(input)
+  })
+  handle('partyRequest', async (...[scope, operation, args]: Parameters<DesktopAuthOperations['partyRequest']>) =>
+    controller.withBusiness(scope.userId, scope.businessId, async api => {
+      const operations = partyWorkspaceOperations(api.parties)
+      if (typeof operation !== 'string' || !Object.hasOwn(operations, operation) || !Array.isArray(args)) {
+        throw new ApiError(400, 'invalid_party_operation', 'This party operation is unavailable.')
+      }
+      return Reflect.apply(operations[operation], undefined, args) as Promise<unknown>
+    }),
+  )
   handle('logout', async () => {
     try { await controller.logout(); return true }
     catch (error) {

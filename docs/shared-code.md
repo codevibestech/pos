@@ -145,3 +145,8 @@ remain explicit preview exports (`PREVIEW_INVOICE_DOCUMENT_TYPES`,
 `previewUpiIdSchema`). They preserve existing drafts and are not API payloads.
 Real save/load integration requires a reviewed mapping, storage migration where
 needed, and decisions for designer controls the API does not support.
+
+
+Use one static import declaration per module in a file. Combine runtime and
+type imports with inline `type` modifiers. The CI shared-code check rejects
+repeated import declarations in app, package, test, and script files.

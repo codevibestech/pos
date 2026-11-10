@@ -41,3 +41,5 @@ export const loginPhoneInputSchema = z.string().transform(normalizeLoginPhone).r
 );
 
 export const stateCodeInputSchema = z.string().regex(/^[0-9]{1,2}$/).transform(Number).pipe(stateCodeSchema);
+
+export const emailSchema = z.string().trim().max(254).email();

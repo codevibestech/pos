@@ -48,6 +48,11 @@ even when the task does not explicitly request them. Make essential guidance
 visible inline and associate it with the control for assistive technology.
 Tooltips for interactive controls should also be reachable with keyboard focus.
 
+When wiring an existing UI to an API, preserve its controls and actions unless
+the user requests a redesign. Find every surface that uses the changed control,
+including list filters and create/edit dialogs. Verify those surfaces in the
+browser before claiming UI parity and record any checks that could not run.
+
 ## Mandatory input validation
 
 Use the shared outlined caption and field styles for controls in the same form

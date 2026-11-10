@@ -18,6 +18,7 @@ export const stockMovements = pgTable(
     itemId: uuid("item_id").notNull(),
     // NULL is the permanent Main Godown, including pre-migration movements.
     godownId: uuid("godown_id"),
+    batchId: uuid("batch_id"),
     effectiveDate: date("effective_date"),
     note: text("note"),
     /** Signed: negative for a sale, positive for a purchase or return. */
@@ -28,8 +29,12 @@ export const stockMovements = pgTable(
   },
   (t) => [
     index("stock_movements_item_idx").on(t.businessId, t.itemId),
+    index("stock_movements_batch_idx").on(t.businessId, t.itemId, t.batchId),
     index("stock_movements_godown_idx").on(t.businessId, t.godownId, t.itemId),
-    foreignKey({ columns: [t.businessId, t.godownId], foreignColumns: [godowns.businessId, godowns.id] }),
+    foreignKey({
+      columns: [t.businessId, t.godownId],
+      foreignColumns: [godowns.businessId, godowns.id],
+    }),
   ],
 );
 

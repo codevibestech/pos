@@ -1,0 +1,5 @@
+# Generated and checksummed migration files
+apps/api/drizzle/
+
+# Dependency lockfile
+pnpm-lock.yaml

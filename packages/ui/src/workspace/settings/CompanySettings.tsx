@@ -1,15 +1,13 @@
 import { PendingButton } from '../../components/AsyncState.tsx';
 import { uuidv7 } from 'uuidv7'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
-import type { BusinessProfile, BusinessCatalogs, PatchBusinessInput } from '@pos/contracts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { emptyBusinessSettings } from '../types.ts'
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { cloneElement, isValidElement, useId, useCallback, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalendarDays, ImagePlus, Keyboard, MessageCircle, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
-import { businessProfileForm, businessEditFormSchema, businessPreviewContactFormSchema, businessCustomFieldSchema, isPhoneInputEdit, GST_STATES, BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
+import { type BusinessProfile, type BusinessCatalogs, type PatchBusinessInput, businessProfileForm, businessEditFormSchema, businessPreviewContactFormSchema, businessCustomFieldSchema, isPhoneInputEdit, GST_STATES, BUSINESS_TYPES, INDUSTRY_TYPES, REGISTRATION_TYPES } from '@pos/contracts'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { UnsavedNavigation } from '../../components/UnsavedNavigation.tsx'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
@@ -43,12 +41,24 @@ export default function CompanySettingsView({integration}:{integration?:{
   const [deleteBusinessOpen, setDeleteBusinessOpen] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const createFromSidebar = searchParams.get(CREATE_BUSINESS_PARAM) === '1'
-  const [createBusinessLocally, setCreateBusinessOpen] = useState(false)
+  const [createBusinessOpen, setCreateBusinessOpen] = useState(false)
   const [creationDraft,setCreationDraft]=useState(preview.businessCreationDraft)
-  const createBusinessOpen = createBusinessLocally || createFromSidebar
-  const initialCreationDraft = createFromSidebar && !preview.businessCreationUnavailableReason
-    ? preview.getBusinessCreationDraft?.() ?? preview.businessCreationDraft
-    : creationDraft
+  const sidebarCreateHandled = useRef(false)
+  const { run } = action
+  const { businessCreationUnavailableReason, getBusinessCreationDraft, businessCreationDraft } = preview
+  const openCreateBusiness = useCallback(() => run(async () => {
+    setCreationDraft(businessCreationUnavailableReason ? undefined : (await getBusinessCreationDraft?.()) ?? businessCreationDraft)
+    setCreateBusinessOpen(true)
+  }), [run, businessCreationUnavailableReason, getBusinessCreationDraft, businessCreationDraft])
+  useEffect(() => {
+    if (!createFromSidebar) {
+      sidebarCreateHandled.current = false
+      return
+    }
+    if (sidebarCreateHandled.current) return
+    sidebarCreateHandled.current = true
+    void openCreateBusiness()
+  }, [createFromSidebar, openCreateBusiness])
   const closeCreateBusiness = () => {
     setCreateBusinessOpen(false)
     if (createFromSidebar) {
@@ -154,7 +164,7 @@ export default function CompanySettingsView({integration}:{integration?:{
     <section className="business-settings" aria-labelledby="business-heading">
       <header className="business-header">
         <div className="business-heading"><h1 id="business-heading">Business Settings</h1><p>Edit Your Company Settings And Information</p></div>
-        <button className="business-create" type="button" disabled={action.pending} onClick={() => {void action.run(()=>{setCreationDraft(preview.businessCreationUnavailableReason?undefined:preview.getBusinessCreationDraft?.()??preview.businessCreationDraft);setCreateBusinessOpen(true)})}}>Create new business</button>
+        <button className="business-create" type="button" disabled={action.pending} onClick={() => { void openCreateBusiness() }}>Create new business</button>
         <div className="business-header-actions">
           <div className="business-shortcut"><button className="business-keyboard" type="button" aria-label="Keyboard shortcuts" aria-describedby="business-shortcut-tooltip" aria-expanded={shortcutsOpen} onClick={toggleShortcuts}><Keyboard size={21} /></button><span id="business-shortcut-tooltip" role="tooltip">Press Alt to open or close the shortcuts panel</span></div>
           <button className="business-support" type="button" disabled={live} title={live?'Support integration is not available yet':undefined} onClick={() => void action.run(preview.support)}><MessageCircle size={17} /> Chat Support</button>
@@ -221,7 +231,7 @@ export default function CompanySettingsView({integration}:{integration?:{
       <UnsavedNavigation dirty={hasUnsaved} onSave={saveDraft} onDiscard={discardDraft} savingDisabled={imagePending || action.pending} />
       {cancelGuard.confirmation}
       {deleteBusinessOpen && <DeleteBusinessDialog preview={preview.preview} onDelete={preview.deleteBusiness} businessName={saved.name} onClose={() => setDeleteBusinessOpen(false)} />}
-      {createBusinessOpen && <CreateBusinessDialog {...(preview.businessCreationUnavailableReason ? { unavailableReason: preview.businessCreationUnavailableReason } : {})} {...(initialCreationDraft?{initialDraft:initialCreationDraft}:{})} {...(integration?{catalogs:integration.catalogs,live:true}:{})} preview={preview.preview} onSave={preview.createBusiness} onClose={closeCreateBusiness} />}
+      {createBusinessOpen && <CreateBusinessDialog {...(preview.businessCreationUnavailableReason ? { unavailableReason: preview.businessCreationUnavailableReason } : {})} {...(creationDraft?{initialDraft:creationDraft}:{})} {...(integration?{catalogs:integration.catalogs,live:true}:{})} preview={preview.preview} onSave={preview.createBusiness} onClose={closeCreateBusiness} />}
     </section>
   )
 }

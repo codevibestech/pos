@@ -286,6 +286,7 @@
 :root .outlined-field-caption[data-persistent],
 :root :has(> .outlined-field-caption):has(
   > .party-type-options,
+  > input[type="date"],
   > :is(input, select, textarea):focus,
   > :is(div, .party-input-group) > :is(input, select, button):focus,
   > input:is([value]:not([value=""]), :autofill),
