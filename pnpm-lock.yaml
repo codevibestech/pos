@@ -108,6 +108,9 @@ importers:
       '@pos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: ^5.103.0
+        version: 5.103.1(react@19.3.0)
       lucide-react:
         specifier: ^1.46.0
         version: 1.47.0(react@19.3.0)
@@ -339,6 +342,9 @@ importers:
       '@pos/domain':
         specifier: workspace:*
         version: link:../domain
+      '@tanstack/react-query':
+        specifier: ^5.103.0
+        version: 5.103.1(react@19.3.0)
       lucide-react:
         specifier: ^1.46.0
         version: 1.47.0(react@19.3.0)

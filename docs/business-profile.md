@@ -146,18 +146,17 @@ Review the explicit ID list through your administrative membership records.
 
 New clients should always use GET current for initial profile state; a historic
 sync cursor alone cannot supply a profile that has never been published. Mobile
-and Windows still need local profile storage and adapters for the new business
-entity. This backend delivery does not implement their profile screens or sync
-loops. Normal setup applies the migrations; shared Neon is configured as described in
+and Windows still need local profile storage and sync adapters for the new
+business entity. Desktop's online profile integration is described below.
+Normal setup applies the migrations. Shared Neon is configured as described in
 [the setup guide](neon-development.md).
 
 ## Web Manage Business integration — 2026-11-06
 
 The existing /app/settings/company screen now loads current profile/catalogs
 through @pos/api-client under the same cross-tab session lock as authentication.
-The shared view accepts an optional integration adapter; desktop preview behavior
-remains the default. No API route, wire schema, migration or backend file changed
-for this web delivery.
+The shared view accepts an integration adapter. The web delivery used the
+existing backend routes and wire schemas.
 
 - Owner edits use shared businessEditFormSchema and businessRegistrationIssue.
   API DTOs remain BusinessProfile/PatchBusinessInput; UI-only normalization/diff
@@ -207,6 +206,23 @@ GST choice, optional clearing, stale-draft recovery, non-owner access and narrow
 modal reachability. Shared contract/client/UI tests and affected typechecks pass;
 full Turbo is blocked by pnpm registry fetch failure. Browser-only captures and
 fixture profiles/containers were removed after verification.
+
+## Desktop Manage Business integration — 2026-11-10
+
+Desktop and web use the same connected Manage Business screen. Electron calls
+`GET /businesses/catalogs`, `GET /businesses/current` and
+`PATCH /businesses/current` through its main-process session controller. The
+owner form uses the server's saved profile and version after a successful save.
+Other active business members can read the profile. Account-only sessions can
+load catalogs and open Create Business.
+
+The original modal uses the shared creation workflow. It creates the business,
+selects it to save classification, and restores the previous selection when
+there was one. For an account's first business, the new business stays selected.
+Desktop keeps the account-bound recovery checkpoint in OS-encrypted storage
+scoped to the API address. Reopening the modal with the matching account can
+resume the same draft and IDs after a partial failure. Desktop manual acceptance
+is pending.
 
 ## Verification and remaining scope
 

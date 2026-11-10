@@ -1,25 +1,6 @@
-import { AsyncError, CompanySettingsView, ContentSkeleton } from '@pos/ui'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../../platform/AuthProvider'
+import { ConnectedCompanySettings } from '@pos/ui/business-settings'
 import { sessionController } from '../../platform/session'
-import type { PatchBusinessInput } from '@pos/contracts'
 
 export default function CompanySettings() {
-  const auth=useAuth()
-  const queries=useQueryClient()
-  const businessId=auth.context?.businessId??null
-  const catalogs=useQuery({queryKey:['business-catalogs',auth.context?.userId],queryFn:sessionController.businessCatalogs,staleTime:300000,retry:false,refetchOnWindowFocus:false})
-  const profile=useQuery({queryKey:['business-profile',auth.context?.userId,businessId],queryFn:()=>sessionController.businessProfile(businessId!),enabled:!!businessId,retry:false,refetchOnWindowFocus:false})
-  const error=(catalogs.data?null:catalogs.error)??(profile.data?null:profile.error)
-  if(error)return <AsyncError title="Could not load business settings." onRetry={() => { void catalogs.refetch(); if (businessId) void profile.refetch() }} />
-  if(!catalogs.data||(businessId&&!profile.data))return <ContentSkeleton label="Loading business settings" />
-  return <CompanySettingsView key={businessId??'account'} integration={{
-    profile:profile.data?.business??null,catalogs:catalogs.data,canEdit:auth.context?.role==='owner',
-    save:async(input:PatchBusinessInput)=>{
-      const result=await sessionController.saveBusinessProfile(businessId!,input)
-      queries.setQueryData(['business-profile',auth.context?.userId,businessId],result)
-      return result.business
-    },
-    reload:async()=>{const result=await profile.refetch();if(result.error)throw result.error;return result.data!.business},
-  }} />
+  return <ConnectedCompanySettings source={sessionController} />
 }

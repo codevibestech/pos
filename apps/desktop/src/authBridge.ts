@@ -1,4 +1,4 @@
-import type { AuthConfig, LoginInput, RegisterInput, SessionContextSnapshot } from '@pos/contracts'
+import type { AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot } from '@pos/contracts'
 
 export interface DesktopAuthOperations {
   config(): Promise<AuthConfig>
@@ -8,6 +8,12 @@ export interface DesktopAuthOperations {
   requestRegistrationOtp(phone: string): Promise<void>
   requestOtp(phone: string): Promise<void>
   verifyOtp(phone: string, code: string): Promise<void>
+  switchBusiness(businessId: string): Promise<void>
+  businessCatalogs(): Promise<BusinessCatalogs>
+  businessProfile(businessId: string): Promise<BusinessProfileResponse>
+  saveBusinessProfile(businessId: string, input: PatchBusinessInput): Promise<BusinessProfileResponse>
+  businessCreationDraft(): Promise<BusinessCreationDraft | null>
+  completeBusinessCreation(input: BusinessCreationDraft): Promise<void>
   logout(): Promise<boolean>
 }
 

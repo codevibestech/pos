@@ -32,7 +32,7 @@ export interface WorkspaceUIAdapter {
   saveAccount: (value: AccountPreview) => ActionResult
   save: (value: SettingsPreview) => ActionResult
   businessCreationDraft?: NewBusinessInput
-  getBusinessCreationDraft?: () => NewBusinessInput | undefined
+  getBusinessCreationDraft?: () => NewBusinessInput | undefined | Promise<NewBusinessInput | undefined>
   businessCreationUnavailableReason?: string
   createBusiness: (value: NewBusinessInput) => ActionResult
   createParty: (value: PartyPreviewDraft) => ActionResult

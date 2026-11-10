@@ -307,11 +307,11 @@ export default function CompanySettingsView({
           type="button"
           disabled={action.pending}
           onClick={() => {
-            void action.run(() => {
+            void action.run(async () => {
               setCreationDraft(
                 preview.businessCreationUnavailableReason
                   ? undefined
-                  : (preview.getBusinessCreationDraft?.() ?? preview.businessCreationDraft),
+                  : ((await preview.getBusinessCreationDraft?.()) ?? preview.businessCreationDraft),
               );
               setCreateBusinessOpen(true);
             });

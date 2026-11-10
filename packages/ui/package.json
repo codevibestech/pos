@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./auth": "./src/auth.ts",
     "./auth/screens": "./src/components/auth/AuthScreens.tsx",
+    "./business-settings": "./src/workspace/settings/ConnectedCompanySettings.tsx",
     "./theme.css": "./src/theme.css"
   },
   "scripts": {
@@ -15,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.103.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"

@@ -1,12 +1,12 @@
 import { LoadingSpinner, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
+import { useBusinessSwitch } from '@pos/ui/auth'
 import { Suspense, useMemo } from 'react'
 import { SessionStorageError } from '@pos/api-client'
 
 import { useAuth } from '../../platform/AuthProvider'
-import { sessionController } from '../../platform/session'
+import { readSession, sessionController } from '../../platform/session'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
-import { useBusinessSwitch } from '../../platform/useBusinessSwitch'
 import { PARTIES_PATH } from '../../config'
 
 export default function AppLayout() {
@@ -25,7 +25,7 @@ export default function AppLayout() {
   }, logoutIntent) }
   const business = auth.session?.businesses.find(row => row.id === auth.context?.businessId)
   const adapter = useWorkspaceAdapter()
-  const businessSwitch = useBusinessSwitch()
+  const businessSwitch = useBusinessSwitch(readSession, sessionController.switchBusiness)
   const invoiceCustomize = location.pathname.replace(/\/$/, '') === '/app/settings/invoice/customise'
   const invoiceSettingsPage = invoiceCustomize || location.pathname.replace(/\/$/, '') === '/app/settings/invoice'
   const sidebar = {

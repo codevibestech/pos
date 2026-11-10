@@ -15,6 +15,14 @@ const api: DesktopBridge = { auth: {
   requestRegistrationOtp: (phone: string) => invoke("requestRegistrationOtp", phone),
   requestOtp: (phone: string) => invoke("requestOtp", phone),
   verifyOtp: (phone: string, code: string) => invoke("verifyOtp", phone, code),
+  switchBusiness: (businessId: string) => invoke("switchBusiness", businessId),
+  businessCatalogs: () => invoke("businessCatalogs"),
+  businessProfile: (businessId: string) => invoke("businessProfile", businessId),
+  saveBusinessProfile: (...args: Parameters<DesktopAuthOperations["saveBusinessProfile"]>) =>
+    invoke("saveBusinessProfile", ...args),
+  businessCreationDraft: () => invoke("businessCreationDraft"),
+  completeBusinessCreation: (input: Parameters<DesktopAuthOperations["completeBusinessCreation"]>[0]) =>
+    invoke("completeBusinessCreation", input),
   logout: () => invoke("logout"),
 } };
 
