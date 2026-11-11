@@ -6,6 +6,7 @@ import { createItemSchema, godownUuidSchema } from '@pos/contracts'
 import { InventoryView, LiveInventoryView, type InventoryIntegration, type InventoryRead } from '@pos/ui'
 import { useAuth } from '../platform/AuthProvider'
 import { sessionController } from '../platform/session'
+import { readBarcodePrintSettings } from '../platform/barcodePrintSettings'
 import { BARCODE_PRINT_PATH } from '../config'
 
 const barcodePrintHref = (id: string) => BARCODE_PRINT_PATH + '?' + new URLSearchParams({ printItems: id })
@@ -122,7 +123,7 @@ function InventoryWorkspace({ userId, businessId, canWrite, showGodowns, busines
     transfer: input => write(api => api.inventory.transfer(input)),
   }
   return <div className="workspace-list-panel">{showGodowns ? <LiveInventoryView inventory={integration} showGodowns onToggleGodowns={() => { void navigate('/app/home/items') }} /> : <InventoryView inventory={integration} businessName={businessName}
-    barcodePrintHref={barcodePrintHref} onPrintBarcode={id => { void navigate(barcodePrintHref(id)) }} />}</div>
+    barcodePrintSettings={readBarcodePrintSettings(businessId)} barcodePrintHref={barcodePrintHref} onPrintBarcode={id => { void navigate(barcodePrintHref(id)) }} />}</div>
 }
 
 export default function Inventory({ showGodowns = false }: { showGodowns?: boolean }) {

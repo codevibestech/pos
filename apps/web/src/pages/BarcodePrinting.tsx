@@ -3,6 +3,7 @@ import { AsyncError, BarcodePrintingView, ContentSkeleton } from '@pos/ui'
 import { BARCODE_PRINT_JOB_LIMIT, uuidSchema } from '@pos/contracts'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
+import { readBarcodePrintSettings } from '../platform/barcodePrintSettings'
 import { printBarcodes } from '../platform/printBarcode'
 import { sessionController } from '../platform/session'
 
@@ -26,6 +27,6 @@ export default function BarcodePrinting() {
   const business = session?.businesses.find(row => row.id === businessId)
   const initialItem = ids.find(id => items.data.items.some(item => item.id === id))
   return <BarcodePrintingView key={userId + ':' + businessId + ':' + printItems} items={items.data.items}
-    initialIds={ids} businessName={business?.name ?? 'My Business'} onPrint={printBarcodes}
+    initialIds={ids} businessName={business?.name ?? 'My Business'} settings={readBarcodePrintSettings(businessId)} onPrint={printBarcodes}
     backPath={'/app/home/items' + (initialItem ? '?' + new URLSearchParams({ item: initialItem }) : '')} />
 }

@@ -1,8 +1,32 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { PrintSettingsView } from '@pos/ui'
 import { useAuth } from '../../platform/AuthProvider'
+import { readBarcodePrintSettings, saveBarcodePrintSettings } from '../../platform/barcodePrintSettings'
+import { sessionController } from '../../platform/session'
+
+function BusinessPrintSettings({ userId, businessId, businessName }: {
+  userId: string
+  businessId: string
+  businessName: string
+}) {
+  const [initial] = useState(() => readBarcodePrintSettings(businessId))
+  const itemSettings = useQuery({
+    queryKey: ['barcode-item-settings', userId, businessId],
+    queryFn: () => sessionController.withBusiness(userId, businessId, api => api.itemSettings.current()),
+    retry: false,
+  })
+  return <PrintSettingsView businessName={businessName} initial={initial}
+    customFields={itemSettings.data?.itemSettings.values.customFields.filter(field => !field.archived) ?? []}
+    customFieldsStatus={itemSettings.isPending ? 'Loading custom item fields…' :
+      itemSettings.isError ? 'Could not load custom item fields.' : undefined}
+    onSave={settings => saveBarcodePrintSettings(businessId, settings)} />
+}
 
 export default function PrintSettings() {
   const { context, session } = useAuth()
-  const business = session?.businesses.find(row => row.id === context?.businessId)
-  return <PrintSettingsView key={business?.id ?? 'account'} businessName={business?.name ?? 'My Business'} />
+  if (!context?.businessId) return <p className="p-6">Select a business to configure barcode printing.</p>
+  const business = session?.businesses.find(row => row.id === context.businessId)
+  return <BusinessPrintSettings key={context.userId + ':' + context.businessId}
+    userId={context.userId} businessId={context.businessId} businessName={business?.name ?? 'My Business'} />
 }
