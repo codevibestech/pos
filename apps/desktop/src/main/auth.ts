@@ -2,7 +2,7 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ApiError, BusinessCreationError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, partyWorkspaceOperations, SessionStorageError } from '@pos/api-client'
+import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, partyWorkspaceOperations, runInventoryWorkspaceOperation, SessionStorageError } from '@pos/api-client'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -93,7 +93,9 @@ export function registerAuthHandlers(rendererUrl: string) {
       }
       try { return { ok: true, value: await operation(...args) } }
       catch (error) {
-        if (error instanceof ApiError) return { ok: false, status: error.status, message: error.message }
+        if (error instanceof ApiError || error instanceof InventoryItemSetupError) {
+          return { ok: false, ...(error.status !== undefined && { status: error.status }), message: error.message }
+        }
         if (error instanceof BusinessCreationError) return { ok: false, message: error.message }
         if (error instanceof SessionStorageError) {
           return { ok: false, message: 'Secure desktop session storage is unavailable. Unlock your system credential store and try again.' }
@@ -140,6 +142,10 @@ export function registerAuthHandlers(rendererUrl: string) {
       }
       return Reflect.apply(operations[operation], undefined, args) as Promise<unknown>
     }),
+  )
+  handle('inventoryRequest', async (...[scope, operation, args]: Parameters<DesktopAuthOperations['inventoryRequest']>) =>
+    controller.withBusiness(scope.userId, scope.businessId, (api, identity) =>
+      runInventoryWorkspaceOperation(api, identity.role === 'owner', operation, args)),
   )
   handle('logout', async () => {
     try { await controller.logout(); return true }

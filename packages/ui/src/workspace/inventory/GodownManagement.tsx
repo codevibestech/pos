@@ -16,11 +16,11 @@ export type GodownStockRow = { item: InventoryItem; batch: string | null; batchI
 const control = workspaceButton + ' bg-white enabled:cursor-pointer enabled:hover:bg-bg'
 const field = workspaceField + ' w-full'
 
-type TransferBatch = (input: Extract<ItemBatchMutation, { action: 'transfer' }>) => Promise<void>
+export type GodownTransferBatch = (input: Extract<ItemBatchMutation, { action: 'transfer' }>) => Promise<void>
 const rowId = (row: GodownStockRow) => row.batchId ?? row.item.id
 
 export function GodownManagementView({ inventory, scope, loadStock, transferBatch }: {
-  transferBatch: TransferBatch
+  transferBatch: GodownTransferBatch
   inventory: InventoryIntegration
   scope: string
   loadStock: (godownId: string, items: InventoryItem[]) => Promise<GodownStockRow[]>
@@ -121,7 +121,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
 }
 
 function GodownTransfer({ source, destinations, rows, onClose, onSave, onBatchSave }: {
-  onBatchSave: TransferBatch
+  onBatchSave: GodownTransferBatch
   source: Godown; destinations: Godown[]; rows: GodownStockRow[]
   onClose: () => void; onSave: InventoryIntegration['transfer']
 }) {

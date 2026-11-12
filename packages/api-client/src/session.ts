@@ -1,6 +1,6 @@
 import { BusinessCreationError, completeBusinessCreation, type BusinessCreationStore } from './business-creation.ts';
 import { createApiClient, ApiError, type TokenStorage } from "./index.ts";
-import { sessionResponseSchema, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchAccountProfileInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
+import { sessionResponseSchema, type AccountContext, type SessionResponse, type LoginInput, type RegisterInput, type CreateBusinessInput, type DeviceInput, type PatchAccountProfileInput, type PatchBusinessInput, type BusinessCreationDraft } from "@pos/contracts";
 
 /** Platform supplies atomic persistence and an exclusive cross-tab lock. */
 export function createSessionController(options: {
@@ -66,12 +66,12 @@ export function createSessionController(options: {
       return profile;
     }),
     /** Bind all tenant work to the actor and selected business under the rotation lock. */
-    withBusiness: <T>(userId: string, businessId: string, operation: (api: ReturnType<typeof createApiClient>) => Promise<T>) => checked(async () => {
+    withBusiness: <T>(userId: string, businessId: string, operation: (api: ReturnType<typeof createApiClient>, identity: AccountContext) => Promise<T>) => checked(async () => {
       const current = options.read();
       if (!current || current.businessId !== businessId) throw new ApiError(409, 'conflict', 'Account or business changed. Reopen this screen before continuing.');
       const identity = await client.account.me();
       if (identity.userId !== userId || identity.businessId !== businessId) throw new ApiError(409, 'conflict', 'Account or business changed. Reopen this screen before continuing.');
-      return operation(client);
+      return operation(client, identity);
     }),
     businessCatalogs:()=>checked(client.businesses.catalogs),
     businessProfile:(businessId:string)=>checked(async()=>{

@@ -808,3 +808,4 @@ export {
   type PartyWorkspaceRunner,
   type PartyWorkspaceScope,
 } from "./party-workspace.ts";
+export * from "./inventory-workspace.ts";

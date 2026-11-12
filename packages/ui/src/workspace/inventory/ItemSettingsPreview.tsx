@@ -54,6 +54,7 @@ export function ItemSettingsPreview({ inventory, initialSection = 'basic', onClo
     </Modal>
   }
   return <ItemSettingsForm initial={query.data.values} version={query.data.version} initialSection={initialSection} live
+    invoiceSettingsHref={settings.invoiceSettingsHref}
     save={inventory?.canWrite ? async input => {
       const updated = await settings.save(input)
       cache.setQueryData(queryKey, updated)
@@ -61,9 +62,10 @@ export function ItemSettingsPreview({ inventory, initialSection = 'basic', onClo
     } : undefined} onClose={onClose} />
 }
 
-function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initialSection, live = false, save, onClose }: {
+function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initialSection, live = false, invoiceSettingsHref, save, onClose }: {
   initial: ItemSettingsValues
   version: number
+  invoiceSettingsHref?: string | undefined
   initialSection: 'basic' | 'custom'
   live?: boolean
   save?: NonNullable<InventoryIntegration['itemSettings']>['save'] | undefined
@@ -138,10 +140,11 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initi
             </div>)}
           </> : <>
             <h3>Add item custom fields</h3>
-            <p className="party-custom-note"><Info size={15} aria-hidden="true" /> Manage invoice column visibility in
-              <Link to="/app/settings/invoice" target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-primary-deep">
+            <p className="party-custom-note"><Info size={15} aria-hidden="true" /> {invoiceSettingsHref || !live ? <>Manage invoice column visibility in
+              <Link to={invoiceSettingsHref ?? '/app/settings/invoice'} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-primary-deep">
                 Invoice Settings <ExternalLink size={12} aria-hidden="true" />
               </Link>
+            </> : 'The Invoice Settings preview is available on web.'}
             </p>
             <p>Your Custom Fields</p>
             {ITEM_BUILT_IN_FIELDS.map(field => <input key={field.key} aria-label={field.label} disabled value={field.label} />)}
