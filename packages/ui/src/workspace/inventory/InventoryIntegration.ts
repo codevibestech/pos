@@ -25,6 +25,7 @@ export interface InventoryIntegration {
   categories?: InventoryRead<InventoryCategory[]>
   itemSettings?: {
     scope: string
+    invoiceSettingsHref?: string
     load: () => Promise<ItemSettingsSnapshot>
     save: (input: PatchItemSettingsInput) => Promise<ItemSettingsSnapshot>
   }

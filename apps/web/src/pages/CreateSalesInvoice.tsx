@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, SALES_INVOICES_PATH } from '@pos/ui'
+import { useInventoryIntegration } from '@pos/ui/inventory'
 import { useQuery } from '@tanstack/react-query'
 import { uuidSchema } from '@pos/contracts'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
 import { sessionController } from '../platform/session'
-import { useInventoryIntegration } from '../platform/useInventoryIntegration'
+import { runWebInventoryWorkspace } from '../platform/inventoryAdapter'
 
 export default function CreateSalesInvoice({ creditNote = false }: { creditNote?: boolean }) {
   const { context, session } = useAuth()
@@ -55,7 +56,7 @@ export default function CreateSalesInvoice({ creditNote = false }: { creditNote?
 function CreateInvoiceItem({ userId, businessId, businessName, onClose }: {
   userId: string; businessId: string; businessName: string; onClose: () => void
 }) {
-  const inventory = useInventoryIntegration({ userId, businessId, canWrite: true })
+  const { inventory } = useInventoryIntegration({ userId, businessId, canWrite: true, invoiceSettingsHref: '/app/settings/invoice' }, runWebInventoryWorkspace)
   const [category, setCategory] = useState('')
   return <CreateItemPreview inventory={inventory} businessName={businessName}
     categories={inventory.categories?.data?.map(entry => entry.name) ?? []}

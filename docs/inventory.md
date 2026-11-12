@@ -60,15 +60,25 @@ includes `lowStockCount`. Items without movements have zero stock.
 An item is low on stock when it has a configured threshold and its stock
 is at or below that threshold. The typed call is `client.inventory.listItems()`.
 
-### Web Inventory integration
+### Web and desktop Inventory integration
 
-The web Items route uses the live catalog, signed stock, API low-stock flags,
+The shared Inventory view uses the live catalog, signed stock, API low-stock flags,
 item create/edit/delete, per-item balances and paged movements, and godown
 create/edit/archive/restore. Item stock actions use the opening, adjustment and
 transfer endpoints. Opening stock is a separate action after item creation.
 The screen submits one item per transfer. `?item=<id>` keeps the selected item
 on refresh. Reads and writes use the selected business session and the UI shows
-writes only to the owner.
+writes only to the owner. On desktop, open **Items → Inventory** or **Items →
+Godown (Warehouse)**. Electron's main process checks the current actor, business
+and owner role for each inventory write. It forwards an allowlisted operation
+through the shared client and retains session credentials in the main process.
+
+The Godown Management view loads stock by location, including batch balances,
+and submits regular or single-batch transfers. Item Settings uses the live
+business preferences and custom field definitions. Desktop offers barcode
+preview within Items. Barcode printing and Print Settings are separate work.
+This integration uses the online API. Offline inventory and packaged Windows
+verification are tracked in the shared backlog.
 
 The existing Items Inventory list, detail tabs and editor define the UI contract.
 Keep the existing fields and controls visible when API support is missing, and
