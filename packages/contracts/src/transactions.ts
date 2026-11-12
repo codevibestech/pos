@@ -240,6 +240,7 @@ export type CancelTransactionInput = z.input<typeof cancelTransactionSchema>;
 export type PostedTransaction = z.infer<typeof postedTransactionSchema>;
 export type PostedTransactionLine = z.infer<typeof postedTransactionLineSchema>;
 export type TransactionsQuery = z.input<typeof transactionsQuerySchema>;
+export type TransactionsResponse = z.infer<typeof transactionsResponseSchema>;
 export type PartyBalanceQuery = z.input<typeof partyBalanceQuerySchema>;
 
 export const partyLedgerQuerySchema = z

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AsyncError, LoadingSpinner, Toaster } from '@pos/ui'
+import { AsyncError, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
 import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
@@ -10,6 +10,9 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const BarcodePrinting = lazy(() => import('./pages/BarcodePrinting'))
 const Parties = lazy(() => import('./pages/Parties'))
+const SalesInvoices = lazy(() => import('./pages/SalesInvoices'))
+const SalesInvoiceDetail = lazy(() => import('./pages/SalesInvoiceDetail'))
+const CreateSalesInvoice = lazy(() => import('./pages/CreateSalesInvoice'))
 const PartyDetails = lazy(() => import('./pages/PartyDetails'))
 const Landing = lazy(() => import('./pages/Landing'))
 const CompanySettings = lazy(() => import('./pages/settings/CompanySettings'))
@@ -21,6 +24,7 @@ const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
 const ManageUsers = lazy(() => import('./pages/settings/ManageUsers'))
 const AuditVoucher = lazy(() => import('./pages/reports/AuditVoucher'))
 const PartyReport = lazy(() => import('./pages/reports/PartyReport'))
+const SalesReportPending = lazy(() => import('./pages/reports/PartyReport').then(module => ({ default: module.SalesReportPending })))
 const AgeingReport = lazy(() => import('./pages/reports/AgeingReport'))
 
 function ManageUsersRedirect() {
@@ -43,10 +47,18 @@ function App() {
         <Route path="/app" element={<AuthGate><AppLayout /></AuthGate>}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="reports/show" element={<PartyReport />} />
+          <Route path="reports/staff-sales-summary" element={<SalesReportPending title="Sales Summary" />} />
+          <Route path="reports/gstr1" element={<SalesReportPending title="GSTR-1 (Sales)" />} />
           <Route path="reports/stock-summary" element={<AsyncError title="The stock summary report is still in development." />} />
           <Route path={AGEING_REPORT_PATH} element={<AgeingReport />} />
           <Route path="setup" element={<Navigate to="/app/settings/company" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path={SALES_INVOICES_PATH} element={<SalesInvoices />} />
+          <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />
+          <Route path="sales/invoices" element={<Navigate to={SALES_INVOICES_PATH} replace />} />
+          <Route path={CREATE_SALES_INVOICE_PATH} element={<CreateSalesInvoice />} />
+          <Route path="sales/invoices/new" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace />} />
+          <Route path="vouchers/sales_invoice/create" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace />} />
           <Route path="/app/items" element={<Navigate to="/app/home/items" replace />} />
           <Route path="/app/home/items" element={<Inventory />} />
           <Route path={BARCODE_PRINT_PATH} element={<BarcodePrinting />} />
