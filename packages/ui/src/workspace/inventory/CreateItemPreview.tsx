@@ -40,7 +40,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   onCategoryChange: (name: string) => void
   onEditCategory?: ((initial: string | null) => void) | undefined
   onClose: () => void
-  onSettings: () => void
+  onSettings?: () => void
   item?: { name: string; code: string; quantity: number; unit: string; sale: number; purchase: number; batch: ItemBatchPreview | null; serials?: readonly SerialPreview[] | undefined } | undefined
   inventory?: InventoryIntegration | undefined
   liveItem?: InventoryItem | undefined
@@ -470,7 +470,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           </div>
           {section === 'Custom Fields' && <div className="party-form-card">
             <p className="party-custom-note"><Info size={15} aria-hidden="true" /> To add or manage item custom fields, go to
-              <button type="button" className="inline-flex items-center gap-1" onClick={onSettings}>Item Settings <ExternalLink size={12} aria-hidden="true" /></button>
+              <button type="button" className="inline-flex items-center gap-1" disabled={!onSettings} onClick={onSettings}>Item Settings <ExternalLink size={12} aria-hidden="true" /></button>
             </p>
             {itemSettings && fieldSettings.isFetching && !fieldSettings.data && <p className="mt-4 text-ink-muted" role="status">Loading custom fields…</p>}
             {itemSettings && (fieldSettings.isError || fieldSettings.isPaused) && !fieldSettings.data &&

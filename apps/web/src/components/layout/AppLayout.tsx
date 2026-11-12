@@ -1,11 +1,11 @@
-import { LoadingSpinner, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
+import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
 import { useBusinessSwitch } from '@pos/ui/auth'
 import { Suspense, useMemo } from 'react'
 import { SessionStorageError } from '@pos/api-client'
 
 import { useAuth } from '../../platform/AuthProvider'
 import { readSession, sessionController } from '../../platform/session'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { PARTIES_PATH } from '../../config'
 
@@ -27,6 +27,8 @@ export default function AppLayout() {
   const adapter = useWorkspaceAdapter()
   const businessSwitch = useBusinessSwitch(readSession, sessionController.switchBusiness)
   const invoiceCustomize = location.pathname.replace(/\/$/, '') === '/app/settings/invoice/customise'
+  const createSalesInvoice = matchPath(CREATE_SALES_INVOICE_PATH + '/:invoiceId?', location.pathname)
+  const hideNavigation = invoiceCustomize || createSalesInvoice || matchPath(CREATE_CREDIT_NOTE_PATH, location.pathname)
   const invoiceSettingsPage = invoiceCustomize || location.pathname.replace(/\/$/, '') === '/app/settings/invoice'
   const sidebar = {
     canCreateInvoice: false,
@@ -37,15 +39,15 @@ export default function AppLayout() {
       pending: businessSwitch.pending,
       onSelect: businessSwitch.select,
     },
-    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname.replace(PARTIES_PATH, '/app/parties').replace('/app/home/items', '/app/items'),
-    onNavigate: (path: string) => { void navigate(path.replace(/^\/app\/parties(?=\/|$)/, PARTIES_PATH)) },
+    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname.replace(PARTIES_PATH, '/app/parties').replace('/app/home/items', '/app/items').replace(SALES_INVOICES_PATH, '/app/sales/invoices'),
+    onNavigate: (path: string) => { void navigate(path === '/app/sales/invoices' ? SALES_INVOICES_PATH : path.replace(/^\/app\/parties(?=\/|$)/, PARTIES_PATH)) },
     onLogout: logout,
-    onCreateInvoice: () => { void navigate('/app/sales/invoices/new') },
+    onCreateInvoice: () => { void navigate(CREATE_SALES_INVOICE_PATH) },
   }
   return <WorkspaceUIProvider value={adapter}>
     <div className={`web-workspace min-h-dvh bg-bg${invoiceSettingsPage ? ' web-invoice-settings' : ''}${invoiceCustomize ? ' web-invoice-customize' : ''}`}>
-      {!invoiceCustomize && <WorkspaceNavigation {...sidebar} settings={location.pathname.startsWith('/app/settings')} />}
-      <main className={`min-w-0${invoiceCustomize ? '' : ' lg:ml-64'}`}>
+      {!hideNavigation && <WorkspaceNavigation {...sidebar} settings={location.pathname.startsWith('/app/settings')} />}
+      <main className={`min-w-0${hideNavigation ? '' : ' lg:ml-64'}`}>
         <Suspense fallback={<LoadingSpinner />}>
           {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}
         </Suspense>

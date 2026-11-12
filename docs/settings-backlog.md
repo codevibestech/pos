@@ -722,6 +722,9 @@ This records POS behavior separately from the reference observations above.
 | Rollout verified | TXN-07 | Shared Neon has migrations 0011–0013 and 21 FORCE-RLS tables. Legacy accounting backfill still requires explicit review. |
 | Pending | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation. |
 | Pending | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions. |
+| In progress | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Summary, search and sort are page-scoped pending server-wide support. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
+| In progress | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending. |
+| Pending | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton. |
 
 PART-05/09 now have posting and read APIs for these transaction types. PART-10
 has a signed party statement and posted-invoice outstanding and ageing reports.
@@ -897,6 +900,12 @@ The user's original Manage Users HAR remains private/ignored. Application code,
 tests, database migrations, teammate docs and the useful example response remain.
 
 ## Items, Inventory and Godowns
+
+Web Godown Management reads location balances and batch rows through existing
+inventory endpoints. It supports create, edit, archive/restore and atomic
+transfers for selected untracked stock and single-batch transfers. Main location
+changes, multi-batch transfers and stock valuation remain pending. Address fields use the
+existing text address contract.
 
 Research pass 2026-11-08. The live web checks used the signed-in premium test
 business. The initial pass inspected navigation and unsaved forms; saved synthetic

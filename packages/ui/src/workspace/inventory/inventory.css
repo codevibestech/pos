@@ -232,6 +232,19 @@
 .inventory-live-dialog.party-shipping-dialog { height: auto; max-height: calc(100dvh - 32px); overflow: auto; }
 .inventory-live-dialog form { display: block; }
 .inventory-live-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; min-width: 0; padding: 16px; }
+.inventory-live-fields.godown-editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.inventory-live-dialog .godown-editor-fields .party-form-field > .outlined-field-caption {
+  position: static;
+  transform: none;
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.inventory-live-dialog.party-shipping-dialog:has(.godown-editor-fields) { min-height: 0; }
+@media (max-width: 480px) {
+  .inventory-live-fields.godown-editor-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .inventory-live-fields:has(> .inventory-stock-item) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .inventory-stock-item { font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 420px) {

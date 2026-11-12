@@ -1,4 +1,4 @@
-import { restrictPreviewWorkspace, usePreviewWorkspace } from '@pos/ui'
+import { CREATE_SALES_INVOICE_PATH, restrictPreviewWorkspace, usePreviewWorkspace } from '@pos/ui'
 import { useAuth } from './AuthProvider'
 import { creationStore, sessionController } from './session'
 import type { BusinessCreationDraft } from '@pos/contracts'
@@ -9,7 +9,7 @@ import { runWebPartyWorkspace } from './partiesAdapter'
 export function useWorkspaceAdapter() {
   const auth=useAuth()
   const preview=usePreviewWorkspace(null,{emptyParties:true})
-  const parties=usePartiesAdapter(PARTIES_PATH, runWebPartyWorkspace)
+  const parties=usePartiesAdapter(PARTIES_PATH, runWebPartyWorkspace, CREATE_SALES_INVOICE_PATH)
   let pending:ReturnType<typeof creationStore.read>=null
   let reason:string|undefined
   try { pending=creationStore.read();if(pending&&pending.userId!==auth.context?.userId)reason='A pending business draft belongs to another account. Sign in with that account to recover it.' }

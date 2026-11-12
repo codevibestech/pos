@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { uuidv7 } from 'uuidv7'
 import {
   adjustStockSchema, createGodownSchema, createItemSchema, MAIN_GODOWN, openingStockSchema,
-  patchGodownSchema, transferStockSchema, type Godown,
+  patchGodownSchema, transferStockSchema, PARTY_STATE_OPTIONS, pincodeSchema, type Godown,
 } from '@pos/contracts'
 import { formatScaledInteger, parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
@@ -18,8 +18,9 @@ const amount = (form: FormData, name: string, scale: number) => parseScaledDecim
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 class InventoryInputError extends Error {}
 
-function InventoryForm({ title, onClose, onSave, children }: {
+export function InventoryForm({ title, onClose, onSave, children, submitLabel = 'Save', submitDisabled = false, fieldsClassName = '' }: {
   title: string; onClose: () => void; onSave: (form: FormData, id: string) => Promise<void>; children: ReactNode
+  submitLabel?: string; submitDisabled?: boolean; fieldsClassName?: string
 }) {
   const [id] = useState(uuidv7)
   const action = useUIAction()
@@ -29,6 +30,7 @@ function InventoryForm({ title, onClose, onSave, children }: {
   return <Modal title={title} className="party-shipping-dialog inventory-live-dialog" onClose={() => { if (!action.pending) onClose() }}>
     <form onSubmit={event => {
       event.preventDefault()
+      if (submitDisabled) return
       const values = new FormData(event.currentTarget)
       const snapshot = JSON.stringify([...values])
       void action.run(async () => {
@@ -56,11 +58,11 @@ function InventoryForm({ title, onClose, onSave, children }: {
         }
       }, intent.current)
     }}>
-      <fieldset className="inventory-live-fields" disabled={action.pending}>{children}</fieldset>
+      <fieldset className={`inventory-live-fields ${fieldsClassName}`} disabled={action.pending}>{children}</fieldset>
       {error && <p className="party-form-error inventory-live-error" role="alert">{error}</p>}
       <footer className="party-dialog-footer">
         <button type="button" disabled={action.pending} onClick={onClose}>Cancel</button>
-        <PendingButton pending={action.pending} type="submit" className="party-dialog-save">Save</PendingButton>
+        <PendingButton pending={action.pending} disabled={submitDisabled} type="submit" className="party-dialog-save">{submitLabel}</PendingButton>
       </footer>
     </form>
   </Modal>
@@ -99,12 +101,23 @@ export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryI
 }
 
 export function GodownEditor({ inventory, godown, onClose }: { inventory: InventoryIntegration; godown?: Godown | undefined; onClose: () => void }) {
-  return <InventoryForm title={godown ? 'Edit Godown' : 'Create Godown'} onClose={onClose} onSave={(form, mutationId) => {
-    const fields = { mutationId, name: text(form, 'name'), address: text(form, 'address') || null }
+  const saved = godown?.address ?? ''
+  const structured = /^Street: ?(.*)\nCity: ?([^\n]*)\nState: ?([^\n]*)\nPincode: ?([^\n]*)$/s.exec(saved)
+  return <InventoryForm title={godown ? 'Edit Godown' : 'Add Godown'} fieldsClassName="godown-editor-fields" onClose={onClose} onSave={(form, mutationId) => {
+    const street = text(form, 'address')
+    const city = text(form, 'city')
+    const state = text(form, 'state')
+    const pincode = text(form, 'pincode')
+    if (pincode && !pincodeSchema.safeParse(pincode).success) throw new InventoryInputError('Enter a valid six-digit pincode.')
+    const address = city || state || pincode ? `Street: ${street}\nCity: ${city}\nState: ${state}\nPincode: ${pincode}` : street
+    const fields = { mutationId, name: text(form, 'name'), address: address || null }
     return godown ? inventory.patchGodown(godown.id, patchGodownSchema.parse({ ...fields, baseVersion: godown.version })) : inventory.createGodown(createGodownSchema.parse(fields))
   }}>
-    <PartyInput label="Godown Name" name="name" required maxLength={120} defaultValue={godown?.name ?? ''} />
-    <PartyInput label="Address" name="address" maxLength={500} defaultValue={godown?.address ?? ''} />
+    <div className="col-span-full"><PartyInput label="Godown Name" name="name" required maxLength={120} defaultValue={godown?.name ?? ''} /></div>
+    <label className="party-form-field col-span-full"><span className="outlined-field-caption">Street Address</span><textarea name="address" rows={3} maxLength={500} placeholder="Enter Street Address" defaultValue={structured?.[1] ?? saved} /></label>
+    <label className="party-form-field"><span className="outlined-field-caption">State</span><select name="state" defaultValue={structured?.[3] ?? ''}><option value="">Select State</option>{PARTY_STATE_OPTIONS.map(state => <option key={state.id}>{state.label}</option>)}</select></label>
+    <PartyInput label="Pincode" name="pincode" inputMode="numeric" maxLength={6} defaultValue={structured?.[4] ?? ''} />
+    <div className="col-span-full"><PartyInput label="City" name="city" maxLength={100} defaultValue={structured?.[2] ?? ''} /></div>
   </InventoryForm>
 }
 

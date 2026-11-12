@@ -11,7 +11,7 @@ import type { PartyRow } from '../types.ts'
 import type { PartyIntegration } from './PartyIntegration.ts'
 import { partyForm, partyFormInput, partyFormBank } from './partyForm.ts'
 
-export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
+export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, createPartyHostPath?: string) {
   const { context } = useAuth()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
@@ -20,6 +20,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
   const scope = `${userId}:${businessId}`
   const enabled = !!businessId && (location.pathname === basePath || location.pathname.startsWith(`${basePath}/`))
   const canWrite = context?.role === 'owner'
+  const createEnabled = !!businessId && canWrite && location.pathname.replace(/\/$/, '') === createPartyHostPath
   const parsed = partiesQuerySchema.safeParse(Object.fromEntries(['page','search','categoryId','type','sortOrder','includeArchived'].flatMap(key => params.has(key) ? [[key, params.get(key)!]] : [])))
   const query = parsed.success ? parsed.data : partiesQuerySchema.parse({})
   const [search, setSearch] = useState(query.search)
@@ -27,7 +28,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
   const listQuery = { ...query, search }
   const prefix = ['parties', scope] as const
   const call = <T,>(work: (api: PartyWorkspaceApi) => Promise<T>) => run({ userId, businessId }, work)
-  const metadata = useQuery({ queryKey: [...prefix, 'definitions'], enabled, retry: false, queryFn: () => call(async api => {
+  const metadata = useQuery({ queryKey: [...prefix, 'definitions'], enabled: enabled || createEnabled, retry: false, queryFn: () => call(async api => {
     const read = async (list: PartyWorkspaceApi['listCategories']) => {
       const result: PartyDefinition[] = []
       for (let page = 1; ; page++) {
@@ -150,7 +151,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner) {
       toast.success('Party saved.'); await refresh()
     }, restore: id => lifecycle(id, true),
   }
-  return enabled ? {
+  return enabled || createEnabled ? {
     partyIntegration: integration, parties: listing.data?.parties.map(row) ?? [],
     partyCategories: categories.filter(item => !item.archivedAt).map(item => item.name),
     partySettings: { milestonesEnabled: false, milestoneTemplate: 'thanks', birthdayEnabled: false, birthdayTemplate: 'smiles', customFields: (metadata.data?.fields ?? []).filter(item => !item.archivedAt).map(({ id,name }) => ({ id,name })) } satisfies PartySettingsPreview,
