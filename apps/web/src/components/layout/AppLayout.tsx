@@ -8,6 +8,7 @@ import { readSession, sessionController } from '../../platform/session'
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { PARTIES_PATH } from '../../config'
+import './sidebar.css'
 
 export default function AppLayout() {
   const location = useLocation()
@@ -31,7 +32,7 @@ export default function AppLayout() {
   const hideNavigation = invoiceCustomize || createSalesInvoice || matchPath(CREATE_CREDIT_NOTE_PATH, location.pathname)
   const invoiceSettingsPage = invoiceCustomize || location.pathname.replace(/\/$/, '') === '/app/settings/invoice'
   const sidebar = {
-    canCreateInvoice: false,
+    canCreateInvoice: Boolean(auth.context?.businessId),
     availableCreatePaths: ['/app/parties/new'],
     businessSelection: {
       selectedId: auth.context?.businessId ?? null,
@@ -46,7 +47,7 @@ export default function AppLayout() {
   }
   return <WorkspaceUIProvider value={adapter}>
     <div className={`web-workspace min-h-dvh bg-bg${invoiceSettingsPage ? ' web-invoice-settings' : ''}${invoiceCustomize ? ' web-invoice-customize' : ''}`}>
-      {!hideNavigation && <WorkspaceNavigation {...sidebar} settings={location.pathname.startsWith('/app/settings')} />}
+      {!hideNavigation && <WorkspaceNavigation {...sidebar} businessSwitcherInFooter settings={location.pathname.startsWith('/app/settings')} />}
       <main className={`min-w-0${hideNavigation ? '' : ' lg:ml-64'}`}>
         <Suspense fallback={<LoadingSpinner />}>
           {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}

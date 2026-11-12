@@ -1,0 +1,108 @@
+.web-auth-login .drawer {
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100% - 2rem));
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  border: 1px solid #c7d7d2;
+  border-radius: 1.25rem;
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px #102e2a40;
+  transition: none;
+}
+
+.web-auth-login .drawer .drawer-panel {
+  translate: none;
+  height: auto;
+  transition: none;
+  box-shadow: none;
+}
+
+.web-auth-login .drawer-panel > header {
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding: 1rem clamp(1rem, 5vw, 2rem);
+  background: #e6f1ed;
+  border-bottom: 1px solid #c7d7d2;
+}
+
+.web-auth-login .drawer-panel > header h2 {
+  color: #143a34;
+  font-size: 1.5rem;
+}
+
+.web-auth-login .drawer-panel > header + div {
+  overflow: visible;
+  padding: 0 clamp(1rem, 5vw, 2rem) 1.5rem;
+  scrollbar-gutter: auto;
+}
+
+.web-auth-registration > main {
+  align-items: start;
+  justify-content: center;
+  padding: clamp(1rem, 7vh, 5rem) 1rem 2rem;
+  background: linear-gradient(180deg, #e6f1ed 12rem, var(--color-bg) 12rem);
+}
+
+.web-auth-registration > main > section {
+  max-width: 36rem;
+  padding: clamp(1rem, 5vw, 2rem);
+  border-radius: 1.25rem;
+  border-color: #c7d7d2;
+  border-top: 4px solid #216052;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset .outlined-field-caption {
+  position: static;
+  display: block;
+  margin: 0 0 0.375rem;
+  padding: 0;
+  transform: none;
+  /* Shared floating-caption styles vary with input state. Keep these labels fixed. */
+  background: transparent !important;
+  color: var(--color-ink) !important;
+  font-size: 0.875rem !important;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset input::placeholder {
+  color: var(--color-ink-muted) !important;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset input {
+  min-height: 2.875rem;
+  margin-top: 0;
+  border: 1px solid #aabfba;
+  border-radius: 0.375rem;
+  background: #f3f8f6;
+  color: var(--color-ink);
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset input:focus {
+  border-color: #216052;
+  outline: 2px solid #216052;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset input[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset button[type="submit"] {
+  display: block;
+  width: fit-content;
+  min-width: 8rem;
+  max-width: 100%;
+  margin-inline-start: auto;
+  border-radius: 999px;
+  padding-inline: 1.5rem;
+  background: #1a5145;
+}
+
+:is(.web-auth-login .drawer-panel, .web-auth-registration > main) fieldset button[type="submit"]:hover:not(:disabled) {
+  background: #123d34;
+}

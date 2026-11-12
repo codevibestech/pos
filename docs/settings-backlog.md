@@ -19,6 +19,10 @@ Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Web authentication integration
 
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | WUI-AUTH-01 | **Web auth redesign ready for visual review.** Centered login dialog, updated registration layout, fixed field labels and right-aligned submit actions reuse the existing shared auth flow. Web typecheck, test, build and shared boundaries passed. Chrome smoke checks with stubbed auth configuration passed at 1280×800 and 360×520. The database-backed browser suite is pending because the Docker engine was unavailable. Manage Business and sidebar follow the Auth review. |
+
 Client validation (2026-11-10): shared login validation rejects mixed-character
 input and accepts plain ten-digit Indian numbers or international numbers with
 a country code. Business and party forms reuse shared contact and PAN rules.
@@ -100,6 +104,7 @@ Explicit GST Yes/No is required before profile Save. Existing design is retained
 | --- | --- | --- |
 | [x] | WBIZ-01 | Profile/catalog reads, owner-only versioned save, shared validation/diffing, optional clearing, UUID details, current-business scoping and server-baseline updates implemented. Unknown GST is not fabricated. A 409 retains the draft until explicit discard/reload. |
 | [x] | WBIZ-02 | Original create modal uses existing create/switch/profile APIs. Temporary tenant tokens never enter the UI. Existing selection is restored; first creation selects the new business. Checkpoints retain account, IDs, exact metadata request and phase, preventing duplicate creation on metadata retry. Ambiguous rotation requires reauthentication. |
+| [ ] | WUI-BIZ-01 | **Manage Business redesign ready for visual review.** Web uses responsive cards, visible field captions and a persistent Cancel / Save Changes footer. Chrome checks at 1440×900 and 360×520 verified the layout and a single versioned PATCH through the footer with a stubbed API. Real API browser acceptance is pending because the Docker engine was unavailable. Sidebar redesign follows this review. |
 | [ ] | WBIZ-03 | Deferred backend/product capabilities remain: known-State clearing, media upload/rendering, TDS/TCS, e-invoicing, financial-year close, Tally, deletion and support delivery. Local logo/signature previews are labelled and excluded from API saves. No new backend endpoints or fabricated success. Broader browsers/assistive-technology remain unverified. |
 | [ ] | DBIZ-01 | Desktop uses the shared Manage Business screen for catalogs, selected profile reads and owner-only versioned saves through Electron. Manual acceptance is pending. |
 | [ ] | DBIZ-02 | The existing desktop Create Business modal uses the shared create/select/profile flow with encrypted, account-bound recovery storage. First-business selection, retention of the current business after additional creation, and retry after partial failure await manual acceptance. |
@@ -1149,6 +1154,12 @@ open. Desktop routing and authenticated
 adapters remain open, along with real catalog search and pagination, codes and
 categories, valuation, expiry, item creation, bulk actions and reports under
 INV-01, INV-06, INV-07 and INV-08 above.
+## Web sidebar redesign
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | WUI-NAV-01 | **Web sidebar revision ready for visual review.** Uses the existing green theme, compact rows, route-driven submenus, a restyled Create split action at the top, and a business switcher in the footer. Chrome checks with a stubbed account at 1440×900 and 360×520 verified control placement, Create Party menu availability, and business-picker focus. Live business switching and logout remain unverified in this revision. |
+
 ## Workspace loading and feedback
 
 | Status | ID | Work |

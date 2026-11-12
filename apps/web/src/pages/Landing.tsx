@@ -3,5 +3,9 @@ import { BRAND } from '../config';
 import { sessionController } from '../platform/session';
 
 export default function Landing() {
-  return <AuthLanding brand={BRAND} actions={sessionController} platform="web" />;
+  return (
+    <div className="web-auth-login contents">
+      <AuthLanding brand={BRAND} actions={sessionController} platform="web" />
+    </div>
+  );
 }

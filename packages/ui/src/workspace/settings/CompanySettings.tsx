@@ -27,7 +27,7 @@ function Field({ label, children, error }: { label: string; children: ReactNode;
   return <label className="business-field"><span className="outlined-field-caption">{label}</span>{control}{error && <p id={errorId} className="text-danger" role="alert">{error}</p>}</label>
 }
 
-export default function CompanySettingsView({integration}:{integration?:{
+export default function CompanySettingsView({integration, saveInFooter = false}:{saveInFooter?: boolean; integration?:{
   profile:BusinessProfile|null;catalogs:BusinessCatalogs;canEdit:boolean;
   save:(input:PatchBusinessInput)=>Promise<BusinessProfile>;reload:()=>Promise<BusinessProfile>;
 }}={}) {
@@ -160,6 +160,11 @@ export default function CompanySettingsView({integration}:{integration?:{
   const cancelGuard = useUnsavedClose({ dirty: hasUnsaved, onClose: () => {}, onSave: saveDraft, onDiscard: discardDraft, savingDisabled: imagePending || action.pending })
 
 
+  const editActions = <>
+    <button type="button" disabled={!dirty && !imagePending && !detailValue.trim()} onClick={cancelGuard.requestClose}>Cancel</button>
+    <PendingButton pending={action.pending} className="business-save" type="submit" form="business-form" disabled={(!dirty && !detailValue.trim()) || (!live && imagePending) || action.pending || Boolean(integration&&(!profile||!canEdit))}>Save Changes</PendingButton>
+  </>
+
   return (
     <section className="business-settings" aria-labelledby="business-heading">
       <header className="business-header">
@@ -169,8 +174,7 @@ export default function CompanySettingsView({integration}:{integration?:{
           <div className="business-shortcut"><button className="business-keyboard" type="button" aria-label="Keyboard shortcuts" aria-describedby="business-shortcut-tooltip" aria-expanded={shortcutsOpen} onClick={toggleShortcuts}><Keyboard size={21} /></button><span id="business-shortcut-tooltip" role="tooltip">Press Alt to open or close the shortcuts panel</span></div>
           <button className="business-support" type="button" disabled={live} title={live?'Support integration is not available yet':undefined} onClick={() => void action.run(preview.support)}><MessageCircle size={17} /> Chat Support</button>
           <button type="button" disabled={live} title="Financial-year closing is not connected" onClick={() => void action.run(preview.closeFinancialYear)}><CalendarDays size={17} /> Close Financial Year</button>
-          <button type="button" disabled={!dirty && !imagePending && !detailValue.trim()} onClick={cancelGuard.requestClose}>Cancel</button>
-          <PendingButton pending={action.pending} className="business-save" type="submit" form="business-form" disabled={(!dirty && !detailValue.trim()) || (!live && imagePending) || action.pending || Boolean(integration&&(!profile||!canEdit))}>Save Changes</PendingButton>
+          {!saveInFooter && editActions}
         </div>
       </header>
       {integration&&!profile&&<p role="status" className="px-4 py-2">No business selected. Create a business or select one from the sidebar.</p>}
@@ -227,6 +231,7 @@ export default function CompanySettingsView({integration}:{integration?:{
         <section className="business-company"><h2>Company Settings</h2><div className="business-company-actions"><button type="button" disabled={live} title="Tally export is not connected" onClick={() => goToExport(saved.email)}><Upload size={22} /><span>Data Export to Tally<small>Transfer vouchers, items and parties to Tally</small></span><span className="business-new">New</span></button><button type="button" disabled={live} title="Business deletion is not available" onClick={() => setDeleteBusinessOpen(true)}><Trash2 size={22} /><span>Delete Business<small>Business will be permanently deleted</small></span></button></div></section>
         </fieldset>
       </form>
+      {saveInFooter && <footer className="business-save-footer">{editActions}</footer>}
       <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={toggleShortcuts} enabled={!createBusinessOpen && !deleteBusinessOpen && !cancelGuard.open} groups={BUSINESS_SHORTCUT_GROUPS} />
       <UnsavedNavigation dirty={hasUnsaved} onSave={saveDraft} onDiscard={discardDraft} savingDisabled={imagePending || action.pending} />
       {cancelGuard.confirmation}

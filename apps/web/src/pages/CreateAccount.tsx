@@ -3,5 +3,9 @@ import { BRAND } from '../config';
 import { sessionController } from '../platform/session';
 
 export default function CreateAccount() {
-  return <AuthRegistration brand={BRAND} actions={sessionController} platform="web" />;
+  return (
+    <div className="web-auth-registration contents">
+      <AuthRegistration brand={BRAND} actions={sessionController} platform="web" />
+    </div>
+  );
 }
