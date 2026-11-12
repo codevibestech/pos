@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CalendarDays, ChevronDown, CircleX, Copy, Download, FileChartColumn, FileMinus, History, Keyboard, Layers, Pencil, Search, Settings, Trash2 } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleX, Copy, Download, FileChartColumn, FileMinus, History, Keyboard, Layers, Pencil, Printer, Search, Settings, Trash2, X } from 'lucide-react'
 import { generatePath, Link, useNavigate } from 'react-router-dom'
 import type { TransactionsResponse } from '@pos/contracts'
 import { formatINR } from '@pos/domain'
@@ -8,7 +8,9 @@ import { Drawer } from '../../components/Drawer.tsx'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import '../parties.css'
-import { CREATE_SALES_INVOICE_PATH, SALES_INVOICE_DETAIL_PATH } from './routes.ts'
+import { workspaceButton, workspaceField } from '../workspaceControls.ts'
+import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, SALES_INVOICE_DETAIL_PATH } from './routes.ts'
+import { InvoiceLifecycleDialog, type CancelInvoice } from './InvoiceLifecycleDialog.tsx'
 
 type DateRange = { startDate: string; endDate: string }
 const calendarDate = (date: Date) => date.toISOString().slice(0, 10)
@@ -53,17 +55,17 @@ export const sampleInvoices = [
   { number: '27', party: 'Sample Wholesale', totalPaise: 575000, settledPaise: 0, status: 'cancelled' },
 ] as const
 const dateLabel = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const buttonBase = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50'
-const button = buttonBase + ' border-border hover:bg-bg'
-const primary = buttonBase + ' border-primary bg-primary font-semibold text-white hover:bg-primary-hover'
-const input = 'min-h-9 rounded-md border border-border bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary'
+const button = workspaceButton + ' bg-white hover:bg-bg'
+const primary = workspaceButton + ' border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'
+const input = workspaceField
 const previewOptions = [
   ['Show Purchase Price while adding Items', 'Add purchase price while adding items'],
   ['Show Item Image on Invoice', 'Applies to vouchers except Payment In and Payment Out'],
   ['Price History', 'Show the last five prices for the selected party and item'],
 ]
 
-export function SalesInvoicesView({ data, page, onPage, range, onRange, status }: {
+export function SalesInvoicesView({ data, page, onPage, range, onRange, status, onCancelInvoice }: {
+  onCancelInvoice?: CancelInvoice | undefined
   data: TransactionsResponse | undefined
   page: number
   onPage: (page: number) => void
@@ -78,6 +80,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
   const [sort, setSort] = useState<'date' | 'amount'>('date')
   const [descending, setDescending] = useState(true)
   const [panel, setPanel] = useState('')
+  const [lifecycle, setLifecycle] = useState<{ mode: 'cancel' | 'delete'; id: string; canCancel: boolean } | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -111,7 +114,6 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
     { id: 'unpaid', label: 'Unpaid', amount: invoices.reduce((sum, row) => sum + (row.cancellation ? 0 : row.remainingPaise), 0) },
     { id: 'cancelled', label: 'Cancelled', amount: invoices.reduce((sum, row) => sum + (row.cancellation ? row.transaction.totals.totalPaise : 0), 0) },
   ]
-  const allSelected = rows.length > 0 && rows.every(row => selected.includes(row.transaction.id))
   const changeSort = (column: typeof sort) => {
     setDescending(sort === column ? !descending : true)
     setSort(column)
@@ -128,11 +130,11 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
         <button className={button} type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={16} /></button>
       </div>
     </header>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Invoice totals for the current page">
+    <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Invoice totals for the current page">
       {cards.map(card => <button key={card.id} type="button" aria-pressed={filter === card.id} onClick={() => { setFilter(card.id); setSelected([]) }}
-        className={'rounded-lg border p-3 text-left ' + (filter === card.id ? 'border-primary bg-primary/5' : 'border-border')}>
-        <span className="block text-sm">{card.label}</span>
-        <span className="mt-1 block text-xl font-semibold">{data || showSamples ? formatINR(card.amount) : '—'}</span>
+        className="parties-stat cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">
+        <span>{card.label}</span>
+        <strong>{data || showSamples ? formatINR(card.amount) : '—'}</strong>
       </button>)}
     </div>
     <div className="flex flex-wrap items-center gap-2">
@@ -171,8 +173,14 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
           { label: 'Custom range', onClick: () => setRangeOpen(true) },
         ]} />
       <div className="ml-auto flex flex-wrap gap-2">
-        <ActionMenu label="Bulk Actions" triggerClassName={button} trigger={<><Layers size={16} /> Bulk Actions <ChevronDown size={14} /></>}
-          actions={[{ label: 'Bulk Download', icon: <Download size={14} className="mr-2 inline" />, onClick: () => setPanel('Bulk Download') }]} />
+        {selected.length > 0 ? <>
+          <button type="button" className={button + ' cursor-pointer'} aria-label={`Clear selection of ${selected.length} invoices`} onClick={() => setSelected([])}>
+            {selected.length} {selected.length === 1 ? 'Invoice' : 'Invoices'} Selected <X size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className={button + ' cursor-pointer'} aria-label="Print selected invoices" title="Print selected invoices" onClick={() => setPanel('Print Selected Invoices')}><Printer size={16} /></button>
+          <button type="button" className={button + ' cursor-pointer'} aria-label="Download selected invoices" title="Download selected invoices" onClick={() => setPanel('Bulk Download')}><Download size={16} /></button>
+        </> : <ActionMenu label="Bulk Actions" triggerClassName={button} trigger={<><Layers size={16} /> Bulk Actions <ChevronDown size={14} /></>}
+          actions={[{ label: 'Bulk Download', icon: <Download size={14} className="mr-2 inline" />, onClick: () => setPanel('Bulk Download') }]} />}
         <Link className={primary} to={CREATE_SALES_INVOICE_PATH}>Create Sales Invoice</Link>
       </div>
     </div>
@@ -200,10 +208,10 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
     </form>}
     {showSamples && <p className="text-sm text-ink-muted">Sample invoices · Preview data</p>}
     <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-      <table className="w-full min-w-[740px] border-collapse text-left text-sm [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5">
+      <table className="w-full min-w-[740px] border-collapse text-left [&_td]:border-t [&_td]:border-border-strong [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5">
         <thead className="sticky top-0 z-[1] bg-surface-sunken">
           <tr>
-            <th><input type="checkbox" aria-label="Select all visible invoices" checked={allSelected} disabled={!rows.length} onChange={() => setSelected(allSelected ? [] : rows.map(row => row.transaction.id))} /></th>
+            <th scope="col"><span className="sr-only">Select invoice</span></th>
             <th aria-sort={sort === 'date' ? descending ? 'descending' : 'ascending' : 'none'}><button type="button" onClick={() => changeSort('date')}>Date ↕</button></th>
             <th>Invoice Number</th><th>Party Name</th><th>Due In</th>
             <th aria-sort={sort === 'amount' ? descending ? 'descending' : 'ascending' : 'none'}><button type="button" onClick={() => changeSort('amount')}>Amount ↕</button></th>
@@ -228,7 +236,17 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
                 menuClassName="[&>button]:flex [&>button]:items-center [&>button]:gap-2 [&>button]:py-3 [&>button:nth-child(n+4)]:border-t [&>button:nth-child(n+4)]:border-border"
                 actions={invoiceActions.map(({ label, icon: Icon, danger }) => ({
                   label, danger: danger ?? false, icon: <Icon size={16} aria-hidden="true" />,
-                  onClick: () => setPanel(label),
+                  onClick: () => {
+                    if (label === 'Edit') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }))
+                    else if (label === 'Duplicate') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }) + '?mode=duplicate')
+                    else if (label === 'Issue Credit Note') void navigate(CREATE_CREDIT_NOTE_PATH + '?' + new URLSearchParams({ convertible_id: invoice.id }))
+                    else if (label === 'Cancel Invoice' || label === 'Delete') setLifecycle({
+                      mode: label === 'Delete' ? 'delete' : 'cancel', id: invoice.id,
+                      canCancel: !showSamples && !row.cancellation && !!onCancelInvoice,
+                    })
+                    else if (label === 'Edit History') void navigate('/app/reports/audit-voucher/' + encodeURIComponent(invoice.id), { state: { salesInvoice: true } })
+                    else setPanel(label)
+                  },
                 }))} /></td>
             </tr>
           })}
@@ -249,8 +267,10 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status }
       : <Drawer compact open={!!panel} title={panel} onClose={() => setPanel('')}>
         <p className="text-sm">This action is not connected yet.</p>
       </Drawer>}
+    {lifecycle && <InvoiceLifecycleDialog key={lifecycle.id + lifecycle.mode} {...lifecycle} onCancelInvoice={onCancelInvoice}
+      onClose={() => setLifecycle(null)} onChooseCancel={() => setLifecycle(current => current && { ...current, mode: 'cancel' })} />}
     <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)}
-      onToggle={() => setShortcutsOpen(open => !open)} enabled={!panel} groups={BUSINESS_SHORTCUT_GROUPS} />
+      onToggle={() => setShortcutsOpen(open => !open)} enabled={!panel && !lifecycle} groups={BUSINESS_SHORTCUT_GROUPS} />
   </section>
 }
 

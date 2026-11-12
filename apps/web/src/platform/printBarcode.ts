@@ -1,11 +1,12 @@
-import { BARCODE_PRINT_JOB_LIMIT, BARCODE_ROLL_PAGE } from '@pos/contracts'
+import { BARCODE_PRINT_JOB_LIMIT, barcodePrintLayout, type BarcodePrintSettings } from '@pos/contracts'
 
-export async function printBarcodes(entries: readonly { label: HTMLElement; count: number }[]): Promise<void> {
+export async function printBarcodes(entries: readonly { label: HTMLElement; count: number }[], settings: BarcodePrintSettings): Promise<void> {
   const total = entries.reduce((sum, entry) => sum + entry.count, 0)
   if (!total || total > BARCODE_PRINT_JOB_LIMIT || entries.some(entry => !Number.isSafeInteger(entry.count) || entry.count < 1)) {
     throw new Error('Invalid number of labels for this print job.')
   }
-  const { width, height, label } = BARCODE_ROLL_PAGE
+  const { width, height, label, columns, rows } = barcodePrintLayout(settings)
+  const labelsPerPage = columns * rows
   const frame = document.createElement('iframe')
   frame.title = 'Barcode print document'
   frame.setAttribute('aria-hidden', 'true')
@@ -14,11 +15,14 @@ export async function printBarcodes(entries: readonly { label: HTMLElement; coun
   frame.srcdoc = `<!doctype html><html><head><title>Print Barcode</title><style>
     @page { size: ${width}mm ${height}mm; margin: 0; }
     body { margin: 0; color: #000; background: #fff; }
-    .barcode-page { display: grid; grid-template-columns: repeat(${label.columns}, ${label.width}mm); justify-content: space-between; align-items: center; width: ${width}mm; height: ${height}mm; break-inside: avoid; }
-    .barcode-page:not(:last-child) { break-after: page; }
-    .inventory-barcode-label { box-sizing: border-box; width: ${label.width}mm; height: ${label.height}mm; padding: 1.5mm; display: grid; align-content: center; gap: .4mm; text-align: center; font: 8pt system-ui, sans-serif; overflow: hidden; }
-    strong, span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    svg { display: block; width: 100%; height: 7mm; }
+    .barcode-page {
+      display: grid; grid-template-columns: repeat(${columns}, ${label.width}mm);
+      grid-auto-rows: ${label.height}mm; align-content: start;
+      justify-content: ${settings.printer === 'a4' ? 'center' : 'space-between'};
+      padding-top: ${settings.printer === 'a4' ? (height - rows * label.height) / 2 : (height - label.height) / 2}mm;
+      box-sizing: border-box; width: ${width}mm; break-inside: avoid;
+    }
+    .barcode-page + .barcode-page { break-before: page; }
   </style></head><body></body></html>`
   const loaded = new Promise<void>((resolve, reject) => {
     frame.addEventListener('load', () => resolve(), { once: true })
@@ -34,7 +38,7 @@ export async function printBarcodes(entries: readonly { label: HTMLElement; coun
     let offset = 0
     for (const entry of entries) {
       for (let copy = 0; copy < entry.count; copy++) {
-        if (!page || offset % label.columns === 0) {
+        if (!page || offset % labelsPerPage === 0) {
           page = doc.createElement('section')
           page.className = 'barcode-page'
           doc.body.append(page)

@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, Download, Info, Minus, Plus, Printer, RotateCw, Settings, Trash2 } from 'lucide-react'
-import { BARCODE_PRINT_JOB_LIMIT, BARCODE_ROLL_PAGE, barcodeCodeSchema } from '@pos/contracts'
+import { BARCODE_PRINT_JOB_LIMIT, barcodePrintLayout, barcodeCodeSchema, type BarcodePrintSettings } from '@pos/contracts'
 import { formatINR, formatQty } from '@pos/domain'
 import { generateItemBarcodeCode } from './barcodeCode.ts'
-import { BarcodeLabel } from '../../components/BarcodeLabel.tsx'
+import { barcodePattern } from '../../components/BarcodeGraphic.tsx'
+import { BarcodeLabel, barcodeFitsLabel } from '../../components/BarcodeLabel.tsx'
 import { LeavePageConfirmation } from '../../components/LeavePageConfirmation.tsx'
 import { SearchSelect } from '../../components/SearchSelect.tsx'
 import { PendingButton } from '../../components/AsyncState.tsx'
@@ -12,7 +13,7 @@ import { useUIAction } from '../../hooks/useUIAction.ts'
 import type { InventoryItem } from './InventoryIntegration.ts'
 import './barcode-printing.css'
 
-type PrintableItem = Pick<InventoryItem, 'id' | 'name' | 'sku' | 'salePricePaise' | 'purchasePricePaise' | 'stockQtyMilli' | 'unit' | 'tracking'>
+type PrintableItem = Pick<InventoryItem, 'id' | 'name' | 'sku' | 'salePricePaise' | 'purchasePricePaise' | 'stockQtyMilli' | 'unit' | 'tracking' | 'customFields'>
 type QueueItem = { item: PrintableItem; count: number; code: string; draftCode: string }
 
 function queueItem(item: PrintableItem): QueueItem {
@@ -20,12 +21,13 @@ function queueItem(item: PrintableItem): QueueItem {
   return { item, count: 1, code, draftCode: code }
 }
 
-export function BarcodePrintingView({ items, initialIds, businessName, backPath, onPrint }: {
+export function BarcodePrintingView({ items, initialIds, businessName, backPath, settings, onPrint }: {
   items: readonly PrintableItem[]
   initialIds: readonly string[]
   businessName: string
   backPath: string
-  onPrint: (entries: readonly { label: HTMLElement; count: number }[]) => Promise<void>
+  settings: BarcodePrintSettings
+  onPrint: (entries: readonly { label: HTMLElement; count: number }[], settings: BarcodePrintSettings) => Promise<void>
 }) {
   const [queue, setQueue] = useState(() => items.filter(item => initialIds.includes(item.id)).sort((a, b) =>
     initialIds.indexOf(a.id) - initialIds.indexOf(b.id)).map(queueItem))
@@ -35,9 +37,11 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
   const action = useUIAction()
   const selected = queue.find(entry => entry.item.id === selectedId) ?? queue[0]
   const total = queue.reduce((sum, entry) => sum + entry.count, 0)
-  const ready = total > 0 && queue.every(entry => entry.code === entry.draftCode.trim() && barcodeCodeSchema.safeParse(entry.code).success)
-  const { width, height, label } = BARCODE_ROLL_PAGE
-  const labelSize = `${label.width} × ${label.height} mm (${label.columns} labels/row)`
+  const { width, height, label, columns, rows } = barcodePrintLayout(settings)
+  const unprintable = queue.find(entry => !barcodeFitsLabel(barcodePattern(entry.code), label.width))
+  const ready = total > 0 && !unprintable && queue.every(entry => entry.code === entry.draftCode.trim())
+  const capacity = settings.printer === 'a4' ? `${columns * rows} labels/sheet` : `${columns} labels/row`
+  const labelSize = `${label.width} × ${label.height} mm (${capacity})`
   const change = (id: string, changes: Partial<Omit<QueueItem, 'item'>>) =>
     setQueue(current => current.map(entry => entry.item.id === id ? { ...entry, ...changes } : entry))
   const select = (id: string) => { setSelectedId(id); setCodeError('') }
@@ -46,7 +50,7 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
     const children = Array.from(templates.current.children)
     const entries = queue.map((entry, index) => ({ label: children[index], count: entry.count }))
     if (entries.every((entry): entry is { label: HTMLElement; count: number } => entry.label instanceof HTMLElement)) {
-      void action.run(() => onPrint(entries))
+      void action.run(() => onPrint(entries, settings))
     }
   }
   const queued = new Set(queue.map(entry => entry.item.id))
@@ -95,8 +99,9 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
       </header>
       <div className="barcode-job-scroll">
         {selected ? <div className="barcode-job-editor">
-          <div className="barcode-job-preview"><BarcodeLabel businessName={businessName} name={selected.item.name} code={selected.code} sale={selected.item.salePricePaise} /></div>
-          <p className="barcode-job-paper"><Info size={16} /> <span>Use the page size <strong>{width} × {height} mm</strong> when printing.</span></p>
+          <div className="barcode-job-preview"><BarcodeLabel businessName={businessName} name={selected.item.name} code={selected.code} sale={selected.item.salePricePaise}
+            settings={settings} customFields={selected.item.customFields} /></div>
+          <p className="barcode-job-paper"><Info size={16} /> <span>Use the page size <strong>{settings.printer === 'a4' ? 'A4' : `${width} × ${height} mm`}</strong> at 100% scale. Turn off headers and footers.</span></p>
           <form className="barcode-job-fields" noValidate onSubmit={event => {
             event.preventDefault()
             const parsed = barcodeCodeSchema.safeParse(selected.draftCode.trim())
@@ -129,15 +134,18 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
               </div>
               {codeError && <p id="barcode-job-code-error" role="alert">{codeError}</p>}
               <small>Code changes apply to this print job only.</small>
-              {!ready && <small>Apply a valid item code for each item to enable printing.</small>}
+              {unprintable && <small>{barcodeCodeSchema.safeParse(unprintable.code).success
+                ? `The item code for ${unprintable.item.name} is too long for this label size.`
+                : `Apply a valid item code for ${unprintable.item.name} to enable printing.`}</small>}
             </div>
           </form>
         </div> : <p className="barcode-job-empty">Add an item to preview and print its barcode.</p>}
       </div>
       <footer className="barcode-job-footer"><span>Label Size: {labelSize}</span><span>Total labels: {total}</span></footer>
     </div>
-    <div hidden ref={templates}>{queue.map(entry => <BarcodeLabel key={entry.item.id} businessName={businessName} name={entry.item.name} code={entry.code} sale={entry.item.salePricePaise} />)}</div>
-    <LeavePageConfirmation title="Are you sure you want to leave this page?" description={queue.length
+    <div hidden ref={templates}>{queue.map(entry => <BarcodeLabel key={entry.item.id} businessName={businessName} name={entry.item.name} code={entry.code} sale={entry.item.salePricePaise}
+      settings={settings} customFields={entry.item.customFields} />)}</div>
+    <LeavePageConfirmation active={queue.length > 0} title="Are you sure you want to leave this page?" description={queue.length
       ? 'Leaving will discard the current print queue and any label changes.'
       : 'Do you want to leave Barcode Printing?'} />
   </section>

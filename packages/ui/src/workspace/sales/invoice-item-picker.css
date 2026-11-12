@@ -10,20 +10,22 @@
 }
 .invoice-picker-wide { width: min(920px, calc(100vw - 24px)); }
 .invoice-picker-wide > div:has(> table) { max-height: 50dvh; }
-.invoice-picker::backdrop { background: rgb(15 23 42 / 55%); }
+.invoice-picker::backdrop { background: rgb(26 26 26 / 65%); }
 .invoice-picker .modal-header, .invoice-picker-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px;
+  padding: 10px 16px;
   background: var(--color-surface-sunken);
 }
-.invoice-picker .modal-header h2 { font-size: 18px; font-weight: 600; }
+.invoice-picker .modal-header { border-bottom: 1px solid var(--color-border-strong); }
+.invoice-picker .modal-header h2 { font-size: 19px; font-weight: 600; color: var(--color-ink); }
 .invoice-picker .modal-header button {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
   place-items: center;
   border: 1px solid var(--color-border);
   border-radius: 4px;
@@ -35,4 +37,8 @@
   margin-top: 12px;
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+.invoice-picker :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }

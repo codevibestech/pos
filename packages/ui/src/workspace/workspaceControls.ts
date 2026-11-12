@@ -1,0 +1,2 @@
+export const workspaceButton = 'inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded border border-border-strong px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45'
+export const workspaceField = 'min-h-10 min-w-0 rounded border border-border-strong bg-white px-3 text-sm text-ink-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'

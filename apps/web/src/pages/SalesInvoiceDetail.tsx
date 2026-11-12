@@ -5,8 +5,9 @@ import { useParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
 import { sessionController } from '../platform/session'
 
-export default function SalesInvoiceDetail() {
-  const { invoiceId = '' } = useParams()
+export default function SalesInvoiceDetail({ auditInvoiceId }: { auditInvoiceId?: string | undefined }) {
+  const params = useParams()
+  const invoiceId = auditInvoiceId ?? params.invoiceId ?? ''
   const { context, session } = useAuth()
   const userId = context?.userId
   const businessId = context?.businessId
@@ -18,6 +19,7 @@ export default function SalesInvoiceDetail() {
     queryFn: () => sessionController.withBusiness(userId!, businessId!, api => api.transactions.get(invoiceId)),
   })
   return <SalesInvoiceDetailView key={businessId + ':' + invoiceId} invoiceId={invoiceId}
+    audit={auditInvoiceId !== undefined}
     businessName={session?.businesses.find(business => business.id === businessId)?.name ?? 'My Business'}
     data={invoice.data?.transaction.kind === 'sale' ? invoice.data : undefined}
     loading={liveId.success && invoice.isFetching}

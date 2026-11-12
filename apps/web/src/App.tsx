@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AsyncError, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
+import { AsyncError, CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
 import AppLayout from './components/layout/AppLayout'
 import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
@@ -57,6 +57,8 @@ function App() {
           <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />
           <Route path="sales/invoices" element={<Navigate to={SALES_INVOICES_PATH} replace />} />
           <Route path={CREATE_SALES_INVOICE_PATH} element={<CreateSalesInvoice />} />
+          <Route path={CREATE_CREDIT_NOTE_PATH} element={<CreateSalesInvoice creditNote />} />
+          <Route path={CREATE_SALES_INVOICE_PATH + '/:invoiceId'} element={<CreateSalesInvoice />} />
           <Route path="sales/invoices/new" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace />} />
           <Route path="vouchers/sales_invoice/create" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace />} />
           <Route path="/app/items" element={<Navigate to="/app/home/items" replace />} />

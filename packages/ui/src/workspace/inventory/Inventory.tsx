@@ -34,6 +34,7 @@ import type { StockMovementPreview } from "./StockDetailsPreview.tsx";
 import type { BatchRowPreview } from "./BatchDialogPreview.tsx";
 import type { SerialPreview } from "./ItemTrackingPreview.tsx";
 import { ItemDetailsPreview } from "./ItemDetailsPreview.tsx";
+import type { BarcodePrintSettings } from "@pos/contracts";
 import { ViewBarcodePreview } from "./ViewBarcodePreview.tsx";
 import { AdjustStockPreview } from "./AdjustStockPreview.tsx";
 import { formatINR, formatQty } from "@pos/domain";
@@ -123,10 +124,12 @@ export default function InventoryView({
   inventory,
   onPrintBarcode,
   barcodePrintHref,
+  barcodePrintSettings,
 }: {
   businessName?: string;
   inventory?: InventoryIntegration;
   onPrintBarcode?: (itemId: string) => void;
+  barcodePrintSettings?: BarcodePrintSettings | undefined;
   barcodePrintHref?: (itemId: string) => string;
 }) {
   const createButton = useRef<HTMLButtonElement>(null);
@@ -907,7 +910,9 @@ export default function InventoryView({
       {barcodeItem && (
         <ViewBarcodePreview
           businessName={businessName}
-          item={{ ...barcodeItem, code: barcodeItem.live ? barcodeItem.live.sku ?? "" : barcodeItem.code }}
+          settings={barcodePrintSettings}
+          item={{ ...barcodeItem, code: barcodeItem.live ? barcodeItem.live.sku ?? "" : barcodeItem.code,
+            customFields: barcodeItem.live?.customFields }}
           onClose={() => setBarcodeCode(undefined)}
         />
       )}

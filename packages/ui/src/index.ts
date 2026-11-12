@@ -73,3 +73,5 @@ export { CREATE_SALES_INVOICE_PATH, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PA
 export { SalesInvoiceDetailView } from './workspace/sales/SalesInvoiceDetail.tsx';
 export { useBarcodeScanner } from './hooks/useBarcodeScanner.ts';
 export { CreateItemPreview } from './workspace/inventory/CreateItemPreview.tsx';
+export { CREATE_CREDIT_NOTE_PATH } from './workspace/sales/routes.ts';
+export { GodownManagementView, type GodownStockRow } from './workspace/inventory/GodownManagement.tsx';

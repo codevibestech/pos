@@ -5,13 +5,14 @@ import { useBarcodeScanner } from '../../hooks/useBarcodeScanner.ts'
 import { formatINR, formatQty, mulDiv, QTY_SCALE } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
 import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
+import { workspaceButton } from '../workspaceControls.ts'
 import './invoice-item-picker.css'
 
 export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[] }
 export type InvoiceGodown = { id: string; name: string; stock: number }
 export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number> }
 
-const action = 'cursor-pointer rounded border border-border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50'
+const action = workspaceButton + ' enabled:cursor-pointer'
 const primary = action + ' bg-primary font-semibold text-white'
 const add = action + ' bg-primary/10 font-semibold text-primary-deep'
 

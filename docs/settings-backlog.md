@@ -206,15 +206,14 @@ sync push/device snapshots and platform adoption alongside the relevant modules.
 These tasks are required for visible end-to-end behavior, but they are not all
 missing Invoice Settings CRUD endpoints.
 
-Print Settings is deferred by the user. Do not resume it automatically while
-investigating Manage Users.
+Barcode Print is in scope for web. Thermal invoice print settings remain deferred.
 
 | Open | ID | Work remaining | Completion evidence / dependency |
 | --- | --- | --- | --- |
 | [ ] | DOC-01 | **Invoice preview, rendering and PDF/export: missing.** Implement the nine built-in layouts and saved colors; apply contact details, custom fields/columns, terms, bank details, QR and signature preferences. | Verified outputs for supported document types, with escaping and pagination. Snapshot seller/payment identity and resolved terms on issued documents so later edits cannot rewrite old invoices. Invoice creation/numbering/accounting remain their own workflows. |
 | [ ] | DOC-02 | **Preference-dependent data/domain support: missing or incomplete.** Supply real party balances, free quantity, alternate-unit conversion, item images, purchase prices and batch/expiry/manufacturing data. Verify timestamp/date/timezone conditions. | Tests of actual invoicing/item/party/stock behavior using @pos/domain where calculations are needed. Stored visibility flags do not create those capabilities. |
 | [ ] | PRINT-01 | **Thermal print settings APIs and renderer: missing, separate module.** Inspect Compact/Advanced/Simple/Classic themes, 2-inch/3-inch widths, page size, thermal mode, logo/document flags and persistence. | Full named control inventory, captured saves/reloads, shared contracts and real sample output. Thermal hardware selection/printing belongs to platform adapters. |
-| [ ] | PRINT-02 | **Barcode Print web preview implemented** at `/app/settings/print-settings`. A4/Label selection, four A4 sheet sizes and three Label roll sizes, visibility, font sizing and bold update an illustrative sample. Inventory opens a multi-item Code 128 print workspace with per-item counts and print-only code overrides. Output uses two 50 × 25 mm labels per 101.6 × 25.4 mm roll page. The browser print dialog also provides Save as PDF. | Persisted settings, applying preview preferences to output, scanner and hardware verification, exact A4 sheet output and browser acceptance remain open. |
+| [ ] | PRINT-02 | **Barcode settings and printing work on web.** A4 and roll layouts, fixed and custom fields, visibility, font size and bold save per business in the current browser. The settings preview and Inventory print queue render the same Code 128 label. | Database persistence, item MRP, physical alignment, scanner verification and native printing remain open. |
 
 ### Saved print/barcode findings — for PRINT-01/02
 
@@ -226,7 +225,7 @@ no print/barcode setting was saved and Don't Save was chosen when leaving.
 | Thermal themes/paper | Compact, Advanced, Simple, Classic;2-inch/3-inch widths. Theme wire codes and exact output unverified. |
 | Thermal payload | company_settings.print.page_size and thermal_theme were strings; thermal_on a boolean. Full logo/document flag inventory and semantics unverified. |
 | Barcode printer | A4/Label UI; barcode.printer_type string. No working printer integration established. |
-| Label layout | Example50×25mm,two per row; UI says up to six columns. barcode.label_size string; full size catalog, geometry and limits unverified. |
+| Label layout | Chrome showed 50 × 25 mm and 38 × 25 mm with two labels per row, and 100 × 50 mm with one label per row. The UI allows up to six text fields. Reference A4 geometry and hardware output remain unverified. |
 | Barcode fields | Business Name, Item Code, Item Name, MRP, Selling Price. Captured barcode_fields array with key/type strings, bold/visible booleans and numeric font_size. Exact codes/ranges unknown. |
 | Font controls | Size/bold/visibility visible; one size was22, not a proven default/range. Hardware printing, saved outputs and platform parity untested. |
 
@@ -725,6 +724,7 @@ This records POS behavior separately from the reference observations above.
 | Pending | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions. |
 | In progress | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Summary, search and sort are page-scoped pending server-wide support. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
 | In progress | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending. |
+| Pending | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton. |
 
 PART-05/09 now have posting and read APIs for these transaction types. PART-10
 has a signed party statement and posted-invoice outstanding and ageing reports.
@@ -900,6 +900,12 @@ The user's original Manage Users HAR remains private/ignored. Application code,
 tests, database migrations, teammate docs and the useful example response remain.
 
 ## Items, Inventory and Godowns
+
+Web Godown Management reads location balances and batch rows through existing
+inventory endpoints. It supports create, edit, archive/restore and atomic
+transfers for selected untracked stock and single-batch transfers. Main location
+changes, multi-batch transfers and stock valuation remain pending. Address fields use the
+existing text address contract.
 
 Research pass 2026-11-08. The live web checks used the signed-in premium test
 business. The initial pass inspected navigation and unsaved forms; saved synthetic

@@ -8,16 +8,20 @@ import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import { sampleInvoices, statusLabels } from './SalesInvoices.tsx'
 import { SALES_INVOICES_PATH } from './routes.ts'
 import '../parties.css'
+import { workspaceButton } from '../workspaceControls.ts'
+import { RecordInvoicePayment } from './RecordInvoicePayment.tsx'
 
-const control = 'inline-flex min-h-9 items-center gap-2 rounded border border-border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50'
+const control = workspaceButton
 const dateLabel = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' })
 
-export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading, failed, onRetry }: {
+export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading, failed, onRetry, audit = false }: {
+  audit?: boolean
   invoiceId: string; businessName: string; data: TransactionsResponse['transactions'][number] | undefined
   loading: boolean; failed: boolean; onRetry: () => void
 }) {
   const [paymentsOpen, setPaymentsOpen] = useState(true)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [paymentOpen, setPaymentOpen] = useState(false)
   const sample = sampleInvoices.find(row => 'sample-' + row.number === invoiceId)
   const invoice = data?.transaction
   const number = invoice?.number ?? sample?.number
@@ -25,25 +29,34 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
   const amount = invoice?.totals.totalPaise ?? sample?.totalPaise ?? 0
   const received = data?.settledPaise ?? sample?.settledPaise ?? 0
   const balance = data?.remainingPaise ?? (sample?.status === 'cancelled' ? 0 : amount - received)
+  const canRecord = !audit && (status === 'unpaid' || status === 'partial') && balance > 0
   const initial = invoice?.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) ?? received
   const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
 
   return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoice-detail-title">
     <header className="flex shrink-0 flex-wrap items-center gap-3">
       <Link to={SALES_INVOICES_PATH} className={control} aria-label="Back to Sales Invoices"><ArrowLeft size={17} /></Link>
-      <h1 id="sales-invoice-detail-title" className="text-lg font-semibold text-ink">Sales Invoice{number && ' #' + number}</h1>
+      <h1 id="sales-invoice-detail-title" className="text-lg font-semibold text-ink">{audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}</h1>
       {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
       {sample && <span className="text-ink-muted">Sample invoice</span>}
       <button type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
     </header>
-    {!invoice && !sample ? <div className="rounded border border-border p-4" role="status">
-      {loading ? 'Loading invoice…' : failed ? <>Could not load this invoice. <button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</button></> : 'Sales invoice not found.'}
+    {!invoice && !sample ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role="status">
+      {loading ? <article className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6 motion-safe:animate-pulse">
+        <span className="sr-only">Loading invoice preview</span>
+        <div className="h-5 w-1/2 rounded bg-bg" />
+        <div className="h-4 w-3/4 rounded bg-bg" />
+        <div className="my-3 border-t border-border" />
+        {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-4 rounded bg-bg" />)}
+        <div className="ml-auto mt-3 h-4 w-1/3 rounded bg-bg" />
+      </article> : failed ? <>Could not load this invoice. <button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</button></> : 'Sales invoice not found.'}
     </div> : <>
-      <div className="flex shrink-0 flex-wrap gap-2 border-b border-border pb-3">
-        {['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice', 'Record Payment In'].map(label =>
+      {!audit && <div className="flex shrink-0 flex-wrap gap-2 border-b border-border pb-3">
+        {['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice'].map(label =>
           <button type="button" key={label} className={control} disabled>{label}</button>)}
         {!paymentsOpen && <button type="button" className={control + ' cursor-pointer'} onClick={() => setPaymentsOpen(true)}>Payment History</button>}
-      </div>
+        {canRecord && <button type="button" className={control + ' ml-auto cursor-pointer border-primary bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setPaymentOpen(true)}>Record Payment In</button>}
+      </div>}
       <div className={'grid min-h-0 flex-1 gap-3 overflow-auto ' + (paymentsOpen ? 'lg:grid-cols-[minmax(0,5fr)_minmax(15rem,2fr)]' : '')}>
         <div className="min-h-0 overflow-auto rounded bg-surface-sunken p-3 md:p-5" tabIndex={0} aria-label="Invoice preview">
           <article className="mx-auto max-w-4xl rounded border border-border bg-white p-4 text-sm text-ink md:p-7">
@@ -75,7 +88,13 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
             {invoice?.note && <p className="mt-3 whitespace-pre-line">{invoice.note}</p>}
           </article>
         </div>
-        {paymentsOpen && <aside className="flex min-h-52 flex-col rounded-xl border border-border bg-white">
+        {audit ? <aside className="rounded-lg border border-border bg-white">
+          <h2 className="border-b border-border p-4 text-base font-semibold">Version History</h2>
+          <div className="m-3 flex items-center gap-3 rounded border border-primary/30 bg-primary/5 p-3">
+            <span className="rounded bg-primary/10 px-2 py-1 font-medium text-primary-deep">1.0</span>
+            <div><strong className="block">Created</strong>{invoice && <time dateTime={invoice.createdAt}>{new Intl.DateTimeFormat('en-IN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(invoice.createdAt))}</time>}</div>
+          </div>
+        </aside> : paymentsOpen && <aside className="flex min-h-52 flex-col rounded-xl border border-border bg-white">
           <div className="border-b border-border p-4">
             <header className="mb-3 flex items-center justify-between gap-2"><h2 className="text-base font-semibold">Payment History</h2>
               <button type="button" className="cursor-pointer text-ink-muted" aria-label="Close Payment History" onClick={() => setPaymentsOpen(false)}><X size={17} /></button></header>
@@ -89,6 +108,7 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
         </aside>}
       </div>
     </>}
-    <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />
+    {paymentOpen && canRecord && number && <RecordInvoicePayment number={number} amount={amount} pending={balance} dueDate={invoice?.dueDate} onClose={() => setPaymentOpen(false)} />}
+    <KeyboardShortcuts enabled={!paymentOpen} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />
   </section>
 }

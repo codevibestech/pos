@@ -1,14 +1,35 @@
 import { useState } from 'react'
-import { CreateItemPreview, CreateSalesInvoiceView } from '@pos/ui'
+import { AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, SALES_INVOICES_PATH } from '@pos/ui'
+import { useQuery } from '@tanstack/react-query'
+import { uuidSchema } from '@pos/contracts'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
 import { sessionController } from '../platform/session'
 import { useInventoryIntegration } from '../platform/useInventoryIntegration'
 
-export default function CreateSalesInvoice() {
+export default function CreateSalesInvoice({ creditNote = false }: { creditNote?: boolean }) {
   const { context, session } = useAuth()
+  const route = useParams()
+  const [params] = useSearchParams()
+  const invoiceId = creditNote ? params.get('convertible_id') ?? undefined : route.invoiceId
+  const duplicate = Boolean(invoiceId) && params.get('mode') === 'duplicate'
+  const liveId = uuidSchema.safeParse(invoiceId)
+  const invoice = useQuery({
+    queryKey: ['sales-invoice', context?.userId, context?.businessId, invoiceId],
+    enabled: !!context?.businessId && liveId.success,
+    retry: false,
+    queryFn: () => sessionController.withBusiness(context!.userId, context!.businessId!, api => api.transactions.get(liveId.data!)),
+  })
   if (!context?.businessId) return null
+  if (creditNote && !liveId.success && !/^sample-(27|28|29|30)$/.test(invoiceId ?? '')) return <AsyncError title="Select a sales invoice to issue a credit note."><Link to={SALES_INVOICES_PATH}>Back to Sales Invoices</Link></AsyncError>
+  if (liveId.success && !invoice.data && !invoice.isError && !invoice.isPaused) return <ContentSkeleton label="Loading sales invoice" />
+  if (liveId.success && invoice.data?.transaction.kind !== 'sale') return <AsyncError title="Could not load this sales invoice."><Link to={SALES_INVOICES_PATH}>Back to Sales Invoices</Link></AsyncError>
   const { userId, businessId } = context
-  return <CreateSalesInvoiceView key={userId + ':' + businessId}
+  return <CreateSalesInvoiceView key={userId + ':' + businessId + ':' + (invoiceId ?? '') + ':' + duplicate + ':' + creditNote}
+    creditNote={creditNote}
+    duplicate={duplicate}
+    businessName={session?.businesses.find(business => business.id === businessId)?.name ?? 'My Business'}
+    invoiceId={invoiceId} posted={invoice.data?.transaction}
     partyScope={userId + ':' + businessId}
     renderCreateItem={context.role === 'owner' ? onClose => <CreateInvoiceItem userId={userId} businessId={businessId}
       businessName={session?.businesses.find(business => business.id === businessId)?.name ?? 'My Business'} onClose={onClose} /> : undefined}
@@ -26,6 +47,7 @@ export default function CreateSalesInvoice() {
     })}
     loadBankAccounts={() => sessionController.withBusiness(userId, businessId, async api =>
       (await api.bankAccounts.list()).bankAccounts)}
+    loadParty={id => sessionController.withBusiness(userId, businessId, async api => (await api.parties.get(id)).party)}
     loadParties={search => sessionController.withBusiness(userId, businessId, async api =>
       (await api.parties.list({ search: search || undefined, perPage: 25 })).parties)} />
 }

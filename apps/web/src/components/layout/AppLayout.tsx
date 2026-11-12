@@ -1,11 +1,11 @@
-import { CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
+import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, WorkspaceNavigation, WorkspaceUIProvider, toast, useUIAction } from '@pos/ui'
 import { useBusinessSwitch } from '@pos/ui/auth'
 import { Suspense, useMemo } from 'react'
 import { SessionStorageError } from '@pos/api-client'
 
 import { useAuth } from '../../platform/AuthProvider'
 import { readSession, sessionController } from '../../platform/session'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { PARTIES_PATH } from '../../config'
 
@@ -27,8 +27,8 @@ export default function AppLayout() {
   const adapter = useWorkspaceAdapter()
   const businessSwitch = useBusinessSwitch(readSession, sessionController.switchBusiness)
   const invoiceCustomize = location.pathname.replace(/\/$/, '') === '/app/settings/invoice/customise'
-  const createSalesInvoice = location.pathname.replace(/\/$/, '') === CREATE_SALES_INVOICE_PATH
-  const hideNavigation = invoiceCustomize || createSalesInvoice
+  const createSalesInvoice = matchPath(CREATE_SALES_INVOICE_PATH + '/:invoiceId?', location.pathname)
+  const hideNavigation = invoiceCustomize || createSalesInvoice || matchPath(CREATE_CREDIT_NOTE_PATH, location.pathname)
   const invoiceSettingsPage = invoiceCustomize || location.pathname.replace(/\/$/, '') === '/app/settings/invoice'
   const sidebar = {
     canCreateInvoice: false,
