@@ -25,6 +25,8 @@ const api: DesktopBridge = { auth: {
     invoke("completeBusinessCreation", input),
   partyRequest: (...args: Parameters<DesktopAuthOperations["partyRequest"]>) =>
     invoke("partyRequest", ...args),
+  inventoryRequest: (...args: Parameters<DesktopAuthOperations["inventoryRequest"]>) =>
+    invoke("inventoryRequest", ...args),
   logout: () => invoke("logout"),
 } };
 

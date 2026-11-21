@@ -1160,6 +1160,8 @@ INV-01, INV-06, INV-07 and INV-08 above.
 | --- | --- | --- |
 | [ ] | WUI-NAV-01 | **Web sidebar revision ready for visual review.** Uses the existing green theme, compact rows, route-driven submenus, a restyled Create split action at the top, and a business switcher in the footer. Chrome checks with a stubbed account at 1440×900 and 360×520 verified control placement, Create Party menu availability, and business-picker focus. Live business switching and logout remain unverified in this revision. |
 
+The desktop inventory acceptance and preview implementation status are recorded
+under INV-09 below.
 ## Workspace loading and feedback
 
 | Status | ID | Work |
@@ -1348,3 +1350,17 @@ exposed no account deletion action.
   the user manages definitions or opens Invoice Settings.
 - Pending: enforce feature toggles in dependent flows,
   implement valuation reports, expiry notifications and pricing behavior.
+
+### Desktop Inventory, Items and Godowns
+
+| Status | ID | Work |
+| --- | --- | --- |
+| [ ] | INV-09 | **Desktop inventory acceptance.** Desktop hash routes now render the shared Inventory and Godown Management views, including catalogue, categories, Item Settings, location balances, stock history and transfers. The main process binds inventory operations to the current account and business and checks the current owner role for writes. Verify against a disposable API fixture on packaged Windows. Offline inventory, barcode printing, Print Settings and unfinished inventory reports remain separate. |
+
+2026-11-12. The built macOS Electron app passed a smoke test with an isolated
+profile and a mock API. It covered item and godown creation, Item Settings save,
+stock transfer and both location balances, stale business scope and member
+write rejection. Shared client tests covered retry after an unconfirmed opening
+stock response. Web and desktop builds passed. The default shared UI typecheck
+still hits the existing Sales Invoices `toSorted` call under ES2022. It passed
+with ES2023 library definitions. The temporary smoke fixture was deleted.
