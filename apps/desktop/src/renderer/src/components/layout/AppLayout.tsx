@@ -1,11 +1,21 @@
-import { LoadingSpinner, MainSidebar, SettingsSidebar, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui'
+import { HybridWorkspace, LoadingSpinner, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui'
 import { useAuth, useBusinessSwitch } from '@pos/ui/auth'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { desktopAuth } from '../../platform/auth'
+import { BRAND } from '../../config'
 
 export default function AppLayout() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('pos.desktop.sidebar.collapsed') === 'true' }
+    catch { return false }
+  })
+  const changeCollapsed = (value: boolean) => {
+    setCollapsed(value)
+    try { localStorage.setItem('pos.desktop.sidebar.collapsed', String(value)) }
+    catch { /* Keep the layout usable when storage is unavailable. */ }
+  }
   const location = useLocation()
   const navigate = useNavigate()
   const auth = useAuth()
@@ -43,10 +53,9 @@ export default function AppLayout() {
   }
   return <WorkspaceUIProvider value={adapter}>
     <div className="min-h-dvh bg-bg">
-      {location.pathname.startsWith('/app/settings') ? <SettingsSidebar {...sidebar} /> : <MainSidebar {...sidebar} />}
-      <main className="ml-64 min-h-dvh">
+      <HybridWorkspace {...sidebar} brand={BRAND} collapsed={collapsed} onCollapsedChange={changeCollapsed}>
         {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}
-      </main>
+      </HybridWorkspace>
     </div>
   </WorkspaceUIProvider>
 }

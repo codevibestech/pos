@@ -22,13 +22,13 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucid
 import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
 import { CREATE_BUSINESS_PATH, CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 
-function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false, hideSettingsShortcut = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean; hideSettingsShortcut?: boolean }) {
+export function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false, hideSettingsShortcut = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean; hideSettingsShortcut?: boolean }) {
   const selected = businessSelection?.options.find(business => business.id === businessSelection.selectedId)
   const name = selected?.name ?? businessLabel ?? currentUser?.name ?? 'My Business'
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const close = useCallback(() => setOpen(false), [])
-  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 400)
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 400, 220)
   useLayoutEffect(() => {
     if (!open) return
     const panel = menuRef.current
@@ -90,42 +90,18 @@ function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigat
   )
 }
 
-export function MainSidebar({ currentUser, businessLabel, businessSelection, businessSwitcherInFooter = false, canCreateInvoice = true, availableCreatePaths, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
-  const navRef = useRef<HTMLDivElement>(null)
+
+/** Shared split action for the sidebar and horizontal workspace header. */
+export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreatePaths, onNavigate: navigate, onCreateInvoice }: Pick<SidebarProps, 'canCreateInvoice' | 'availableCreatePaths' | 'onNavigate' | 'onCreateInvoice'>) {
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
-  const [showScrollHint, setShowScrollHint] = useState(true)
-
-  const goTo = (item: NavItem) => {
-    navigate(item.children?.[0]?.path ?? item.path)
-  }
-
-  const updateScrollHint = () => {
-    const el = navRef.current
-    if (!el) return
-    setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
-  }
-
-  const scrollToBottom = () => {
-    navRef.current?.scrollTo({ top: navRef.current.scrollHeight, behavior: 'smooth' })
-  }
-
-  const setNavRef = (el: HTMLDivElement | null) => {
-    navRef.current = el
-    if (el) setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
-  }
-
+  const close = useCallback(() => setCreateMenuOpen(false), [])
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(createMenuOpen, close, 400, 240)
   const goToCreate = (item: NavItem) => {
+    close()
     navigate(item.path)
-    setCreateMenuOpen(false)
   }
-
-  const businessProfile = <ProfileBlock currentUser={currentUser} onNavigate={navigate} hideSettingsShortcut={businessSwitcherInFooter} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
-
-  return (
-    <aside className="workspace-sidebar fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
-      <div className="relative border-b border-border px-3 py-3">
-        {!businessSwitcherInFooter && businessProfile}
-        <div className="workspace-create-action mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
+  return <div ref={rootRef} className="workspace-create-root">
+        <div ref={anchorRef} className="workspace-create-action mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
           <button
             type="button"
             onClick={onCreateInvoice}
@@ -148,7 +124,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
         </div>
 
         {createMenuOpen && (
-          <div className="workspace-create-menu absolute inset-x-3 top-full z-20 mt-2 max-h-[calc(100dvh-13rem)] overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
+          <div ref={menuRef} popover="manual" role="group" aria-label="Create actions" style={{ position: "fixed", margin: 0, ...position }} className="workspace-create-menu z-20 overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
             {CREATE_MENU.map((section, index) => (
               <div key={section.heading} className={index > 0 ? 'mt-1 border-t border-border pt-1' : ''}>
                 {section.heading && (
@@ -175,6 +151,39 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
             ))}
           </div>
         )}
+  </div>
+}
+
+export function MainSidebar({ currentUser, businessLabel, businessSelection, businessSwitcherInFooter = false, canCreateInvoice = true, availableCreatePaths, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
+  const navRef = useRef<HTMLDivElement>(null)
+  const [showScrollHint, setShowScrollHint] = useState(true)
+
+  const goTo = (item: NavItem) => {
+    navigate(item.children?.[0]?.path ?? item.path)
+  }
+
+  const updateScrollHint = () => {
+    const el = navRef.current
+    if (!el) return
+    setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }
+
+  const scrollToBottom = () => {
+    navRef.current?.scrollTo({ top: navRef.current.scrollHeight, behavior: 'smooth' })
+  }
+
+  const setNavRef = (el: HTMLDivElement | null) => {
+    navRef.current = el
+    if (el) setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }
+
+  const businessProfile = <ProfileBlock currentUser={currentUser} onNavigate={navigate} hideSettingsShortcut={businessSwitcherInFooter} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
+
+  return (
+    <aside className="workspace-sidebar fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
+      <div className="relative border-b border-border px-3 py-3">
+        {!businessSwitcherInFooter && businessProfile}
+        <WorkspaceCreateAction canCreateInvoice={canCreateInvoice} {...(availableCreatePaths ? { availableCreatePaths } : {})} onNavigate={navigate} onCreateInvoice={onCreateInvoice} />
       </div>
 
       <div ref={setNavRef} onScroll={updateScrollHint} className="workspace-sidebar-links relative flex-1 overflow-y-auto py-2">

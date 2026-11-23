@@ -1,0 +1,261 @@
+/* Shared viewport and density rules for screens inside the hybrid shell. */
+.hybrid-workspace {
+  --workspace-gutter: 8px;
+  --workspace-padding: 12px;
+  --workspace-panel-radius: 0px;
+  --workspace-panel-line: var(--color-primary-border);
+  --workspace-control-height: 32px;
+  --workspace-section-gap: 8px;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings, .manage-users, .parties-page, .workspace-list-panel,
+  .barcode-settings, .invoice-settings
+) {
+  box-sizing: border-box;
+  top: 0;
+  height: var(--workspace-height);
+  min-height: 0;
+  min-width: 0;
+  max-width: calc(100% - 2 * var(--workspace-gutter));
+  margin: 0 var(--workspace-gutter);
+  border: 1px solid var(--workspace-panel-line);
+  border-radius: var(--workspace-panel-radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings-header, .manage-users-header, .barcode-settings-header,
+  .invoice-settings-header, .parties-header, .inventory-header,
+  .workspace-list-panel > header
+) {
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 8px var(--workspace-padding);
+  border-bottom: 1px solid var(--workspace-panel-line);
+  background: var(--color-primary-tint);
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings-header, .manage-users-header, .barcode-settings-header,
+  .invoice-settings-header, .parties-header, .inventory-header,
+  .workspace-list-panel > header
+) h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings-actions, .invoice-header-actions, .parties-header-actions
+) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings-actions, .invoice-header-actions, .barcode-settings-header
+) button {
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.hybrid-workspace .hybrid-content > main :is(.account-general-fields, .account-referral) {
+  gap: 12px;
+  padding: 16px var(--workspace-padding);
+}
+
+.hybrid-workspace .hybrid-content > main .account-section-heading {
+  padding: 8px var(--workspace-padding);
+}
+
+.hybrid-workspace .hybrid-content > main .manage-users-body {
+  padding: var(--workspace-padding);
+}
+
+.hybrid-workspace .hybrid-content > main .manage-users-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .manage-users-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hybrid-workspace .hybrid-content > main .manage-users-search {
+  flex: 1 1 180px;
+}
+
+.hybrid-workspace .hybrid-content > main .manage-users-search input {
+  width: min(100%, 260px);
+}
+
+.hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table) :is(th, td) {
+  padding: 8px 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .parties-top {
+  padding: 0;
+}
+
+.hybrid-workspace .hybrid-content > main .parties-stats {
+  gap: var(--workspace-section-gap);
+  margin: var(--workspace-section-gap) var(--workspace-padding);
+}
+
+.hybrid-workspace .hybrid-content > main .parties-stat {
+  padding: 8px 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .parties-stat strong {
+  margin-top: 2px;
+  font-size: 18px;
+}
+
+.hybrid-workspace .hybrid-content > main .parties-filters {
+  gap: 8px;
+  padding: 0 var(--workspace-padding) var(--workspace-section-gap);
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .parties-header-actions .parties-ledger, .parties-header-actions .parties-reports,
+  .parties-header-actions .parties-icon,
+  .parties-filters select, .parties-filters input, .parties-filters button,
+  .inventory-header button, .inventory-toolbar > label,
+  .inventory-toolbar input[role=combobox],
+  .inventory-actions > button, .inventory-actions > div > button,
+  .manage-users-search > button, .manage-users-search > input,
+  .manage-users-actions > button, .sales-invoices-page > header button
+) {
+  box-sizing: border-box;
+  height: var(--workspace-control-height);
+  min-height: var(--workspace-control-height);
+  padding-block: 4px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .parties-header-actions .parties-icon, .parties-filters .parties-icon,
+  .manage-users-search > button
+) {
+  width: var(--workspace-control-height);
+  padding: 0;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .parties-filter-actions, .inventory-toolbar, .inventory-actions,
+  .manage-users-toolbar, .manage-users-actions
+) {
+  gap: var(--workspace-section-gap);
+}
+
+.hybrid-workspace .hybrid-content > main .parties-category-filter {
+  width: 200px;
+}
+
+.hybrid-workspace .hybrid-content > main .parties-footer {
+  padding: 8px var(--workspace-padding);
+}
+
+.hybrid-workspace .hybrid-content > main .parties-table-scroll {
+  margin-inline: 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .workspace-list-panel:has(> header) {
+  gap: 10px;
+  padding: 0 12px 10px;
+}
+
+.hybrid-workspace .hybrid-content > main .workspace-list-panel > header {
+  margin-inline: -12px;
+}
+
+.hybrid-workspace .hybrid-content > main .inventory-page {
+  padding: 0 12px 10px;
+  overflow: hidden;
+}
+
+.hybrid-workspace .hybrid-content > main .inventory-header {
+  margin-inline: -12px;
+}
+
+.hybrid-workspace .hybrid-content > main .barcode-settings {
+  display: flex;
+  flex-direction: column;
+}
+
+.hybrid-workspace .hybrid-content > main .barcode-settings-layout {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  gap: 12px;
+  padding: 12px;
+  align-items: start;
+}
+
+.hybrid-workspace .hybrid-content > main .barcode-preview {
+  min-height: 300px;
+  padding: 20px;
+}
+
+.hybrid-workspace .hybrid-content > main .barcode-controls {
+  max-height: none;
+}
+
+.hybrid-workspace .hybrid-content > main .barcode-controls section {
+  padding: 12px;
+  gap: 10px;
+}
+
+.hybrid-workspace .hybrid-content > main .invoice-overview-page .invoice-editor {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 36%);
+}
+
+.hybrid-workspace .hybrid-content > main :is(.invoice-overview-theme, .invoice-overview-block) {
+  padding: 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .invoice-overview-summary {
+  padding: 12px;
+}
+
+.hybrid-workspace .hybrid-content > main .invoice-settings-header {
+  min-height: 0;
+}
+
+@media (max-width: 700px) {
+  .hybrid-workspace { --workspace-gutter: 8px; --workspace-control-height: 40px; }
+  .hybrid-workspace .hybrid-content > main .parties-category-filter {
+    width: auto;
+    flex: 1 1 150px;
+  }
+  .hybrid-workspace .hybrid-content > main .invoice-overview-page .invoice-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hybrid-workspace .sales-invoices-page > [aria-label="Invoice totals for the current page"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 0;
+  }
+  .hybrid-workspace .sales-invoices-page .parties-stat {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+  .hybrid-workspace .sales-invoices-page .parties-stat strong {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-height: 600px) {
+  .hybrid-workspace .hybrid-content > main .parties-top {
+    max-height: 60%;
+    overflow-y: auto;
+  }
+}

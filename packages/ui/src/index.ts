@@ -50,6 +50,7 @@ export { default as ItemReportByPartyView } from './workspace/reports/ItemReport
 export { default as AgeingReportView } from './workspace/reports/AgeingReport.tsx';
 export { MainSidebar, SettingsSidebar } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceNavigation } from './workspace/layout/WorkspaceNavigation.tsx';
+export { HybridWorkspace } from './workspace/layout/HybridWorkspace.tsx';
 export { useFormValidation } from './hooks/useFormValidation.ts';
 export type { SidebarProps } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceUIProvider } from './workspace/WorkspaceUI.tsx';

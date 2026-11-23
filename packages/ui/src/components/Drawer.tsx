@@ -56,7 +56,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
       className={`drawer my-0 mr-0 ml-auto h-dvh max-h-dvh ${widthClass} overflow-hidden border-0 bg-transparent p-0 text-ink-body`}
     >
       <div className="drawer-panel flex h-full flex-col bg-surface shadow-2xl">
-        <header className={`flex justify-between gap-4 ${compact ? 'items-center border-b border-border px-4 py-2' : 'items-start px-6 pt-6 pb-4'}`}>
+        <header className={`pos-dialog-header flex justify-between gap-4 ${compact ? 'items-center border-b border-border px-4 py-2' : 'items-start px-6 pt-6 pb-4'}`}>
           <h2 id={titleId} className={`font-display text-ink ${compact ? 'text-base font-semibold' : 'text-xl font-bold'}`}>
             {title}
           </h2>

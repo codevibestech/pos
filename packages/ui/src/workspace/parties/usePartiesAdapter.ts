@@ -24,23 +24,26 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   const parsed = partiesQuerySchema.safeParse(Object.fromEntries(['page','search','categoryId','type','sortOrder','includeArchived'].flatMap(key => params.has(key) ? [[key, params.get(key)!]] : [])))
   const query = parsed.success ? parsed.data : partiesQuerySchema.parse({})
   const [search, setSearch] = useState(query.search)
+  const [definitionsRequested, setDefinitionsRequested] = useState(false)
   useEffect(() => { const timer = setTimeout(() => setSearch(query.search), 250); return () => clearTimeout(timer) }, [query.search])
   const listQuery = { ...query, search }
   const prefix = ['parties', scope] as const
   const call = <T,>(work: (api: PartyWorkspaceApi) => Promise<T>) => run({ userId, businessId }, work)
-  const metadata = useQuery({ queryKey: [...prefix, 'definitions'], enabled: enabled || createEnabled, retry: false, queryFn: () => call(async api => {
-    const read = async (list: PartyWorkspaceApi['listCategories']) => {
+  const read = async (list: PartyWorkspaceApi['listCategories'] | PartyWorkspaceApi['listFields']) => {
       const result: PartyDefinition[] = []
       for (let page = 1; ; page++) {
         const response = await list({ page, perPage: 100, includeArchived: 'true' })
         result.push(...response.definitions)
         if (result.length >= response.totalCount || !response.definitions.length) return result
       }
-    }
-    return { categories: await read(api.listCategories), fields: await read(api.listFields) }
-  }) })
-  const listing = useQuery({ queryKey: [...prefix, 'list', listQuery], enabled, retry: false, queryFn: () => call(api => api.list(listQuery)) })
-  const count = useQuery({ queryKey: [...prefix, 'count'], enabled, retry: false, queryFn: () => call(api => api.list({ perPage: 1 })) })
+  }
+  const categoriesQuery = useQuery({ queryKey: [...prefix, 'categories'], enabled: enabled || createEnabled, staleTime: 30_000, retry: false, queryFn: () => call(api => read(api.listCategories)) })
+  const detailId = enabled ? location.pathname.slice(basePath.length + 1) : ''
+  const shouldLoadFields = createEnabled || (enabled && (!!detailId || definitionsRequested))
+  const fieldsQuery = useQuery({ queryKey: [...prefix, 'fields'], enabled: shouldLoadFields, staleTime: 30_000, retry: false, queryFn: () => call(api => read(api.listFields)) })
+  const listing = useQuery({ queryKey: [...prefix, 'list', listQuery], enabled, staleTime: 10_000, retry: false, queryFn: () => call(api => api.list(listQuery)) })
+  const hasListFilters = !!(query.search || query.categoryId || query.type)
+  const count = useQuery({ queryKey: [...prefix, 'count'], enabled: enabled && hasListFilters, staleTime: 30_000, retry: false, queryFn: () => call(api => api.list({ perPage: 1 })) })
   const partyIds = listing.data?.parties.map(party => party.id) ?? []
   const balances = useQuery({
     queryKey: [...prefix, 'balances', partyIds], enabled: enabled && partyIds.length > 0, retry: false,
@@ -56,7 +59,8 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
       return results
     }),
   })
-  const categories = metadata.data?.categories ?? []
+  const categories = categoriesQuery.data ?? []
+  const fields = fieldsQuery.data ?? []
   const row = (profile: Pick<PartyProfile,'id'|'name'|'phone'|'type'|'categoryId'|'archivedAt'>): PartyRow => {
     const balance = balances.data?.[profile.id]
     return {
@@ -73,6 +77,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   const previous = useRef(scope)
   if (previous.current !== scope) { editors.current.clear(); commands.current.clear(); previous.current = scope }
   const loadEditor = async (id: string): Promise<PartyRow> => call(async api => {
+    setDefinitionsRequested(true)
     let profile = (await api.get(id)).party
     const bank = canWrite ? await api.bankDetails(id) : null
     if (bank && bank.version !== profile.version) {
@@ -83,29 +88,38 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     editors.current.set(`${id}:${profile.version}`, { profile, draft, scope })
     return { ...row(profile), version: profile.version, details: draft }
   })
-  const detailId = enabled ? location.pathname.slice(basePath.length + 1) : ''
   const selected = useQuery({
-    queryKey: [...prefix, 'detail', detailId, metadata.dataUpdatedAt],
-    enabled: enabled && !!metadata.data && !!detailId && detailId !== 'new', retry: false,
+    queryKey: [...prefix, 'detail', detailId, categoriesQuery.dataUpdatedAt, fieldsQuery.dataUpdatedAt],
+    enabled: enabled && !!categoriesQuery.data && !!fieldsQuery.data && !!detailId && detailId !== 'new', retry: false,
     placeholderData: (party, previous) => previous?.queryKey[1] === scope && party?.id === detailId ? party : undefined,
     queryFn: () => loadEditor(detailId),
   })
-  const refresh = async () => { await cache.invalidateQueries({ queryKey: prefix }) }
+  const refreshList = async () => {
+    await cache.invalidateQueries({ queryKey: [...prefix, 'list'] })
+    if (hasListFilters) await cache.invalidateQueries({ queryKey: [...prefix, 'count'] })
+    await cache.invalidateQueries({ queryKey: [...prefix, 'detail'] })
+    await cache.invalidateQueries({ queryKey: [...prefix, 'balances'] })
+  }
+  const refreshDefinitions = async (kind: 'categories' | 'fields') => {
+    await cache.invalidateQueries({ queryKey: [...prefix, kind] })
+  }
   const requireOwner = () => { if (!canWrite) throw new Error('Only the current business owner can make this change.') }
   const operations = useRef(new Map<string, { scope: string; run: () => Promise<unknown> }>())
   if ([...operations.current.values()].some(value => value.scope !== scope)) operations.current.clear()
-  const stable = async (key: string, build: () => () => Promise<unknown>) => {
+  const stable = async (key: string, build: () => () => Promise<unknown>, refreshKind: 'parties' | 'categories' | 'fields' = 'parties') => {
     requireOwner()
     let operation = operations.current.get(key)
     if (!operation) { operation = { scope, run: build() }; operations.current.set(key, operation) }
-    await operation.run(); operations.current.delete(key); await refresh()
+    await operation.run(); operations.current.delete(key)
+    if (refreshKind === 'parties') await refreshList()
+    else await refreshDefinitions(refreshKind)
   }
   const saveCategory = (previous: string | null, name: string) => stable(`categories:${previous}:${name}`, () => {
     const found = previous === null ? null : categories.find(item => item.name === previous && !item.archivedAt)
     if (previous !== null && !found) throw new Error('Definition changed. Reload before saving.')
     const mutationId = uuidv7(), id = found?.id ?? uuidv7()
     return () => call(api => found ? api.renameCategory(id, { mutationId, baseVersion: found.version, name }) : api.createCategory({ id, mutationId, name }))
-  })
+  }, 'categories')
   const lifecycle = (id: string, restore: boolean) => stable(`party:${id}:${restore}`, () => {
     let command: { mutationId: string; baseVersion: number } | undefined
     return () => call(async api => {
@@ -114,18 +128,22 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     })
   })
   const integration: PartyIntegration = {
-    scope, canWrite, loading: parsed.success && (listing.isFetching || metadata.isFetching) && (!listing.data || !metadata.data),
-    refreshing: Boolean(listing.data && metadata.data && (listing.isFetching || metadata.isFetching)),
+    scope, canWrite, loading: parsed.success && listing.isFetching && !listing.data,
+    refreshing: Boolean(listing.data && listing.isFetching),
     error: !parsed.success ? 'Invalid party filters. Clear the URL filters and retry.'
-      : listing.error || metadata.error || listing.isPaused || metadata.isPaused ? 'Could not load parties.' : '',
-    retry: () => { void refresh() }, total: listing.data?.totalCount ?? 0, query,
+      : listing.error || listing.isPaused ? 'Could not load parties.' : '',
+    retry: () => { void Promise.all([listing.refetch(), categoriesQuery.refetch()]) }, total: listing.data?.totalCount ?? 0, query,
+    loadDefinitions: () => setDefinitionsRequested(true),
+    definitionsLoading: shouldLoadFields && !fieldsQuery.data && !fieldsQuery.error,
+    definitionsError: fieldsQuery.error instanceof Error ? fieldsQuery.error.message : '',
+    retryDefinitions: () => { void fieldsQuery.refetch() },
     setQuery: changes => { const next = new URLSearchParams(params); next.set('page','1'); for (const [key,value] of Object.entries(changes)) { if (value === undefined || value === '') next.delete(key); else next.set(key,String(value)) } setParams(next, { replace: true }) },
     selected: selected.data,
-    selectedLoading: !selected.data && (selected.isFetching || (!metadata.data && metadata.isFetching)),
-    selectedRefreshing: Boolean(selected.data && (selected.isFetching || metadata.isFetching)),
+    selectedLoading: !selected.data && (selected.isFetching || (!fieldsQuery.data && fieldsQuery.isFetching)),
+    selectedRefreshing: Boolean(selected.data && (selected.isFetching || fieldsQuery.isFetching)),
     selectedNotFound: selected.error instanceof Error && 'status' in selected.error && selected.error.status === 404,
-    selectedError: (selected.error ?? metadata.error)?.message ?? '',
-    retrySelected: () => { if (metadata.data) void selected.refetch(); else void metadata.refetch() },
+    selectedError: (selected.error ?? fieldsQuery.error)?.message ?? '',
+    retrySelected: () => { if (fieldsQuery.data) void selected.refetch(); else void fieldsQuery.refetch() },
     loadEditor,
     filterCategory: name => { const next = new URLSearchParams(params); next.set('page','1'); const id = categories.find(row => row.name === name)?.id; if (id) next.set('categoryId',id); else next.delete('categoryId'); setParams(next, {replace:true}) },
     categoryName: categories.find(row => row.id === query.categoryId)?.name ?? 'all',
@@ -148,23 +166,23 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
       }
       await call(api => command.save.save({ parties: api }))
       commands.current.delete(operationId)
-      toast.success('Party saved.'); await refresh()
+      toast.success('Party saved.'); await refreshList()
     }, restore: id => lifecycle(id, true),
   }
   return enabled || createEnabled ? {
     partyIntegration: integration, parties: listing.data?.parties.map(row) ?? [],
     partyCategories: categories.filter(item => !item.archivedAt).map(item => item.name),
-    partySettings: { milestonesEnabled: false, milestoneTemplate: 'thanks', birthdayEnabled: false, birthdayTemplate: 'smiles', customFields: (metadata.data?.fields ?? []).filter(item => !item.archivedAt).map(({ id,name }) => ({ id,name })) } satisfies PartySettingsPreview,
-    partySummary: { count: count.data ? String(count.data.totalCount) : '—', collect: 'Unavailable', pay: 'Unavailable' },
+    partySettings: { milestonesEnabled: false, milestoneTemplate: 'thanks', birthdayEnabled: false, birthdayTemplate: 'smiles', customFields: fields.filter(item => !item.archivedAt).map(({ id,name }) => ({ id,name })) } satisfies PartySettingsPreview,
+    partySummary: { count: hasListFilters ? count.data ? String(count.data.totalCount) : '—' : String(listing.data?.totalCount ?? 0), collect: 'Unavailable', pay: 'Unavailable' },
     savePartyCategory: saveCategory,
     deletePartyCategory: (name: string) => stable(`archive-category:${name}`, () => {
       const found = categories.find(item => item.name === name && !item.archivedAt)
       if (!found) throw new Error('Category changed. Reload before archiving.')
       const command = { mutationId: uuidv7(), baseVersion: found.version }
       return () => call(api => api.archiveCategory(found.id, command))
-    }),
+    }, 'categories'),
     savePartySettings: (value: PartySettingsPreview) => stable(`fields:${JSON.stringify(value.customFields)}`, () => {
-      const old = (metadata.data?.fields ?? []).filter(item => !item.archivedAt)
+      const old = fields.filter(item => !item.archivedAt)
       const tasks = value.customFields.flatMap(field => {
         const existing = old.find(item => item.id === field.id)
         if (existing?.name === field.name) return []
@@ -177,7 +195,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
       }
       let index = 0
       return async () => { while (index < tasks.length) { await tasks[index]!(); index++ } }
-    }),
+    }, 'fields'),
     deleteParty: (id: string) => lifecycle(id, false),
   } : {}
 }

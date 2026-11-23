@@ -120,7 +120,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
   }
   const changePage = (next: number) => { setSelected([]); onPage(next) }
 
-  return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoices-title">
+  return <section className="workspace-list-panel sales-invoices-page gap-3 p-4" aria-labelledby="sales-invoices-title">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 id="sales-invoices-title" className="text-xl font-semibold text-ink">Sales Invoices</h1>
       <div className="flex items-center gap-2">

@@ -1,4 +1,4 @@
-.parties-page, .workspace-list-panel { position: relative; top: 8px; height: calc(var(--workspace-height, 100dvh) - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-ink-body); font-size: 13px; box-shadow: 0 1px 3px #0000000d; }
+.parties-page, .workspace-list-panel { position: relative; top: 0; height: calc(var(--workspace-height, 100dvh) - 24px); margin: 12px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-ink-body); font-size: 13px; box-shadow: 0 1px 3px #0000000d; }
 .parties-top { flex-shrink: 0; padding: 16px 18px 0; }
 .parties-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .parties-title { display: flex; align-items: center; gap: 10px; }
@@ -11,8 +11,10 @@
 .parties-clickable-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .parties-header-actions :is(.parties-ledger, .parties-reports, .parties-icon), .parties-filters select, .parties-bulk { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 40px; border: 1px solid var(--color-border-strong); padding: 8px 12px; border-radius: 4px; background: white; }
 .parties-header-actions .parties-ledger { color: var(--color-primary-deep); border-color: var(--color-primary); }
-.parties-header-actions .parties-reports { min-width: 175px; justify-content: flex-start; color: #2188e8; border-color: #abd1ff; }
-.parties-reports > svg:last-child { margin-left: auto; }
+.parties-header-actions .parties-reports { min-width: 0; width: auto; justify-content: center; gap: 8px; color: var(--color-primary-deep); border-color: var(--color-primary-border); }
+.parties-reports > svg { flex-shrink: 0; }
+.parties-reports > svg:last-child { margin-left: 2px; width: 14px; height: 14px; }
+.parties-header-actions .parties-reports:hover { background: var(--color-primary-tint); }
 .parties-page .parties-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; border: 1px solid var(--color-border-strong); border-radius: 4px; background: white; color: var(--color-ink-muted); }
 .parties-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
 .parties-stat { min-width: 0; text-align: left; padding: 12px 14px; border: 1px solid var(--color-border-strong); border-radius: 9px; background: white; }

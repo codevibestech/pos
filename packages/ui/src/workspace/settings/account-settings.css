@@ -1,4 +1,4 @@
-.account-settings { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
+.account-settings { position: relative; top: 0; height: calc(var(--workspace-height, 100dvh) - 24px); margin: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
 .account-settings-header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--color-border-strong); flex-shrink: 0; background: white; z-index: 5; }
 .account-settings-header h1 { color: var(--color-ink); font-size: 18px; }
 .account-settings-header p { font-size: 11px; color: var(--color-ink-muted); margin-top: 2px; }

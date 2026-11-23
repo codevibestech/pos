@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** Keep an anchored menu in the top layer, within its dialog/viewport bounds. */
-export function useDropdownPopover(open: boolean, onClose: () => void, preferredHeight = 176) {
+export function useDropdownPopover(open: boolean, onClose: () => void, preferredHeight = 176, minimumWidth = 0) {
   const rootRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -26,7 +26,8 @@ export function useDropdownPopover(open: boolean, onClose: () => void, preferred
       const upwards = below < preferredHeight && above > below;
       const maxHeight = Math.min(preferredHeight, upwards ? above : below);
       const height = Math.min(menu.scrollHeight, maxHeight);
-      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)), top: upwards ? rect.top - height - 4 : rect.bottom + 4, width: rect.width, maxHeight });
+      const width = Math.min(Math.max(rect.width, minimumWidth), window.innerWidth - 16);
+      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: upwards ? rect.top - height - 4 : rect.bottom + 4, width, maxHeight });
     };
     menu.showPopover();
     place();
@@ -52,7 +53,7 @@ export function useDropdownPopover(open: boolean, onClose: () => void, preferred
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, onClose, preferredHeight]);
+  }, [open, onClose, preferredHeight, minimumWidth]);
 
   return { rootRef, anchorRef, menuRef, position };
 }
