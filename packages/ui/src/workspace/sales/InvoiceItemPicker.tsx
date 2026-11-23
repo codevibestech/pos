@@ -74,7 +74,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
   return <>
     <Modal title="Add Items to Bill" className="invoice-picker invoice-picker-wide" onClose={onClose}>
       <div className="flex flex-wrap items-center gap-2 p-3">
-        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3 focus-within:border-primary">
+        <label className="invoice-picker-search flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3 focus-within:border-primary">
           <Search size={16} aria-hidden="true" />
           <input autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search}
             onChange={event => { setSearch(event.target.value); setScanMessage('') }}

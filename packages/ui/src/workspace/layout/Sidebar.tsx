@@ -7,6 +7,7 @@ export interface SidebarProps {
     pending: boolean
     onSelect: (id: string) => void
   }
+  businessSwitcherInFooter?: boolean
   canCreateInvoice?: boolean
   availableCreatePaths?: readonly string[]
   pathname: string
@@ -21,13 +22,13 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucid
 import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
 import { CREATE_BUSINESS_PATH, CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 
-function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean }) {
+export function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false, hideSettingsShortcut = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean; hideSettingsShortcut?: boolean }) {
   const selected = businessSelection?.options.find(business => business.id === businessSelection.selectedId)
   const name = selected?.name ?? businessLabel ?? currentUser?.name ?? 'My Business'
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const close = useCallback(() => setOpen(false), [])
-  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 400)
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(open, close, 400, 220)
   useLayoutEffect(() => {
     if (!open) return
     const panel = menuRef.current
@@ -45,7 +46,7 @@ function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigat
 
   return (
     <div ref={rootRef}>
-      <div ref={anchorRef} className={`flex min-h-11 items-center gap-1 rounded-xl px-1 py-0.5 ${settings ? 'text-ink' : 'bg-[#0f172a] text-white'}`}>
+      <div ref={anchorRef} className={`workspace-business-card flex min-h-11 items-center gap-1 rounded-xl px-1 py-0.5 ${settings ? 'text-ink' : 'bg-[#0f172a] text-white'}`}>
         {businessSelection ? <button type="button" title={name} aria-label={`Switch business: ${name}`}
           aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={businessSelection.pending}
           onClick={() => setOpen(current => !current)}
@@ -53,7 +54,7 @@ function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigat
           {identity}
           <ChevronDown aria-hidden="true" className={`size-3 shrink-0 opacity-65 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button> : <div title={name} className={identityClass}>{identity}</div>}
-        {!settings && <button type="button" title="Manage Business" aria-label="Manage Business" onClick={() => { close(); onNavigate(SETTINGS_ENTRY.path) }}
+        {!settings && !hideSettingsShortcut && <button type="button" title="Manage Business" aria-label="Manage Business" onClick={() => { close(); onNavigate(SETTINGS_ENTRY.path) }}
           className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-white">
           <SETTINGS_ENTRY.icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>}
@@ -89,41 +90,18 @@ function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigat
   )
 }
 
-export function MainSidebar({ currentUser, businessLabel, businessSelection, canCreateInvoice = true, availableCreatePaths, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
-  const navRef = useRef<HTMLDivElement>(null)
+
+/** Shared split action for the sidebar and horizontal workspace header. */
+export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreatePaths, onNavigate: navigate, onCreateInvoice }: Pick<SidebarProps, 'canCreateInvoice' | 'availableCreatePaths' | 'onNavigate' | 'onCreateInvoice'>) {
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
-  const [showScrollHint, setShowScrollHint] = useState(true)
-
-  const goTo = (item: NavItem) => {
-    navigate(item.children?.[0]?.path ?? item.path)
-  }
-
-  const updateScrollHint = () => {
-    const el = navRef.current
-    if (!el) return
-    setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
-  }
-
-  const scrollToBottom = () => {
-    navRef.current?.scrollTo({ top: navRef.current.scrollHeight, behavior: 'smooth' })
-  }
-
-  const setNavRef = (el: HTMLDivElement | null) => {
-    navRef.current = el
-    if (el) setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
-  }
-
+  const close = useCallback(() => setCreateMenuOpen(false), [])
+  const { rootRef, anchorRef, menuRef, position } = useDropdownPopover(createMenuOpen, close, 400, 240)
   const goToCreate = (item: NavItem) => {
+    close()
     navigate(item.path)
-    setCreateMenuOpen(false)
   }
-
-  return (
-    <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
-      <div className="relative border-b border-border px-3 py-3">
-        <ProfileBlock currentUser={currentUser} onNavigate={navigate} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
-
-        <div className="mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
+  return <div ref={rootRef} className="workspace-create-root">
+        <div ref={anchorRef} className="workspace-create-action mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
           <button
             type="button"
             onClick={onCreateInvoice}
@@ -146,7 +124,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
         </div>
 
         {createMenuOpen && (
-          <div className="absolute inset-x-3 top-full z-20 mt-2 max-h-[calc(100dvh-13rem)] overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
+          <div ref={menuRef} popover="manual" role="group" aria-label="Create actions" style={{ position: "fixed", margin: 0, ...position }} className="workspace-create-menu z-20 overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
             {CREATE_MENU.map((section, index) => (
               <div key={section.heading} className={index > 0 ? 'mt-1 border-t border-border pt-1' : ''}>
                 {section.heading && (
@@ -173,9 +151,42 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
             ))}
           </div>
         )}
+  </div>
+}
+
+export function MainSidebar({ currentUser, businessLabel, businessSelection, businessSwitcherInFooter = false, canCreateInvoice = true, availableCreatePaths, pathname, onNavigate: navigate, onCreateInvoice }: SidebarProps) {
+  const navRef = useRef<HTMLDivElement>(null)
+  const [showScrollHint, setShowScrollHint] = useState(true)
+
+  const goTo = (item: NavItem) => {
+    navigate(item.children?.[0]?.path ?? item.path)
+  }
+
+  const updateScrollHint = () => {
+    const el = navRef.current
+    if (!el) return
+    setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }
+
+  const scrollToBottom = () => {
+    navRef.current?.scrollTo({ top: navRef.current.scrollHeight, behavior: 'smooth' })
+  }
+
+  const setNavRef = (el: HTMLDivElement | null) => {
+    navRef.current = el
+    if (el) setShowScrollHint(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }
+
+  const businessProfile = <ProfileBlock currentUser={currentUser} onNavigate={navigate} hideSettingsShortcut={businessSwitcherInFooter} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
+
+  return (
+    <aside className="workspace-sidebar fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
+      <div className="relative border-b border-border px-3 py-3">
+        {!businessSwitcherInFooter && businessProfile}
+        <WorkspaceCreateAction canCreateInvoice={canCreateInvoice} {...(availableCreatePaths ? { availableCreatePaths } : {})} onNavigate={navigate} onCreateInvoice={onCreateInvoice} />
       </div>
 
-      <div ref={setNavRef} onScroll={updateScrollHint} className="relative flex-1 overflow-y-auto py-2">
+      <div ref={setNavRef} onScroll={updateScrollHint} className="workspace-sidebar-links relative flex-1 overflow-y-auto py-2">
         {MAIN_NAV.map((section) => (
           <div key={section.heading} className="mb-1">
             {section.heading && (
@@ -191,6 +202,8 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
                   <button
                     type="button"
                     onClick={() => goTo(item)}
+                    aria-current={!item.children && pathname === item.path ? 'page' : undefined}
+                    aria-expanded={item.children ? expanded : undefined}
                     className={`mx-1.5 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[13px] font-medium transition focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary ${
                       expanded
                         ? item.children
@@ -216,6 +229,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
                             key={child.path}
                             type="button"
                             onClick={() => navigate(child.path)}
+                            aria-current={active ? 'page' : undefined}
                             className={`mx-1.5 cursor-pointer rounded-[10px] py-1.5 pr-2.5 pl-8 text-left text-[13px] font-medium transition focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary ${
                               active
                                 ? 'bg-primary-tint font-semibold text-primary-deep'
@@ -258,27 +272,29 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, can
           {SETTINGS_ENTRY.label}
         </button>
       </div>
+      {businessSwitcherInFooter && <div className="workspace-business-footer border-t border-border">{businessProfile}</div>}
     </aside>
   )
 }
 
-export function SettingsSidebar({ currentUser, businessLabel, businessSelection, pathname, onNavigate: navigate, onLogout: logout }: SidebarProps) {
+export function SettingsSidebar({ currentUser, businessLabel, businessSelection, businessSwitcherInFooter = false, pathname, onNavigate: navigate, onLogout: logout }: SidebarProps) {
+  const businessProfile = <ProfileBlock settings currentUser={currentUser} onNavigate={navigate} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
 
   return (
-    <aside className="fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
+    <aside className="workspace-sidebar fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="border-b border-border px-3 py-3">
-        <ProfileBlock settings currentUser={currentUser} onNavigate={navigate} {...(businessLabel !== undefined ? { businessLabel } : {})} {...(businessSelection ? { businessSelection } : {})} />
+        {!businessSwitcherInFooter && businessProfile}
         <button
           type="button"
           onClick={() => navigate('/app/dashboard')}
-          className="mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-semibold text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="workspace-back-action mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-semibold text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <ArrowLeft className="size-3.5" />
           Back to Dashboard
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-1.5">
+      <nav className="workspace-sidebar-links flex-1 overflow-y-auto py-1.5">
         {SETTINGS_NAV.map((item) => {
           const active = pathname === item.path || (item.path === SETTINGS_ENTRY.path && pathname === '/app/settings/tally-export')
           const Icon = item.icon
@@ -287,6 +303,7 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
               key={item.path}
               type="button"
               onClick={() => navigate(item.path)}
+              aria-current={active ? 'page' : undefined}
               className={`mx-1.5 my-0.5 flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[13px] font-medium transition focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary ${
                 active ? 'bg-primary-tint font-semibold text-primary-deep' : 'hover:bg-surface-sunken'
               }`}
@@ -308,6 +325,7 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
           Logout
         </button>
       </div>
+      {businessSwitcherInFooter && <div className="workspace-business-footer border-t border-border">{businessProfile}</div>}
     </aside>
   )
 }

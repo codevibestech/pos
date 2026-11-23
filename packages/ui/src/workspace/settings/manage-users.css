@@ -1,4 +1,4 @@
-.manage-users { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
+.manage-users { position: relative; top: 0; height: calc(var(--workspace-height, 100dvh) - 24px); margin: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
 .manage-users-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; flex-shrink: 0; }
 .manage-users-heading { display: flex; align-items: center; gap: 12px; }
 .manage-users-header h1 { color: var(--color-ink); font-size: 19px; font-weight: 600; }

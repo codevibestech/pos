@@ -10,7 +10,7 @@ export interface BusinessSettingsSource {
   saveBusinessProfile(businessId: string, input: PatchBusinessInput): Promise<BusinessProfileResponse>
 }
 
-export function ConnectedCompanySettings({ source }: { source: BusinessSettingsSource }) {
+export function ConnectedCompanySettings({ source, saveInFooter }: { source: BusinessSettingsSource; saveInFooter?: boolean }) {
   const { context } = useAuth()
   const queries = useQueryClient()
   const businessId = context?.businessId ?? null
@@ -38,7 +38,7 @@ export function ConnectedCompanySettings({ source }: { source: BusinessSettingsS
   if (!catalogs.data || (businessId && !profile.data)) {
     return <ContentSkeleton label="Loading business settings" />
   }
-  return <CompanySettingsView key={businessId ?? 'account'} integration={{
+  return <CompanySettingsView key={businessId ?? 'account'} saveInFooter={saveInFooter ?? false} integration={{
     profile: profile.data?.business ?? null,
     catalogs: catalogs.data,
     canEdit: context?.role === 'owner',

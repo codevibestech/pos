@@ -48,9 +48,6 @@
 .barcode-field-actions output { min-width: 19px; text-align: center; font-variant-numeric: tabular-nums; }
 .barcode-controls-note { margin: 0; padding: 10px 14px; border-top: 1px solid var(--color-border); color: var(--color-ink-muted); font-size: 11px; }
 .barcode-settings :is(button, select, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-@media (min-width: 1024px) {
-  .barcode-settings { margin-inline-start: -16px; }
-}
 @media (max-width: 760px) {
   .barcode-settings-layout { grid-template-columns: minmax(0, 1fr); }
   .barcode-preview { min-height: 300px; }

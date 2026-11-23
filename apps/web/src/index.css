@@ -4,6 +4,7 @@
    see packages/ui/CLAUDE.md and docs/design.md. Tailwind v4 is CSS-first: no
    tailwind.config.js anywhere in this repo. */
 @import '@pos/ui/theme.css';
+@import './auth.css';
 
 @source "../../../packages/ui/src";
 

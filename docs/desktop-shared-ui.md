@@ -51,6 +51,22 @@ no Electron, server, or app-specific modules. See [Development authentication](a
 
 ## Verification
 
+`workspace-surfaces.css` supplies the hybrid shell's shared screen density.
+Account, Print Settings, Manage Users, Invoice Settings, Parties, Items and
+Sales use full-height panels, horizontal gutters and compact green headers.
+The shell's `--workspace-height` excludes navigation rows. Desktop and mobile
+gutters are 8px, with square outer panel corners. Forms retain their existing validation
+and actions.
+
+Web and Electron use the shared `HybridWorkspace` shell for horizontal primary
+navigation, route-driven context links, and a collapsible tools sidebar. It
+reuses the navigation catalog, business picker, and Create split action. Each
+app owns collapse persistence, route aliases, authentication and business
+switching. Shared settings, Parties, Inventory and Sales pages size to the
+available shell viewport and use contained scrolling for dense content. Web
+stores collapse under `pos.web.sidebar.collapsed`; desktop uses
+`pos.desktop.sidebar.collapsed`.
+
 Run `pnpm check:shared`, `pnpm turbo run typecheck test`, and both app builds.
 The UI package tests cover asynchronous failures, retries, duplicate submission
 suppression, and independent app callbacks. Browser checks cover the desktop

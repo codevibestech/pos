@@ -1,5 +1,5 @@
 import { PendingButton } from "../../components/AsyncState.tsx";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Cake, CreditCard, Link2, MessageSquareText, Plus, Server, Trash2 } from "lucide-react";
 import { partySettingsPreviewSchema, type PartySettingsPreview } from "@pos/contracts";
 import { Modal } from "../../components/Modal.tsx";
@@ -24,7 +24,9 @@ export function PartySettingsDialog({
   const { partySettings, savePartySettings, partyIntegration: live } = useWorkspaceUI();
   const [saveSettings] = useState(() => savePartySettings);
   const [attempted, setAttempted] = useState(false);
-  const [baseline] = useState(() => JSON.stringify(partySettings));
+  const [baseline, setBaseline] = useState(() => JSON.stringify(partySettings));
+  const touched = useRef(false);
+  const requestedDefinitions = useRef(false);
   const [draft, setDraft] = useState<PartySettingsPreview>(() => ({
     ...partySettings,
     customFields: partySettings.customFields.map((field) => ({ ...field })),
@@ -37,7 +39,16 @@ export function PartySettingsDialog({
   const prefix = useId();
   const counter = useRef(0);
   const dirty = JSON.stringify(draft) !== baseline;
+  useEffect(() => { if (live && !requestedDefinitions.current) { requestedDefinitions.current = true; live.loadDefinitions() } }, [live?.scope]);
+  useEffect(() => {
+    const next = { ...partySettings, customFields: partySettings.customFields.map(field => ({ ...field })) };
+    const nextBaseline = JSON.stringify(next);
+    if (live && !live.definitionsLoading && !touched.current && baseline !== nextBaseline) {
+      setDraft(next); setBaseline(nextBaseline);
+    }
+  }, [live?.scope, live?.definitionsLoading, partySettings.customFields, baseline]);
   const update = <K extends keyof PartySettingsPreview>(key: K, value: PartySettingsPreview[K]) => {
+    touched.current = true;
     setDraft((current) => ({ ...current, [key]: value }));
   };
   const addField = () => {
@@ -48,6 +59,7 @@ export function PartySettingsDialog({
     ]);
   };
   const save = async () => {
+    if (live?.definitionsLoading || live?.definitionsError) return false;
     const result = validation.validate();
     if (!result) {
       setSection("custom");
@@ -203,6 +215,8 @@ export function PartySettingsDialog({
                   </>
                 ) : (
                   <section className="party-form-card party-custom-settings">
+                    {live?.definitionsLoading && <p role="status">Loading saved custom fields…</p>}
+                    {live?.definitionsError && <p role="alert">Saved custom fields could not be loaded. <button type="button" onClick={live.retryDefinitions}>Retry</button></p>}
                     {draft.customFields.length ? (
                       <>
                         <h3>Add party custom fields</h3>

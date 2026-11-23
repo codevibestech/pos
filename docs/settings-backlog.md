@@ -19,6 +19,10 @@ Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Web authentication integration
 
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | WUI-AUTH-01 | **Web auth redesign ready for visual review.** Centered login dialog, updated registration layout, fixed field labels and right-aligned submit actions reuse the existing shared auth flow. Web typecheck, test, build and shared boundaries passed. Chrome smoke checks with stubbed auth configuration passed at 1280×800 and 360×520. The database-backed browser suite is pending because the Docker engine was unavailable. Manage Business and sidebar follow the Auth review. |
+
 Client validation (2026-11-10): shared login validation rejects mixed-character
 input and accepts plain ten-digit Indian numbers or international numbers with
 a country code. Business and party forms reuse shared contact and PAN rules.
@@ -100,6 +104,7 @@ Explicit GST Yes/No is required before profile Save. Existing design is retained
 | --- | --- | --- |
 | [x] | WBIZ-01 | Profile/catalog reads, owner-only versioned save, shared validation/diffing, optional clearing, UUID details, current-business scoping and server-baseline updates implemented. Unknown GST is not fabricated. A 409 retains the draft until explicit discard/reload. |
 | [x] | WBIZ-02 | Original create modal uses existing create/switch/profile APIs. Temporary tenant tokens never enter the UI. Existing selection is restored; first creation selects the new business. Checkpoints retain account, IDs, exact metadata request and phase, preventing duplicate creation on metadata retry. Ambiguous rotation requires reauthentication. |
+| [ ] | WUI-BIZ-01 | **Manage Business redesign ready for visual review.** Web uses responsive cards, visible field captions and a persistent Cancel / Save Changes footer. Chrome checks at 1440×900 and 360×520 verified the layout and a single versioned PATCH through the footer with a stubbed API. Real API browser acceptance is pending because the Docker engine was unavailable. Sidebar redesign follows this review. |
 | [ ] | WBIZ-03 | Deferred backend/product capabilities remain: known-State clearing, media upload/rendering, TDS/TCS, e-invoicing, financial-year close, Tally, deletion and support delivery. Local logo/signature previews are labelled and excluded from API saves. No new backend endpoints or fabricated success. Broader browsers/assistive-technology remain unverified. |
 | [ ] | DBIZ-01 | Desktop uses the shared Manage Business screen for catalogs, selected profile reads and owner-only versioned saves through Electron. Manual acceptance is pending. |
 | [ ] | DBIZ-02 | The existing desktop Create Business modal uses the shared create/select/profile flow with encrypted, account-bound recovery storage. First-business selection, retention of the current business after additional creation, and retry after partial failure await manual acceptance. |
@@ -614,7 +619,7 @@ observations and POS tests have separate scopes.
 | Open | ID | Work remaining | Completion boundary |
 | --- | --- | --- | --- |
 | [x] | PART-01 | **Core profile APIs implemented and tested.** Create/read/update/list/archive/restore with customer/supplier classification, contact and tax metadata. | Shared contracts/client/Swagger, migration 0008, FORCE RLS, owner writes, version/replay and sync verified on disposable PostgreSQL. Names and phones can repeat. Nullable fields clear with null. |
-| [ ] | PART-02 | **POS list search, category/type filtering, sorting, pagination and counts implemented.** Balance filtering, sorting and summaries depend on the ledger. | Phone search, both name/balance sort directions and loading 23 rows are UI-tested; verify larger pagination, stable ties and filter interactions; keep derived summaries separate from editable master data. Define POS cursor/snapshot behavior alongside CLIENT-02. |
+| [ ] | PART-02 | **POS list search, category/type filtering, sorting, pagination and counts implemented.** Balance filtering, sorting and summaries depend on the ledger. | Phone search, both name/balance sort directions and loading 23 rows are UI-tested; verify larger pagination, stable ties and filter interactions; keep derived summaries separate from editable master data. Define POS cursor/snapshot behavior alongside CLIENT-02. Web/desktop shared adapter now loads categories independently from the list, defers custom-field definitions until create/edit/settings needs them, uses list `totalCount` when unfiltered, uses a separate unfiltered count only with active filters, and applies short React Query stale windows with targeted invalidation. List rendering does not wait for per-party balances; unavailable balance cells remain `—` until those requests resolve. Verify route revisit, focus refresh, slow/failing definition and balance requests, and filtered count semantics in browser acceptance. |
 | [ ] | PART-03 | **POS category create/rename/archive/restore, assignment and counts implemented.** Active names are unique ignoring case. Archive requires clearing active assignments. | Capture the newly tested create/rename/assignment requests; determine case/duplicate rules, removal with assigned parties, concurrency and sync. No destructive changes to existing categories. |
 | [ ] | PART-04 | **POS billing and shipping implemented.** Versioned shipping replacement supports edits, removals and one default, preserving supplied IDs. | Add-second and default-switch/reload verified in UI; capture their requests and address edit/remove on approved test party; specify stable identity, copy/link behavior, max limits and historical document snapshots. |
 | [ ] | PART-05 | **POS immutable opening at creation and credit settings implemented.** Dated balances and sales credit enforcement are implemented. | Define append-only opening corrections and settlement against openings. Wire the preview Days/Weeks/Months control to normalized days. |
@@ -1145,9 +1150,25 @@ open. Row deletion removes only in-memory preview
 items after confirmation. Barcode generation, printing and API deletion remain open. Report
 screens and item category persistence remain open. Printing, edits,
 deletion, imports and settings persistence remain
-open. At this preview stage, real catalog search and pagination, codes and
-categories, valuation, expiry, item creation, bulk actions and reports remained
-open under INV-01, INV-06, INV-07 and INV-08. See INV-09 for the later desktop work.
+open. Desktop routing and authenticated
+adapters remain open, along with real catalog search and pagination, codes and
+categories, valuation, expiry, item creation, bulk actions and reports under
+INV-01, INV-06, INV-07 and INV-08 above.
+## Web sidebar redesign
+
+Shared screen density is tracked by WUI-SURFACE-01.
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | WUI-SURFACE-01 | **Shared module density applied; visual review pending.** Account, Print Settings, Manage Users, Invoice Settings, Parties, Items and Sales use shared panel dimensions, compact headers and consistent gutters. Stubbed Chrome checks at 1440×900 and 360×520 verified all seven panel bounds and absence of page-level horizontal overflow. Temporary screenshots were inspected and deleted. Live populated-data, mutations and packaged Windows acceptance remain separate checks. Full workspace typecheck retains the existing SalesInvoices ES2022/toSorted failure. |
+
+| Open | ID | Remaining work / acceptance boundary |
+| --- | --- | --- |
+| [ ] | WUI-NAV-01 | **Hybrid web navigation implemented, client review pending.** Shared HybridWorkspace places Dashboard, Parties, Items, Sales and Purchases in the top bar. Active module and Settings links use a context row. Tools stay in the collapsible sidebar with Settings and business selection at the bottom. Web persists collapse preference with a storage-denied fallback. Shared Create actions retain capability gating. Stubbed Chrome checks at 1440 and 360 px verified collapse/reload, picker width, drawer navigation and Settings sizing. Keyboard tooltips and dirty Manage Business navigation were also verified. All nine workspace test tasks, web typecheck/build, Windows build and shared boundaries passed. Database cases skip without a test database. Live switching/logout and packaged Windows acceptance remain pending. The full workspace typecheck encounters existing SalesInvoices ES2022/toSorted errors; the UI check passes when run with ES2023 libs. Temporary synthetic screenshots were inspected and deleted. |
+| [ ] | WUI-LAYOUT-01 | **Shared module layout pass.** Account, Manage Business, Invoice Settings, Print Settings, Manage Users, Parties, Items and Sales now share the responsive workspace shell on web and desktop. Content insets and viewport sizing are normalized; dense tables and editors retain their own scroll regions. A user screenshot exposed Barcode Printing's stale -16px sidebar compensation clipping its queue. Removed old sidebar offsets from barcode, print, invoice, account, company, users, Parties, Tally Export and audit voucher frames; shell sizing covers barcode jobs, Tally Export and audit vouchers. Build checks pass. Visual acceptance at narrow/mobile, laptop and wide desktop sizes remains open, especially invoice customization, party detail, inventory tables and user activity; packaged Windows review is also open. |
+
+The desktop inventory acceptance and preview implementation status are recorded
+under INV-09 below.
 ## Workspace loading and feedback
 
 | Status | ID | Work |

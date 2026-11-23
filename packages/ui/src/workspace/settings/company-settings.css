@@ -1,4 +1,4 @@
-.business-settings { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); box-shadow: 0 1px 3px #0000000d; font-size: 12px; }
+.business-settings { position: relative; top: 0; height: calc(var(--workspace-height, 100dvh) - 24px); margin: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); box-shadow: 0 1px 3px #0000000d; font-size: 12px; }
 .business-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--color-border-strong); background: white; flex-shrink: 0; }
 .business-heading h1 { font-size: 18px; line-height: 1.4; color: var(--color-ink); }
 .business-heading p { font-size: 12px; color: var(--color-ink-muted); margin-top: 2px; }

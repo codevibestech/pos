@@ -1,4 +1,4 @@
-.audit-voucher { position: relative; top: 8px; height: calc(100dvh - 16px); margin: 0 8px 0 -16px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
+.audit-voucher { position: relative; top: 0; height: calc(var(--workspace-height, 100dvh) - 24px); margin: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: 10px; background: white; color: var(--color-ink-body); font-size: 12px; box-shadow: 0 1px 3px #0000000d; }
 .audit-voucher-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--color-border-strong); flex-shrink: 0; }
 .audit-voucher-header h1 { font-size: 17px; color: var(--color-ink); }
 .audit-voucher-header > span { margin-left: auto; color: var(--color-ink-muted); font-size: 10px; background: var(--color-bg); padding: 3px 7px; border-radius: 4px; }
