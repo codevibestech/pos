@@ -191,7 +191,7 @@ allocations and retains existing payment and return dependency checks.
 Batch archival is blocked once a batch has posted sales history so those
 allocations stay available for reversal.
 
-Serial posting and allocated purchase posting are tracked separately. Alternate-unit sales are described below.
+Allocated purchase posting remains pending. Alternate-unit and serial sales are described below.
 
 ### Alternate-unit sales
 
@@ -209,3 +209,22 @@ returns must convert exactly to primary-unit thousandths. The API returns
 400 if a conversion needs finer precision or exceeds safe integers.
 Cancellation reverses the stored primary quantities. Legacy invoices
 without these new snapshots use their existing primary-unit quantities.
+
+### Serialised product sales
+
+A serialised sale line supplies `serialSelections` with one
+`{serialId, godownId}` for each whole primary unit. Use the IDs from the
+serial availability API. Each serial must belong to that item and have
+opening stock or a returned unit available at the selected godown.
+The response retains `serialNumbersSnapshot` with the IDs and numbers.
+The business transaction lock serializes posting so concurrent requests
+cannot consume the same serial twice.
+
+Linked returns may select remaining original serials at their original
+godowns. A full remaining return can infer the serials. Partial returns
+specify the serials being returned. Cancellation reverses those exact
+movements. Reversing a return fails if its serial has since been sold
+again, until the later sale is reversed. Dates must respect the serial's
+latest stock movement. These reversal and availability rules are POS
+implementation choices. Linked serial return and cancellation behavior
+still require reference verification in myBillBook.

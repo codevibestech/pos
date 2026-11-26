@@ -153,7 +153,7 @@ business. Tracking applies to products. A saved tracked item keeps its mode,
 and an untracked product can enable tracking before its first stock movement.
 
 Item-level opening allocations are draft setup data. Use the batch API below
-to post them. General stock endpoints and vouchers reject tracked items.
+to post them. General stock endpoints reject tracked items. Sales vouchers use explicit batch allocations or serial selections.
 Custom fields are scoped to the item. The image marker requires no upload or
 external storage.
 
@@ -210,3 +210,21 @@ These APIs persist preferences and definitions. Valuation reports, expiry
 notification delivery, enforcement of feature toggles, pricing calculations,
 and linking the definitions to item values are separate integration work.
 Existing item values remain readable through the Items API.
+
+### Serial opening stock and availability
+
+`GET /inventory/serials?itemId=<uuid>` lists a serialised item's saved
+serials with `unposted`, `available`, or `out` status and the current
+godown when available. Status is derived from the stock movements.
+
+`POST /inventory/serials` accepts
+`{itemId, mutationId, date, serialIds}` from an owner. Each selected saved
+serial posts one primary unit to its configured opening godown. Repeat the
+same request and mutation ID to replay the result. A new opening request
+for a serial with movement history is rejected. Posted serial identities
+and opening locations are retained when updating the item setup. New
+serials can be added to setup and then posted separately.
+
+Stock movement history includes `serialId`. Each serial has at most one
+available unit, in one godown. Serial transfers and general stock
+adjustments remain tracked in the shared backlog.

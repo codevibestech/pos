@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { serialSelectionsSchema } from "./item-serials.ts";
 import { godownIdSchema } from "./inventory.ts";
 import { itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
@@ -56,6 +57,7 @@ export const transactionLineInputSchema = z
     itemId: id,
     qtyMilli: qty,
     stockAllocations,
+    serialSelections: serialSelectionsSchema.optional(),
     sellingUnit: z
       .string()
       .trim()
@@ -97,7 +99,17 @@ export const createTransactionReturnSchema = base
   .extend({
     sourceId: id,
     lines: z
-      .array(z.object({ id, sourceLineId: id, qtyMilli: qty, stockAllocations }).strict())
+      .array(
+        z
+          .object({
+            id,
+            sourceLineId: id,
+            qtyMilli: qty,
+            stockAllocations,
+            serialSelections: serialSelectionsSchema.optional(),
+          })
+          .strict(),
+      )
       .min(1)
       .max(500),
   })
@@ -158,6 +170,9 @@ const taxFields = {
 };
 export const postedTransactionLineSchema = transactionLineInputSchema
   .extend({
+    serialNumbersSnapshot: z
+      .array(z.object({ serialId: id, number: z.string() }).strict())
+      .optional(),
     itemTypeSnapshot: itemTypeSchema.optional(),
     nameSnapshot: z.string(),
     hsnSnapshot: z.string().nullable(),

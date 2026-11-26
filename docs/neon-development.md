@@ -172,3 +172,12 @@ preserved and the clone was removed. The shared check passed with verified
 TLS, 23 FORCE-RLS tables, a rolled-back pooled transaction, and zero rows
 without tenant context. API health and OpenAPI returned HTTP 200. All 119
 API integration tests and 22 fresh workspace tasks passed.
+
+On 2026-11-26, migration `0021_serial_stock_movements` passed twice on
+a temporary Neon branch before rollout to shared Neon. Its checksum and
+journal timestamp matched exactly once. Existing journal entries were
+preserved. Shared checks confirmed the new nullable UUID column and serial
+index, verified TLS, 24 FORCE-RLS tables and a rolled-back pooled transaction.
+API health and Swagger returned HTTP 200; serial inventory reads require
+authentication. All 123 API integration tests and 22 workspace tasks passed.
+The temporary branch was removed.

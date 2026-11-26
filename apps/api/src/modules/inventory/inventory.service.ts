@@ -254,6 +254,7 @@ function serializeMovement(row: typeof stockMovements.$inferSelect, date: string
     reason: row.reason,
     refId: row.refId,
     ...(row.batchId ? { batchId: row.batchId } : {}),
+    ...(row.serialId ? { serialId: row.serialId } : {}),
     note: row.note,
     date,
     createdAt: row.createdAt.toISOString(),

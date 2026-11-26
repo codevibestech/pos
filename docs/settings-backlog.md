@@ -1529,3 +1529,19 @@ separate verification and implementation.
   tasks passed. Generated Swagger was inspected for sellingUnit, original
   stock allocations, primary unit, conversion and stock quantity snapshots.
   This supersedes the earlier Docker verification blocker.
+
+- Serial sales implementation adds migration 0021 for serial identifiers on
+  stock movements, serial opening and availability endpoints, original
+  serial snapshots on sales, selected linked returns and serial-aware
+  reversal. Concurrent sales serialize under the existing business lock.
+  Item edits retain existing serial identities after stock posting.
+  Migration 0021 is applied on shared Neon. Pending: frontend wiring, serial
+  transfers and adjustments, purchase receipts, and reference verification
+  of linked serial returns and cancellation.
+- Serial sales verification passed with 123 API integration tests and 22
+  workspace tasks. Tests cover opening replay, tenant isolation, simultaneous
+  sale attempts, original serial snapshots, invalid return identities,
+  partial multi-serial returns, wrong-godown rejection, resale dependencies
+  and stock reversal. Generated Swagger includes serial inventory endpoints
+  and invoice selection and snapshot fields. Migration 0021 was applied
+  and rerun on disposable PostgreSQL. Shared Neon rollout was verified on 2026-11-26.

@@ -1,4 +1,6 @@
 import {
+  itemSerialQuerySchema,
+  itemSerialOpeningSchema,
   itemBatchListQuerySchema,
   itemBatchMutationSchema,
   adjustStockSchema,
@@ -15,6 +17,7 @@ import { Router } from "express";
 import { requireRole } from "../../http/auth.ts";
 import { requireContext } from "../../http/context.ts";
 import { uuidParam, validateBody, validateQuery } from "../../http/validate.ts";
+import { listItemSerials, postSerialOpening } from "./item-serials.service.ts";
 import * as service from "./inventory.service.ts";
 
 export const inventoryRouter: Router = Router();
@@ -93,5 +96,18 @@ inventoryRouter.post(
   validateBody(itemBatchMutationSchema),
   async (req, res) => {
     res.status(201).json(await service.mutateBatch(requireContext(req), req.body));
+  },
+);
+
+inventoryRouter.get(routes.serials, async (req, res) => {
+  res.json(await listItemSerials(requireContext(req), itemSerialQuerySchema.parse(req.query)));
+});
+inventoryRouter.post(
+  routes.serials,
+  owner,
+  validateQuery(emptyQuerySchema),
+  validateBody(itemSerialOpeningSchema),
+  async (req, res) => {
+    res.status(201).json(await postSerialOpening(requireContext(req), req.body));
   },
 );

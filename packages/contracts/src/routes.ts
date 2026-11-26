@@ -51,6 +51,7 @@ export const apiRoutes = {
     catalog: "/items",
     godowns: "/godowns",
     godown: "/godowns/:id",
+    serials: "/serials",
     batches: "/batches",
     balances: "/balances",
     history: "/movements",

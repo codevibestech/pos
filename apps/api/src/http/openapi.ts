@@ -1,4 +1,8 @@
 import {
+  itemSerialQuerySchema,
+  itemSerialOpeningSchema,
+  itemSerialListResponseSchema,
+  itemSerialOpeningResponseSchema,
   itemSettingsResponseSchema,
   patchItemSettingsSchema,
   itemBatchListQuerySchema,
@@ -497,7 +501,8 @@ for (const route of [
           "Allocations must sum to the converted line stock quantity and explicit allocations require sufficient stock. " +
           "sellingUnit may select the configured alternative unit; quantity and rate use that selling unit. " +
           "Posted lines retain primaryUnitSnapshot, primaryQtyPerUnitMilli and stockQtyMilli. " +
-          "Linked returns use original selling-unit quantities and original stock allocations. " +
+          "Serialised product sales use serialSelections with serialId and godownId and snapshot serial numbers. " +
+          "Linked returns restore selected original serials and use original selling-unit quantities and stock allocations. " +
           "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations.",
     responses: {
       ...partyFailures,
@@ -1124,6 +1129,12 @@ registry.registerPath({
 
 const inventoryReads = [
   [
+    "serials",
+    "Read serial stock availability and location",
+    itemSerialQuerySchema,
+    itemSerialListResponseSchema,
+  ],
+  [
     "batches",
     "Search item batches and read stock by godown",
     itemBatchListQuerySchema,
@@ -1152,6 +1163,13 @@ for (const [key, summary, query, response] of inventoryReads) {
 }
 
 const inventoryWrites = [
+  [
+    "serials",
+    "post",
+    "Post opening stock for selected serials",
+    itemSerialOpeningSchema,
+    itemSerialOpeningResponseSchema,
+  ],
   [
     "batches",
     "post",

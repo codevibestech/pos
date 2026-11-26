@@ -1,4 +1,10 @@
 import {
+  itemSerialQuerySchema,
+  itemSerialOpeningSchema,
+  itemSerialListResponseSchema,
+  itemSerialOpeningResponseSchema,
+  type ItemSerialQuery,
+  type ItemSerialOpening,
   itemSettingsResponseSchema,
   patchItemSettingsSchema,
   type PatchItemSettingsInput,
@@ -681,6 +687,20 @@ export function createApiClient(options: {
         ),
     },
     inventory: {
+      listSerials: (input: ItemSerialQuery) =>
+        api(
+          apiPath(apiRoutes.inventory, "serials") + queryString(itemSerialQuerySchema.parse(input)),
+          {
+            responseSchema: itemSerialListResponseSchema,
+          },
+        ),
+      postSerialOpening: (input: ItemSerialOpening) =>
+        jsonRequest(
+          apiPath(apiRoutes.inventory, "serials"),
+          "POST",
+          itemSerialOpeningSchema.parse(input),
+          itemSerialOpeningResponseSchema,
+        ),
       listBatches: (input: ItemBatchListQuery) =>
         api(
           apiPath(apiRoutes.inventory, "batches") +
@@ -798,7 +818,11 @@ function queryString(input: Record<string, unknown>): string {
 export { createSessionController } from "./session.ts";
 export { createSessionPersistence, SessionStorageError } from "./session-persistence.ts";
 export { createRotationJournal } from "./rotation-journal.ts";
-export { BusinessCreationError, createBusinessCreationPersistence, type BusinessCreationStore } from "./business-creation.ts";
+export {
+  BusinessCreationError,
+  createBusinessCreationPersistence,
+  type BusinessCreationStore,
+} from "./business-creation.ts";
 export { createPartySave } from "./party-save.ts";
 export {
   createPartyWorkspaceClient,

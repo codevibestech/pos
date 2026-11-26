@@ -70,6 +70,7 @@ export const stockMovementSchema = z.object({
   itemId: godownUuidSchema,
   godownId: godownIdSchema,
   batchId: godownUuidSchema.nullable().optional(),
+  serialId: godownUuidSchema.nullable().optional(),
   qtyMilli: quantity,
   reason: z.string(),
   refId: godownUuidSchema.nullable(),

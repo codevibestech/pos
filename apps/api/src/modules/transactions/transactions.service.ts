@@ -59,6 +59,7 @@ import {
 import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
 import { AppError, badRequest, conflict, notFound } from "../../http/errors.ts";
+import { postSerialStock } from "../inventory/serial-stock.ts";
 import { writePartyResource } from "../parties/parties.mutations.ts";
 
 const calendar = new Intl.DateTimeFormat("en-CA", {
@@ -402,6 +403,19 @@ async function postLineStock(
   direction: number,
 ) {
   if (line.itemTypeSnapshot === "service" || !direction) return;
+  if (line.serialSelections) {
+    await postSerialStock(
+      tx,
+      ctx,
+      line.itemId,
+      line.serialSelections,
+      refId,
+      date,
+      reason,
+      direction,
+    );
+    return;
+  }
   for (const row of line.stockAllocations ?? [
     { godownId: MAIN_GODOWN, batchId: null, qtyMilli: line.stockQtyMilli ?? line.qtyMilli },
   ]) {
@@ -508,12 +522,10 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
         const item = catalogue.find((row) => row.id === line.itemId);
         if (!item) throw badRequest("Choose active items from this business");
         if (
-          item.tracking.mode === "serial" ||
+          (item.tracking.mode === "serial" && !line.serialSelections) ||
           (item.tracking.mode === "batch" && !line.stockAllocations)
         )
-          throw conflict(
-            "Batch allocations are required for batched sales; serial posting is pending",
-          );
+          throw conflict("Select batches or serials for tracked items");
         const sellingUnit = line.sellingUnit ?? item.unit;
         let primaryQtyPerUnitMilli = QTY_SCALE;
         if (sellingUnit !== item.unit) {
@@ -532,6 +544,22 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
             );
         }
         const stockQtyMilli = convertedStockQuantity(line.qtyMilli, primaryQtyPerUnitMilli);
+        let serialNumbersSnapshot;
+        if (item.tracking.mode === "serial") {
+          if (request.kind !== "sale" || sellingUnit !== item.unit || line.stockAllocations)
+            throw badRequest("Serial sales require primary units and individual serial selections");
+          const selections = line.serialSelections!;
+          if (BigInt(selections.length) * BigInt(QTY_SCALE) !== BigInt(stockQtyMilli))
+            throw badRequest("Select exactly one serial for each whole item");
+          const serials = item.tracking.serials;
+          serialNumbersSnapshot = selections.map((selection) => {
+            const serial = serials.find((row) => row.id === selection.serialId);
+            if (!serial) throw badRequest("Serial does not belong to this item");
+            return { serialId: serial.id, number: serial.number };
+          });
+        } else if (line.serialSelections) {
+          throw badRequest("Choose serial selections only for serialised items");
+        }
         if (line.stockAllocations) {
           if (request.kind !== "sale" || item.type === "service")
             throw badRequest("Stock allocations are supported only on product sales");
@@ -561,6 +589,7 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
           primaryQtyPerUnitMilli,
           stockQtyMilli,
           itemTypeSnapshot: item.type,
+          ...(serialNumbersSnapshot ? { serialNumbersSnapshot } : {}),
           sourceLineId: null,
         };
       });
@@ -751,12 +780,46 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
           const available = sumPaise([original[key], ...previousLines.map((row) => -row[key])]);
           return returnedAmount(available, original.qtyMilli - priorQty, 0, line.qtyMilli);
         };
+        let serialSelections: PostedTransactionLine["serialSelections"];
+        if (original.serialSelections) {
+          if (line.stockAllocations)
+            throw badRequest("Serial returns require individual serial selections");
+          const remaining = original.serialSelections.filter(
+            (selection) =>
+              !previousLines.some((previous) =>
+                previous.serialSelections?.some((row) => row.serialId === selection.serialId),
+              ),
+          );
+          serialSelections = line.serialSelections ?? remaining;
+          if (BigInt(serialSelections.length) * BigInt(QTY_SCALE) !== BigInt(line.qtyMilli))
+            throw badRequest("Select the exact serials for a partial return");
+          if (
+            serialSelections.some(
+              (selection) =>
+                !remaining.some(
+                  (row) =>
+                    row.serialId === selection.serialId && row.godownId === selection.godownId,
+                ),
+            )
+          )
+            throw conflict("Return only remaining original serials to their original godowns");
+        } else if (line.serialSelections) {
+          throw badRequest("Original invoice has no serial selections");
+        }
         const stockAllocations = returnStockAllocations(original, previousLines, line);
         return {
           ...original,
           stockAllocations,
           id: line.id,
           sourceLineId: original.id,
+          ...(serialSelections
+            ? {
+                serialSelections,
+                serialNumbersSnapshot: original.serialNumbersSnapshot?.filter((serial) =>
+                  serialSelections.some((selection) => selection.serialId === serial.serialId),
+                ),
+              }
+            : {}),
           qtyMilli: line.qtyMilli,
           ...(original.stockQtyMilli === undefined
             ? {}
