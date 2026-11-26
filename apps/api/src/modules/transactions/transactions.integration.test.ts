@@ -157,6 +157,217 @@ test(
       },
     );
     await t.test(
+      "mixed-tax invoice pricing reaches payments, credit limits, reports, replay and original-value returns",
+      async () => {
+        const p = await contact();
+        await owner.parties.patch(p.id, {
+          mutationId: uuidv7(),
+          baseVersion: p.version,
+          changes: { creditLimitPaise: 21000 },
+        });
+        const request = invoiceInput(p.id, {
+          lines: [500, 1800].map((gstRateBp) => ({
+            id: uuidv7(),
+            itemId,
+            qtyMilli: 1000,
+            ratePaise: 10000,
+            gstRateBp,
+          })),
+          invoiceDiscount: { timing: "after-tax", type: "percentage", rateBp: 1000 },
+          additionalCharges: [
+            { id: uuidv7(), name: "Delivery", amountPaise: 2000, gstRateBp: 1800 },
+          ],
+          roundOff: true,
+        });
+        const before = await snapshotCounts();
+        await assert.rejects(
+          owner.transactions.create(request),
+          (error) => error instanceof ApiError && error.code === "credit_limit_exceeded",
+        );
+        assert.deepEqual(await snapshotCounts(), before);
+        request.payments = [
+          { mode: "cash", amountPaise: 3000 },
+          { mode: "cash", amountPaise: 2000 },
+        ];
+        const posted = await owner.transactions.create(request);
+        const { transaction: source } = posted;
+        assert.equal(source.totals.taxablePaise, 22000);
+        assert.equal(source.totals.cgstPaise, 1330);
+        assert.equal(source.totals.sgstPaise, 1330);
+        assert.equal(source.pricing!.invoiceDiscountPaise, 2466);
+        assert.equal(source.totals.roundOffPaise, 6);
+        assert.equal(source.totals.totalPaise, 22200);
+        assert.equal(posted.remainingPaise, 17200);
+        assert.equal(source.balanceEffectPaise, 17200);
+        const saved = await snapshotCounts();
+        assert.deepEqual(await owner.transactions.create(request), posted);
+        assert.deepEqual(await snapshotCounts(), saved);
+        await assert.rejects(outsider.transactions.get(source.id), status(404));
+        const report = await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-01" });
+        assert.equal(report.summary.totalOutstandingPaise, 17200);
+        assert.equal(
+          (await owner.parties.ledger(p.id, { startDate: "2026-05-01", endDate: "2026-05-10" }))
+            .closingBalancePaise,
+          17200,
+        );
+        const { invoices } = await import("../../db/schema/invoices.ts");
+        await withTenant(a, async (tx) => {
+          const [row] = await tx.select().from(invoices).where(eq(invoices.id, source.id));
+          assert.equal(row!.totalPaise, 22200);
+          assert.equal(row!.taxablePaise, 22000);
+        });
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: source.id,
+          number: number(),
+          date: "2026-05-02",
+          lines: [{ id: uuidv7(), sourceLineId: source.lines[0]!.id, qtyMilli: 500 }],
+        });
+        const rest = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: source.id,
+          number: number(),
+          date: "2026-05-03",
+          lines: [
+            { id: uuidv7(), sourceLineId: source.lines[0]!.id, qtyMilli: 500 },
+            { id: uuidv7(), sourceLineId: source.lines[1]!.id, qtyMilli: 1000 },
+          ],
+        });
+        for (const key of [
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "subTotalPaise",
+          "roundOffPaise",
+          "totalPaise",
+        ] as const)
+          assert.equal(
+            returned.transaction.totals[key] + rest.transaction.totals[key],
+            source.totals[key],
+          );
+        assert.equal(
+          returned.transaction.pricing!.invoiceDiscountPaise +
+            rest.transaction.pricing!.invoiceDiscountPaise,
+          2466,
+        );
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, -5000);
+        assert.equal((await owner.transactions.get(source.id)).remainingPaise, 0);
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-03" })).summary
+            .totalOutstandingPaise,
+          0,
+        );
+        await assert.rejects(cancel(source.id), status(409));
+        await cancel(returned.transaction.id);
+        const repeated = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: source.id,
+          number: number(),
+          date: "2026-05-10",
+          lines: [{ id: uuidv7(), sourceLineId: source.lines[0]!.id, qtyMilli: 500 }],
+        });
+        assert.deepEqual(repeated.transaction.totals, returned.transaction.totals);
+        assert.deepEqual((await owner.transactions.get(source.id)).transaction, source);
+        await cancel(rest.transaction.id);
+        await cancel(repeated.transaction.id);
+        await cancel(source.id);
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, 0);
+      },
+    );
+    await t.test(
+      "purchase before-tax pricing and manual rounding reconcile through supplier returns",
+      async () => {
+        const p = await contact();
+        const request = invoiceInput(p.id, {
+          kind: "purchase",
+          lines: [500, 1800].map((gstRateBp) => ({
+            id: uuidv7(),
+            itemId,
+            qtyMilli: 1000,
+            ratePaise: 10000,
+            gstRateBp,
+          })),
+          invoiceDiscount: { timing: "before-tax", type: "amount", amountPaise: 3000 },
+          additionalCharges: [
+            { id: uuidv7(), name: "Freight", amountPaise: 2000, gstRateBp: 1800 },
+          ],
+          manualRoundOffPaise: -15,
+        });
+        const source = (await owner.transactions.create(request)).transaction;
+        assert.equal(source.totals.totalPaise, 21300);
+        assert.equal(source.balanceEffectPaise, -21300);
+        assert.equal(source.totals.taxablePaise, 19000);
+        assert.equal(source.pricing!.invoiceDiscountPaise, 3000);
+        const supplier = await owner.reports.outstanding({
+          partyId: p.id,
+          direction: "payable",
+          asOfDate: "2026-05-01",
+        });
+        assert.equal(supplier.summary.totalOutstandingPaise, 21300);
+        const returned = (
+          await owner.transactions.createReturn({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            sourceId: source.id,
+            number: number(),
+            date: "2026-05-02",
+            lines: source.lines.map((line) => ({
+              id: uuidv7(),
+              sourceLineId: line.id,
+              qtyMilli: line.qtyMilli,
+            })),
+          })
+        ).transaction;
+        assert.deepEqual(returned.totals, source.totals);
+        assert.deepEqual(returned.pricing, source.pricing);
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, 0);
+        await cancel(returned.id);
+        await cancel(source.id);
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, 0);
+      },
+    );
+    await t.test(
+      "invalid pricing is rejected atomically and Swagger exposes pricing inputs and snapshots",
+      async () => {
+        const p = await contact();
+        const before = await snapshotCounts();
+        const request = invoiceInput(p.id);
+        for (const extra of [
+          { invoiceDiscount: { timing: "after-tax", type: "amount", amountPaise: 11801 } },
+          { invoiceDiscount: { timing: "before-tax", type: "amount", amountPaise: 10001 } },
+          { manualRoundOffPaise: 1, roundOff: true },
+          { manualRoundOffPaise: -100 },
+          { lines: [{ ...request.lines[0], discountPaise: 10001 }] },
+          {
+            lines: [{ ...request.lines[0], discountPaise: 10 }],
+            invoiceDiscount: { timing: "before-tax", type: "amount", amountPaise: 100 },
+          },
+          { additionalCharges: [{ id: uuidv7(), name: "Invalid", amountPaise: 1, gstRateBp: -1 }] },
+        ]) {
+          const result = await fetch(baseUrl + "/transactions", {
+            method: "POST",
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...request, ...extra }),
+          });
+          assert.equal(result.status, 400, JSON.stringify(extra));
+        }
+        assert.deepEqual(await snapshotCounts(), before);
+        const spec = await fetch(baseUrl + "/openapi.json").then((r) => r.text());
+        for (const field of [
+          "invoiceDiscount",
+          "additionalCharges",
+          "manualRoundOffPaise",
+          "beforeTaxDiscountPaise",
+          "afterTaxDiscountPaise",
+          "roundOffMode",
+        ])
+          assert.ok(spec.includes(`"${field}"`), field);
+      },
+    );
+    await t.test(
       "warehouse transfers preserve total stock, isolate tenants and replay once",
       async () => {
         const legacyItem = (

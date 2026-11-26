@@ -504,7 +504,10 @@ for (const route of [
           "Serialised product invoices use serialSelections with serialId and godownId and snapshot serial numbers. " +
           "Sales returns restore original serials; purchase returns remove selected original serials. " +
           "Linked returns use original invoice-unit quantities, conversions and stock allocations. " +
-          "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations.",
+          "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations. " +
+          "Invoices accept invoiceDiscount (before-tax or after-tax, percentage basis points or amount paise), additionalCharges (named tax-exclusive charges), and signed manualRoundOffPaise from -99 to 99. " +
+          "Before-tax invoice discounts require zero item discounts. After-tax discounts include charges and leave tax unchanged. " +
+          "Manual rounding and automatic roundOff are mutually exclusive. Posted pricing and line shares are immutable; linked returns refund original charge and discount shares.",
     responses: {
       ...partyFailures,
       [route.method === "post" && ["collection", "returns", "payments"].includes(route.key)

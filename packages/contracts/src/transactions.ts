@@ -4,6 +4,12 @@ import { godownIdSchema } from "./inventory.ts";
 import { itemBatchSchema, itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
 import { uuidSchema } from "./primitives.ts";
+import {
+  transactionInvoiceDiscountSchema,
+  transactionInvoiceChargeSchema,
+  transactionLinePricingSchema,
+  transactionPricingSchema,
+} from "./invoice-pricing.ts";
 
 const id = uuidSchema.transform((value) => value.toLowerCase());
 const paise = z.number().int().nonnegative().safe();
@@ -80,6 +86,25 @@ export const createTransactionSchema = base
     supplyType: z.enum(["intra", "inter"]),
     dueDate: calendarDaySchema.nullable().default(null),
     roundOff: z.boolean().default(false),
+    invoiceDiscount: transactionInvoiceDiscountSchema
+      .optional()
+      .describe(
+        "Before-tax discounts apply to item taxable values and require zero item discounts. After-tax discounts include charges and leave GST unchanged.",
+      ),
+    additionalCharges: z
+      .array(transactionInvoiceChargeSchema)
+      .max(20)
+      .optional()
+      .describe(
+        "Named, tax-exclusive invoice charges. Stored charge shares are proportionally refunded with linked returns.",
+      ),
+    manualRoundOffPaise: z
+      .number()
+      .int()
+      .min(-99)
+      .max(99)
+      .optional()
+      .describe("Signed paise adjustment; mutually exclusive with automatic roundOff."),
     lines: z.array(transactionLineInputSchema).min(1).max(500),
     payments: z.array(transactionPaymentSchema).max(10).default([]),
   })
@@ -87,6 +112,30 @@ export const createTransactionSchema = base
   .superRefine((value, ctx) => {
     if (new Set(value.lines.map((line) => line.id)).size !== value.lines.length)
       ctx.addIssue({ code: "custom", path: ["lines"], message: "Line IDs must be unique" });
+    if (value.roundOff && value.manualRoundOffPaise !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        path: ["manualRoundOffPaise"],
+        message: "Choose automatic or manual round off",
+      });
+    if (
+      value.additionalCharges &&
+      new Set(value.additionalCharges.map((row) => row.id)).size !== value.additionalCharges.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["additionalCharges"],
+        message: "Charge IDs must be unique",
+      });
+    if (
+      value.invoiceDiscount?.timing === "before-tax" &&
+      value.lines.some((line) => line.discountPaise !== 0)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["invoiceDiscount"],
+        message: "Before-tax invoice discount requires zero item discounts",
+      });
     if (value.dueDate && value.dueDate < value.date)
       ctx.addIssue({
         code: "custom",
@@ -188,6 +237,7 @@ export const postedTransactionLineSchema = transactionLineInputSchema
           .extend({ batchId: id }),
       )
       .optional(),
+    pricing: transactionLinePricingSchema.optional(),
     itemTypeSnapshot: itemTypeSchema.optional(),
     nameSnapshot: z.string(),
     hsnSnapshot: z.string().nullable(),
@@ -218,6 +268,7 @@ export const postedTransactionSchema = z
     note: z.string(),
     lines: z.array(postedTransactionLineSchema),
     payments: z.array(transactionPaymentSchema),
+    pricing: transactionPricingSchema.optional(),
     totals: z
       .object({
         taxablePaise: paise,

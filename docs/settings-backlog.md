@@ -760,7 +760,7 @@ implement its shared domain/backend once rather than adding duplicate toggles.
 | [ ]  | FISCAL-02 | source_tax.tcs_enable, source_tax.tds_enable, tcs_applicable_at                                                                     | Establish TDS/TCS rules and supported transactions before adding shared calculations, posting, reporting and settings enforcement.                                              |
 | [ ]  | FISCAL-03 | add_kerela_cess                                                                                                                     | Establish the reference feature's meaning, applicability and effective-date behavior; do not implement a calculation from the key name.                                         |
 | [ ]  | FISCAL-04 | foreign_currency, foreign_currency_conversion_rate                                                                                  | Define supported currencies, exact scaling, rates, source/effective date, snapshots and accounting. No floating-point money arithmetic.                                         |
-| [ ]  | FISCAL-05 | new_calculation_used, invoice_level_discount_applied                                                                                | Establish reference calculation/version/discount behavior and its relationship to existing POS domain functions. Do not silently replace current tax or discount semantics.     |
+| [ ]  | FISCAL-05 | new_calculation_used, invoice_level_discount_applied                                                                                | Invoice-level discounts/charges now use versioned POS pricing snapshots (see 2026-11-26 notes below). Captured legacy flag semantics and wider reference rounding/version parity remain unverified.     |
 
 ## Reference verification still outstanding
 
@@ -1383,11 +1383,12 @@ with ES2023 library definitions. The temporary smoke fixture was deleted.
 | Inventory and reversals            | Earlier saved fixtures verified batch depletion, split godown depletion and restoration on linked sales returns. Verify serial selection and movement, alternate units, insufficient stock rules, linked return caps, and cancellation with and without dependencies.                                                                                 |
 | Issued invoice and fiscal features | Inspect details and action menus for edit, duplicate, print, PDF, sharing, payment collection and cancellation. Verify quote/challan conversion, e-invoice/e-way workflows, and other conditional tax fields separately. Confirm permissions and desktop/mobile differences.                                                                          |
 
-The latest Chrome pass changed only a draft and discarded it. It did not
-record new request/response payloads or submit an invoice. POS already covers
-TXN-01 through TXN-05; batch/godown allocation, voucher-level discount and
-charges, recurrence, OCR, document output and fiscal integrations need
-separate verification and implementation.
+The initial draft-only pass did not submit an invoice or capture new network
+payloads. Subsequent posted fixtures and POS inventory/pricing implementation
+are recorded below. POS covers TXN-01 through TXN-05, godown/batch/serial
+allocations, alternate units, purchase receipts and invoice discounts/charges.
+Reference parity gaps remain separate from this implemented scope. Recurrence,
+OCR, document output, fiscal integrations and client adapters remain unfinished.
 
 - Issued invoice #25 showed Partially Paid, total ₹20, Paid Amount ₹5 and
   Balance Amount ₹15. Payment History identified the ₹5 as Sales Return #1
@@ -1562,3 +1563,51 @@ separate verification and implementation.
   receipts, unavailable serial returns, and cancellation stock restoration.
   Swagger exposes purchase allocations and batch snapshots. No database
   migration is required; frontend wiring remains pending.
+
+#### Invoice pricing integration — 2026-11-26
+
+- Implemented invoice-level percentage/fixed discounts before or after tax,
+  named additional charges with GST/cess, and mutually exclusive automatic or
+  signed manual rounding. Portable calculations live in `@pos/domain`; strict
+  contracts, typed existing client methods, Swagger and `docs/transactions.md`
+  expose the inputs and immutable pricing snapshots. Sales/purchases, payments,
+  credit limits, balances and financial reports use the resulting total.
+- Linked returns refund saved charge/tax/discount/rounding allocations rather
+  than current catalogue amounts. Partial returns conserve original paise and
+  cancellation retains the append-only dependency checks. POS decisions:
+  before-tax invoice discounts require zero explicit item discounts, manual
+  rounding is limited to ±99 paise, charge shares use item amounts (quantity
+  fallback for free items), and charges are proportionally refunded automatically.
+  Exact reference behavior for these boundaries and linked refunds remains open.
+- Fresh Chrome UI research: two ₹100 taxable lines at 5% and 18% showed ₹223.
+  A 10% after-tax discount showed ₹22.30, unchanged ₹200 taxable/₹23 GST and
+  ₹200.70 due. Before-tax mode disabled item discounts, set ₹10 on each line
+  and produced ₹180 taxable/₹20.70 GST and ₹200.70. Changing the before-tax
+  discount to ₹30 distributed ₹15 per line and produced ₹189.55.
+- A named ₹20 charge exposed No Tax Applicable and GST @18% in this business.
+  Selecting 18% added ₹20 taxable and ₹3.60 GST without reducing the charge by
+  the before-tax item discount. After-tax 10% included charges and their tax in
+  its base: ₹246.60 less ₹24.66 = ₹221.94; automatic rounding added ₹0.06.
+- Saved and reread synthetic Sales Invoice #31, UUID
+  `bc70335c-a40e-4484-b497-4be23148c2a7`, for REA Inventory QA Party.
+  Its issued invoice shows Delivery ₹20 excl 18%, taxable ₹220, GST ₹26.60,
+  discount ₹24.66, rounding ₹0.06 and unpaid ₹222. No payment or reminder was
+  sent. It remains posted for later cleanup; its two synthetic products each
+  have a 1 PCS sale. The separate pre-existing unsaved user draft was preserved.
+  This is UI/save evidence, not a captured request/response contract. Saving the
+  screenshot directly was blocked by filesystem access; no retained image or
+  fresh network recording is claimed.
+- Pending: frontend/mobile draft adapters and offline persistence; exact
+  reference rounding across unequal mixed-rate bases and tiny values; charge
+  editing/limits, purchase UI pricing parity, profit/cost treatment, optional
+  retention of delivery charges on returns, cancellation and wire verification.
+  No claim of complete myBillBook pricing parity or fiscal-provider compliance.
+- Verification: all 128 API integration tests passed with zero skips against
+  disposable PostgreSQL, including the ₹222 reference calculation, split
+  payments, charge-aware credit limits, original-value partial returns,
+  cancelled-return replacement, supplier returns, outstanding and ledger reads,
+  atomic input rejection and generated Swagger fields. All 34 domain tests,
+  43 contract tests, shared-code checks and 22 workspace typecheck/test/build
+  tasks passed. Existing desktop test script still reports no tests. No migration
+  is needed for these optional JSON snapshots. Temporary working logs were
+  removed after recording these results; original user-supplied captures remain.

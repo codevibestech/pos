@@ -27,13 +27,14 @@ import {
 } from "@pos/contracts";
 import {
   exceedsCreditLimit,
-  calcInvoice,
+  calcInvoiceWithPricing,
+  prorateInvoiceLine,
+  summarizeInvoicePricing,
   primaryStockQuantity,
   QTY_SCALE,
   financialYearTag,
   formatInvoiceNumber,
   mulDiv,
-  returnedAmount,
   sumPaise,
   transactionBalanceEffect,
   transactionDirections,
@@ -496,8 +497,16 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
             isNull(items.deletedAt),
           ),
         );
-      const totals = calcInvoice(request.lines, request.supplyType, { roundOff: request.roundOff });
-      const { lines: calculated, ...amounts } = totals;
+      const totals = (() => {
+        try {
+          return calcInvoiceWithPricing(request.lines, request.supplyType, request);
+        } catch (error) {
+          if (error instanceof RangeError || error instanceof TypeError)
+            throw badRequest(error.message);
+          throw error;
+        }
+      })();
+      const { lines: calculated, pricing, ...amounts } = totals;
       const paid = sumPaise(request.payments.map((row) => row.amountPaise));
       if (paid > amounts.totalPaise)
         throw badRequest(
@@ -609,7 +618,14 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
           sourceLineId: null,
         };
       });
-      const { mutationId: _mutationId, roundOff: _roundOff, ...documentInput } = request;
+      const {
+        mutationId: _mutationId,
+        roundOff: _roundOff,
+        invoiceDiscount: _invoiceDiscount,
+        additionalCharges: _additionalCharges,
+        manualRoundOffPaise: _manualRoundOffPaise,
+        ...documentInput
+      } = request;
       const value = postedTransactionSchema.parse({
         ...documentInput,
         businessId: ctx.businessId,
@@ -621,6 +637,7 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
         sourceId: null,
         lines,
         totals: amounts,
+        ...(pricing ? { pricing } : {}),
         balanceEffectPaise: transactionBalanceEffect(
           request.kind,
           sumPaise([amounts.totalPaise, -paid]),
@@ -774,28 +791,18 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
       const lines: PostedTransactionLine[] = request.lines.map((line) => {
         const original = source.lines.find((row) => row.id === line.sourceLineId);
         if (!original) throw badRequest("Return line does not belong to the original invoice");
-        const priorQty = sumPaise(
-          prior
-            .flatMap((row) => row.lines)
-            .filter((row) => row.sourceLineId === original.id)
-            .map((row) => row.qtyMilli),
-        );
         const previousLines = prior
           .flatMap((row) => row.lines)
           .filter((row) => row.sourceLineId === original.id);
-        const amount = (
-          key:
-            | "grossPaise"
-            | "discountPaise"
-            | "taxablePaise"
-            | "cgstPaise"
-            | "sgstPaise"
-            | "igstPaise"
-            | "cessPaise",
-        ) => {
-          const available = sumPaise([original[key], ...previousLines.map((row) => -row[key])]);
-          return returnedAmount(available, original.qtyMilli - priorQty, 0, line.qtyMilli);
-        };
+        const calculated = (() => {
+          try {
+            return prorateInvoiceLine(original, previousLines, line.qtyMilli);
+          } catch (error) {
+            if (error instanceof RangeError || error instanceof TypeError)
+              throw badRequest(error.message);
+            throw error;
+          }
+        })();
         let serialSelections: PostedTransactionLine["serialSelections"];
         if (original.serialSelections) {
           if (line.stockAllocations)
@@ -845,44 +852,41 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
                   original.primaryQtyPerUnitMilli ?? QTY_SCALE,
                 ),
               }),
-          grossPaise: amount("grossPaise"),
-          discountPaise: amount("discountPaise"),
-          taxablePaise: amount("taxablePaise"),
-          cgstPaise: amount("cgstPaise"),
-          sgstPaise: amount("sgstPaise"),
-          igstPaise: amount("igstPaise"),
-          cessPaise: amount("cessPaise"),
-          totalPaise: sumPaise([
-            amount("taxablePaise"),
-            amount("cgstPaise"),
-            amount("sgstPaise"),
-            amount("igstPaise"),
-            amount("cessPaise"),
-          ]),
+          ...calculated,
         };
       });
-      const sum = (
-        key: "taxablePaise" | "cgstPaise" | "sgstPaise" | "igstPaise" | "cessPaise" | "totalPaise",
-      ) => sumPaise(lines.map((row) => row[key]));
-      const subTotalPaise = sum("totalPaise");
-      const priorSubtotal = sumPaise(prior.map((row) => row.totals.subTotalPaise));
-      const availableSubtotal = sumPaise([source.totals.subTotalPaise, -priorSubtotal]);
-      const availableRoundOff = sumPaise([
-        source.totals.roundOffPaise,
-        ...prior.map((row) => -row.totals.roundOffPaise),
-      ]);
-      const roundOffPaise =
-        availableSubtotal === 0 ? 0 : mulDiv(availableRoundOff, subTotalPaise, availableSubtotal);
-      const totals = {
-        taxablePaise: sum("taxablePaise"),
-        cgstPaise: sum("cgstPaise"),
-        sgstPaise: sum("sgstPaise"),
-        igstPaise: sum("igstPaise"),
-        cessPaise: sum("cessPaise"),
-        subTotalPaise,
-        roundOffPaise,
-        totalPaise: sumPaise([subTotalPaise, roundOffPaise]),
-      };
+      const pricedReturn = source.pricing
+        ? summarizeInvoicePricing(lines, source.pricing)
+        : undefined;
+      const totals =
+        pricedReturn?.totals ??
+        (() => {
+          const sum = (
+            key:
+              "taxablePaise" | "cgstPaise" | "sgstPaise" | "igstPaise" | "cessPaise" | "totalPaise",
+          ) => sumPaise(lines.map((row) => row[key]));
+          const subTotalPaise = sum("totalPaise");
+          const priorSubtotal = sumPaise(prior.map((row) => row.totals.subTotalPaise));
+          const availableSubtotal = sumPaise([source.totals.subTotalPaise, -priorSubtotal]);
+          const availableRoundOff = sumPaise([
+            source.totals.roundOffPaise,
+            ...prior.map((row) => -row.totals.roundOffPaise),
+          ]);
+          const roundOffPaise =
+            availableSubtotal === 0
+              ? 0
+              : mulDiv(availableRoundOff, subTotalPaise, availableSubtotal);
+          return {
+            taxablePaise: sum("taxablePaise"),
+            cgstPaise: sum("cgstPaise"),
+            sgstPaise: sum("sgstPaise"),
+            igstPaise: sum("igstPaise"),
+            cessPaise: sum("cessPaise"),
+            subTotalPaise,
+            roundOffPaise,
+            totalPaise: sumPaise([subTotalPaise, roundOffPaise]),
+          };
+        })();
       const kind = source.kind === "sale" ? "sales-return" : "purchase-return";
       const value = postedTransactionSchema.parse({
         ...source,
@@ -898,6 +902,7 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
         lines,
         payments: [],
         totals,
+        ...(pricedReturn ? { pricing: pricedReturn.pricing } : {}),
         balanceEffectPaise: transactionBalanceEffect(kind, totals.totalPaise),
         createdAt: new Date().toISOString(),
       });

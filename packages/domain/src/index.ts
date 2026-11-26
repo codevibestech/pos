@@ -18,3 +18,18 @@ export { parseScaledDecimal, formatScaledInteger } from "./input.ts";
 export { financialYearTag, formatInvoiceNumber } from "./series.ts";
 export { transactionDirections, transactionBalanceEffect, returnedAmount } from "./transactions.ts";
 export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from "./credit.ts";
+export {
+  allocateInvoicePaise,
+  calcInvoiceWithPricing,
+  prorateInvoiceLine,
+  summarizeInvoicePricing,
+  type InvoiceDiscount,
+  type InvoiceCharge,
+  type InvoiceChargeAmounts,
+  type InvoiceChargeShare,
+  type InvoiceLinePricing,
+  type InvoicePricing,
+  type InvoicePricingOptions,
+  type PricedLineTax,
+  type PricedInvoiceTotals,
+} from "./invoice-pricing.ts";

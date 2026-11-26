@@ -67,6 +67,94 @@ Later allocations can consume advances. Allocating changes settlement but does
 not post the money to the party ledger a second time. Cancelling the payment
 makes its allocations inactive and reopens the affected invoices.
 
+## Invoice discounts, charges and rounding
+
+Sales and purchases accept optional `invoiceDiscount`, `additionalCharges` and
+`manualRoundOffPaise` on the existing POST `/transactions`. The typed client
+`transactions.create` uses the same shared validation as Swagger and the API.
+Clients can preview using `calcInvoiceWithPricing` from `@pos/domain`; supply the
+same integer values sent to the server. Existing `calcInvoice` behavior and
+historical documents without pricing metadata remain supported.
+
+```ts
+await client.transactions.create({
+  ...invoiceInput,
+  invoiceDiscount: {
+    timing: "after-tax", // or "before-tax"
+    type: "percentage",
+    rateBp: 1000, // 10%; alternatively type: "amount", amountPaise: 2466
+  },
+  additionalCharges: [{
+    id: chargeId, // client-generated UUID, unique within this invoice
+    name: "Delivery",
+    amountPaise: 2000,
+    gstRateBp: 1800,
+    cessRateBp: 0,
+  }],
+  roundOff: true,
+});
+```
+
+- Before-tax discounts use the sum of item taxable values, excluding charges.
+  They reduce each line's taxable value and recalculate GST/cess at its saved
+  rates. Send zero item `discountPaise` with this mode. myBillBook disables item
+  discounts in this mode; POS rejects overlapping explicit discounts rather than
+  silently replacing them. Tax-inclusive item rates are backed out before applying
+  this invoice discount.
+- After-tax discounts use item totals plus charges and their taxes, after item
+  discounts. They leave taxable amounts and GST/cess unchanged. Fixed discounts
+  cannot exceed their applicable base; percentages range from 0 to 10000 bp.
+- Up to 20 named, tax-exclusive charges carry independent GST/cess rates. Omitted
+  charge tax rates mean zero. These are bookkeeping charges, not payment execution.
+  Largest remainder allocation distributes discounts and charge tax components
+  deterministically, retaining every paise. Charge return shares use item amounts
+  after any before-tax discount; all-zero item amounts use quantities instead.
+- `roundOff: true` rounds the final net amount to the nearest rupee. Alternatively,
+  send signed `manualRoundOffPaise` between -99 and 99, with automatic rounding
+  off. These modes cannot be combined. Rounding cannot make the payable negative.
+  The manual bound is an explicit POS rule; wider reference limits are unverified.
+
+For two ₹100 taxable items at 5% and 18%, a ₹20 charge at 18% and a 10%
+after-tax discount, the response includes:
+
+```json
+{
+  "totals": {
+    "taxablePaise": 22000,
+    "cgstPaise": 1330,
+    "sgstPaise": 1330,
+    "igstPaise": 0,
+    "cessPaise": 0,
+    "subTotalPaise": 22194,
+    "roundOffPaise": 6,
+    "totalPaise": 22200
+  }
+}
+```
+
+The posted document also has `pricing.version: 1`, the original discount
+configuration, applied `invoiceDiscountPaise`, calculated `additionalCharges`
+and `roundOffMode`. Each line's optional `pricing` stores its before/after-tax
+discount, charge component shares and signed rounding share. Item `totalPaise`
+remains that item's taxable value plus tax; invoice `subTotalPaise` includes
+charges and deducts the after-tax discount. Document tax totals include charges.
+Use the posted document for the complete financial snapshot; summing just the
+item rows in `invoice_lines` omits invoice adjustments.
+
+Linked returns proportionally refund original charge/tax/discount shares along
+with the selected quantities. They do not use current item prices or recalculate
+current taxes. Returned `pricing.invoiceDiscount` retains the source configuration;
+`invoiceDiscountPaise` and charge amounts describe the returned portion. Rounding
+is returned from saved allocations, not applied afresh on each credit/debit note.
+Repeated partial returns, including cancelled-return replacement, conserve the
+original total. This automatic charge refund policy is a POS design decision;
+reference return-charge choices remain unverified.
+
+Payments, party balances, credit limits and outstanding/ageing use the final
+invoice total. All writes still commit with stock movements, ledger, replay and
+sync as one transaction. This adds JSON snapshot fields to existing immutable
+records and requires no database migration. Frontend/mobile wiring is separate.
+
 ## Returns and cancellations
 
 A return supplies `sourceId`, a new `id`, `mutationId`, `number`, `date`, and
