@@ -447,14 +447,15 @@ for (const route of [
   {
     key: "collection",
     method: "post",
-    summary: "Post a sales or purchase invoice with optional split initial payments",
+    summary: "Post an invoice with optional split payments and sales stock allocations",
     request: { body: body(createTransactionSchema) },
     response: transactionResponseSchema,
   },
   {
     key: "returns",
     method: "post",
-    summary: "Return original invoice quantities with historical tax snapshots",
+    summary:
+      "Return original invoice quantities and stock allocations with historical tax snapshots",
     request: { body: body(createTransactionReturnSchema) },
     response: transactionResponseSchema,
   },
@@ -491,7 +492,13 @@ for (const route of [
       route.method === "get"
         ? "Active business members only. Settlement is derived from immutable payments, returns and cancellations."
         : partyWriteDescription +
-          " Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.",
+          " Financial documents require a registered device and its client-assigned series number. " +
+          "Product sales support stockAllocations with primary-unit qtyMilli, godownId and optional batchId. " +
+          "Allocations must sum to the converted line stock quantity and explicit allocations require sufficient stock. " +
+          "sellingUnit may select the configured alternative unit; quantity and rate use that selling unit. " +
+          "Posted lines retain primaryUnitSnapshot, primaryQtyPerUnitMilli and stockQtyMilli. " +
+          "Linked returns use original selling-unit quantities and original stock allocations. " +
+          "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations.",
     responses: {
       ...partyFailures,
       [route.method === "post" && ["collection", "returns", "payments"].includes(route.key)

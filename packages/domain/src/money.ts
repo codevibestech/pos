@@ -25,10 +25,11 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 export function sumPaise(values: Iterable<number>): number {
   let total = 0n;
   for (const value of values) {
-    if (!Number.isSafeInteger(value)) throw new TypeError('sumPaise: expected safe integer paise');
+    if (!Number.isSafeInteger(value)) throw new TypeError("sumPaise: expected safe integer paise");
     total += BigInt(value);
   }
-  if (total > MAX_SAFE || total < -MAX_SAFE) throw new RangeError('sumPaise: result exceeds safe integer range');
+  if (total > MAX_SAFE || total < -MAX_SAFE)
+    throw new RangeError("sumPaise: result exceeds safe integer range");
   return Number(total);
 }
 
@@ -105,4 +106,21 @@ export function formatINR(paise: number): string {
 /** Display only. 1500 renders as "1.5". */
 export function formatQty(qtyMilli: number): string {
   return (qtyMilli / QTY_SCALE).toString();
+}
+
+/** Convert selling quantity to primary-unit thousandths without losing stock. */
+export function primaryStockQuantity(qtyMilli: number, primaryQtyPerUnitMilli: number): number {
+  if (
+    !Number.isSafeInteger(qtyMilli) ||
+    qtyMilli <= 0 ||
+    !Number.isSafeInteger(primaryQtyPerUnitMilli) ||
+    primaryQtyPerUnitMilli <= 0
+  )
+    throw new RangeError("Quantity and conversion must be positive safe integers");
+  const product = BigInt(qtyMilli) * BigInt(primaryQtyPerUnitMilli);
+  if (product % BigInt(QTY_SCALE) !== 0n)
+    throw new RangeError("Conversion requires more than three primary-unit decimal places");
+  const result = product / BigInt(QTY_SCALE);
+  if (result > MAX_SAFE) throw new RangeError("Converted stock exceeds the supported quantity");
+  return Number(result);
 }

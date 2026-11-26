@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { godownIdSchema } from "./inventory.ts";
 import { itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
 import { uuidSchema } from "./primitives.ts";
@@ -40,11 +41,30 @@ export const transactionPaymentSchema = z
         message: "Cash has no bank account; other modes require an active business bank account",
       });
   });
+export const transactionStockAllocationSchema = z
+  .object({
+    godownId: godownIdSchema,
+    batchId: id.nullable().default(null),
+    qtyMilli: qty,
+  })
+  .strict();
+const stockAllocations = z.array(transactionStockAllocationSchema).min(1).max(50).optional();
+
 export const transactionLineInputSchema = z
   .object({
     id,
     itemId: id,
     qtyMilli: qty,
+    stockAllocations,
+    sellingUnit: z
+      .string()
+      .trim()
+      .min(1)
+      .max(16)
+      .optional()
+      .describe(
+        "Unit for quantity and rate. Omit for the primary unit. Stock allocations always use primary-unit thousandths.",
+      ),
     ratePaise: paise,
     gstRateBp: z.number().int().min(0).max(10000),
     cessRateBp: z.number().int().min(0).max(10000).default(0),
@@ -77,7 +97,7 @@ export const createTransactionReturnSchema = base
   .extend({
     sourceId: id,
     lines: z
-      .array(z.object({ id, sourceLineId: id, qtyMilli: qty }).strict())
+      .array(z.object({ id, sourceLineId: id, qtyMilli: qty, stockAllocations }).strict())
       .min(1)
       .max(500),
   })
@@ -142,6 +162,9 @@ export const postedTransactionLineSchema = transactionLineInputSchema
     nameSnapshot: z.string(),
     hsnSnapshot: z.string().nullable(),
     unitSnapshot: z.string(),
+    primaryUnitSnapshot: z.string().optional(),
+    primaryQtyPerUnitMilli: qty.optional(),
+    stockQtyMilli: qty.optional(),
     sourceLineId: id.nullable(),
     ...taxFields,
   })

@@ -1,4 +1,5 @@
 import {
+  MAIN_GODOWN,
   allocatePaymentSchema,
   cancelTransactionSchema,
   createTransactionPaymentSchema,
@@ -27,6 +28,8 @@ import {
 import {
   exceedsCreditLimit,
   calcInvoice,
+  primaryStockQuantity,
+  QTY_SCALE,
   financialYearTag,
   formatInvoiceNumber,
   mulDiv,
@@ -35,7 +38,7 @@ import {
   transactionBalanceEffect,
   transactionDirections,
 } from "@pos/domain";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import type { Tx } from "../../db/client.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
@@ -44,6 +47,7 @@ import { readPartyBalance, readPartyLedger } from "../../db/queries/party-balanc
 import { bankAccounts } from "../../db/schema/bank-accounts.ts";
 import { businesses, devices } from "../../db/schema/businesses.ts";
 import { invoices, invoiceLines } from "../../db/schema/invoices.ts";
+import { godowns } from "../../db/schema/godowns.ts";
 import { items } from "../../db/schema/items.ts";
 import { ledgerEntries, stockMovements } from "../../db/schema/ledger.ts";
 import { parties } from "../../db/schema/parties.ts";
@@ -290,16 +294,15 @@ async function persist(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
         .onConflictDoNothing({ target: invoiceLines.id })
         .returning({ id: invoiceLines.id });
       if (!saved) throw conflict("Invoice line ID is unavailable");
-      if (line.itemTypeSnapshot !== "service")
-        await tx.insert(stockMovements).values({
-          id: uuidv7(),
-          businessId: ctx.businessId,
-          itemId: line.itemId,
-          qtyMilli: transactionDirections[value.kind].stock * line.qtyMilli,
-          reason: value.kind,
-          refId: value.id,
-          effectiveDate: value.date,
-        });
+      await postLineStock(
+        tx,
+        ctx,
+        line,
+        value.id,
+        value.date,
+        value.kind,
+        transactionDirections[value.kind].stock,
+      );
     }
   }
   await tx.insert(ledgerEntries).values({
@@ -313,6 +316,135 @@ async function persist(tx: Tx, ctx: RequestContext, value: PostedTransaction) {
   });
   // Reject aggregate overflow before committing even when each source fact is safe.
   await readPartyBalance(tx, ctx.businessId, value.partyId, "9999-12-31");
+}
+
+function convertedStockQuantity(qtyMilli: number, primaryQtyPerUnitMilli: number) {
+  try {
+    return primaryStockQuantity(qtyMilli, primaryQtyPerUnitMilli);
+  } catch (error) {
+    if (error instanceof RangeError) throw badRequest(error.message);
+    throw error;
+  }
+}
+
+type StockAllocations = NonNullable<PostedTransactionLine["stockAllocations"]>;
+const stockKey = (row: StockAllocations[number]) => `${row.godownId}:${row.batchId ?? ""}`;
+
+function validateStockAllocations(rows: StockAllocations, qtyMilli: number) {
+  if (
+    new Set(rows.map(stockKey)).size !== rows.length ||
+    rows.reduce((total, row) => total + BigInt(row.qtyMilli), 0n) !== BigInt(qtyMilli)
+  )
+    throw badRequest(
+      "Use unique batch and godown pairs whose quantities add up to the line quantity",
+    );
+}
+
+function returnStockAllocations(
+  original: PostedTransactionLine,
+  prior: PostedTransactionLine[],
+  line: { qtyMilli: number; stockAllocations?: StockAllocations | undefined },
+): StockAllocations | undefined {
+  if (!original.stockAllocations) {
+    if (line.stockAllocations)
+      throw badRequest("Original invoice has no explicit stock allocations");
+    return undefined;
+  }
+  const remaining = original.stockAllocations
+    .map((row) => ({
+      ...row,
+      qtyMilli:
+        row.qtyMilli -
+        sumPaise(
+          prior.flatMap((previous) =>
+            (previous.stockAllocations ?? [])
+              .filter((allocation) => stockKey(allocation) === stockKey(row))
+              .map((allocation) => allocation.qtyMilli),
+          ),
+        ),
+    }))
+    .filter((row) => row.qtyMilli > 0);
+  const rows =
+    line.stockAllocations ??
+    (remaining.length === 1
+      ? [
+          {
+            ...remaining[0]!,
+            qtyMilli: convertedStockQuantity(
+              line.qtyMilli,
+              original.primaryQtyPerUnitMilli ?? QTY_SCALE,
+            ),
+          },
+        ]
+      : remaining);
+  validateStockAllocations(
+    rows,
+    convertedStockQuantity(line.qtyMilli, original.primaryQtyPerUnitMilli ?? QTY_SCALE),
+  );
+  if (
+    rows.some(
+      (row) =>
+        row.qtyMilli >
+        (remaining.find((available) => stockKey(row) === stockKey(available))?.qtyMilli ?? 0),
+    )
+  )
+    throw conflict("Return quantity exceeds the remaining original allocation");
+  return rows;
+}
+
+async function postLineStock(
+  tx: Tx,
+  ctx: RequestContext,
+  line: PostedTransactionLine,
+  refId: string,
+  date: string,
+  reason: string,
+  direction: number,
+) {
+  if (line.itemTypeSnapshot === "service" || !direction) return;
+  for (const row of line.stockAllocations ?? [
+    { godownId: MAIN_GODOWN, batchId: null, qtyMilli: line.stockQtyMilli ?? line.qtyMilli },
+  ]) {
+    const godownId = row.godownId === MAIN_GODOWN ? null : row.godownId;
+    if (reason === "sale" && line.stockAllocations) {
+      if (godownId) {
+        const [active] = await tx
+          .select({ id: godowns.id })
+          .from(godowns)
+          .where(and(eq(godowns.id, godownId), isNull(godowns.archivedAt)));
+        if (!active) throw badRequest("Choose an active godown in this business");
+      }
+      const movementDay = sql`coalesce(${stockMovements.effectiveDate}, (${stockMovements.createdAt} at time zone 'Asia/Kolkata')::date)`;
+      const [stock] = await tx
+        .select({
+          qty: sql<string>`coalesce(sum(${stockMovements.qtyMilli}), 0)::text`,
+          latest: sql<string | null>`max(${movementDay})::text`,
+        })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.itemId, line.itemId),
+            godownId ? eq(stockMovements.godownId, godownId) : isNull(stockMovements.godownId),
+            row.batchId ? eq(stockMovements.batchId, row.batchId) : isNull(stockMovements.batchId),
+          ),
+        );
+      if (stock?.latest && stock.latest > date)
+        throw conflict("Sale date precedes the latest stock movement for this allocation");
+      if (BigInt(stock?.qty ?? 0) < BigInt(row.qtyMilli))
+        throw conflict("Insufficient stock at the selected godown and batch");
+    }
+    await tx.insert(stockMovements).values({
+      id: uuidv7(),
+      businessId: ctx.businessId,
+      itemId: line.itemId,
+      godownId,
+      batchId: row.batchId,
+      qtyMilli: direction * row.qtyMilli,
+      reason,
+      refId,
+      effectiveDate: date,
+    });
+  }
 }
 
 export function createTransaction(ctx: RequestContext, input: CreateTransactionInput) {
@@ -375,8 +507,48 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
       const lines = request.lines.map((line, index) => {
         const item = catalogue.find((row) => row.id === line.itemId);
         if (!item) throw badRequest("Choose active items from this business");
-        if (item.tracking.mode !== "none")
-          throw conflict("Voucher posting for batch or serial items is not available yet");
+        if (
+          item.tracking.mode === "serial" ||
+          (item.tracking.mode === "batch" && !line.stockAllocations)
+        )
+          throw conflict(
+            "Batch allocations are required for batched sales; serial posting is pending",
+          );
+        const sellingUnit = line.sellingUnit ?? item.unit;
+        let primaryQtyPerUnitMilli = QTY_SCALE;
+        if (sellingUnit !== item.unit) {
+          if (
+            request.kind !== "sale" ||
+            item.type === "service" ||
+            sellingUnit !== item.alternativeUnit?.unit
+          )
+            throw badRequest(
+              "Choose the item's primary unit or configured alternative unit for a product sale",
+            );
+          primaryQtyPerUnitMilli = item.alternativeUnit.primaryQtyMilli;
+          if (!line.stockAllocations)
+            throw badRequest(
+              "Alternative-unit sales require explicit primary-unit stock allocations",
+            );
+        }
+        const stockQtyMilli = convertedStockQuantity(line.qtyMilli, primaryQtyPerUnitMilli);
+        if (line.stockAllocations) {
+          if (request.kind !== "sale" || item.type === "service")
+            throw badRequest("Stock allocations are supported only on product sales");
+          validateStockAllocations(line.stockAllocations, stockQtyMilli);
+          for (const allocation of line.stockAllocations) {
+            if (item.tracking.mode === "batch") {
+              if (
+                !item.tracking.batches.some(
+                  (batch) => batch.id === allocation.batchId && !batch.archivedAt,
+                )
+              )
+                throw badRequest("Choose an active batch for this item");
+            } else if (allocation.batchId) {
+              throw badRequest("Unbatched items cannot specify a batch");
+            }
+          }
+        }
         if (calculated[index]!.taxablePaise < 0)
           throw badRequest("Line discount exceeds line amount");
         return {
@@ -384,7 +556,10 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
           ...calculated[index]!,
           nameSnapshot: item.name,
           hsnSnapshot: item.hsn,
-          unitSnapshot: item.unit,
+          unitSnapshot: sellingUnit,
+          primaryUnitSnapshot: item.unit,
+          primaryQtyPerUnitMilli,
+          stockQtyMilli,
           itemTypeSnapshot: item.type,
           sourceLineId: null,
         };
@@ -576,11 +751,21 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
           const available = sumPaise([original[key], ...previousLines.map((row) => -row[key])]);
           return returnedAmount(available, original.qtyMilli - priorQty, 0, line.qtyMilli);
         };
+        const stockAllocations = returnStockAllocations(original, previousLines, line);
         return {
           ...original,
+          stockAllocations,
           id: line.id,
           sourceLineId: original.id,
           qtyMilli: line.qtyMilli,
+          ...(original.stockQtyMilli === undefined
+            ? {}
+            : {
+                stockQtyMilli: convertedStockQuantity(
+                  line.qtyMilli,
+                  original.primaryQtyPerUnitMilli ?? QTY_SCALE,
+                ),
+              }),
           grossPaise: amount("grossPaise"),
           discountPaise: amount("discountPaise"),
           taxablePaise: amount("taxablePaise"),
@@ -688,16 +873,15 @@ export function cancelTransaction(ctx: RequestContext, id: string, input: Cancel
         note: request.reason,
       });
       for (const line of source.lines)
-        if (line.itemTypeSnapshot !== "service")
-          await tx.insert(stockMovements).values({
-            id: uuidv7(),
-            businessId: ctx.businessId,
-            itemId: line.itemId,
-            qtyMilli: -transactionDirections[source.kind].stock * line.qtyMilli,
-            reason: "reversal",
-            refId: request.id,
-            effectiveDate: request.date,
-          });
+        await postLineStock(
+          tx,
+          ctx,
+          line,
+          request.id,
+          request.date,
+          "reversal",
+          -transactionDirections[source.kind].stock,
+        );
       await readPartyBalance(tx, ctx.businessId, source.partyId, "9999-12-31");
       return {
         response: await response(tx, ctx, source),

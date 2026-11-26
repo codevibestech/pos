@@ -105,7 +105,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
   const matching = invoices.filter(({ transaction, status }) =>
     (filter === 'all' || filter === status || (filter === 'unpaid' && status === 'partial')) &&
     [transaction.number, transaction.partyNameSnapshot].some(value => value.toLowerCase().includes(search.trim().toLowerCase())))
-  const rows = matching.toSorted((left, right) => (descending ? -1 : 1) * (sort === 'date'
+  const rows = [...matching].sort((left, right) => (descending ? -1 : 1) * (sort === 'date'
     ? left.transaction.date.localeCompare(right.transaction.date)
     : left.transaction.totals.totalPaise - right.transaction.totals.totalPaise))
   const cards = [

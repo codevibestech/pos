@@ -619,6 +619,177 @@ test(
       assert.deepEqual(await owner.itemSettings.current(), next);
     });
 
+    await t.test("split batch sales, returns and cancellation preserve each location", async () => {
+      const { item } = await owner.items.create({
+        id: uuidv7(),
+        name: "Split voucher item",
+        tracking: { mode: "batch", batches: [] },
+      });
+      const { godown } = await owner.inventory.createGodown({
+        mutationId: uuidv7(),
+        name: "Split voucher godown",
+      });
+      const batchId = uuidv7();
+      await owner.inventory.mutateBatch({
+        action: "save",
+        mutationId: uuidv7(),
+        itemId: item.id,
+        baseVersion: item.version,
+        batch: {
+          id: batchId,
+          number: "SPLIT",
+          openingDate: "2026-05-01",
+          openingAllocations: [
+            { godownId: "main", qtyMilli: 1000 },
+            { godownId: godown.id, qtyMilli: 3000 },
+          ],
+        },
+      });
+      const party = await contact();
+      const allocations = [
+        { godownId: "main", batchId, qtyMilli: 1000 },
+        { godownId: godown.id, batchId, qtyMilli: 1000 },
+      ];
+      const line = { id: uuidv7(), itemId: item.id, qtyMilli: 2000, ratePaise: 1000, gstRateBp: 0 };
+      const balance = async () =>
+        (await owner.inventory.listBatches({ itemId: item.id })).batches[0]?.balances.map(
+          (row) => row.qtyMilli,
+        );
+      await assert.rejects(
+        owner.transactions.create(
+          invoiceInput(party.id, {
+            lines: [{ ...line, stockAllocations: [{ ...allocations[0]!, qtyMilli: 2000 }] }],
+          }),
+        ),
+        status(409),
+      );
+      assert.deepEqual(await balance(), [1000, 3000]);
+      const sale = await owner.transactions.create(
+        invoiceInput(party.id, { lines: [{ ...line, stockAllocations: allocations }] }),
+      );
+      assert.deepEqual(await balance(), [0, 2000]);
+      assert.equal((await owner.parties.balance(party.id)).balancePaise, 2000);
+      const request = {
+        id: uuidv7(),
+        mutationId: uuidv7(),
+        sourceId: sale.transaction.id,
+        number: number(),
+        date: "2026-05-02",
+        lines: [
+          {
+            id: uuidv7(),
+            sourceLineId: line.id,
+            qtyMilli: 500,
+            stockAllocations: [{ ...allocations[1]!, qtyMilli: 500 }],
+          },
+        ],
+      };
+      const returned = await owner.transactions.createReturn(request);
+      assert.deepEqual(await balance(), [0, 2500]);
+      assert.equal((await owner.parties.balance(party.id)).balancePaise, 1500);
+      await cancel(returned.transaction.id);
+      await cancel(sale.transaction.id);
+      assert.deepEqual(await balance(), [1000, 3000]);
+      assert.equal((await owner.parties.balance(party.id)).balancePaise, 0);
+    });
+
+    await t.test(
+      "alternate-unit sale snapshots conversion through returns and cancellation",
+      async () => {
+        const { item } = await owner.items.create({
+          id: uuidv7(),
+          name: "Converted stock",
+          unit: "PCS",
+          alternativeUnit: { unit: "UNT", primaryQtyMilli: 500 },
+        });
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          qtyMilli: 2000,
+          date: "2026-05-01",
+        });
+        const party = await contact();
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          sellingUnit: "UNT",
+          ratePaise: 1000,
+          gstRateBp: 0,
+          stockAllocations: [{ godownId: "main", batchId: null, qtyMilli: 500 }],
+        };
+        const request = invoiceInput(party.id, { lines: [line] });
+        const sale = await owner.transactions.create(request);
+        assert.deepEqual(await owner.transactions.create(request), sale);
+        assert.equal(sale.transaction.lines[0]?.unitSnapshot, "UNT");
+        assert.equal(sale.transaction.lines[0]?.primaryUnitSnapshot, "PCS");
+        assert.equal(sale.transaction.lines[0]?.primaryQtyPerUnitMilli, 500);
+        assert.equal(sale.transaction.lines[0]?.stockQtyMilli, 500);
+        assert.equal(sale.transaction.totals.totalPaise, 1000);
+        const stock = async () =>
+          (await owner.inventory.balances({ itemId: item.id })).totalQtyMilli;
+        assert.equal(await stock(), 1500);
+        await assert.rejects(
+          owner.transactions.create(
+            invoiceInput(party.id, {
+              lines: [
+                {
+                  ...line,
+                  id: uuidv7(),
+                  qtyMilli: 1,
+                  stockAllocations: [{ godownId: "main", batchId: null, qtyMilli: 1 }],
+                },
+              ],
+            }),
+          ),
+          status(400),
+        );
+        await owner.items.update(item.id, {
+          baseVersion: item.version,
+          alternativeUnit: { unit: "UNT", primaryQtyMilli: 2000 },
+        });
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: sale.transaction.id,
+          number: number(),
+          date: "2026-05-02",
+          lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 500 }],
+        });
+        assert.equal(returned.transaction.lines[0]?.stockQtyMilli, 250);
+        assert.equal(returned.transaction.totals.totalPaise, 500);
+        assert.equal(await stock(), 1750);
+        await cancel(returned.transaction.id);
+        assert.equal(await stock(), 1500);
+        await cancel(sale.transaction.id);
+        assert.equal(await stock(), 2000);
+        assert.equal((await owner.parties.balance(party.id)).balancePaise, 0);
+        await assert.rejects(
+          owner.transactions.create(
+            invoiceInput(party.id, {
+              lines: [{ ...line, id: uuidv7(), sellingUnit: "INVALID" }],
+            }),
+          ),
+          status(400),
+        );
+        await assert.rejects(
+          owner.transactions.create(
+            invoiceInput(party.id, {
+              lines: [
+                {
+                  ...line,
+                  id: uuidv7(),
+                  stockAllocations: [{ godownId: "main", batchId: null, qtyMilli: 1000 }],
+                },
+              ],
+            }),
+          ),
+          status(400),
+        );
+      },
+    );
+
     await t.test("catalogue metadata persists and service vouchers never move stock", async () => {
       const categoryInput = { name: "Services", mutationId: uuidv7() };
       const { category } = await owner.items.createCategory(categoryInput);
