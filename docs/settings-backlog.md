@@ -1536,7 +1536,7 @@ separate verification and implementation.
   reversal. Concurrent sales serialize under the existing business lock.
   Item edits retain existing serial identities after stock posting.
   Migration 0021 is applied on shared Neon. Pending: frontend wiring, serial
-  transfers and adjustments, purchase receipts, and reference verification
+  transfers and adjustments, and reference verification
   of linked serial returns and cancellation.
 - Serial sales verification passed with 123 API integration tests and 22
   workspace tasks. Tests cover opening replay, tenant isolation, simultaneous
@@ -1545,3 +1545,20 @@ separate verification and implementation.
   and stock reversal. Generated Swagger includes serial inventory endpoints
   and invoice selection and snapshot fields. Migration 0021 was applied
   and rerun on disposable PostgreSQL. Shared Neon rollout was verified on 2026-11-26.
+
+- Purchase stock integration implemented using existing transaction endpoints
+  and immutable allocations. Receipts support godowns, configured batches,
+  serial identities and alternate units. Batch metadata and default prices
+  are snapshotted. Linked supplier returns use original conversions and
+  locations, and stock deductions enforce available quantities. Cancellation
+  retains active dependency checks. POS rejects backdated allocations before
+  their latest movement; reference purchase validation and reversal parity
+  remain open. Frontend receipt integration remains pending.
+
+- Purchase integration verification passed with 125 API integration tests
+  and 22 workspace tasks. Tests cover receipt replay, the 10 received / 3
+  sold / 2 returned / 5 remaining cycle, conversion snapshots, supplier
+  balances, immutable batch snapshots after batch edits, duplicate serial
+  receipts, unavailable serial returns, and cancellation stock restoration.
+  Swagger exposes purchase allocations and batch snapshots. No database
+  migration is required; frontend wiring remains pending.

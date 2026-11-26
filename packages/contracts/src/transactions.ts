@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { serialSelectionsSchema } from "./item-serials.ts";
 import { godownIdSchema } from "./inventory.ts";
-import { itemTypeSchema } from "./items.ts";
+import { itemBatchSchema, itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
 import { uuidSchema } from "./primitives.ts";
 
@@ -172,6 +172,21 @@ export const postedTransactionLineSchema = transactionLineInputSchema
   .extend({
     serialNumbersSnapshot: z
       .array(z.object({ serialId: id, number: z.string() }).strict())
+      .optional(),
+    batchSnapshots: z
+      .array(
+        itemBatchSchema
+          .pick({
+            number: true,
+            manufacturedOn: true,
+            expiresOn: true,
+            salePricePaise: true,
+            purchasePricePaise: true,
+            salePriceIncludesTax: true,
+            purchasePriceIncludesTax: true,
+          })
+          .extend({ batchId: id }),
+      )
       .optional(),
     itemTypeSnapshot: itemTypeSchema.optional(),
     nameSnapshot: z.string(),

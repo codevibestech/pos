@@ -961,6 +961,213 @@ test(
       },
     );
 
+    await t.test(
+      "purchase unit conversion connects batches, supplier returns and sales",
+      async () => {
+        const { godown } = await owner.inventory.createGodown({
+          mutationId: uuidv7(),
+          name: "Purchase batch location",
+        });
+        const batchId = uuidv7();
+        const { item } = await owner.items.create({
+          id: uuidv7(),
+          name: "Purchased boxes",
+          unit: "PCS",
+          alternativeUnit: { unit: "BOX", primaryQtyMilli: 2000 },
+          tracking: {
+            mode: "batch",
+            batches: [
+              {
+                id: batchId,
+                number: "PURCHASE-LOT",
+                manufacturedOn: "2026-04-01",
+                expiresOn: "2027-04-01",
+                purchasePricePaise: 1000,
+              },
+            ],
+          },
+        });
+        const supplier = await contact();
+        const customer = await contact();
+        const received = { godownId: godown.id, batchId, qtyMilli: 10_000 };
+        const purchaseLine = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 5000,
+          sellingUnit: "BOX",
+          ratePaise: 2000,
+          gstRateBp: 0,
+          stockAllocations: [received],
+        };
+        const input = invoiceInput(supplier.id, { kind: "purchase", lines: [purchaseLine] });
+        const purchase = await owner.transactions.create(input);
+        assert.deepEqual(await owner.transactions.create(input), purchase);
+        assert.equal(purchase.transaction.lines[0]?.stockQtyMilli, 10_000);
+        assert.equal(purchase.transaction.lines[0]?.unitSnapshot, "BOX");
+        assert.equal(purchase.transaction.lines[0]?.batchSnapshots?.[0]?.number, "PURCHASE-LOT");
+        assert.equal(purchase.transaction.lines[0]?.batchSnapshots?.[0]?.purchasePricePaise, 1000);
+        assert.equal((await owner.parties.balance(supplier.id)).balancePaise, -10_000);
+        const stock = async () =>
+          (await owner.inventory.balances({ itemId: item.id, godownId: godown.id })).totalQtyMilli;
+        const changedBatch = await owner.inventory.mutateBatch({
+          action: "save",
+          itemId: item.id,
+          mutationId: uuidv7(),
+          baseVersion: item.version,
+          batch: {
+            id: batchId,
+            number: "RENAMED-PURCHASE",
+            manufacturedOn: "2026-04-02",
+            expiresOn: "2027-05-01",
+            purchasePricePaise: 9999,
+          },
+        });
+        assert.equal(
+          (await owner.transactions.get(purchase.transaction.id)).transaction.lines[0]
+            ?.batchSnapshots?.[0]?.number,
+          "PURCHASE-LOT",
+        );
+        const sale = await owner.transactions.create(
+          invoiceInput(customer.id, {
+            date: "2026-05-02",
+            lines: [
+              {
+                id: uuidv7(),
+                itemId: item.id,
+                qtyMilli: 3000,
+                ratePaise: 1000,
+                gstRateBp: 0,
+                stockAllocations: [{ ...received, qtyMilli: 3000 }],
+              },
+            ],
+          }),
+        );
+        assert.equal(await stock(), 7000);
+        await assert.rejects(cancel(purchase.transaction.id), status(409));
+        assert.equal(await stock(), 7000);
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: purchase.transaction.id,
+          date: "2026-05-03",
+          number: number(),
+          lines: [{ id: uuidv7(), sourceLineId: purchaseLine.id, qtyMilli: 1000 }],
+        });
+        assert.equal(returned.transaction.kind, "purchase-return");
+        assert.equal(returned.transaction.lines[0]?.stockQtyMilli, 2000);
+        assert.equal(await stock(), 5000);
+        assert.equal((await owner.parties.balance(supplier.id)).balancePaise, -8000);
+        await assert.rejects(
+          owner.inventory.mutateBatch({
+            action: "archive",
+            itemId: item.id,
+            batchId,
+            baseVersion: changedBatch.itemVersion,
+            date: "2026-05-04",
+            mutationId: uuidv7(),
+            writeOffStock: true,
+          }),
+          status(409),
+        );
+        await cancel(returned.transaction.id);
+        await cancel(sale.transaction.id);
+        await cancel(purchase.transaction.id);
+        assert.equal(await stock(), 0);
+        assert.equal((await owner.parties.balance(supplier.id)).balancePaise, 0);
+      },
+    );
+
+    await t.test(
+      "serial purchases receive identities once and supplier returns check availability",
+      async () => {
+        const { godown } = await owner.inventory.createGodown({
+          mutationId: uuidv7(),
+          name: "Serial receiving location",
+        });
+        const serials = [
+          { id: uuidv7(), number: "RECEIVE-A", openingGodownId: godown.id },
+          { id: uuidv7(), number: "RECEIVE-B", openingGodownId: godown.id },
+        ];
+        const { item } = await owner.items.create({
+          id: uuidv7(),
+          name: "Serial receipt",
+          tracking: { mode: "serial", serials },
+        });
+        const supplier = await contact();
+        const customer = await contact();
+        const selections = serials.map((serial) => ({ serialId: serial.id, godownId: godown.id }));
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 2000,
+          ratePaise: 1000,
+          gstRateBp: 0,
+          serialSelections: selections,
+        };
+        const input = invoiceInput(supplier.id, { kind: "purchase", lines: [line] });
+        const purchase = await owner.transactions.create(input);
+        assert.deepEqual(await owner.transactions.create(input), purchase);
+        assert.ok(
+          (await owner.inventory.listSerials({ itemId: item.id })).serials.every(
+            (row) => row.status === "available" && row.godownId === godown.id,
+          ),
+        );
+        await assert.rejects(
+          owner.transactions.create(
+            invoiceInput(supplier.id, {
+              kind: "purchase",
+              lines: [{ ...line, id: uuidv7() }],
+            }),
+          ),
+          status(409),
+        );
+        const sale = await owner.transactions.create(
+          invoiceInput(customer.id, {
+            date: "2026-05-02",
+            lines: [
+              {
+                ...line,
+                id: uuidv7(),
+                qtyMilli: 1000,
+                serialSelections: [selections[0]!],
+              },
+            ],
+          }),
+        );
+        const returnInput = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: purchase.transaction.id,
+          date: "2026-05-03",
+          number: number(),
+          lines: [
+            {
+              id: uuidv7(),
+              sourceLineId: line.id,
+              qtyMilli: 1000,
+              serialSelections: [selections[0]!],
+            },
+          ],
+        };
+        await assert.rejects(owner.transactions.createReturn(returnInput), status(409));
+        const returned = await owner.transactions.createReturn({
+          ...returnInput,
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          number: number(),
+          lines: [{ ...returnInput.lines[0]!, serialSelections: [selections[1]!] }],
+        });
+        assert.equal(returned.transaction.kind, "purchase-return");
+        assert.equal((await owner.parties.balance(supplier.id)).balancePaise, -1000);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 0);
+        await cancel(returned.transaction.id);
+        await cancel(sale.transaction.id);
+        await cancel(purchase.transaction.id);
+        assert.equal((await owner.parties.balance(supplier.id)).balancePaise, 0);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 0);
+      },
+    );
+
     await t.test("catalogue metadata persists and service vouchers never move stock", async () => {
       const categoryInput = { name: "Services", mutationId: uuidv7() };
       const { category } = await owner.items.createCategory(categoryInput);

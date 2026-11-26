@@ -420,7 +420,7 @@ async function postLineStock(
     { godownId: MAIN_GODOWN, batchId: null, qtyMilli: line.stockQtyMilli ?? line.qtyMilli },
   ]) {
     const godownId = row.godownId === MAIN_GODOWN ? null : row.godownId;
-    if (reason === "sale" && line.stockAllocations) {
+    if (line.stockAllocations) {
       if (godownId) {
         const [active] = await tx
           .select({ id: godowns.id })
@@ -443,8 +443,8 @@ async function postLineStock(
           ),
         );
       if (stock?.latest && stock.latest > date)
-        throw conflict("Sale date precedes the latest stock movement for this allocation");
-      if (BigInt(stock?.qty ?? 0) < BigInt(row.qtyMilli))
+        throw conflict("Date precedes the latest stock movement for this allocation");
+      if (direction < 0 && BigInt(stock?.qty ?? 0) < BigInt(row.qtyMilli))
         throw conflict("Insufficient stock at the selected godown and batch");
     }
     await tx.insert(stockMovements).values({
@@ -529,25 +529,23 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
         const sellingUnit = line.sellingUnit ?? item.unit;
         let primaryQtyPerUnitMilli = QTY_SCALE;
         if (sellingUnit !== item.unit) {
-          if (
-            request.kind !== "sale" ||
-            item.type === "service" ||
-            sellingUnit !== item.alternativeUnit?.unit
-          )
+          if (item.type === "service" || sellingUnit !== item.alternativeUnit?.unit)
             throw badRequest(
-              "Choose the item's primary unit or configured alternative unit for a product sale",
+              "Choose the item's primary unit or configured alternative unit for a product invoice",
             );
           primaryQtyPerUnitMilli = item.alternativeUnit.primaryQtyMilli;
           if (!line.stockAllocations)
             throw badRequest(
-              "Alternative-unit sales require explicit primary-unit stock allocations",
+              "Alternative-unit invoices require explicit primary-unit stock allocations",
             );
         }
         const stockQtyMilli = convertedStockQuantity(line.qtyMilli, primaryQtyPerUnitMilli);
         let serialNumbersSnapshot;
         if (item.tracking.mode === "serial") {
-          if (request.kind !== "sale" || sellingUnit !== item.unit || line.stockAllocations)
-            throw badRequest("Serial sales require primary units and individual serial selections");
+          if (sellingUnit !== item.unit || line.stockAllocations)
+            throw badRequest(
+              "Serial invoices require primary units and individual serial selections",
+            );
           const selections = line.serialSelections!;
           if (BigInt(selections.length) * BigInt(QTY_SCALE) !== BigInt(stockQtyMilli))
             throw badRequest("Select exactly one serial for each whole item");
@@ -561,8 +559,8 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
           throw badRequest("Choose serial selections only for serialised items");
         }
         if (line.stockAllocations) {
-          if (request.kind !== "sale" || item.type === "service")
-            throw badRequest("Stock allocations are supported only on product sales");
+          if (item.type === "service")
+            throw badRequest("Stock allocations are supported only on product invoices");
           validateStockAllocations(line.stockAllocations, stockQtyMilli);
           for (const allocation of line.stockAllocations) {
             if (item.tracking.mode === "batch") {
@@ -590,6 +588,24 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
           stockQtyMilli,
           itemTypeSnapshot: item.type,
           ...(serialNumbersSnapshot ? { serialNumbersSnapshot } : {}),
+          ...(item.tracking.mode === "batch"
+            ? {
+                batchSnapshots: item.tracking.batches
+                  .filter((batch) =>
+                    line.stockAllocations?.some((allocation) => allocation.batchId === batch.id),
+                  )
+                  .map((batch) => ({
+                    batchId: batch.id,
+                    number: batch.number,
+                    manufacturedOn: batch.manufacturedOn,
+                    expiresOn: batch.expiresOn,
+                    salePricePaise: batch.salePricePaise,
+                    purchasePricePaise: batch.purchasePricePaise,
+                    salePriceIncludesTax: batch.salePriceIncludesTax,
+                    purchasePriceIncludesTax: batch.purchasePriceIncludesTax,
+                  })),
+              }
+            : {}),
           sourceLineId: null,
         };
       });

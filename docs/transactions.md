@@ -172,14 +172,14 @@ unpaid sale. A fully paid sale can proceed even if earlier debt exceeds the
 limit. Exceeding a configured limit returns HTTP 409 with
 `credit_limit_exceeded` before posting any effects.
 
-### Sales stock allocations
+### Sales and purchase stock allocations
 
-On `POST /transactions`, a product sale line can include `stockAllocations`,
+On `POST /transactions`, a product sale or purchase line can include `stockAllocations`,
 an array of `{godownId, batchId, qtyMilli}`. Use `main` for Main Godown and
 `null` for an unbatched product. A batched product requires active batches
 from that item. Allocation quantities use the primary unit, must add up
 to the invoice line quantity, and must be unique by godown and batch.
-Explicit allocations reject insufficient stock and sale dates earlier than
+Deductions against explicit allocations reject insufficient stock. Dated stock operations reject dates earlier than
 the latest movement for the selected stock. Existing plain sales that omit
 allocations retain their legacy Main Godown behavior.
 
@@ -188,19 +188,19 @@ A single remaining allocation can be inferred. For a split allocation,
 supply the locations on a partial return, or omit the array to return all
 remaining quantities on the line. Cancellation reverses the stored
 allocations and retains existing payment and return dependency checks.
-Batch archival is blocked once a batch has posted sales history so those
+Batch archival is blocked once a batch has posted invoice history so those
 allocations stay available for reversal.
 
-Allocated purchase posting remains pending. Alternate-unit and serial sales are described below.
+Alternate-unit and serial invoices are described below.
 
-### Alternate-unit sales
+### Alternate-unit sales and purchases
 
-A sales line may supply `sellingUnit` matching the item's configured
+A sales or purchase line may supply `sellingUnit` matching the item's configured
 alternative unit. `qtyMilli` and `ratePaise` describe that selling unit.
 Stock allocation quantities use the item's primary unit. For an item with
 `alternativeUnit: {unit: "UNT", primaryQtyMilli: 500}`, selling `1000`
 quantity at `1000` paise records 1 UNT for ₹10 and deducts 500 primary
-quantity thousandths. Supply explicit stock allocations for alternative sales.
+quantity thousandths. Supply explicit stock allocations for alternate-unit invoices.
 
 The posted line saves `unitSnapshot`, `primaryUnitSnapshot`,
 `primaryQtyPerUnitMilli`, and `stockQtyMilli`. Returns specify quantity
@@ -210,7 +210,7 @@ returns must convert exactly to primary-unit thousandths. The API returns
 Cancellation reverses the stored primary quantities. Legacy invoices
 without these new snapshots use their existing primary-unit quantities.
 
-### Serialised product sales
+### Serialised product invoices
 
 A serialised sale line supplies `serialSelections` with one
 `{serialId, godownId}` for each whole primary unit. Use the IDs from the
@@ -228,3 +228,28 @@ again, until the later sale is reversed. Dates must respect the serial's
 latest stock movement. These reversal and availability rules are POS
 implementation choices. Linked serial return and cancellation behavior
 still require reference verification in myBillBook.
+
+### Purchase receipts and supplier returns
+
+Use `kind: "purchase"` on the existing transaction endpoint. Product receipts
+can supply stock allocations to one or more active godowns and configured
+batches. Serialised receipts supply selected serial IDs and godowns. Configure
+new batch or serial identities through the Items API before posting. Receipt
+serials must be out of stock at posting, and the same mutation ID replays
+the original result.
+
+Batch snapshots preserve numbers, manufacture/expiry dates, default sales
+and purchase prices, and tax-inclusive flags. Invoice amounts use the supplied
+line rate, tax and discount. Updating the batch later does not alter the
+posted document. An unset batch default price remains null in the snapshot.
+
+Linked purchase returns remove selected remaining original allocations
+from the receipt. Cancellation restores a supplier return or removes
+receipt stock, subject to existing linked-document and stock-availability
+checks. Available quantities are checked within the original batch and godown.
+Serials must be physically available there. All financial entries, stock
+movements, snapshots and transaction sync events commit atomically.
+
+POS requires stock movement dates to follow the latest movement for the
+selected allocation or serial. These purchase validation and reversal rules
+require separate comparison against myBillBook's remaining reference cases.

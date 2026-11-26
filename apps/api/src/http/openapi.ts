@@ -497,12 +497,13 @@ for (const route of [
         ? "Active business members only. Settlement is derived from immutable payments, returns and cancellations."
         : partyWriteDescription +
           " Financial documents require a registered device and its client-assigned series number. " +
-          "Product sales support stockAllocations with primary-unit qtyMilli, godownId and optional batchId. " +
-          "Allocations must sum to the converted line stock quantity and explicit allocations require sufficient stock. " +
+          "Product sales and purchases support stockAllocations with primary-unit qtyMilli, godownId and optional batchId. " +
+          "Allocations must sum to the converted line stock quantity and stock deductions require sufficient available stock. " +
           "sellingUnit may select the configured alternative unit; quantity and rate use that selling unit. " +
           "Posted lines retain primaryUnitSnapshot, primaryQtyPerUnitMilli and stockQtyMilli. " +
-          "Serialised product sales use serialSelections with serialId and godownId and snapshot serial numbers. " +
-          "Linked returns restore selected original serials and use original selling-unit quantities and stock allocations. " +
+          "Serialised product invoices use serialSelections with serialId and godownId and snapshot serial numbers. " +
+          "Sales returns restore original serials; purchase returns remove selected original serials. " +
+          "Linked returns use original invoice-unit quantities, conversions and stock allocations. " +
           "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations.",
     responses: {
       ...partyFailures,
