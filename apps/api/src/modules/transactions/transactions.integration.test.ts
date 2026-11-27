@@ -2240,5 +2240,325 @@ test(
         assert.equal(entries.length, 1);
       },
     );
+    await t.test(
+      "item price CRUD is versioned, replay-safe, tenant-isolated and atomically synced",
+      async () => {
+        const item = (await owner.items.create({ id: uuidv7(), name: "Price book item" })).item;
+        const p = await contact(),
+          second = await contact(),
+          third = await contact();
+        const foreign = (
+          await outsider.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Other shop price party",
+          })
+        ).party;
+        const before = await snapshotCounts();
+        assert.equal((await owner.items.pricing(item.id)).pricing.version, 0);
+        assert.deepEqual(await snapshotCounts(), before);
+        const wholesale = {
+          mutationId: uuidv7(),
+          baseVersion: 0,
+          wholesale: { minQtyMilli: 3000, pricePaise: 1600, priceIncludesTax: true },
+        };
+        const saved = await owner.items.patchPricing(item.id, wholesale);
+        assert.equal(saved.pricing.version, 1);
+        assert.deepEqual(await owner.items.patchPricing(item.id, wholesale), saved);
+        await assert.rejects(
+          owner.items.patchPricing(item.id, {
+            ...wholesale,
+            wholesale: { ...wholesale.wholesale, pricePaise: 1700 },
+          }),
+          status(409),
+        );
+        await assert.rejects(
+          owner.items.patchPricing(item.id, { ...wholesale, mutationId: uuidv7() }),
+          status(409),
+        );
+        await assert.rejects(outsider.items.pricing(item.id), status(404));
+        await assert.rejects(client().items.pricing(item.id), status(401));
+        await assert.rejects(
+          owner.items.putPartyPrice(item.id, foreign.id, {
+            mutationId: uuidv7(),
+            baseVersion: 1,
+            pricePaise: 1000,
+            priceIncludesTax: false,
+          }),
+          status(404),
+        );
+        assert.deepEqual(await owner.items.pricing(item.id), saved);
+        const put = {
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          pricePaise: 1200,
+          priceIncludesTax: false,
+        };
+        const priced = await owner.items.putPartyPrice(item.id, p.id, put);
+        assert.equal(priced.pricing.version, 2);
+        assert.deepEqual(await owner.items.putPartyPrice(item.id, p.id, put), priced);
+        await assert.rejects(owner.items.putPartyPrice(item.id, second.id, put), status(409));
+        const zero = await owner.items.putPartyPrice(item.id, p.id, {
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          pricePaise: 0,
+          priceIncludesTax: true,
+        });
+        assert.equal(zero.pricing.partyPrices[0]!.pricePaise, 0);
+        const concurrent = await Promise.allSettled(
+          [second, third].map((party) =>
+            owner.items.putPartyPrice(item.id, party.id, {
+              mutationId: uuidv7(),
+              baseVersion: 3,
+              pricePaise: 900,
+              priceIncludesTax: false,
+            }),
+          ),
+        );
+        assert.equal(concurrent.filter((result) => result.status === "fulfilled").length, 1);
+        const rejected = concurrent.find(
+          (result) => result.status === "rejected",
+        ) as PromiseRejectedResult;
+        assert.ok(status(409)(rejected.reason));
+        const removal = { mutationId: uuidv7(), baseVersion: 4 };
+        const removed = await owner.items.deletePartyPrice(item.id, p.id, removal);
+        assert.equal(removed.pricing.version, 5);
+        assert.deepEqual(await owner.items.deletePartyPrice(item.id, p.id, removal), removed);
+        assert.equal(
+          removed.pricing.partyPrices.some((row) => row.partyId === p.id),
+          false,
+        );
+        const cleared = await owner.items.patchPricing(item.id, {
+          mutationId: uuidv7(),
+          baseVersion: 5,
+          wholesale: null,
+        });
+        assert.equal(cleared.pricing.wholesale, null);
+        assert.equal(cleared.pricing.version, 6);
+        const { itemPricing } = await import("../../db/schema/item-pricing.ts");
+        const { syncLog } = await import("../../db/schema/sync.ts");
+        assert.equal((await withTenant(b, (tx) => tx.select().from(itemPricing))).length, 0);
+        assert.equal((await pool.query("select * from item_pricing")).rowCount, 0);
+        const policy = await pool.query(
+          "select relrowsecurity, relforcerowsecurity from pg_class where relname = 'item_pricing'",
+        );
+        assert.equal(policy.rows[0].relrowsecurity, true);
+        assert.equal(policy.rows[0].relforcerowsecurity, true);
+        const events = await withTenant(a, (tx) =>
+          tx
+            .select()
+            .from(syncLog)
+            .where(and(eq(syncLog.entity, "item-pricing"), eq(syncLog.entityId, item.id)))
+            .orderBy(syncLog.seq),
+        );
+        assert.equal(events.length, 6);
+        assert.deepEqual(events.at(-1)!.payload, cleared.pricing);
+        const otherItem = (await owner.items.create({ id: uuidv7(), name: "Price FK boundary" }))
+          .item;
+        await assert.rejects(
+          withTenant(b, (tx) =>
+            tx.insert(itemPricing).values({
+              itemId: otherItem.id,
+              businessId: b,
+              version: 1,
+              values: { wholesale: null, partyPrices: [] },
+              updatedByUserId: account.userId,
+            }),
+          ),
+        );
+        const spec = (await fetch(baseUrl + "/openapi.json").then((r) => r.json())) as {
+          paths: Record<string, Record<string, unknown>>;
+        };
+        for (const method of ["get", "patch"])
+          assert.ok(spec.paths["/items/{id}/pricing"]![method]);
+        for (const method of ["put", "delete"])
+          assert.ok(spec.paths["/items/{id}/pricing/parties/{partyId}"]![method]);
+      },
+    );
+    await t.test(
+      "batch price books reject unsupported additions but allow clearing dormant prices",
+      async () => {
+        const p = await contact();
+        const item = (await owner.items.create({ id: uuidv7(), name: "Dormant pricing cleanup" }))
+          .item;
+        await owner.items.patchPricing(item.id, {
+          mutationId: uuidv7(),
+          baseVersion: 0,
+          wholesale: { pricePaise: 100, priceIncludesTax: true, minQtyMilli: 1000 },
+        });
+        await owner.items.putPartyPrice(item.id, p.id, {
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          pricePaise: 50,
+          priceIncludesTax: false,
+        });
+        await owner.items.update(item.id, {
+          baseVersion: item.version,
+          tracking: { mode: "batch", batches: [] },
+        });
+        await assert.rejects(
+          owner.items.patchPricing(item.id, {
+            mutationId: uuidv7(),
+            baseVersion: 2,
+            wholesale: { pricePaise: 200, priceIncludesTax: true, minQtyMilli: 1000 },
+          }),
+          status(409),
+        );
+        const removed = await owner.items.deletePartyPrice(item.id, p.id, {
+          mutationId: uuidv7(),
+          baseVersion: 2,
+        });
+        assert.equal(removed.pricing.partyPrices.length, 0);
+        const cleared = await owner.items.patchPricing(item.id, {
+          mutationId: uuidv7(),
+          baseVersion: 3,
+          wholesale: null,
+        });
+        assert.equal(cleared.pricing.wholesale, null);
+      },
+    );
+    await t.test(
+      "pricing sync failure rolls back the price book and replay reservation",
+      async () => {
+        const item = (await owner.items.create({ id: uuidv7(), name: "Atomic price rollback" }))
+          .item;
+        const { syncCounters } = await import("../../db/schema/sync.ts");
+        const counter = await withTenant(a, async (tx) => {
+          const [row] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, a));
+          await tx.delete(syncCounters).where(eq(syncCounters.businessId, a));
+          return row!;
+        });
+        const request = {
+          mutationId: uuidv7(),
+          baseVersion: 0,
+          wholesale: { minQtyMilli: 1000, pricePaise: 100, priceIncludesTax: false },
+        };
+        try {
+          await assert.rejects(owner.items.patchPricing(item.id, request), status(500));
+        } finally {
+          await withTenant(a, (tx) => tx.insert(syncCounters).values(counter));
+        }
+        assert.equal((await owner.items.pricing(item.id)).pricing.version, 0);
+        const result = await owner.items.patchPricing(item.id, request);
+        assert.equal(result.pricing.version, 1);
+        assert.deepEqual(await owner.items.patchPricing(item.id, request), result);
+      },
+    );
+    await t.test(
+      "enabled wholesale and party prices reach previews, posted invoices and immutable returns",
+      async () => {
+        const p = await contact();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Automatic price selection",
+            salePricePaise: 2000,
+            priceIsInclusive: true,
+            salesDiscount: { kind: "percent", basisPoints: 1000 },
+            alternativeUnit: { unit: "UNT", primaryQtyMilli: 500 },
+          })
+        ).item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: 20000,
+        });
+        await owner.items.patchPricing(item.id, {
+          mutationId: uuidv7(),
+          baseVersion: 0,
+          wholesale: { minQtyMilli: 3000, pricePaise: 1600, priceIncludesTax: true },
+        });
+        const initialSettings = (await owner.itemSettings.current()).itemSettings;
+        const flags = {
+          wholesalePriceEnabled: initialSettings.values.wholesalePriceEnabled,
+          partyWisePriceEnabled: initialSettings.values.partyWisePriceEnabled,
+        };
+        await owner.itemSettings.patch({
+          mutationId: uuidv7(),
+          baseVersion: initialSettings.version,
+          changes: { wholesalePriceEnabled: false, partyWisePriceEnabled: false },
+        });
+        const draft = (qtyMilli: number, sellingUnit = "PCS") =>
+          owner.transactions.preview({
+            id: uuidv7(),
+            partyId: p.id,
+            kind: "sale",
+            date: "2026-05-01",
+            lines: [{ id: uuidv7(), itemId: item.id, qtyMilli, sellingUnit }],
+          });
+        assert.equal((await draft(3000)).input.lines[0]!.ratePaise, 2000);
+        let settings = (await owner.itemSettings.current()).itemSettings;
+        await owner.itemSettings.patch({
+          mutationId: uuidv7(),
+          baseVersion: settings.version,
+          changes: { wholesalePriceEnabled: true, partyWisePriceEnabled: true },
+        });
+        const below = await draft(2999),
+          equal = await draft(3000),
+          secondaryBelow = await draft(3000, "UNT"),
+          secondaryEqual = await draft(6000, "UNT");
+        assert.equal(below.input.lines[0]!.ratePaise, 2000);
+        assert.equal(equal.input.lines[0]!.ratePaise, 1600);
+        assert.equal(equal.priceSources[0]!.source, "wholesale");
+        assert.equal(secondaryBelow.input.lines[0]!.ratePaise, 1000);
+        assert.equal(secondaryEqual.input.lines[0]!.ratePaise, 800);
+        assert.equal(secondaryEqual.input.lines[0]!.discountPaise, 480);
+        await owner.items.putPartyPrice(item.id, p.id, {
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          pricePaise: 1400,
+          priceIncludesTax: false,
+        });
+        const selected = await draft(3000);
+        assert.equal(selected.input.lines[0]!.ratePaise, 1400);
+        assert.equal(selected.priceSources[0]!.source, "party");
+        assert.equal(selected.input.lines[0]!.rateIsInclusive, false);
+        assert.equal(selected.input.lines[0]!.discountPaise, 420);
+        const override = await owner.transactions.preview({
+          ...selected.input,
+          lines: [{ ...selected.input.lines[0]!, ratePaise: 1000, discountPaise: 0 }],
+        });
+        assert.equal(override.priceSources[0]!.source, "override");
+        assert.equal(override.input.lines[0]!.ratePaise, 1000);
+        const source = (
+          await owner.transactions.create({
+            ...selected.input,
+            number: number(),
+            mutationId: uuidv7(),
+          })
+        ).transaction;
+        await owner.items.putPartyPrice(item.id, p.id, {
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          pricePaise: 9900,
+          priceIncludesTax: true,
+        });
+        assert.equal(
+          (await owner.transactions.get(source.id)).transaction.lines[0]!.ratePaise,
+          1400,
+        );
+        const returned = (
+          await owner.transactions.createReturn({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            sourceId: source.id,
+            number: number(),
+            date: "2026-05-02",
+            lines: [{ id: uuidv7(), sourceLineId: source.lines[0]!.id, qtyMilli: 3000 }],
+          })
+        ).transaction;
+        assert.deepEqual(returned.totals, source.totals);
+        await cancel(returned.id);
+        await cancel(source.id);
+        settings = (await owner.itemSettings.current()).itemSettings;
+        await owner.itemSettings.patch({
+          mutationId: uuidv7(),
+          baseVersion: settings.version,
+          changes: flags,
+        });
+      },
+    );
   },
 );

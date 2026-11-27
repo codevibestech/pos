@@ -88,6 +88,14 @@ import {
   createItemSchema,
   errorResponseSchema,
   itemResponseSchema,
+  uuidSchema,
+  itemPricingResponseSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
+  type PatchItemPricingInput,
+  type PutItemPartyPriceInput,
+  type DeleteItemPartyPriceInput,
   itemsResponseSchema,
   loginSchema,
   patchBusinessSchema,
@@ -776,6 +784,29 @@ export function createApiClient(options: {
         ),
     },
     items: {
+      pricing: (id: string) =>
+        api(itemPath(id) + "/pricing", { responseSchema: itemPricingResponseSchema }),
+      patchPricing: (id: string, input: PatchItemPricingInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing",
+          "PATCH",
+          patchItemPricingSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
+      putPartyPrice: (id: string, partyId: string, input: PutItemPartyPriceInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing/parties/" + encodeURIComponent(uuidSchema.parse(partyId)),
+          "PUT",
+          putItemPartyPriceSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
+      deletePartyPrice: (id: string, partyId: string, input: DeleteItemPartyPriceInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing/parties/" + encodeURIComponent(uuidSchema.parse(partyId)),
+          "DELETE",
+          deleteItemPartyPriceSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
       categories: () =>
         api(apiPath(apiRoutes.items, "categories"), {
           responseSchema: itemCategoriesResponseSchema,

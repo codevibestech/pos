@@ -50,6 +50,13 @@ export const previewInvoiceResponseSchema = z
       bankAccountId: z.string().uuid().nullable(),
       paymentQrBankAccountId: z.string().uuid().nullable(),
     }),
+    priceSources: z.array(
+      z.object({
+        lineId: z.string().uuid(),
+        source: z.enum(["regular", "batch", "wholesale", "party", "override"]),
+        pricingVersion: z.number().int().nonnegative(),
+      }),
+    ),
     availability: z.array(
       z.object({
         itemId: z.string().uuid(),
@@ -66,3 +73,4 @@ export const previewInvoiceResponseSchema = z
   })
   .strict();
 export type PreviewInvoiceInput = z.input<typeof previewInvoiceSchema>;
+export type PreviewInvoiceResponse = z.infer<typeof previewInvoiceResponseSchema>;

@@ -50,8 +50,7 @@ still applies. The supplied owner role has BYPASSRLS and is never used by the AP
 Runtime startup and migrations reject a superuser or BYPASSRLS connection.
 
 The configure command writes restricted pooled/direct URLs only to
-`.env`, retains an existing JWT secret and other settings, and uses mode
-0600. Repeating setup against this configured endpoint reuses its password. If
+`.env`, retains an existing JWT secret and other settings, and uses mode 0600. Repeating setup against this configured endpoint reuses its password. If
 the role exists but its runtime credentials are not present, setup refuses to
 rotate an unknown password: obtain the existing URLs securely from the maintainer.
 Do not create a replacement role through the Console/API assuming it has the
@@ -181,3 +180,16 @@ index, verified TLS, 24 FORCE-RLS tables and a rolled-back pooled transaction.
 API health and Swagger returned HTTP 200; serial inventory reads require
 authentication. All 123 API integration tests and 22 workspace tasks passed.
 The temporary branch was removed.
+
+On 2026-11-27, migration `0022_item_pricing` passed twice on an isolated Neon
+clone and shared Neon. The checksum/timestamp matched once and all 24 previous
+journal entries were preserved, including the two historical unmatched entries.
+All 134 API integration tests passed on the clone with zero skips. Shared checks
+passed with TLS, restricted `pos_app`, 25 FORCE-RLS tables and a rolled-back
+pooled write. API health, OpenAPI, pricing GET and invoice preview returned 200;
+unauthenticated pricing GET returned 401. No smoke-test business records were
+posted to shared Neon. All 22 workspace typecheck/test/build tasks passed.
+
+The temporary item-pricing verification Neon clone was deleted and its removal
+verified. Task-owned rollout scripts/logs were removed after consolidating the
+results here; user-supplied captures were preserved.

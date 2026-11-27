@@ -76,6 +76,7 @@ export function resolveInvoiceCatalogueDefaults(
   line: InvoiceDefaultSelection,
   kind: "sale" | "purchase",
   beforeTax = false,
+  policy?: InvoiceSalePricePolicy,
 ) {
   const conversion =
     !line.sellingUnit || line.sellingUnit === item.unit
@@ -87,6 +88,15 @@ export function resolveInvoiceCatalogueDefaults(
     throw new RangeError("Choose the primary or configured alternative unit");
   let price = kind === "sale" ? item.salePricePaise : item.purchasePricePaise;
   let inclusive = item.priceIsInclusive === 1;
+  let source: "regular" | "batch" | "wholesale" | "party" | "override" = "regular";
+  if (kind === "sale" && item.tracking.mode !== "batch" && policy) {
+    const chosen = selectInvoiceSalePrice(policy, primaryStockQuantity(line.qtyMilli, conversion));
+    if (chosen) {
+      price = chosen.pricePaise;
+      inclusive = chosen.priceIncludesTax;
+      source = chosen.source;
+    }
+  }
   if (item.tracking.mode === "batch" && line.stockAllocations?.length) {
     const tracking = item.tracking;
     const batches = line.stockAllocations.map((row) =>
@@ -107,11 +117,13 @@ export function resolveInvoiceCatalogueDefaults(
       throw new RangeError(
         "Mixed batch prices or tax modes require an explicit line price and tax mode",
       );
+    source = "batch";
     price = prices[0]!;
     inclusive = includes[0]!;
   }
   const ratePaise = line.ratePaise ?? invoiceUnitRate(price, conversion);
   return {
+    source: line.ratePaise !== undefined ? ("override" as const) : source,
     stockQtyMilli: primaryStockQuantity(line.qtyMilli, conversion),
     values: {
       ratePaise,
@@ -128,4 +140,28 @@ export function resolveInvoiceCatalogueDefaults(
         ),
     },
   };
+}
+
+export interface InvoiceSalePricePolicy {
+  wholesaleEnabled: boolean;
+  partyPricesEnabled: boolean;
+  partyId: string;
+  wholesale: { pricePaise: number; priceIncludesTax: boolean; minQtyMilli: number } | null;
+  partyPrices: readonly { partyId: string; pricePaise: number; priceIncludesTax: boolean }[];
+}
+/** POS precedence for non-batched sale lines: party > qualifying wholesale > regular. */
+export function selectInvoiceSalePrice(policy: InvoiceSalePricePolicy, primaryQtyMilli: number) {
+  if (!Number.isSafeInteger(primaryQtyMilli) || primaryQtyMilli <= 0)
+    throw new RangeError("Quantity must be a positive safe integer");
+  const partyPrice = policy.partyPricesEnabled
+    ? policy.partyPrices.find((row) => row.partyId === policy.partyId)
+    : undefined;
+  if (partyPrice) return { ...partyPrice, source: "party" as const };
+  if (
+    policy.wholesaleEnabled &&
+    policy.wholesale &&
+    primaryQtyMilli >= policy.wholesale.minQtyMilli
+  )
+    return { ...policy.wholesale, source: "wholesale" as const };
+  return undefined;
 }

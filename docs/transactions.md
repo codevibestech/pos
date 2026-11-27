@@ -10,18 +10,18 @@ transaction facts, payment allocations and cancellation records.
 All routes require a business-scoped access token. Current owners can write.
 Active business members can read. Granular permissions remain deferred.
 
-| Method and path | Shared client method |
-| --- | --- |
-| POST `/transactions` | `transactions.create(input)` |
-| GET `/transactions` | `transactions.list(query)` |
-| GET `/transactions/{id}` | `transactions.get(id)` |
-| POST `/transactions/returns` | `transactions.createReturn(input)` |
-| POST `/transactions/payments` | `transactions.createPayment(input)` |
+| Method and path                       | Shared client method                      |
+| ------------------------------------- | ----------------------------------------- |
+| POST `/transactions`                  | `transactions.create(input)`              |
+| GET `/transactions`                   | `transactions.list(query)`                |
+| GET `/transactions/{id}`              | `transactions.get(id)`                    |
+| POST `/transactions/returns`          | `transactions.createReturn(input)`        |
+| POST `/transactions/payments`         | `transactions.createPayment(input)`       |
 | POST `/transactions/{id}/allocations` | `transactions.allocatePayment(id, input)` |
-| POST `/transactions/{id}/cancel` | `transactions.cancel(id, input)` |
-| GET `/parties/{id}/balance` | `parties.balance(id, query)` |
-| GET `/parties/{id}/ledger` | `parties.ledger(id, query)` |
-| POST `/parties/{id}/opening-entry` | `parties.createOpeningEntry(id, input)` |
+| POST `/transactions/{id}/cancel`      | `transactions.cancel(id, input)`          |
+| GET `/parties/{id}/balance`           | `parties.balance(id, query)`              |
+| GET `/parties/{id}/ledger`            | `parties.ledger(id, query)`               |
+| POST `/parties/{id}/opening-entry`    | `parties.createOpeningEntry(id, input)`   |
 
 Shared schemas/types are in `@pos/contracts`, calculations in `@pos/domain`,
 and transport in `@pos/api-client`. Swagger `/docs` and `/openapi.json` expose
@@ -126,11 +126,20 @@ prices, master data and available stock may change; posting revalidates them.
 Preview's normalized plain-product lines explicitly allocate Main Godown, so
 its stock checks also apply when that input is posted.
 
-Wholesale and party-specific rates are not stored or auto-selected yet. Enabled
-item settings produce an explicit warning; enter an authorized rate override.
+Wholesale and party-specific rates are now stored by the versioned Items pricing
+APIs; see `docs/inventory.md`. Their Item Settings toggles control automatic
+selection for non-batched sales. Explicit line rates take priority; otherwise
+POS chooses the matching party rate, eligible wholesale rate, then regular price.
+Party precedence over wholesale was UI-verified in subham for primary units
+without GST; wider tax/override parity remains in the backlog.
+Wholesale thresholds compare each line's primary-unit quantity and include the
+minimum itself. Batched items retain their batch defaults. `priceSources` in the
+preview response lists the chosen source and price-book version per line.
+
 UI preferences are returned for presentation, not treated as new tax or stock
 rules. Rendering, frontend wiring, saved drafts and offline integration remain
-separate work. No database migration is required.
+separate work. Preview and shipping snapshots need no schema migration; the
+pricing records require migration `0022_item_pricing`.
 
 ## Invoice discounts, charges and rounding
 
@@ -149,13 +158,15 @@ await client.transactions.create({
     type: "percentage",
     rateBp: 1000, // 10%; alternatively type: "amount", amountPaise: 2466
   },
-  additionalCharges: [{
-    id: chargeId, // client-generated UUID, unique within this invoice
-    name: "Delivery",
-    amountPaise: 2000,
-    gstRateBp: 1800,
-    cessRateBp: 0,
-  }],
+  additionalCharges: [
+    {
+      id: chargeId, // client-generated UUID, unique within this invoice
+      name: "Delivery",
+      amountPaise: 2000,
+      gstRateBp: 1800,
+      cessRateBp: 0,
+    },
+  ],
   roundOff: true,
 });
 ```
@@ -296,13 +307,12 @@ historical settlement, ageing boundaries and concurrent credit checks.
 Shared-code checks and all 22 workspace typecheck/test/build tasks passed.
 The isolated Neon branch passed all 16 financial HTTP tests and was removed.
 
-
 ## Outstanding, ageing and sales credit limits
 
-| Method and path | Shared client method |
-| --- | --- |
+| Method and path            | Shared client method         |
+| -------------------------- | ---------------------------- |
 | GET `/reports/outstanding` | `reports.outstanding(query)` |
-| GET `/reports/ageing` | `reports.ageing(query)` |
+| GET `/reports/ageing`      | `reports.ageing(query)`      |
 
 Both reports accept `asOfDate` (defaults to today in India), `direction`
 (`receivable` or `payable`), `partyId`, `categoryId`, `page` and `perPage`.

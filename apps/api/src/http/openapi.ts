@@ -56,6 +56,10 @@ import {
   businessCreatedResponseSchema,
   accountContextResponseSchema,
   itemResponseSchema,
+  itemPricingResponseSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
   itemsResponseSchema,
   pullQuerySchema,
   pullResponseSchema,
@@ -1359,3 +1363,50 @@ export function buildOpenApiDocument() {
     ],
   });
 }
+
+for (const route of [
+  {
+    method: "get",
+    key: "pricing",
+    schema: undefined,
+    summary: "Read wholesale and party-specific item prices",
+  },
+  {
+    method: "patch",
+    key: "pricing",
+    schema: patchItemPricingSchema,
+    summary: "Set or clear wholesale pricing",
+  },
+  {
+    method: "put",
+    key: "partyPrice",
+    schema: putItemPartyPriceSchema,
+    summary: "Create or replace a party-specific item price",
+  },
+  {
+    method: "delete",
+    key: "partyPrice",
+    schema: deleteItemPartyPriceSchema,
+    summary: "Remove a party-specific item price",
+  },
+] as const)
+  registry.registerPath({
+    method: route.method,
+    path: openApiPath(apiRoutes.items, route.key),
+    tags: ["items"],
+    security: secured,
+    summary: route.summary,
+    description:
+      "Tenant-scoped price metadata. Current members can read; current owners can write. Writes require mutationId and the whole pricing resource baseVersion, return the new resource, and publish one atomic item-pricing sync event. Wholesale quantities use primary-unit thousandths, with an inclusive minimum boundary. Prices are primary-unit paise, with independent tax-inclusivity. Set wholesale to null to clear. Party prices need an active party from the same business. Automatic advanced pricing for batched items remains unsupported. Preview applies enabled pricing settings; explicit invoice rates are preserved. Party-over-wholesale precedence is a POS policy pending reference verification.",
+    request: {
+      params:
+        route.key === "partyPrice"
+          ? z.object({ id: uuidSchema, partyId: uuidSchema })
+          : itemIdParam,
+      ...(route.schema ? { body: body(route.schema) } : {}),
+    },
+    responses: {
+      200: { description: "Versioned item pricing", content: json(itemPricingResponseSchema) },
+      ...partyFailures,
+    },
+  });

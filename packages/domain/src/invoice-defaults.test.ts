@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  selectInvoiceSalePrice,
   resolveInvoiceCatalogueDefaults,
   invoiceDueDate,
   invoiceUnitRate,
@@ -81,4 +82,74 @@ test("catalogue resolver handles batch overrides, zero defaults and mixed batch 
     ).values.ratePaise,
     1500,
   );
+});
+
+test("wholesale has an inclusive primary-unit threshold and party price is an explicit POS priority", () => {
+  const policy = {
+    partyId: "customer",
+    wholesaleEnabled: true,
+    partyPricesEnabled: true,
+    wholesale: { minQtyMilli: 3000, pricePaise: 1600, priceIncludesTax: true },
+    partyPrices: [] as { partyId: string; pricePaise: number; priceIncludesTax: boolean }[],
+  };
+  assert.equal(selectInvoiceSalePrice(policy, 2999), undefined);
+  assert.equal(selectInvoiceSalePrice(policy, 3000)!.source, "wholesale");
+  assert.equal(selectInvoiceSalePrice(policy, 3001)!.pricePaise, 1600);
+  assert.equal(selectInvoiceSalePrice({ ...policy, wholesaleEnabled: false }, 3000), undefined);
+  const item = {
+    type: "product" as const,
+    unit: "PCS",
+    alternativeUnit: { unit: "UNT", primaryQtyMilli: 500 },
+    salePricePaise: 2000,
+    purchasePricePaise: 1000,
+    gstRateBp: 0,
+    cessRateBp: 0,
+    priceIsInclusive: 1,
+    salesDiscount: null,
+    tracking: { mode: "none" as const },
+  };
+  assert.equal(
+    resolveInvoiceCatalogueDefaults(
+      item,
+      { qtyMilli: 3000, sellingUnit: "UNT" },
+      "sale",
+      false,
+      policy,
+    ).values.ratePaise,
+    1000,
+  );
+  const converted = resolveInvoiceCatalogueDefaults(
+    item,
+    { qtyMilli: 6000, sellingUnit: "UNT" },
+    "sale",
+    false,
+    policy,
+  );
+  assert.equal(converted.values.ratePaise, 800);
+  assert.equal(converted.source, "wholesale");
+  policy.partyPrices.push({ partyId: "customer", pricePaise: 0, priceIncludesTax: false });
+  const party = resolveInvoiceCatalogueDefaults(item, { qtyMilli: 6000 }, "sale", false, policy);
+  assert.equal(party.source, "party");
+  assert.equal(party.values.ratePaise, 0);
+  assert.equal(party.values.rateIsInclusive, false);
+  assert.equal(
+    resolveInvoiceCatalogueDefaults(
+      item,
+      { qtyMilli: 6000, ratePaise: 1700 },
+      "sale",
+      false,
+      policy,
+    ).source,
+    "override",
+  );
+  assert.equal(
+    resolveInvoiceCatalogueDefaults(item, { qtyMilli: 6000 }, "purchase", false, policy).values
+      .ratePaise,
+    1000,
+  );
+  assert.equal(
+    selectInvoiceSalePrice({ ...policy, partyPricesEnabled: false }, 3000)!.source,
+    "wholesale",
+  );
+  assert.throws(() => selectInvoiceSalePrice(policy, 0), RangeError);
 });

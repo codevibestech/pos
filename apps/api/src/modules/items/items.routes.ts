@@ -1,5 +1,9 @@
 import {
   apiRoutes,
+  uuidSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
   createItemSchema,
   updateItemSchema,
   createItemCategorySchema,
@@ -11,6 +15,7 @@ import { Router } from "express";
 import { requireContext } from "../../http/context.ts";
 import { uuidParam, validateBody, validateQuery } from "../../http/validate.ts";
 import { requireRole } from "../../http/auth.ts";
+import * as pricing from "./item-pricing.service.ts";
 import * as categories from "./item-categories.service.ts";
 import * as service from "./items.service.ts";
 
@@ -61,3 +66,54 @@ itemsRouter.delete(apiRoutes.items.byId, async (req, res) => {
   await service.deleteItem(requireContext(req), uuidParam(req));
   res.status(204).end();
 });
+
+itemsRouter.use(apiRoutes.items.pricing, (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+itemsRouter.get(apiRoutes.items.pricing, validateQuery(emptyQuerySchema), async (req, res) => {
+  res.json(await pricing.getItemPricing(requireContext(req), uuidParam(req).toLowerCase()));
+});
+itemsRouter.patch(
+  apiRoutes.items.pricing,
+  requireRole("owner"),
+  validateQuery(emptyQuerySchema),
+  validateBody(patchItemPricingSchema),
+  async (req, res) => {
+    res.json(
+      await pricing.patchItemPricing(requireContext(req), uuidParam(req).toLowerCase(), req.body),
+    );
+  },
+);
+itemsRouter.put(
+  apiRoutes.items.partyPrice,
+  requireRole("owner"),
+  validateQuery(emptyQuerySchema),
+  validateBody(putItemPartyPriceSchema),
+  async (req, res) => {
+    res.json(
+      await pricing.putItemPartyPrice(
+        requireContext(req),
+        uuidParam(req).toLowerCase(),
+        uuidSchema.parse(req.params.partyId).toLowerCase(),
+        req.body,
+      ),
+    );
+  },
+);
+itemsRouter.delete(
+  apiRoutes.items.partyPrice,
+  requireRole("owner"),
+  validateQuery(emptyQuerySchema),
+  validateBody(deleteItemPartyPriceSchema),
+  async (req, res) => {
+    res.json(
+      await pricing.deleteItemPartyPrice(
+        requireContext(req),
+        uuidParam(req).toLowerCase(),
+        uuidSchema.parse(req.params.partyId).toLowerCase(),
+        req.body,
+      ),
+    );
+  },
+);

@@ -7,6 +7,7 @@ import {
   previewInvoiceResponseSchema,
   resolveInvoiceTerms,
   type PreviewInvoiceInput,
+  type PreviewInvoiceResponse,
 } from "@pos/contracts";
 import { resolveInvoiceCatalogueDefaults, invoiceDueDate, QTY_SCALE, sumPaise } from "@pos/domain";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -19,6 +20,7 @@ import { parties } from "../../db/schema/parties.ts";
 import { businesses } from "../../db/schema/businesses.ts";
 import { godowns } from "../../db/schema/godowns.ts";
 import { businessInvoiceSettings } from "../../db/schema/invoice-settings.ts";
+import { itemPricing } from "../../db/schema/item-pricing.ts";
 import { businessItemSettings } from "../../db/schema/item-settings.ts";
 import { badRequest, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
@@ -47,6 +49,21 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
           isNull(items.deletedAt),
         ),
       );
+    const [itemSettings] = await tx
+      .select()
+      .from(businessItemSettings)
+      .where(eq(businessItemSettings.businessId, ctx.businessId));
+    const flags = itemSettings?.values ?? defaultItemSettingsValues();
+    const pricingRows = await tx
+      .select()
+      .from(itemPricing)
+      .where(
+        inArray(
+          itemPricing.itemId,
+          catalogue.map((item) => item.id),
+        ),
+      );
+    const priceSources: PreviewInvoiceResponse["priceSources"] = [];
     const lines = request.lines.map((line) => {
       const item = catalogue.find((item) => item.id === line.itemId);
       if (!item) throw badRequest("Choose active items from this business");
@@ -55,7 +72,19 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
         line,
         request.kind,
         request.invoiceDiscount?.timing === "before-tax",
+        {
+          wholesaleEnabled: flags.wholesalePriceEnabled,
+          partyPricesEnabled: flags.partyWisePriceEnabled,
+          partyId: contact.id,
+          wholesale: pricingRows.find((row) => row.itemId === item.id)?.values.wholesale ?? null,
+          partyPrices: pricingRows.find((row) => row.itemId === item.id)?.values.partyPrices ?? [],
+        },
       );
+      priceSources.push({
+        lineId: line.id,
+        source: defaults.source,
+        pricingVersion: pricingRows.find((row) => row.itemId === item.id)?.version ?? 0,
+      });
       return {
         ...line,
         ...defaults.values,
@@ -88,12 +117,7 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
       .select()
       .from(businessInvoiceSettings)
       .where(eq(businessInvoiceSettings.businessId, ctx.businessId));
-    const [itemSettings] = await tx
-      .select()
-      .from(businessItemSettings)
-      .where(eq(businessItemSettings.businessId, ctx.businessId));
     const settingsValues = saved?.values ?? defaultInvoiceSettingsValues();
-    const flags = itemSettings?.values ?? defaultItemSettingsValues();
     const rows = await readInvoiceAvailability(
       tx,
       ctx.businessId,
@@ -108,7 +132,7 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
       latestDate: row.latestDate,
     }));
     const activeGodowns = await tx.select().from(godowns).where(isNull(godowns.archivedAt));
-    const issues: { code: string; message: string }[] = [];
+    const issues: PreviewInvoiceResponse["issues"] = [];
     if (!ctx.deviceId)
       issues.push({
         code: "device_required",
@@ -234,6 +258,7 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
         paymentQrBankAccountId: saved?.paymentQrBankAccountId ?? null,
       },
       availability,
+      priceSources,
       issues,
       canPost: issues.length === 0,
       warnings: [
@@ -241,9 +266,10 @@ export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) 
         ...(!business?.stateCode || !contact.stateCode
           ? ["Supply type needs confirmation because a state is missing."]
           : []),
-        ...(flags.wholesalePriceEnabled || flags.partyWisePriceEnabled
+        ...(catalogue.some((item) => item.tracking.mode === "batch") &&
+        (flags.wholesalePriceEnabled || flags.partyWisePriceEnabled)
           ? [
-              "Automatic wholesale and party-specific rates are not implemented; supply an explicit rate override.",
+              "Batched items use batch prices; automatic wholesale and party prices for batches remain unsupported.",
             ]
           : []),
       ],

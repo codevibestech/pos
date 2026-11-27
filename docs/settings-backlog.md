@@ -754,13 +754,13 @@ These remain outside the implemented profile/presentation PATCH contracts. The
 same underlying fiscal feature may appear on both reference settings screens;
 implement its shared domain/backend once rather than adding duplicate toggles.
 
-| Open | ID        | Recorded keys / unfinished feature                                                                                                  | Required next step                                                                                                                                                              |
-| ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ ]  | FISCAL-01 | einvoice_settings: einvoice, show_qrn_irn, export_details, reverse_charge, ecommerce_gstin; gsp_register_gstin; eway_gsp_registered | Investigate e-invoice/e-way provider workflows and output. Separate showing an e-way number (already configurable) from government registration/generation and IRN/QR handling. |
-| [ ]  | FISCAL-02 | source_tax.tcs_enable, source_tax.tds_enable, tcs_applicable_at                                                                     | Establish TDS/TCS rules and supported transactions before adding shared calculations, posting, reporting and settings enforcement.                                              |
-| [ ]  | FISCAL-03 | add_kerela_cess                                                                                                                     | Establish the reference feature's meaning, applicability and effective-date behavior; do not implement a calculation from the key name.                                         |
-| [ ]  | FISCAL-04 | foreign_currency, foreign_currency_conversion_rate                                                                                  | Define supported currencies, exact scaling, rates, source/effective date, snapshots and accounting. No floating-point money arithmetic.                                         |
-| [ ]  | FISCAL-05 | new_calculation_used, invoice_level_discount_applied                                                                                | Invoice-level discounts/charges now use versioned POS pricing snapshots (see 2026-11-26 notes below). Captured legacy flag semantics and wider reference rounding/version parity remain unverified.     |
+| Open | ID        | Recorded keys / unfinished feature                                                                                                  | Required next step                                                                                                                                                                                  |
+| ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ ]  | FISCAL-01 | einvoice_settings: einvoice, show_qrn_irn, export_details, reverse_charge, ecommerce_gstin; gsp_register_gstin; eway_gsp_registered | Investigate e-invoice/e-way provider workflows and output. Separate showing an e-way number (already configurable) from government registration/generation and IRN/QR handling.                     |
+| [ ]  | FISCAL-02 | source_tax.tcs_enable, source_tax.tds_enable, tcs_applicable_at                                                                     | Establish TDS/TCS rules and supported transactions before adding shared calculations, posting, reporting and settings enforcement.                                                                  |
+| [ ]  | FISCAL-03 | add_kerela_cess                                                                                                                     | Establish the reference feature's meaning, applicability and effective-date behavior; do not implement a calculation from the key name.                                                             |
+| [ ]  | FISCAL-04 | foreign_currency, foreign_currency_conversion_rate                                                                                  | Define supported currencies, exact scaling, rates, source/effective date, snapshots and accounting. No floating-point money arithmetic.                                                             |
+| [ ]  | FISCAL-05 | new_calculation_used, invoice_level_discount_applied                                                                                | Invoice-level discounts/charges now use versioned POS pricing snapshots (see 2026-11-26 notes below). Captured legacy flag semantics and wider reference rounding/version parity remain unverified. |
 
 ## Reference verification still outstanding
 
@@ -1648,3 +1648,88 @@ OCR, document output, fiscal integrations and client adapters remain unfinished.
   tasks passed. Shared boundary checks passed. No migration is required. Temporary
   task logs were removed after recording the results; user-supplied captures
   were preserved. Wholesale/party-rate precedence remains unverified.
+
+#### Wholesale / party pricing — 2026-11-27
+
+- Implemented versioned per-item price books with wholesale configuration and
+  party-specific rate CRUD. Shared contracts, typed client and Swagger expose
+  GET/PATCH `/items/{id}/pricing` and PUT/DELETE
+  `/items/{id}/pricing/parties/{partyId}`. Writes use owner checks, actor/request
+  replay, optimistic versions, the business lock and atomic `item-pricing` sync.
+  Read defaults are logical version 0. Migration 0022 adds tenant/item foreign
+  keys and FORCE RLS. The item composite unique key is added before that FK;
+  the initial migration attempt found the missing key and was corrected before
+  any shared rollout. Endpoint integration details live in `docs/inventory.md`.
+- Portable selection in `@pos/domain` feeds invoice preview: explicit override,
+  party price, eligible wholesale, regular price. The relevant settings toggle
+  controls each automatic source. Thresholds are per line in primary-unit
+  thousandths and include equality. Preset item discounts follow price selection.
+  Purchases continue using purchase rates. Posted financial snapshots and linked
+  return amounts do not change when price records are edited. `priceSources`
+  identifies preview provenance; it is not historical price-change reporting.
+- Live Chrome research on synthetic REA Inventory QA Product (regular ₹20/PCS,
+  1 PCS = 2 UNT): enabled Wholesale temporarily, saved ₹16 with minimum 3 PCS.
+  At 3 PCS the draft showed Wholesale rate ₹16 and ₹48 total. Lowering to 2 PCS
+  restored ₹20 and ₹40. Switching to UNT and selecting 3 UNT used ₹10 and ₹30;
+  6 UNT qualified at ₹8 and ₹48. This verifies equality and converted-unit
+  boundaries, despite UI help text saying “exceed”. No invoice was submitted.
+- Party-price enabling produced “You cannot enable Party Wise Item Price since
+  Batching is on”. Attempting to disable batching failed with “Please delete all
+  the items with batches to disable batching”. The blocked changes were cancelled;
+  existing batch items were not deleted or modified. Party/wholesale precedence
+  could not be tested in that business; the later subham test below covers it.
+- Restored the synthetic item's original no-wholesale configuration and verified
+  its ₹20 sale / ₹0 purchase / With Tax / no GST / UNT defaults. Restored original
+  Item Settings: batching, expiry alert and serial tracking on, 30 expiry days,
+  wholesale and party pricing off, MRP and MRP discount off; reopened to verify.
+  Existing unsaved user invoice tab was preserved. Findings are UI observations,
+  not a new network recording; no retained raw capture is claimed.
+- Explicit POS boundaries: party price beats wholesale, zero prices are allowed,
+  fixed preset discounts are per line, at most 500 party entries per item, and
+  advanced price books are supported on non-batched items even if the business
+  also uses batching. Batched items retain batch defaults; their advanced-price
+  additions/changes are rejected while dormant rates can be cleared. POS does
+  not copy the reference business-wide batching/party-pricing incompatibility.
+- Follow-up in the user-authorized **subham** test business: enabled wholesale
+  and party pricing with batching off. Created REA Pricing QA 20261127 (regular
+  ₹100, wholesale ₹80 at 3 PCS, 10% preset discount, 10 PCS opening stock) and
+  REA Pricing QA Customer (no phone/email, zero opening balance). Saved its ₹90
+  party price and reopened the editor to verify persistence. A fresh invoice
+  line added at 3 PCS selected ₹90, discount ₹27 and total ₹243; changing to
+  4 PCS retained ₹90, discount ₹36 and total ₹324 after recalculation. This
+  verifies party-over-wholesale precedence and percentage discount application
+  for this tax-free primary-unit case. Both drafts were discarded; no invoice
+  was posted. Labelled fixtures and the two pricing toggles remain in subham.
+  This is UI evidence, not a captured API contract. Manual-rate/quantity edits
+  showed asynchronous repricing and are not claimed as reference parity.
+- Pending: reference party update/removal, tax-flag and manual-override behavior,
+  combined batching/advanced pricing, repeated-line
+  wholesale behavior, service/serial pricing parity, price history, client/offline
+  adapters. Do not claim complete parity.
+- Verification: all 134 API integration tests passed with zero skips on
+  disposable PostgreSQL. Migration 0022 was applied by the normal runner and
+  safely rerun. Tests prove composite tenant/item ownership, FORCE RLS without
+  tenant context, logical defaults without writes, optimistic concurrency,
+  actor/request replay, atomic sync rollback, metadata deletion/clearing and
+  cleanup after tracking-mode changes. The cleanup guard was corrected to
+  compare price fields rather than JSON key order. Preview/post/return tests
+  cover feature toggles, inclusive primary/secondary thresholds, explicit zero
+  overrides and unchanged old invoice amounts after rate edits. All 37 domain
+  tests, 44 contract tests and 22 workspace typecheck/test/build tasks passed.
+  The existing desktop test command still has no tests. Shared Neon has not
+  received 0022; apply it before deploying/using these endpoints there. Temporary
+  task logs were removed after recording results; original user captures remain.
+
+- Rollout verification on 2026-11-27: the full 134-test API integration suite
+  passed on an isolated Neon clone with zero failures or skips. Migration 0022
+  applied exactly once and safely reran on both clone and shared Neon; all
+  24 pre-existing journal entries were preserved. Shared `pnpm neon:check`
+  passed with TLS, restricted `pos_app`, 25 FORCE-RLS tables, a rolled-back
+  pooled write check and tenantless zero-row reads. Local API against shared
+  Neon returned 200 for health, OpenAPI, pricing GET and invoice preview;
+  unauthenticated pricing GET returned 401. No public API business records
+  were written during that smoke check. All 22 workspace tasks passed.
+
+The temporary item-pricing verification Neon clone was deleted and its removal
+verified. Task-owned rollout scripts/logs were removed after consolidating the
+results here; user-supplied captures were preserved.

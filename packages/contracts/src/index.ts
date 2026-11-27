@@ -29,3 +29,4 @@ export * from "./barcode-print-preview.ts";
 export * from "./item-serials.ts";
 export * from "./invoice-pricing.ts";
 export * from "./invoice-draft.ts";
+export * from "./item-pricing.ts";

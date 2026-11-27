@@ -34,6 +34,8 @@ export {
   type PricedInvoiceTotals,
 } from "./invoice-pricing.ts";
 export {
+  selectInvoiceSalePrice,
+  type InvoiceSalePricePolicy,
   resolveInvoiceCatalogueDefaults,
   invoiceUnitRate,
   defaultInvoiceLineDiscount,

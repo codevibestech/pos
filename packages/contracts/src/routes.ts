@@ -40,6 +40,8 @@ export const apiRoutes = {
   },
   accountInvitations: { base: "/account/user-invitations", accept: "/:id/accept" },
   items: {
+    pricing: "/:id/pricing",
+    partyPrice: "/:id/pricing/parties/:partyId",
     base: "/items",
     collection: "/",
     byId: "/:id",
