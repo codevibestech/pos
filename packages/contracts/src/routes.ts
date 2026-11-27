@@ -94,6 +94,7 @@ export const apiRoutes = {
   },
   reports: { base: "/reports", outstanding: "/outstanding", ageing: "/ageing" },
   transactions: {
+    preview: "/preview",
     base: "/transactions",
     collection: "/",
     byId: "/:id",

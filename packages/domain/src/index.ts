@@ -33,3 +33,9 @@ export {
   type PricedLineTax,
   type PricedInvoiceTotals,
 } from "./invoice-pricing.ts";
+export {
+  resolveInvoiceCatalogueDefaults,
+  invoiceUnitRate,
+  defaultInvoiceLineDiscount,
+  invoiceDueDate,
+} from "./invoice-defaults.ts";

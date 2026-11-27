@@ -62,11 +62,14 @@ import {
   paymentAllocationResponseSchema,
   transactionPath,
   transactionResponseSchema,
+  previewInvoiceSchema,
+  previewInvoiceResponseSchema,
   transactionsQuerySchema,
   transactionsResponseSchema,
   type AllocatePaymentInput,
   type CancelTransactionInput,
   type CreateTransactionInput,
+  type PreviewInvoiceInput,
   type CreateTransactionPaymentInput,
   type CreateTransactionReturnInput,
   type PartyBalanceQuery,
@@ -518,6 +521,13 @@ export function createApiClient(options: {
         ),
     },
     transactions: {
+      preview: (input: PreviewInvoiceInput) =>
+        jsonRequest(
+          apiPath(apiRoutes.transactions, "preview"),
+          "POST",
+          previewInvoiceSchema.parse(input),
+          previewInvoiceResponseSchema,
+        ),
       list: (input: TransactionsQuery = {}) =>
         api(
           apiPath(apiRoutes.transactions, "collection") +

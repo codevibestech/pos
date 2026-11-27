@@ -67,6 +67,71 @@ Later allocations can consume advances. Allocating changes settlement but does
 not post the money to the party ledger a second time. Cancelling the payment
 makes its allocations inactive and reopens the affected invoices.
 
+## Resolve and preview an invoice
+
+`POST /transactions/preview` / `client.transactions.preview(input)` resolves a
+complete sales or purchase draft without saving it, allocating a number, emitting
+sync events or reserving stock. It is current-owner only and uses the same invoice
+preparation, tax calculations, payment and credit-limit checks as posting.
+
+Supply client-generated invoice `id`, `partyId`, `kind`, `date` and line `id`,
+`itemId`, `qtyMilli`. Unlike posting, omit `number` and `mutationId`. Line prices,
+GST/cess, tax-inclusivity and discounts may be omitted for catalogue defaults.
+Explicit overrides, including zero prices and zero discounts, are retained.
+
+```ts
+const preview = await client.transactions.preview({
+  id: invoiceId,
+  partyId,
+  kind: "sale",
+  date: "2026-11-26",
+  lines: [{ id: lineId, itemId, qtyMilli: 1000 }],
+});
+// Show preview.invoice.totals, preview.issues and preview.warnings.
+// After resolving blockers, assign the real device series number and mutation:
+await client.transactions.create({ ...preview.input, number, mutationId });
+```
+
+The response contains normalized `input` for posting, an `invoice` candidate with
+snapshots/totals, party billing/shipping data, balance as of the draft date, credit
+limit, suggested due date, invoice settings/version, resolved document terms,
+bank selectors, and item/batch/serial balances by godown. Existing item, godown,
+batch and serial endpoints supply picker data before calling preview. Complete
+tracked-item selections are required; this endpoint is not a persisted draft or
+an empty-form bootstrap endpoint.
+
+Regular prices are the fallback. Selected batches supply their own default rate
+and tax-inclusivity; ambiguous mixed-batch defaults need explicit overrides.
+Alternative-unit rates convert the primary-unit catalogue price using integer
+arithmetic. Sale presets apply percentage discounts to the line gross, or a flat
+fixed amount per line (POS policy); purchases do not inherit sales discounts.
+Before-tax invoice discounts suppress preset item discounts. Explicit conflicting
+item discounts still fail shared validation. Default selection rules are portable
+in `@pos/domain`, so offline adapters can reuse them without calling the API.
+
+Unknown supply states require explicit `supplyType`; known states select intra or
+inter automatically and conflicting overrides fail. Due date remains opt-in:
+`suggestedDueDate` uses the party's credit period, while input `dueDate` defaults
+to null. Pass the suggested date explicitly to use it. The selected shipping
+address defaults to the party's saved default, or send `shippingAddressId: null`
+to use billing details. An explicit ID must belong to the party. Posting saves
+`shippingAddressSnapshot`; later party changes do not alter that document.
+
+`canPost` is false for stock overdraw, archived godowns, backdated allocations,
+duplicate serials, receipt serials already in stock, a missing device or an
+unconfirmed supply type. Demand is combined across repeated item lines. Schema,
+selection, payment and credit-limit errors use normal HTTP 400/409 responses.
+Preview cannot guarantee a later post: the real series number, permissions,
+prices, master data and available stock may change; posting revalidates them.
+Preview's normalized plain-product lines explicitly allocate Main Godown, so
+its stock checks also apply when that input is posted.
+
+Wholesale and party-specific rates are not stored or auto-selected yet. Enabled
+item settings produce an explicit warning; enter an authorized rate override.
+UI preferences are returned for presentation, not treated as new tax or stock
+rules. Rendering, frontend wiring, saved drafts and offline integration remain
+separate work. No database migration is required.
+
 ## Invoice discounts, charges and rounding
 
 Sales and purchases accept optional `invoiceDiscount`, `additionalCharges` and

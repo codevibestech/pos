@@ -3,6 +3,7 @@ import { serialSelectionsSchema } from "./item-serials.ts";
 import { godownIdSchema } from "./inventory.ts";
 import { itemBatchSchema, itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
+import { partyShippingAddressSchema } from "./parties.ts";
 import { uuidSchema } from "./primitives.ts";
 import {
   transactionInvoiceDiscountSchema,
@@ -85,6 +86,7 @@ export const createTransactionSchema = base
     kind: z.enum(["sale", "purchase"]),
     supplyType: z.enum(["intra", "inter"]),
     dueDate: calendarDaySchema.nullable().default(null),
+    shippingAddressId: id.nullable().optional(),
     roundOff: z.boolean().default(false),
     invoiceDiscount: transactionInvoiceDiscountSchema
       .optional()
@@ -262,6 +264,8 @@ export const postedTransactionSchema = z
     partyNameSnapshot: z.string(),
     partyGstinSnapshot: z.string().nullable(),
     partyAddressSnapshot: z.string().nullable(),
+    shippingAddressId: id.nullable().optional(),
+    shippingAddressSnapshot: partyShippingAddressSchema.nullable().optional(),
     dueDate: calendarDaySchema.nullable(),
     supplyType: z.enum(["intra", "inter"]).nullable(),
     sourceId: id.nullable(),

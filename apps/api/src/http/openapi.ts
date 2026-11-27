@@ -42,6 +42,8 @@ import {
   partyBalanceResponseSchema,
   paymentAllocationResponseSchema,
   transactionResponseSchema,
+  previewInvoiceSchema,
+  previewInvoiceResponseSchema,
   transactionsQuerySchema,
   transactionsResponseSchema,
   healthResponseSchema,
@@ -454,6 +456,14 @@ for (const route of [
     summary: "Post an invoice with optional split payments and sales stock allocations",
     request: { body: body(createTransactionSchema) },
     response: transactionResponseSchema,
+  },
+  {
+    key: "preview",
+    method: "post",
+    summary:
+      "Preview resolved invoice defaults, prices, stock availability and totals without posting",
+    request: { body: body(previewInvoiceSchema) },
+    response: previewInvoiceResponseSchema,
   },
   {
     key: "returns",

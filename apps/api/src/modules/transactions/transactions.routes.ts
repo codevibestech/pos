@@ -1,5 +1,6 @@
 import {
   apiRoutes,
+  previewInvoiceSchema,
   allocatePaymentSchema,
   cancelTransactionSchema,
   createTransactionPaymentSchema,
@@ -13,6 +14,7 @@ import { authenticate, requireRole } from "../../http/auth.ts";
 import { requireContext } from "../../http/context.ts";
 import { badRequest } from "../../http/errors.ts";
 import { uuidParam, validateBody, validateQuery } from "../../http/validate.ts";
+import { previewInvoice } from "./invoice-draft.service.ts";
 import * as service from "./transactions.service.ts";
 
 export const transactionsRouter: Router = Router();
@@ -38,6 +40,15 @@ transactionsRouter.get(
   validateQuery(transactionsQuerySchema),
   financialHandler(async (req, res) => {
     res.json(await service.listTransactions(requireContext(req), req.query));
+  }),
+);
+transactionsRouter.post(
+  paths.preview,
+  owner,
+  validateQuery(emptyQuerySchema),
+  validateBody(previewInvoiceSchema),
+  financialHandler(async (req, res) => {
+    res.json(await previewInvoice(requireContext(req), req.body));
   }),
 );
 transactionsRouter.post(

@@ -1611,3 +1611,40 @@ OCR, document output, fiscal integrations and client adapters remain unfinished.
   tasks passed. Existing desktop test script still reports no tests. No migration
   is needed for these optional JSON snapshots. Temporary working logs were
   removed after recording these results; original user-supplied captures remain.
+
+#### Invoice draft/preview — 2026-11-26
+
+- Implemented POST `/transactions/preview`, shared contracts/client/Swagger,
+  portable catalogue/batch/unit/discount defaults, selected shipping snapshots,
+  invoice preferences/terms and combined stock availability validation. Reuses
+  posting preparation and financial calculations without writes or stock/number
+  reservations. API usage and boundaries are in `docs/transactions.md`.
+- Fresh Chrome draft: Sales Invoice #32 defaulted Auto Round Off on (the prior
+  test used it; persistence source is unverified). Selecting the synthetic QA
+  party displayed Bill To / Ship To. Due date stayed opt-in; Add Due Date exposed
+  30 payment-term days and 26 Dec 2026 for invoice date 26 Nov. Draft discarded,
+  no new invoice saved. No fresh network recording is claimed.
+- Official reference guides confirm preset item discounts can be overridden,
+  apply across wholesale/party prices and are superseded by before-tax invoice
+  discounts. Wholesale uses a minimum-quantity threshold; party-specific pricing
+  auto-populates when selecting a party. Sources:
+  [item discount](https://knowledge.mybillbook.in/en/articles/1254355-how-to-set-default-item-level-discount-in-mybillbook),
+  [wholesale](https://knowledge.mybillbook.in/en/help/articles/0666559-how-to-add-wholesale-price-of-an-item-in-mybillbook),
+  [party pricing](https://knowledge.mybillbook.in/articles/3297679-how-to-use-party-wise-item-prices).
+  These sources do not establish combined precedence, threshold equality,
+  alternate-unit thresholds or price-history rules.
+- Pending: wholesale/party-specific price storage and CRUD, synthetic precedence
+  tests and automatic selection; historical invoice price lookup; frontend and
+  offline adapters; persistent drafts; actual printed output. Preview supports
+  regular/batch rates and explicit overrides and warns if unsupported pricing
+  toggles are enabled. Fixed preset discount per line is a POS rule, not newly
+  verified reference behavior. Full reference parity is not claimed.
+- Verification: 130 API integration tests passed, zero skips, on disposable
+  PostgreSQL. Preview tests prove unchanged financial/sync counts, tenant
+  isolation, explicit-zero overrides, alternate-unit rates, preset discounts,
+  before-tax priority, repeated-line overdraw, missing-device/state blockers,
+  cross-godown duplicate serial rejection, shipping selection and posting parity.
+  All 36 domain tests, 43 contract tests and 22 workspace typecheck/test/build
+  tasks passed. Shared boundary checks passed. No migration is required. Temporary
+  task logs were removed after recording the results; user-supplied captures
+  were preserved. Wholesale/party-rate precedence remains unverified.

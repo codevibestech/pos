@@ -368,6 +368,166 @@ test(
       },
     );
     await t.test(
+      "invoice previews resolve defaults without writes and post matching totals and shipping snapshots",
+      async () => {
+        const shippingId = uuidv7();
+        const p = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Draft customer",
+            stateCode: 29,
+            creditPeriodDays: 30,
+            shipping: {
+              defaultAddressId: shippingId,
+              addresses: [
+                {
+                  id: shippingId,
+                  name: "Depot",
+                  address: "Synthetic street",
+                  stateCode: 29,
+                  city: null,
+                  pincode: null,
+                },
+              ],
+            },
+          })
+        ).party;
+        const product = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Preview product",
+            salePricePaise: 10000,
+            gstRateBp: 1800,
+            salesDiscount: { kind: "percent", basisPoints: 1000 },
+            alternativeUnit: { unit: "BOX", primaryQtyMilli: 2000 },
+          })
+        ).item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: product.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: 10000,
+        });
+        const request = {
+          id: uuidv7(),
+          kind: "sale" as const,
+          partyId: p.id,
+          date: "2026-05-01",
+          lines: [{ id: uuidv7(), itemId: product.id, qtyMilli: 1000, sellingUnit: "BOX" }],
+        };
+        const unknownState = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "State needs confirmation",
+          })
+        ).party;
+        const before = await snapshotCounts();
+        const preview = await owner.transactions.preview(request);
+        assert.deepEqual(await snapshotCounts(), before);
+        assert.equal(preview.canPost, true);
+        assert.equal(preview.input.lines[0]!.ratePaise, 20000);
+        assert.equal(preview.input.lines[0]!.discountPaise, 2000);
+        assert.equal(preview.invoice.totals.totalPaise, 21240);
+        assert.equal(preview.party.suggestedDueDate, "2026-05-31");
+        assert.equal(preview.input.dueDate, null);
+        assert.equal(preview.invoice.shippingAddressSnapshot!.id, shippingId);
+        assert.equal(preview.settings.version, 0);
+        const withoutDevice = client(
+          await signAccessToken({ sub: account.userId, biz: a, role: "owner", did: null }),
+        );
+        const needsDevice = await withoutDevice.transactions.preview(request);
+        assert.equal(needsDevice.canPost, false);
+        assert.ok(needsDevice.issues.some((issue) => issue.code === "device_required"));
+        const unconfirmed = await owner.transactions.preview({
+          ...request,
+          partyId: unknownState.id,
+        });
+        assert.equal(unconfirmed.canPost, false);
+        assert.ok(unconfirmed.issues.some((issue) => issue.code === "supply_type_required"));
+        const overridden = await owner.transactions.preview({
+          ...request,
+          lines: [{ ...request.lines[0]!, ratePaise: 0, discountPaise: 0 }],
+        });
+        assert.equal(overridden.invoice.totals.totalPaise, 0);
+        const beforeTax = await owner.transactions.preview({
+          ...request,
+          invoiceDiscount: { timing: "before-tax", type: "percentage", rateBp: 500 },
+        });
+        assert.equal(beforeTax.input.lines[0]!.discountPaise, 0);
+        const overdraw = await owner.transactions.preview({
+          ...request,
+          lines: [0, 1].map(() => ({ ...request.lines[0]!, id: uuidv7(), qtyMilli: 3000 })),
+        });
+        assert.equal(overdraw.canPost, false);
+        assert.ok(overdraw.issues.some((issue) => issue.code === "insufficient_stock"));
+        await assert.rejects(outsider.transactions.preview(request), status(404));
+        await assert.rejects(
+          owner.transactions.preview({ ...request, shippingAddressId: uuidv7() }),
+          status(400),
+        );
+        assert.deepEqual(await snapshotCounts(), before);
+        const posted = await owner.transactions.create({
+          ...preview.input,
+          mutationId: uuidv7(),
+          number: number(),
+        });
+        assert.deepEqual(posted.transaction.totals, preview.invoice.totals);
+        assert.deepEqual(posted.transaction.lines, preview.invoice.lines);
+        assert.deepEqual(
+          posted.transaction.shippingAddressSnapshot,
+          preview.invoice.shippingAddressSnapshot,
+        );
+        assert.equal((await owner.inventory.balances({ itemId: product.id })).totalQtyMilli, 8000);
+        await cancel(posted.transaction.id);
+        const spec = (await fetch(baseUrl + "/openapi.json").then((r) => r.json())) as {
+          paths: Record<string, { post?: { responses: Record<string, unknown> } }>;
+        };
+        assert.ok(spec.paths["/transactions/preview"]!.post!.responses["200"]);
+      },
+    );
+    await t.test(
+      "purchase preview rejects duplicate serials across different godowns without posting",
+      async () => {
+        const p = await contact();
+        const serialId = uuidv7();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Draft serial receipt",
+            tracking: {
+              mode: "serial",
+              serials: [{ id: serialId, number: "PREVIEW-SN", openingGodownId: "main" }],
+            },
+          })
+        ).item;
+        const warehouse = (
+          await owner.inventory.createGodown({
+            mutationId: uuidv7(),
+            name: "Preview serial destination",
+          })
+        ).godown;
+        const before = await snapshotCounts();
+        const preview = await owner.transactions.preview({
+          id: uuidv7(),
+          kind: "purchase",
+          partyId: p.id,
+          date: "2026-05-01",
+          lines: ["main", warehouse.id].map((godownId) => ({
+            id: uuidv7(),
+            itemId: item.id,
+            qtyMilli: 1000,
+            serialSelections: [{ serialId, godownId }],
+          })),
+        });
+        assert.equal(preview.canPost, false);
+        assert.ok(preview.issues.some((issue) => issue.code === "duplicate_serial"));
+        assert.deepEqual(await snapshotCounts(), before);
+      },
+    );
+    await t.test(
       "warehouse transfers preserve total stock, isolate tenants and replay once",
       async () => {
         const legacyItem = (
