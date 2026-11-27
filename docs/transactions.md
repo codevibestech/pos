@@ -255,6 +255,55 @@ and `perPage` (maximum 100), ordered by date descending then ID. Responses expos
 source facts, cancellation, settled/remaining/unallocated paise, status and
 `isOverdue`. Returns count toward settlement. These are current settlement values.
 
+### Search, filters, sorting and list totals
+
+`GET /transactions` and `client.transactions.list(query)` accept:
+
+| Parameter                                 | Values / behavior                                                                                                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`, `partyId`, `startDate`, `endDate` | Existing filters; dates include both boundaries.                                                                                                                      |
+| `search`                                  | 1–120 characters after trimming; literal case-insensitive substring of the document number or **saved party name**. `%`, `_` and backslashes are ordinary characters. |
+| `status`                                  | `unpaid`, `partial`, `paid`, `cancelled`, `posted`; partial includes partly paid invoices. Non-invoice documents use posted/cancelled.                                |
+| `overdue`                                 | String `"true"` or `"false"`; due date before today in India, active invoice and remaining amount greater than zero. Undated invoices are not overdue.                |
+| `sortBy`                                  | `date` (default), `number`, `partyName`, `totalPaise`, `remainingPaise`, `dueDate`. Text sorting is case-insensitive.                                                 |
+| `sortDirection`                           | `asc` or `desc` (default). Null due dates sort last in either direction. UUID ascending breaks ties for stable pages.                                                 |
+| `page`, `perPage`                         | Page 1–10000, size 1–100; defaults 1 and 25.                                                                                                                          |
+
+Search/filter/sort run on the server before pagination. The response adds
+`summary`, calculated across **all matches of those exact filters**, alongside
+`totalCount` and the current page's `transactions`. An empty page beyond the last
+page still returns the full matching count and summary.
+
+Summary fields are `activeCount`, `cancelledCount`, `totalPaise`, `settledPaise`,
+`remainingPaise`, `overduePaise` and `cancelledTotalPaise`. Active totals exclude
+cancelled documents; their original amounts appear only in the cancelled total.
+Use `kind: "sale"` for sales-only cards. Without a kind, totals combine all
+matching document types and are **not net sales or a profit report**. Settlement
+includes initial payments, active later allocations and active linked returns;
+it does not mean cash received. Date filters select original documents and do
+not discard subsequent settlement. These are current values, not an as-of report.
+Names come from immutable posted snapshots, so renaming a party does not rewrite
+historical search/sort behavior. Counts, rows and summary share the existing
+business lock and tenant checks. No derived totals are stored or synced.
+
+```ts
+const result = await client.transactions.list({
+  kind: "sale",
+  search: "INV/C1",
+  status: "partial",
+  overdue: "true",
+  sortBy: "remainingPaise",
+  sortDirection: "desc",
+  page: 1,
+  perPage: 25,
+});
+// result.transactions: this page; result.summary: all matching invoices.
+```
+
+The shared schemas and typed client expose the same parameters as Swagger.
+No migration is needed. Frontend screens must pass their controls to this API
+and use its summary instead of calculating totals from a page.
+
 `parties.balance` accepts optional `asOfDate` (default today in India). Positive
 `balancePaise` means receivable, negative means payable, independently of the
 party's customer/supplier label. Original opening entries are included exactly

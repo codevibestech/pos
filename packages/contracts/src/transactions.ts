@@ -292,6 +292,7 @@ export const postedTransactionSchema = z
 export const transactionCancellationSchema = z
   .object({ id, date: calendarDaySchema, reason: z.string() })
   .strict();
+export const transactionStatusSchema = z.enum(["unpaid", "partial", "paid", "cancelled", "posted"]);
 export const transactionResponseSchema = z
   .object({
     transaction: postedTransactionSchema,
@@ -300,13 +301,29 @@ export const transactionResponseSchema = z
     remainingPaise: paise,
     unallocatedPaise: paise,
     isOverdue: z.boolean(),
-    status: z.enum(["unpaid", "partial", "paid", "cancelled", "posted"]),
+    status: transactionStatusSchema,
   })
   .strict();
 export const transactionsQuerySchema = z
   .object({
     partyId: id.optional(),
     kind: transactionKindSchema.optional(),
+    search: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .optional()
+      .describe("Literal case-insensitive substring of document number or saved party name."),
+    status: transactionStatusSchema.optional(),
+    overdue: z
+      .enum(["true", "false"])
+      .optional()
+      .describe("Current overdue state; uses the server's India calendar date."),
+    sortBy: z
+      .enum(["date", "number", "partyName", "totalPaise", "remainingPaise", "dueDate"])
+      .default("date"),
+    sortDirection: z.enum(["asc", "desc"]).default("desc"),
     startDate: calendarDaySchema.optional(),
     endDate: calendarDaySchema.optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -317,9 +334,25 @@ export const transactionsQuerySchema = z
     (value) => !value.startDate || !value.endDate || value.startDate <= value.endDate,
     "Invalid date range",
   );
+export const transactionListSummarySchema = z
+  .object({
+    activeCount: z.number().int().nonnegative(),
+    cancelledCount: z.number().int().nonnegative(),
+    totalPaise: paise.describe(
+      "Total of active matching documents, before pagination. Use kind=sale for sales totals.",
+    ),
+    settledPaise: paise.describe(
+      "Invoice settlement including initial payments, active allocations and linked returns; not cash receipts.",
+    ),
+    remainingPaise: paise,
+    overduePaise: paise,
+    cancelledTotalPaise: paise,
+  })
+  .strict();
 export const transactionsResponseSchema = z
   .object({
     transactions: z.array(transactionResponseSchema),
+    summary: transactionListSummarySchema,
     totalCount: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     perPage: z.number().int().positive(),

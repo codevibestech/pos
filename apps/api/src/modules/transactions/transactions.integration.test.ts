@@ -157,6 +157,227 @@ test(
       },
     );
     await t.test(
+      "invoice discovery filters before pagination and reconciles global totals with detail",
+      async () => {
+        let p = await contact();
+        const name = `REA Invoice Search 100%_ ${uuidv7()}`;
+        p = (
+          await owner.parties.patch(p.id, {
+            mutationId: uuidv7(),
+            baseVersion: p.version,
+            changes: { name },
+          })
+        ).party;
+        const make = async (ratePaise: number, extra: Partial<CreateTransactionInput> = {}) =>
+          owner.transactions.create(
+            invoiceInput(p.id, {
+              lines: [{ id: uuidv7(), itemId, qtyMilli: 1000, ratePaise, gstRateBp: 0 }],
+              dueDate: "2026-05-03",
+              ...extra,
+            }),
+          );
+        const unpaid = await make(10000);
+        const partial = await make(20000, {
+          date: "2026-05-02",
+          payments: [{ amountPaise: 5000, mode: "cash" }],
+        });
+        const paid = await make(30000, {
+          date: "2026-05-03",
+          payments: [{ amountPaise: 30000, mode: "cash" }],
+        });
+        const cancelled = await make(40000, { date: "2026-05-03" });
+        await cancel(cancelled.transaction.id);
+        const undated = await make(50000, { date: "2026-05-04", dueDate: null });
+        const filter = {
+          partyId: p.id,
+          kind: "sale" as const,
+          search: "100%_",
+          startDate: "2026-05-01",
+          endDate: "2026-05-04",
+        };
+        const before = await snapshotCounts();
+        const first = await owner.transactions.list({
+          ...filter,
+          perPage: 2,
+          sortBy: "totalPaise",
+          sortDirection: "asc",
+        });
+        assert.equal(first.totalCount, 5);
+        assert.deepEqual(
+          first.transactions.map((row) => row.transaction.id),
+          [unpaid.transaction.id, partial.transaction.id],
+        );
+        assert.deepEqual(first.summary, {
+          activeCount: 4,
+          cancelledCount: 1,
+          totalPaise: 110000,
+          settledPaise: 35000,
+          remainingPaise: 75000,
+          overduePaise: 25000,
+          cancelledTotalPaise: 40000,
+        });
+        const next = await owner.transactions.list({
+          ...filter,
+          perPage: 2,
+          page: 2,
+          sortBy: "totalPaise",
+          sortDirection: "asc",
+        });
+        assert.deepEqual(next.summary, first.summary);
+        assert.deepEqual(
+          next.transactions.map((row) => row.transaction.id),
+          [paid.transaction.id, cancelled.transaction.id],
+        );
+        const beyond = await owner.transactions.list({ ...filter, page: 99 });
+        assert.equal(beyond.transactions.length, 0);
+        assert.equal(beyond.totalCount, 5);
+        assert.deepEqual(beyond.summary, first.summary);
+        for (const state of ["unpaid", "partial", "paid", "cancelled"] as const) {
+          const result = await owner.transactions.list({ ...filter, status: state });
+          assert.equal(result.totalCount, state === "unpaid" ? 2 : 1);
+          for (const row of result.transactions)
+            assert.deepEqual(row, await owner.transactions.get(row.transaction.id));
+        }
+        const overdue = await owner.transactions.list({
+          ...filter,
+          overdue: "true",
+          sortBy: "remainingPaise",
+          sortDirection: "desc",
+        });
+        assert.deepEqual(
+          overdue.transactions.map((row) => row.transaction.id),
+          [partial.transaction.id, unpaid.transaction.id],
+        );
+        assert.equal(overdue.summary.remainingPaise, 25000);
+        assert.equal(
+          (await owner.transactions.list({ ...filter, overdue: "false" })).totalCount,
+          3,
+        );
+        for (const sortDirection of ["asc", "desc"] as const) {
+          const byDue = await owner.transactions.list({
+            ...filter,
+            sortBy: "dueDate",
+            sortDirection,
+          });
+          assert.equal(byDue.transactions.at(-1)!.transaction.id, undated.transaction.id);
+          for (const sortBy of ["number", "partyName", "date"] as const) {
+            const a = await owner.transactions.list({
+              ...filter,
+              sortBy,
+              sortDirection,
+              perPage: 2,
+            });
+            const b = await owner.transactions.list({
+              ...filter,
+              sortBy,
+              sortDirection,
+              perPage: 2,
+              page: 2,
+            });
+            assert.equal(
+              new Set([...a.transactions, ...b.transactions].map((row) => row.transaction.id)).size,
+              4,
+            );
+          }
+        }
+        assert.equal(
+          (
+            await owner.transactions.list({
+              ...filter,
+              search: unpaid.transaction.number.toLowerCase(),
+            })
+          ).totalCount,
+          1,
+        );
+        assert.equal(
+          (await owner.transactions.list({ ...filter, search: "REA INVOICE SEARCH" })).totalCount,
+          5,
+        );
+        assert.equal(
+          (await owner.transactions.list({ ...filter, search: "100\\%_" })).totalCount,
+          0,
+        );
+        const empty = await owner.transactions.list({ ...filter, search: "no matching document" });
+        assert.equal(empty.totalCount, 0);
+        assert.deepEqual(Object.values(empty.summary), [0, 0, 0, 0, 0, 0, 0]);
+        assert.deepEqual(await snapshotCounts(), before);
+        const other = await outsider.transactions.list({
+          search: "REA INVOICE SEARCH",
+          kind: "sale",
+        });
+        assert.equal(other.totalCount, 0);
+        assert.equal(other.summary.totalPaise, 0);
+        await assert.rejects(outsider.transactions.list(filter), status(404));
+        for (const query of [
+          "sortBy=malicious",
+          "overdue=yes",
+          "status=unknown",
+          "search=",
+          "perPage=101",
+          "sortDirection=ASC",
+          "startDate=2026-05-04&endDate=2026-05-01",
+        ]) {
+          const invalid = await fetch(baseUrl + "/transactions?" + query, {
+            headers: { authorization: `Bearer ${token}` },
+          });
+          assert.equal(invalid.status, 400);
+        }
+        const spec = (await fetch(baseUrl + "/openapi.json").then((r) => r.json())) as {
+          paths: Record<string, { get: { parameters: { name: string }[] } }>;
+        };
+        for (const key of ["search", "status", "overdue", "sortBy", "sortDirection"])
+          assert.ok(spec.paths["/transactions"]!.get.parameters.some((p) => p.name === key));
+        // A later allocation and return still affect invoices selected by an earlier date range.
+        const payment = await owner.transactions.createPayment({
+          ...paymentInput(p.id, 10000),
+          date: "2026-05-06",
+          allocations: [{ transactionId: partial.transaction.id, amountPaise: 10000 }],
+        });
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: unpaid.transaction.id,
+          number: number(),
+          date: "2026-05-07",
+          lines: [{ id: uuidv7(), sourceLineId: unpaid.transaction.lines[0]!.id, qtyMilli: 500 }],
+        });
+        let changed = await owner.transactions.list(filter);
+        assert.equal(changed.summary.settledPaise, 50000);
+        assert.equal(changed.summary.remainingPaise, 60000);
+        for (const row of changed.transactions)
+          assert.deepEqual(row, await owner.transactions.get(row.transaction.id));
+        await cancel(payment.transaction.id);
+        await cancel(returned.transaction.id);
+        changed = await owner.transactions.list(filter);
+        assert.deepEqual(changed.summary, first.summary);
+        const payments = await owner.transactions.list({
+          partyId: p.id,
+          kind: "payment-in",
+          status: "cancelled",
+        });
+        assert.equal(payments.totalCount, 1);
+        assert.equal(payments.summary.totalPaise, 0);
+        assert.equal(
+          (await owner.transactions.list({ partyId: p.id, kind: "sales-return", status: "posted" }))
+            .totalCount,
+          0,
+        );
+        p = (
+          await owner.parties.patch(p.id, {
+            mutationId: uuidv7(),
+            baseVersion: p.version,
+            changes: { name: "Renamed after posting" },
+          })
+        ).party;
+        assert.equal((await owner.transactions.list(filter)).totalCount, 5);
+        await assert.rejects(
+          outsider.transactions.list({ partyId: p.id, search: name }),
+          status(404),
+        );
+        assert.equal((await outsider.transactions.list({ search: name })).totalCount, 0);
+      },
+    );
+    await t.test(
       "mixed-tax invoice pricing reaches payments, credit limits, reports, replay and original-value returns",
       async () => {
         const p = await contact();

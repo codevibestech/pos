@@ -714,20 +714,20 @@ reference-app write recording was made.
 The API contract and integration guide is [Transactions](transactions.md).
 This records POS behavior separately from the reference observations above.
 
-| Status                 | ID     | Scope and remaining work                                                                                                                                                                                                                          |
-| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Implemented and tested | TXN-01 | Sales/purchase posting with shared totals, original snapshots, optional due dates and split initial payments. Registered device series retained.                                                                                                  |
-| Implemented and tested | TXN-02 | Payment In/Out, advance balances and immutable later allocations. Payment cancellation deactivates its allocations. Payment discounts/write-offs remain unimplemented.                                                                            |
-| Implemented and tested | TXN-03 | Original-linked partial/full sales and purchase returns, original tax proration, quantity caps and stock effects. Standalone credit/debit notes and exchange workflows remain.                                                                    |
-| Implemented and tested | TXN-04 | Append-only cancellation facts and opposite stock/party-ledger effects. Source invoice cancellation requires reversing linked active returns and allocated payments first. No provider transfer/refund execution.                                 |
-| Implemented and tested | TXN-05 | Party history, as-of balance and paged statement with running balances. Includes original opening once and legacy ledger entries. Outstanding and ageing cover posted invoices. Item reports remain.                                              |
-| Implemented and tested | TXN-06 | One-time opening for existing active parties without accounting history, version/replay and sync. Opening corrections remain separately scoped.                                                                                                   |
-| Rollout verified       | TXN-07 | Shared Neon has migrations 0011–0013 and 21 FORCE-RLS tables. Legacy accounting backfill still requires explicit review.                                                                                                                          |
-| Pending                | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation.                                                                                       |
-| Pending                | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions.                                       |
-| In progress            | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Summary, search and sort are page-scoped pending server-wide support. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
-| In progress            | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending.                                                                        |
-| Pending                | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton.                                    |
+| Status                 | ID     | Scope and remaining work                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Implemented and tested | TXN-01 | Sales/purchase posting with shared totals, original snapshots, optional due dates and split initial payments. Registered device series retained.                                                                                                                                                                                                       |
+| Implemented and tested | TXN-02 | Payment In/Out, advance balances and immutable later allocations. Payment cancellation deactivates its allocations. Payment discounts/write-offs remain unimplemented.                                                                                                                                                                                 |
+| Implemented and tested | TXN-03 | Original-linked partial/full sales and purchase returns, original tax proration, quantity caps and stock effects. Standalone credit/debit notes and exchange workflows remain.                                                                                                                                                                         |
+| Implemented and tested | TXN-04 | Append-only cancellation facts and opposite stock/party-ledger effects. Source invoice cancellation requires reversing linked active returns and allocated payments first. No provider transfer/refund execution.                                                                                                                                      |
+| Implemented and tested | TXN-05 | Party history, as-of balance and paged statement with running balances. Includes original opening once and legacy ledger entries. Outstanding and ageing cover posted invoices. Item reports remain.                                                                                                                                                   |
+| Implemented and tested | TXN-06 | One-time opening for existing active parties without accounting history, version/replay and sync. Opening corrections remain separately scoped.                                                                                                                                                                                                        |
+| Rollout verified       | TXN-07 | Shared Neon has migrations 0011–0013 and 21 FORCE-RLS tables. Legacy accounting backfill still requires explicit review.                                                                                                                                                                                                                               |
+| Pending                | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation.                                                                                                                                                                                            |
+| Pending                | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions.                                                                                                                                            |
+| In progress            | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Server-side search/status/overdue filters, sorting and full-match summaries are implemented; the screen still needs to pass these controls to the API and use its summary. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
+| In progress            | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending.                                                                                                                                                                             |
+| Pending                | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton.                                                                                                                                         |
 
 PART-05/09 now have posting and read APIs for these transaction types. PART-10
 has a signed party statement and posted-invoice outstanding and ageing reports.
@@ -1733,3 +1733,21 @@ OCR, document output, fiscal integrations and client adapters remain unfinished.
 The temporary item-pricing verification Neon clone was deleted and its removal
 verified. Task-owned rollout scripts/logs were removed after consolidating the
 results here; user-supplied captures were preserved.
+
+### Transaction list discovery — 2026-11-27
+
+Backend `GET /transactions` now supports literal number/saved-party-name search,
+payment status and overdue filters, stable sorting and summaries before
+pagination. Shared contracts/client and Swagger expose the same fields.
+Cancelled totals are separate; settlement includes linked returns and active
+payments even after the selected invoice date range. No migration is needed.
+Frontend/web/mobile integration, invoice editing and item reports remain open.
+See docs/transactions.md for the integration example and exact summary semantics.
+
+Verification: all 135 backend database integration tests passed with zero skips
+on disposable PostgreSQL, including global summaries, pagination, status/overdue
+filters, literal search, stable sorting, saved party names, later allocations
+and return/cancellation settlement, tenant isolation and Swagger parameters.
+All 46 contract tests, 37 domain tests and 22 workspace typecheck/test/build
+tasks passed. Shared-boundary and formatting checks passed. Shared Neon was
+not changed; this feature requires no schema migration.

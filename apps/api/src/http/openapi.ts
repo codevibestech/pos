@@ -443,7 +443,7 @@ for (const route of [
   {
     key: "collection",
     method: "get",
-    summary: "List posted sales, purchases, payments and returns",
+    summary: "Search, filter and sort posted transactions with totals across all matches",
     request: { query: transactionsQuerySchema },
     response: transactionsResponseSchema,
   },

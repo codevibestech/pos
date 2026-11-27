@@ -39,11 +39,12 @@ import {
   transactionBalanceEffect,
   transactionDirections,
 } from "@pos/domain";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import type { Tx } from "../../db/client.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
 import { latestSettlementDate } from "../../db/queries/financial-reports.ts";
+import { readTransactionList } from "../../db/queries/transaction-list.ts";
 import { readPartyBalance, readPartyLedger } from "../../db/queries/party-balance.ts";
 import { bankAccounts } from "../../db/schema/bank-accounts.ts";
 import { businesses, devices } from "../../db/schema/businesses.ts";
@@ -993,27 +994,14 @@ export function listTransactions(ctx: RequestContext, input: TransactionsQuery) 
     await lockManagedBusiness(tx, ctx.businessId);
     await requireCurrentMember(tx, ctx);
     if (query.partyId) await party(tx, ctx, query.partyId, false);
-    const where = and(
-      eq(postedTransactions.businessId, ctx.businessId),
-      query.partyId ? eq(postedTransactions.partyId, query.partyId) : undefined,
-      query.kind ? eq(postedTransactions.kind, query.kind) : undefined,
-      query.startDate ? gte(postedTransactions.date, query.startDate) : undefined,
-      query.endDate ? lte(postedTransactions.date, query.endDate) : undefined,
-    );
-    const rows = await tx
-      .select()
-      .from(postedTransactions)
-      .where(where)
-      .orderBy(desc(postedTransactions.date), asc(postedTransactions.id))
-      .limit(query.perPage)
-      .offset((query.page - 1) * query.perPage);
-    const [total] = await tx.select({ count: count() }).from(postedTransactions).where(where);
+    const result = await readTransactionList(tx, ctx.businessId, query, today());
     const transactions = [];
-    for (const row of rows)
+    for (const row of result.rows)
       transactions.push(await response(tx, ctx, postedTransactionSchema.parse(row.document)));
     return transactionsResponseSchema.parse({
       transactions,
-      totalCount: total!.count,
+      totalCount: result.totalCount,
+      summary: result.summary,
       page: query.page,
       perPage: query.perPage,
     });
