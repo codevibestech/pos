@@ -2781,5 +2781,523 @@ test(
         });
       },
     );
+    await t.test(
+      "invoice revisions preserve original facts, effective-date reports and stock while history stays immutable",
+      async () => {
+        const p = await contact();
+        const item = (await owner.items.create({ id: uuidv7(), name: "Revision stock fixture" }))
+          .item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          qtyMilli: 10000,
+          date: "2026-05-01",
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 3000,
+          ratePaise: 10000,
+          gstRateBp: 1800,
+        };
+        const original = (
+          await owner.transactions.create(invoiceInput(p.id, { date: "2026-05-02", lines: [line] }))
+        ).transaction;
+        assert.equal(original.version, 1);
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-04",
+          reason: "Correct quantity",
+          invoice: {
+            supplyType: "intra" as const,
+            dueDate: "2026-06-01",
+            lines: [{ ...line, qtyMilli: 1000 }],
+          },
+        };
+        const first = await owner.transactions.revise(original.id, request);
+        assert.equal(first.transaction.id, original.id);
+        assert.equal(first.transaction.number, original.number);
+        assert.equal(first.transaction.version, 2);
+        assert.equal(first.transaction.totals.totalPaise, 11800);
+        assert.equal(first.transaction.createdAt, original.createdAt);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 9000);
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-03" })).balancePaise,
+          35400,
+        );
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-04" })).balancePaise,
+          11800,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-03" })).summary
+            .totalOutstandingPaise,
+          35400,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-04" })).summary
+            .totalOutstandingPaise,
+          11800,
+        );
+        assert.equal(
+          (await owner.transactions.list({ partyId: p.id, kind: "sale" })).summary.totalPaise,
+          11800,
+        );
+        assert.deepEqual(await owner.transactions.get(original.id), first);
+        const savedCounts = await snapshotCounts();
+        assert.deepEqual(await owner.transactions.revise(original.id, request), first);
+        assert.deepEqual(await snapshotCounts(), savedCounts);
+        const history = await owner.transactions.history(original.id, { perPage: 1 });
+        assert.equal(history.totalCount, 2);
+        assert.equal(history.revisions[0]!.version, 2);
+        const old = await owner.transactions.history(original.id, { page: 2, perPage: 1 });
+        assert.deepEqual(old.revisions[0]!.transaction, original);
+        const { invoiceRevisions } = await import("../../db/schema/invoice-revisions.ts");
+        await withTenant(a, async (tx) => {
+          const result = await tx.execute(
+            sql`select document from posted_transactions where id=${original.id}::uuid`,
+          );
+          assert.deepEqual(result.rows[0]!.document, original);
+          const invoice = await tx.execute(
+            sql`select total_paise from invoices where id=${original.id}::uuid`,
+          );
+          assert.equal(Number(invoice.rows[0]!.total_paise), 35400);
+        });
+        for (const statement of [
+          sql`update invoice_revisions set reason='erase' where id=${request.id}::uuid`,
+          sql`delete from invoice_revisions where id=${request.id}::uuid`,
+        ])
+          await assert.rejects(
+            withTenant(a, (tx) => tx.execute(statement)),
+            /append.only/i,
+          );
+        assert.equal(
+          (await pool.query("select count(*)::int n from invoice_revisions")).rows[0].n,
+          0,
+        );
+        await assert.rejects(outsider.transactions.history(original.id), status(404));
+        await assert.rejects(outsider.transactions.revise(original.id, request), status(404));
+        await assert.rejects(client().transactions.history(original.id), status(401));
+        await assert.rejects(
+          owner.transactions.revise(original.id, {
+            ...request,
+            id: uuidv7(),
+            mutationId: uuidv7(),
+          }),
+          status(409),
+        );
+        await assert.rejects(
+          owner.transactions.revise(original.id, { ...request, reason: "Different replay" }),
+          status(409),
+        );
+        const second = await owner.transactions.revise(original.id, {
+          ...request,
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          effectiveDate: "2026-05-05",
+          invoice: { ...request.invoice, lines: [{ ...line, qtyMilli: 2000, ratePaise: 5000 }] },
+        });
+        assert.equal(second.transaction.version, 3);
+        assert.equal((await owner.transactions.history(original.id)).totalCount, 3);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 8000);
+        assert.equal(
+          (await owner.parties.ledger(p.id, { endDate: "2026-05-05" })).closingBalancePaise,
+          11800,
+        );
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: original.id,
+          number: number(),
+          date: "2026-05-06",
+          lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+        });
+        assert.equal(returned.transaction.version, 1);
+        assert.equal(returned.transaction.totals.totalPaise, 5900);
+        assert.equal((await owner.transactions.get(original.id)).remainingPaise, 5900);
+        await cancel(returned.transaction.id);
+        await cancel(original.id);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 10000);
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-10" })).balancePaise,
+          0,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-10" })).totalCount,
+          0,
+        );
+        assert.equal((await owner.transactions.history(original.id)).revisions.length, 3);
+        const spec = (await fetch(baseUrl + "/openapi.json").then((r) => r.json())) as {
+          paths: Record<string, { get: unknown; post: unknown }>;
+        };
+        assert.ok(spec.paths["/transactions/{id}/revisions"]!.get);
+        assert.ok(spec.paths["/transactions/{id}/revisions"]!.post);
+      },
+    );
+    await t.test(
+      "revision blockers preserve paid, allocated, returned, cancelled and cross-tenant invoices",
+      async () => {
+        const p = await contact();
+        const item = (
+          await owner.items.create({ id: uuidv7(), name: "Edit blocker service", type: "service" })
+        ).item;
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          ratePaise: 10000,
+          gstRateBp: 0,
+        };
+        const make = async (extra: Partial<CreateTransactionInput> = {}) =>
+          (
+            await owner.transactions.create(
+              invoiceInput(p.id, { lines: [{ ...line, id: uuidv7() }], ...extra }),
+            )
+          ).transaction;
+        const edit = (version = 1) => ({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: version,
+          effectiveDate: "2026-05-09",
+          reason: "Test edit",
+          invoice: { supplyType: "intra" as const, lines: [line] },
+        });
+        const paid = await make({ payments: [{ amountPaise: 1, mode: "cash" }] });
+        await assert.rejects(owner.transactions.revise(paid.id, edit()), status(409));
+        const sale = await make();
+        const payment = await owner.transactions.createPayment({
+          ...paymentInput(p.id, 1000),
+          allocations: [{ transactionId: sale.id, amountPaise: 1000 }],
+        });
+        await assert.rejects(owner.transactions.revise(sale.id, edit()), status(409));
+        await cancel(payment.transaction.id);
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(), effectiveDate: "2026-05-09" }),
+          status(409),
+        );
+        // After cancelling the allocation source, a correction on/after its reversal date is safe.
+        const corrected = await owner.transactions.revise(sale.id, {
+          ...edit(),
+          effectiveDate: "2026-05-10",
+        });
+        assert.equal(corrected.transaction.version, 2);
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: sale.id,
+          number: number(),
+          date: "2026-05-10",
+          lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+        });
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(2), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        await cancel(returned.transaction.id);
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(2), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        const cancelled = await make();
+        await cancel(cancelled.id);
+        await assert.rejects(
+          owner.transactions.revise(cancelled.id, { ...edit(), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        const purchase = await make({ kind: "purchase" });
+        await assert.rejects(owner.transactions.revise(purchase.id, edit()), status(400));
+        const plain = await make();
+        const noDevice = client(
+          await signAccessToken({ sub: account.userId, biz: a, role: "owner", did: null }),
+        );
+        await assert.rejects(noDevice.transactions.revise(plain.id, edit()), status(400));
+        await pool.query(
+          "update memberships set role='staff' where business_id=$1 and user_id=$2",
+          [a, account.userId],
+        );
+        try {
+          assert.equal((await owner.transactions.history(plain.id)).totalCount, 1);
+          await assert.rejects(owner.transactions.revise(plain.id, edit()), status(403));
+        } finally {
+          await pool.query(
+            "update memberships set role='owner' where business_id=$1 and user_id=$2",
+            [a, account.userId],
+          );
+        }
+      },
+    );
+    await t.test(
+      "invoice revision races, stock and credit failures roll back every effect",
+      async () => {
+        let p = await contact();
+        const item = (await owner.items.create({ id: uuidv7(), name: "Atomic edit stock" })).item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          qtyMilli: 5000,
+          date: "2026-05-01",
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 2000,
+          ratePaise: 10000,
+          gstRateBp: 0,
+        };
+        const source = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        p = (
+          await owner.parties.patch(p.id, {
+            mutationId: uuidv7(),
+            baseVersion: p.version,
+            changes: { creditLimitPaise: 20000 },
+          })
+        ).party;
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Atomic test",
+          invoice: { supplyType: "intra" as const, lines: [{ ...line, qtyMilli: 1000 }] },
+        };
+        const counts = await snapshotCounts();
+        const beforeHistory = await owner.transactions.history(source.id);
+        await assert.rejects(
+          owner.transactions.revise(source.id, {
+            ...request,
+            invoice: { ...request.invoice, lines: [{ ...line, qtyMilli: 6000, ratePaise: 1 }] },
+          }),
+          status(409),
+        );
+        assert.deepEqual(await snapshotCounts(), counts);
+        assert.deepEqual(await owner.transactions.history(source.id), beforeHistory);
+        await assert.rejects(
+          owner.transactions.revise(source.id, {
+            ...request,
+            invoice: { ...request.invoice, lines: [{ ...line, ratePaise: 20000 }] },
+          }),
+          (e) => e instanceof ApiError && e.code === "credit_limit_exceeded",
+        );
+        assert.deepEqual(await snapshotCounts(), counts);
+        const results = await Promise.allSettled(
+          [request, { ...request, id: uuidv7(), mutationId: uuidv7() }].map((r) =>
+            owner.transactions.revise(source.id, r),
+          ),
+        );
+        assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+        assert.equal((await owner.transactions.get(source.id)).transaction.version, 2);
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, 10000);
+        const backdated = {
+          ...request,
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          effectiveDate: "2026-05-02",
+        };
+        await assert.rejects(owner.transactions.revise(source.id, backdated), status(409));
+        await assert.rejects(
+          owner.transactions.createReturn({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            sourceId: source.id,
+            number: number(),
+            date: "2026-05-02",
+            lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+          }),
+          status(409),
+        );
+        const pay = await owner.transactions.createPayment(paymentInput(p.id, 100));
+        await assert.rejects(
+          owner.transactions.allocatePayment(pay.transaction.id, {
+            mutationId: uuidv7(),
+            date: "2026-05-02",
+            allocations: [{ transactionId: source.id, amountPaise: 100 }],
+          }),
+          status(409),
+        );
+      },
+    );
+    await t.test(
+      "revisions reconcile batch warehouses, alternate units and individual serial identities",
+      async () => {
+        const p = await contact();
+        const godown = (
+          await owner.inventory.createGodown({
+            mutationId: uuidv7(),
+            name: "Invoice revision warehouse",
+          })
+        ).godown;
+        const batchId = uuidv7();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revised batch",
+            alternativeUnit: { unit: "BOX", primaryQtyMilli: 2000 },
+            tracking: { mode: "batch", batches: [] },
+          })
+        ).item;
+        await owner.inventory.mutateBatch({
+          action: "save",
+          mutationId: uuidv7(),
+          itemId: item.id,
+          baseVersion: item.version,
+          batch: {
+            id: batchId,
+            number: "REV-BATCH",
+            openingDate: "2026-05-01",
+            openingAllocations: [
+              { godownId: "main", qtyMilli: 4000 },
+              { godownId: godown.id, qtyMilli: 4000 },
+            ],
+          },
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          sellingUnit: "BOX",
+          ratePaise: 10000,
+          gstRateBp: 0,
+          stockAllocations: [{ godownId: "main", batchId, qtyMilli: 2000 }],
+        };
+        const sale = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        const revision = await owner.transactions.revise(sale.id, {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Move corrected batch selection",
+          invoice: {
+            supplyType: "intra",
+            lines: [
+              {
+                ...line,
+                qtyMilli: 2000,
+                stockAllocations: [{ godownId: godown.id, batchId, qtyMilli: 4000 }],
+              },
+            ],
+          },
+        });
+        assert.equal(revision.transaction.lines[0]!.stockQtyMilli, 4000);
+        let balances = await owner.inventory.listBatches({ itemId: item.id });
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === "main")!.qtyMilli,
+          4000,
+        );
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === godown.id)!.qtyMilli,
+          0,
+        );
+        await cancel(sale.id);
+        balances = await owner.inventory.listBatches({ itemId: item.id });
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === godown.id)!.qtyMilli,
+          4000,
+        );
+        const serials = [
+          { id: uuidv7(), number: "REV-SN-A", openingGodownId: "main" },
+          { id: uuidv7(), number: "REV-SN-B", openingGodownId: "main" },
+        ];
+        const serialItem = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revised serial",
+            tracking: { mode: "serial", serials },
+          })
+        ).item;
+        await owner.inventory.postSerialOpening({
+          itemId: serialItem.id,
+          serialIds: serials.map((s) => s.id),
+          date: "2026-05-01",
+          mutationId: uuidv7(),
+        });
+        const serialLine = {
+          id: uuidv7(),
+          itemId: serialItem.id,
+          qtyMilli: 1000,
+          ratePaise: 2000,
+          gstRateBp: 0,
+          serialSelections: [{ serialId: serials[0]!.id, godownId: "main" }],
+        };
+        const serialSale = (
+          await owner.transactions.create(invoiceInput(p.id, { lines: [serialLine] }))
+        ).transaction;
+        const updated = await owner.transactions.revise(serialSale.id, {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Correct serial",
+          invoice: {
+            supplyType: "intra",
+            lines: [
+              { ...serialLine, serialSelections: [{ serialId: serials[1]!.id, godownId: "main" }] },
+            ],
+          },
+        });
+        assert.equal(updated.transaction.lines[0]!.serialNumbersSnapshot![0]!.number, "REV-SN-B");
+        let available = await owner.inventory.listSerials({ itemId: serialItem.id });
+        assert.equal(available.serials.find((s) => s.id === serials[0]!.id)!.status, "available");
+        assert.equal(available.serials.find((s) => s.id === serials[1]!.id)!.status, "out");
+        await cancel(serialSale.id);
+        available = await owner.inventory.listSerials({ itemId: serialItem.id });
+        assert.ok(available.serials.every((s) => s.status === "available"));
+      },
+    );
+    await t.test(
+      "revision sync failure rolls back snapshot, ledger, stock and replay together",
+      async () => {
+        const p = await contact();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revision rollback service",
+            type: "service",
+          })
+        ).item;
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          ratePaise: 1000,
+          gstRateBp: 1800,
+        };
+        const source = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Atomic sync",
+          invoice: { supplyType: "intra" as const, lines: [{ ...line, ratePaise: 2000 }] },
+        };
+        const counts = await snapshotCounts();
+        const { syncCounters } = await import("../../db/schema/sync.ts");
+        const counter = await withTenant(a, async (tx) => {
+          const [r] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, a));
+          await tx.delete(syncCounters).where(eq(syncCounters.businessId, a));
+          return r!;
+        });
+        try {
+          await assert.rejects(owner.transactions.revise(source.id, request), status(500));
+        } finally {
+          await withTenant(a, (tx) => tx.insert(syncCounters).values(counter));
+        }
+        assert.equal((await owner.transactions.history(source.id)).totalCount, 1);
+        assert.deepEqual(await snapshotCounts(), counts);
+        const revised = await owner.transactions.revise(source.id, request);
+        assert.equal(revised.transaction.version, 2);
+        assert.equal(revised.remainingPaise, 2360);
+        assert.deepEqual(await owner.transactions.revise(source.id, request), revised);
+      },
+    );
   },
 );

@@ -193,3 +193,14 @@ posted to shared Neon. All 22 workspace typecheck/test/build tasks passed.
 The temporary item-pricing verification Neon clone was deleted and its removal
 verified. Task-owned rollout scripts/logs were removed after consolidating the
 results here; user-supplied captures were preserved.
+
+On 2026-11-28, migration `0023_invoice_revisions` was tested twice on an isolated
+Neon clone before shared rollout. SHA/timestamp matched once and all 25 prior
+journal entries were preserved. The clone passed end-to-end revision, replay,
+history, stock, as-of report, balance, list and cancellation checks. Shared Neon
+passed TLS/restricted-role checks, 26 FORCE-RLS tables, the revision append-only
+trigger and tenantless reads. Authenticated transaction list/history and public
+health/Swagger returned 200; unauthenticated history returned 401. No shared
+business records were posted for smoke testing. All 140 local database tests
+passed with zero skips and all 22 workspace tasks passed. The temporary clone
+was deleted after verification.

@@ -1,21 +1,27 @@
-import { sql, type SQL } from 'drizzle-orm';
-import { AGEING_BUCKETS } from '@pos/domain';
-import type { FinancialReportQuery } from '@pos/contracts';
-import type { Tx } from '../client.ts';
+import { transactionDocuments } from "./invoice-revisions.ts";
+import { sql, type SQL } from "drizzle-orm";
+import { AGEING_BUCKETS } from "@pos/domain";
+import type { FinancialReportQuery } from "@pos/contracts";
+import type { Tx } from "../client.ts";
 
-type Filters = FinancialReportQuery & { asOfDate: string; direction: 'receivable' | 'payable'; page: number; perPage: number };
+type Filters = FinancialReportQuery & {
+  asOfDate: string;
+  direction: "receivable" | "payable";
+  page: number;
+  perPage: number;
+};
 
 /** Effective-date settlement avoids applying a future payment to a past report. */
 function reportData(businessId: string, query: Filters) {
   const { asOfDate, partyId, categoryId, direction } = query;
   const partyFilter = partyId ? sql`AND t.party_id = ${partyId}::uuid` : sql``;
   const categoryFilter = categoryId ? sql`AND p.category_id = ${categoryId}::uuid` : sql``;
-  const invoiceKind = direction === 'receivable' ? 'sale' : 'purchase';
-  const paymentKind = direction === 'receivable' ? 'payment-in' : 'payment-out';
+  const invoiceKind = direction === "receivable" ? "sale" : "purchase";
+  const paymentKind = direction === "receivable" ? "payment-in" : "payment-out";
   return sql`
-    WITH active AS (
+    WITH documents AS (${transactionDocuments(businessId, asOfDate)}), active AS (
       SELECT t.*, p.name AS party_name
-      FROM posted_transactions t
+      FROM documents t
       JOIN parties p ON p.business_id = t.business_id AND p.id = t.party_id
       LEFT JOIN transaction_cancellations c ON c.business_id = t.business_id AND c.transaction_id = t.id AND c.date <= ${asOfDate}::date
       WHERE t.business_id = ${businessId}::uuid AND t.date <= ${asOfDate}::date AND c.id IS NULL
@@ -46,19 +52,24 @@ function reportData(businessId: string, query: Filters) {
   `;
 }
 function bucketColumns(): SQL {
-  return sql.join(AGEING_BUCKETS.map(bucket => {
-    let condition: SQL = sql`days_past_due IS NULL`;
-    if (bucket.id !== 'undated') {
-      const minimum = bucket.minDays === null ? sql`TRUE` : sql`days_past_due >= ${bucket.minDays}`;
-      const maximum = bucket.maxDays === null ? sql`TRUE` : sql`days_past_due <= ${bucket.maxDays}`;
-      condition = sql`days_past_due IS NOT NULL AND ${minimum} AND ${maximum}`;
-    }
-    // IDs come exclusively from the shared constant catalog.
-    return sql`COALESCE(SUM(outstanding) FILTER (WHERE ${condition}), 0)::text AS ${sql.identifier(bucket.id)}`;
-  }), sql`, `);
+  return sql.join(
+    AGEING_BUCKETS.map((bucket) => {
+      let condition: SQL = sql`days_past_due IS NULL`;
+      if (bucket.id !== "undated") {
+        const minimum =
+          bucket.minDays === null ? sql`TRUE` : sql`days_past_due >= ${bucket.minDays}`;
+        const maximum =
+          bucket.maxDays === null ? sql`TRUE` : sql`days_past_due <= ${bucket.maxDays}`;
+        condition = sql`days_past_due IS NOT NULL AND ${minimum} AND ${maximum}`;
+      }
+      // IDs come exclusively from the shared constant catalog.
+      return sql`COALESCE(SUM(outstanding) FILTER (WHERE ${condition}), 0)::text AS ${sql.identifier(bucket.id)}`;
+    }),
+    sql`, `,
+  );
 }
 function buckets(row: Record<string, unknown>) {
-  return Object.fromEntries(AGEING_BUCKETS.map(bucket => [bucket.id, Number(row[bucket.id])]));
+  return Object.fromEntries(AGEING_BUCKETS.map((bucket) => [bucket.id, Number(row[bucket.id])]));
 }
 export async function financialReport(tx: Tx, businessId: string, query: Filters, ageing: boolean) {
   const data = reportData(businessId, query);
@@ -73,17 +84,25 @@ export async function financialReport(tx: Tx, businessId: string, query: Filters
       COALESCE((SELECT SUM(a.amount_paise) FROM payment_allocations a JOIN active invoice ON invoice.id = a.transaction_id
         WHERE a.business_id = ${businessId}::uuid AND a.payment_id = payment.id
           AND COALESCE(a.date, (a.created_at AT TIME ZONE 'Asia/Kolkata')::date) <= ${query.asOfDate}::date), 0))), 0)::text AS amount
-    FROM active payment WHERE payment.kind = ${query.direction === 'receivable' ? 'payment-in' : 'payment-out'}
+    FROM active payment WHERE payment.kind = ${query.direction === "receivable" ? "payment-in" : "payment-out"}
   `);
   const row = summaryResult.rows[0] as Record<string, unknown>;
   const summary = {
-    invoiceCount: Number(row.invoice_count), partyCount: Number(row.party_count),
-    totalOutstandingPaise: Number(row.total), overduePaise: Number(row.overdue), buckets: buckets(row),
+    invoiceCount: Number(row.invoice_count),
+    partyCount: Number(row.party_count),
+    totalOutstandingPaise: Number(row.total),
+    overduePaise: Number(row.overdue),
+    buckets: buckets(row),
     unallocatedPaymentPaise: Number((unallocated.rows[0] as { amount: string }).amount),
   };
   const metadata = {
-    scope: 'posted-invoices' as const, asOfDate: query.asOfDate, direction: query.direction,
-    page: query.page, perPage: query.perPage, totalCount: ageing ? summary.partyCount : summary.invoiceCount, summary,
+    scope: "posted-invoices" as const,
+    asOfDate: query.asOfDate,
+    direction: query.direction,
+    page: query.page,
+    perPage: query.perPage,
+    totalCount: ageing ? summary.partyCount : summary.invoiceCount,
+    summary,
   };
   if (ageing) {
     const result = await tx.execute(sql`${data}
@@ -91,10 +110,19 @@ export async function financialReport(tx: Tx, businessId: string, query: Filters
       FROM pending GROUP BY party_id, party_name ORDER BY lower(party_name), party_id
       LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}
     `);
-    return { ...metadata, parties: result.rows.map(value => {
-      const party = value as Record<string, unknown>;
-      return { partyId: party.party_id, partyName: party.party_name, invoiceCount: Number(party.invoice_count), totalOutstandingPaise: Number(party.total), buckets: buckets(party) };
-    }) };
+    return {
+      ...metadata,
+      parties: result.rows.map((value) => {
+        const party = value as Record<string, unknown>;
+        return {
+          partyId: party.party_id,
+          partyName: party.party_name,
+          invoiceCount: Number(party.invoice_count),
+          totalOutstandingPaise: Number(party.total),
+          buckets: buckets(party),
+        };
+      }),
+    };
   }
   const result = await tx.execute(sql`${data}
     SELECT id, party_id, party_name, number, date::text, due_date::text, days_past_due,
@@ -102,18 +130,38 @@ export async function financialReport(tx: Tx, businessId: string, query: Filters
     FROM pending ORDER BY due_date ASC NULLS LAST, date, id
     LIMIT ${query.perPage} OFFSET ${(query.page - 1) * query.perPage}
   `);
-  return { ...metadata, invoices: result.rows.map(value => {
-    const invoice = value as Record<string, unknown>;
-    return { transactionId: invoice.id, partyId: invoice.party_id, partyName: invoice.party_name, number: invoice.number,
-      date: invoice.date, dueDate: invoice.due_date, daysPastDue: invoice.days_past_due,
-      totalPaise: Number(invoice.total), initialPaidPaise: Number(invoice.initial_paid), allocatedPaise: Number(invoice.allocated), returnedPaise: Number(invoice.returned), outstandingPaise: Number(invoice.outstanding) };
-  }) };
+  return {
+    ...metadata,
+    invoices: result.rows.map((value) => {
+      const invoice = value as Record<string, unknown>;
+      return {
+        transactionId: invoice.id,
+        partyId: invoice.party_id,
+        partyName: invoice.party_name,
+        number: invoice.number,
+        date: invoice.date,
+        dueDate: invoice.due_date,
+        daysPastDue: invoice.days_past_due,
+        totalPaise: Number(invoice.total),
+        initialPaidPaise: Number(invoice.initial_paid),
+        allocatedPaise: Number(invoice.allocated),
+        returnedPaise: Number(invoice.returned),
+        outstandingPaise: Number(invoice.outstanding),
+      };
+    }),
+  };
 }
 
 /** Preserve chronological dependency dates when cancelling financial sources. */
-export async function latestSettlementDate(tx: Tx, businessId: string, id: string): Promise<string | null> {
+export async function latestSettlementDate(
+  tx: Tx,
+  businessId: string,
+  id: string,
+): Promise<string | null> {
   const result = await tx.execute(sql`
     SELECT MAX(date)::text AS date FROM (
+      SELECT effective_date AS date FROM invoice_revisions WHERE business_id=${businessId}::uuid AND transaction_id=${id}::uuid
+      UNION ALL
       SELECT COALESCE(a.date, (a.created_at AT TIME ZONE 'Asia/Kolkata')::date) AS date FROM payment_allocations a
       WHERE a.business_id = ${businessId}::uuid AND (a.transaction_id = ${id}::uuid OR a.payment_id = ${id}::uuid)
       UNION ALL

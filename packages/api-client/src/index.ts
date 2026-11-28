@@ -76,6 +76,11 @@ import {
   type TransactionsQuery,
   apiPath,
   apiRoutes,
+  reviseInvoiceSchema,
+  invoiceHistoryQuerySchema,
+  invoiceHistoryResponseSchema,
+  type ReviseInvoiceInput,
+  type InvoiceHistoryQuery,
   itemPath,
   accountContextResponseSchema,
   healthResponseSchema,
@@ -529,6 +534,18 @@ export function createApiClient(options: {
         ),
     },
     transactions: {
+      revise: (id: string, input: ReviseInvoiceInput) =>
+        jsonRequest(
+          transactionPath(id, "revisions"),
+          "POST",
+          reviseInvoiceSchema.parse(input),
+          transactionResponseSchema,
+        ),
+      history: (id: string, input: InvoiceHistoryQuery = {}) =>
+        api(
+          transactionPath(id, "revisions") + queryString(invoiceHistoryQuerySchema.parse(input)),
+          { responseSchema: invoiceHistoryResponseSchema },
+        ),
       preview: (input: PreviewInvoiceInput) =>
         jsonRequest(
           apiPath(apiRoutes.transactions, "preview"),

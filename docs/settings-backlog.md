@@ -727,7 +727,7 @@ This records POS behavior separately from the reference observations above.
 | Pending                | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions.                                                                                                                                            |
 | In progress            | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Server-side search/status/overdue filters, sorting and full-match summaries are implemented; the screen still needs to pass these controls to the API and use its summary. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
 | In progress            | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending.                                                                                                                                                                             |
-| Pending                | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton.                                                                                                                                         |
+| Pending                | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The revision API now supports restricted unpaid sales edits; frontend must integrate version checks, history, blocker errors and return to the same detail after saving. Invoice detail has a loading skeleton.                            |
 
 PART-05/09 now have posting and read APIs for these transaction types. PART-10
 has a signed party statement and posted-invoice outstanding and ageing reports.
@@ -1741,7 +1741,7 @@ payment status and overdue filters, stable sorting and summaries before
 pagination. Shared contracts/client and Swagger expose the same fields.
 Cancelled totals are separate; settlement includes linked returns and active
 payments even after the selected invoice date range. No migration is needed.
-Frontend/web/mobile integration, invoice editing and item reports remain open.
+Frontend/web/mobile integration, broader invoice editing and item reports remain open.
 See docs/transactions.md for the integration example and exact summary semantics.
 
 Verification: all 135 backend database integration tests passed with zero skips
@@ -1751,3 +1751,57 @@ and return/cancellation settlement, tenant isolation and Swagger parameters.
 All 46 contract tests, 37 domain tests and 22 workspace typecheck/test/build
 tasks passed. Shared-boundary and formatting checks passed. Shared Neon was
 not changed; this feature requires no schema migration.
+
+### Saved invoice edits — 2026-11-28
+
+- UI research in authorized **subham**: created Sales Invoice #1 for REA Pricing
+  QA Customer and REA Pricing QA 20261127, with labelled synthetic notes. The
+  unpaid 1 PCS / ₹81 invoice was edited to 2 PCS / ₹162 while keeping its ID and
+  number. Recorded a synthetic ₹1 cash receipt (no money transfer), then opened
+  Edit via Shift+E and saved 1 PCS / ₹81. After reload, the invoice displayed
+  Unpaid, received ₹0 and no linked payment in Payment History. Whether the
+  separate receipt was unallocated/deleted remains unverified. Edit History
+  showed versions 1.0, 2.0 and 3.0; selecting 2.0 loaded 2 PCS / ₹162. This is UI
+  evidence only, not a captured save API contract. The labelled invoice/receipt
+  fixtures remain; no existing business records were edited/deleted.
+- A save attempt was rejected by automatic review while quantity and totals
+  were still inconsistent during asynchronous UI recalculation. A subsequent
+  read verified 1 PCS / rate ₹90 / 10% discount ₹9 / total ₹81 before the save
+  succeeded. No rejection was bypassed.
+- Implemented POST/GET `/transactions/{id}/revisions`, shared versioned
+  contracts/client and Swagger. Originals and history are immutable. Revisions,
+  stock corrections, party-ledger delta, replay and sync commit together under
+  the business lock. Current lists/details and effective-date financial reports
+  resolve the appropriate snapshot. Later allocations/returns/cancellation use
+  the latest version and enforce chronological dependencies.
+- Explicit POS boundaries: preserve party/number/issue date and support sales
+  only; require registered owner device, no initial payments, active allocations,
+  return history or cancellation. We do not copy the ambiguous reference
+  unlinking behavior. Purchase edits, party/date/number changes, editing paid or
+  returned invoices, provider/fiscal restrictions, UI/offline integration and
+  wider reference validation and a dedicated edit-aware preview remain open.
+  The existing preview treats the draft as a new invoice; it is not revision-aware. Prior research that Edit was blocked
+  with linked payment applies to that older menu observation; the newer shortcut
+  test demonstrates a different path, not safe universal paid-edit behavior.
+- Migration 0023 introduces FORCE RLS, tenant/invoice ownership, unique versions
+  and append-only protection. Rollout/verification results follow below.
+
+- Verification: all **140 database integration tests passed with zero skips** on
+  disposable PostgreSQL. New cases cover original-row immutability, paged history,
+  replay/version races, owner/device/tenant checks, payment/return blockers,
+  credit/stock rejection, sync failure rollback and retry, corrected balances,
+  list totals and reports before/after the effective date, linked returns and
+  cancellation, alternate-unit batch/godown changes and serial replacement.
+  All 47 contract tests, 37 domain tests and 22 workspace typecheck/test/build
+  tasks passed. Shared-boundary checks passed. Drizzle regeneration reported
+  no schema changes.
+- Rollout: normal migration runner applied 0023 and safely reran on an isolated
+  Neon clone and shared Neon; checksum/timestamp matched once and all 25 earlier
+  journal entries were preserved. Restricted `pos_app`, verified TLS, FORCE RLS
+  and append-only trigger were checked. Clone end-to-end revision/replay/history,
+  stock, historical/current reports, balance/list and cancellation passed.
+  Shared health/Swagger and authenticated list/history reads passed; unauthenticated
+  history returned 401. No smoke-test business writes ran on shared Neon.
+  Shared `neon:check` passed with 26 FORCE-RLS tables. The temporary clone was
+  deleted and its removal verified. Task-owned artifacts are removed after
+  consolidation; original user captures remain untouched.

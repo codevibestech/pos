@@ -1,5 +1,7 @@
 import {
   apiRoutes,
+  reviseInvoiceSchema,
+  invoiceHistoryQuerySchema,
   previewInvoiceSchema,
   allocatePaymentSchema,
   cancelTransactionSchema,
@@ -104,6 +106,29 @@ transactionsRouter.post(
   financialHandler(async (req, res) => {
     res.json(
       await service.cancelTransaction(requireContext(req), uuidParam(req).toLowerCase(), req.body),
+    );
+  }),
+);
+
+transactionsRouter.post(
+  paths.revisions,
+  owner,
+  validateQuery(emptyQuerySchema),
+  validateBody(reviseInvoiceSchema),
+  financialHandler(async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await service.reviseInvoice(requireContext(req), uuidParam(req).toLowerCase(), req.body),
+      );
+  }),
+);
+transactionsRouter.get(
+  paths.revisions,
+  validateQuery(invoiceHistoryQuerySchema),
+  financialHandler(async (req, res) => {
+    res.json(
+      await service.invoiceHistory(requireContext(req), uuidParam(req).toLowerCase(), req.query),
     );
   }),
 );

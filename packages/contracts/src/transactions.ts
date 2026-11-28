@@ -254,6 +254,7 @@ export const postedTransactionLineSchema = transactionLineInputSchema
 export const postedTransactionSchema = z
   .object({
     id,
+    version: z.number().int().min(1).max(1000000).default(1),
     businessId: id,
     createdByUserId: id,
     deviceId: id.nullable(),
@@ -422,3 +423,59 @@ export const partyLedgerResponseSchema = z
   })
   .strict();
 export type PartyLedgerQuery = z.input<typeof partyLedgerQuerySchema>;
+
+/** Replace editable contents; immutable invoice identity comes from the route. */
+export const reviseInvoiceSchema = z
+  .object({
+    id,
+    mutationId: id,
+    baseVersion: z.number().int().min(1).max(999999),
+    effectiveDate: calendarDaySchema,
+    reason: z.string().trim().min(1).max(500),
+    invoice: createTransactionSchema
+      .innerType()
+      .omit({
+        id: true,
+        mutationId: true,
+        number: true,
+        date: true,
+        partyId: true,
+        kind: true,
+        payments: true,
+      })
+      .strict()
+      .describe(
+        "Full replacement of editable fields; omitted defaulted fields reset. Preserve existing values in the draft when editing.",
+      ),
+  })
+  .strict();
+export const invoiceHistoryQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    perPage: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict();
+export const invoiceHistoryResponseSchema = z
+  .object({
+    transactionId: id,
+    currentVersion: z.number().int().positive(),
+    page: z.number().int().positive(),
+    perPage: z.number().int().positive(),
+    totalCount: z.number().int().positive(),
+    revisions: z.array(
+      z
+        .object({
+          id,
+          version: z.number().int().positive(),
+          effectiveDate: calendarDaySchema,
+          reason: z.string(),
+          actorId: id,
+          createdAt: z.string().datetime({ offset: true }),
+          transaction: postedTransactionSchema,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type ReviseInvoiceInput = z.input<typeof reviseInvoiceSchema>;
+export type InvoiceHistoryQuery = z.input<typeof invoiceHistoryQuerySchema>;

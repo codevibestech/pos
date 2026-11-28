@@ -1,5 +1,10 @@
 import {
   MAIN_GODOWN,
+  reviseInvoiceSchema,
+  invoiceHistoryQuerySchema,
+  invoiceHistoryResponseSchema,
+  type ReviseInvoiceInput,
+  type InvoiceHistoryQuery,
   allocatePaymentSchema,
   cancelTransactionSchema,
   createTransactionPaymentSchema,
@@ -40,6 +45,12 @@ import {
   transactionDirections,
 } from "@pos/domain";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  currentTransaction,
+  latestRevisionDate,
+  revisionHistoryRows,
+} from "../../db/queries/invoice-revisions.ts";
+import { invoiceRevisions } from "../../db/schema/invoice-revisions.ts";
 import { uuidv7 } from "uuidv7";
 import type { Tx } from "../../db/client.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
@@ -104,12 +115,9 @@ async function party(tx: Tx, ctx: RequestContext, id: string, active = true) {
   return row;
 }
 async function document(tx: Tx, ctx: RequestContext, id: string) {
-  const [row] = await tx
-    .select()
-    .from(postedTransactions)
-    .where(and(eq(postedTransactions.businessId, ctx.businessId), eq(postedTransactions.id, id)));
+  const row = await currentTransaction(tx, ctx.businessId, id);
   if (!row) throw notFound("Transaction not found");
-  return postedTransactionSchema.parse(row.document);
+  return postedTransactionSchema.parse(row);
 }
 async function cancellation(tx: Tx, ctx: RequestContext, id: string) {
   const [row] = await tx
@@ -467,6 +475,7 @@ export async function prepareInvoice(
   tx: Tx,
   ctx: RequestContext,
   request: ReturnType<typeof createTransactionSchema.parse>,
+  creditBalanceAdjustment = 0,
 ) {
   checkDate(request.date);
   const contact = await party(tx, ctx, request.partyId);
@@ -506,7 +515,10 @@ export async function prepareInvoice(
     throw badRequest("Initial payment exceeds invoice total; record excess as a separate advance");
   const additionalReceivable = sumPaise([amounts.totalPaise, -paid]);
   if (request.kind === "sale" && contact.creditLimitPaise !== null && additionalReceivable > 0) {
-    const balance = await readPartyBalance(tx, ctx.businessId, contact.id, today());
+    const balance = sumPaise([
+      await readPartyBalance(tx, ctx.businessId, contact.id, today()),
+      creditBalanceAdjustment,
+    ]);
     if (exceedsCreditLimit(balance, additionalReceivable, contact.creditLimitPaise)) {
       throw new AppError(
         409,
@@ -793,6 +805,9 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
         throw badRequest("Returns require an original sales or purchase invoice");
       if (await cancellation(tx, ctx, source.id)) throw conflict("Original invoice is cancelled");
       if (request.date < source.date) throw badRequest("Return date precedes original invoice");
+      const revisionDate = await latestRevisionDate(tx, ctx.businessId, source.id);
+      if (revisionDate && request.date < revisionDate)
+        throw conflict("Return date precedes the latest invoice revision");
       await party(tx, ctx, source.partyId);
       const prior = await activeReturns(tx, ctx, source.id);
       const lines: PostedTransactionLine[] = request.lines.map((line) => {
@@ -901,6 +916,7 @@ export function createReturn(ctx: RequestContext, input: CreateTransactionReturn
         createdByUserId: ctx.userId,
         deviceId: ctx.deviceId,
         kind,
+        version: 1,
         number: request.number,
         date: request.date,
         note: request.note,
@@ -1039,5 +1055,172 @@ export function getPartyLedger(ctx: RequestContext, id: string, input: PartyLedg
     return partyLedgerResponseSchema.parse(
       await readPartyLedger(tx, ctx.businessId, id, startDate, endDate, page, perPage),
     );
+  });
+}
+
+export function reviseInvoice(ctx: RequestContext, id: string, input: ReviseInvoiceInput) {
+  const request = reviseInvoiceSchema.parse(input);
+  checkDate(request.effectiveDate);
+  return writePartyResource(
+    ctx,
+    "invoice.revise.v1",
+    id,
+    request,
+    transactionResponseSchema,
+    async (tx) => {
+      const source = await document(tx, ctx, id);
+      if (source.kind !== "sale")
+        throw badRequest("Only sales invoices support revisions currently");
+      if (source.version !== request.baseVersion)
+        throw conflict("Invoice changed; reload its latest version");
+      if (await cancellation(tx, ctx, id)) throw conflict("Cancelled invoices cannot be edited");
+      const dependencies = await latestSettlementDate(tx, ctx.businessId, id);
+      if (
+        request.effectiveDate < source.date ||
+        (dependencies && request.effectiveDate < dependencies)
+      )
+        throw conflict("Revision date precedes invoice history");
+      const [returned] = await tx
+        .select({ id: postedTransactions.id })
+        .from(postedTransactions)
+        .where(
+          and(
+            eq(postedTransactions.businessId, ctx.businessId),
+            eq(postedTransactions.sourceId, id),
+          ),
+        )
+        .limit(1);
+      if (source.payments.length || (await allocations(tx, ctx, id, false)) || returned)
+        throw conflict(
+          "Invoice edits require no initial payments, active allocations or return history",
+        );
+      const [editingDevice] = ctx.deviceId
+        ? await tx
+            .select({ id: devices.id })
+            .from(devices)
+            .where(and(eq(devices.businessId, ctx.businessId), eq(devices.id, ctx.deviceId)))
+        : [];
+      if (!editingDevice) throw badRequest("Register a device before editing invoices");
+      const normalized = createTransactionSchema.parse({
+        ...request.invoice,
+        id,
+        mutationId: request.mutationId,
+        partyId: source.partyId,
+        number: source.number,
+        date: source.date,
+        kind: "sale",
+        payments: [],
+      });
+      const prepared = await prepareInvoice(tx, ctx, normalized, -source.balanceEffectPaise);
+      const value = postedTransactionSchema.parse({
+        ...prepared,
+        lines: prepared.lines.map((line) =>
+          line.itemTypeSnapshot !== "service" && !line.stockAllocations && !line.serialSelections
+            ? {
+                ...line,
+                stockAllocations: [
+                  {
+                    godownId: MAIN_GODOWN,
+                    batchId: null,
+                    qtyMilli: line.stockQtyMilli ?? line.qtyMilli,
+                  },
+                ],
+              }
+            : line,
+        ),
+        version: source.version + 1,
+        createdAt: source.createdAt,
+        createdByUserId: source.createdByUserId,
+        deviceId: source.deviceId,
+      });
+      // Free the original allocation and apply the replacement in the same transaction.
+      // Both facts use the correction date, never rewrite past stock history.
+      for (const line of source.lines)
+        await postLineStock(
+          tx,
+          ctx,
+          line,
+          request.id,
+          request.effectiveDate,
+          "invoice-edit-reversal",
+          1,
+        );
+      for (const line of value.lines)
+        await postLineStock(tx, ctx, line, request.id, request.effectiveDate, "sale", -1);
+      const [saved] = await tx
+        .insert(invoiceRevisions)
+        .values({
+          id: request.id,
+          businessId: ctx.businessId,
+          transactionId: id,
+          version: value.version,
+          effectiveDate: request.effectiveDate,
+          reason: request.reason,
+          actorId: ctx.userId,
+          document: value,
+        })
+        .onConflictDoNothing({ target: invoiceRevisions.id })
+        .returning({ id: invoiceRevisions.id });
+      if (!saved) throw conflict("Revision ID is unavailable");
+      await tx.insert(ledgerEntries).values({
+        id: uuidv7(),
+        businessId: ctx.businessId,
+        partyId: source.partyId,
+        amountPaise: sumPaise([value.balanceEffectPaise, -source.balanceEffectPaise]),
+        kind: "invoice-edit",
+        refId: request.id,
+        note: request.reason,
+      });
+      await readPartyBalance(tx, ctx.businessId, source.partyId, "9999-12-31");
+      return {
+        response: await response(tx, ctx, value),
+        events: [
+          {
+            entity: "transaction",
+            entityId: id,
+            op: "update" as const,
+            version: value.version,
+            payload: value,
+          },
+          event(
+            request.id,
+            {
+              transactionId: id,
+              version: value.version,
+              effectiveDate: request.effectiveDate,
+              reason: request.reason,
+              actorId: ctx.userId,
+              transaction: value,
+            },
+            "invoice-revision",
+          ),
+        ],
+      };
+    },
+  );
+}
+export function invoiceHistory(ctx: RequestContext, id: string, input: InvoiceHistoryQuery) {
+  const query = invoiceHistoryQuerySchema.parse(input);
+  return withTenant(ctx.businessId, async (tx) => {
+    await lockManagedBusiness(tx, ctx.businessId);
+    await requireCurrentMember(tx, ctx);
+    const current = await document(tx, ctx, id);
+    if (current.kind !== "sale") throw badRequest("History is supported for sales invoices");
+    const result = await revisionHistoryRows(tx, ctx.businessId, id, query);
+    return invoiceHistoryResponseSchema.parse({
+      transactionId: id,
+      currentVersion: current.version,
+      ...query,
+      totalCount: current.version,
+      revisions: result.rows.map((r) => ({
+        id: r.id,
+        version: r.version,
+        effectiveDate: r.effective_date,
+        reason: r.reason,
+        actorId: r.actor_id,
+        createdAt: new Date(r.created_at as string).toISOString(),
+        transaction: postedTransactionSchema.parse(r.document),
+      })),
+    });
   });
 }

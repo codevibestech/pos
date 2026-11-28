@@ -64,6 +64,9 @@ import {
   pullQuerySchema,
   pullResponseSchema,
   apiRoutes,
+  reviseInvoiceSchema,
+  invoiceHistoryQuerySchema,
+  invoiceHistoryResponseSchema,
   openApiPath,
   createBusinessSchema,
   refreshSchema,
@@ -1410,3 +1413,33 @@ for (const route of [
       ...partyFailures,
     },
   });
+
+registry.registerPath({
+  method: "post",
+  path: openApiPath(apiRoutes.transactions, "revisions"),
+  tags: ["transactions"],
+  security: secured,
+  summary: "Revise an unpaid sales invoice without overwriting its original facts",
+  description:
+    "Owner and registered device required. Keeps party, issue date and number. Requires baseVersion and no initial payments, active allocations or return history. Appends revision, stock corrections, ledger delta and sync atomically.",
+  request: { params: partyParams.params, body: body(reviseInvoiceSchema) },
+  responses: {
+    201: { description: "Updated invoice snapshot", content: json(transactionResponseSchema) },
+    ...partyFailures,
+  },
+});
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.transactions, "revisions"),
+  tags: ["transactions"],
+  security: secured,
+  summary: "Read paged immutable invoice revision history",
+  request: { params: partyParams.params, query: invoiceHistoryQuerySchema },
+  responses: {
+    200: {
+      description: "Original and revised snapshots",
+      content: json(invoiceHistoryResponseSchema),
+    },
+    ...partyFailures,
+  },
+});

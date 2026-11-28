@@ -28,6 +28,7 @@ try {
     "party_opening_entries",
     "items",
     "item_pricing",
+    "invoice_revisions",
     "item_categories",
     "business_item_settings",
     "invoices",
@@ -68,6 +69,7 @@ try {
     0,
   );
   assert.equal((await client.query("SELECT count(*)::int n FROM item_pricing")).rows[0].n, 0);
+  assert.equal((await client.query("SELECT count(*)::int n FROM invoice_revisions")).rows[0].n, 0);
   console.log(
     JSON.stringify({
       database: "Neon",

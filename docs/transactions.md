@@ -465,3 +465,94 @@ movements, snapshots and transaction sync events commit atomically.
 POS requires stock movement dates to follow the latest movement for the
 selected allocation or serial. These purchase validation and reversal rules
 require separate comparison against myBillBook's remaining reference cases.
+
+## Saved sales invoice revisions
+
+`POST /transactions/{id}/revisions` (`client.transactions.revise`) saves a
+correction without updating/deleting the original `posted_transactions`,
+`invoices` or `invoice_lines` records. `transaction.version` starts at 1,
+including legacy documents, and increments per successful revision. All current
+transaction APIs resolve the latest snapshot. Raw original invoice rows remain
+historical facts; use the APIs for the current invoice.
+
+```ts
+const saved = await client.transactions.get(invoiceId);
+const updated = await client.transactions.revise(invoiceId, {
+  id: revisionId, // new client-generated UUID
+  mutationId, // reuse with identical input on retry
+  baseVersion: saved.transaction.version,
+  effectiveDate: "2026-11-28",
+  reason: "Correct item quantity",
+  invoice: {
+    supplyType: "intra",
+    dueDate: "2026-12-28",
+    lines: [{ id: lineId, itemId, qtyMilli: 3000, ratePaise: 10000, gstRateBp: 1800 }],
+  },
+});
+const history = await client.transactions.history(invoiceId, { page: 1, perPage: 25 });
+```
+
+`invoice` replaces the editable contents rather than merging a partial patch.
+It accepts the existing invoice line selections, supply type, due date, shipping
+selection, note, discounts, charges and rounding inputs. Omitted optional fields
+use their documented creation defaults; carry them forward explicitly when
+retaining them. Use `transactions.preview` for calculations/default selection,
+then send the editable fields only. Do not send its identity/number/payments
+fields into the revision's strict nested invoice object.
+
+The route fixes the original ID, invoice number, party, issue date and kind.
+Renumbering, changing party/date, purchase edits, initial-payment edits, fiscal
+provider documents and edits with returns are not supported by this contract.
+Only the current owner with a registered tenant device can revise. There must
+be no initial payment, no active later payment allocation, no return history
+(including cancelled returns), and no cancellation. A cancelled standalone payment
+can release its allocation; the revision must still follow its dependency date.
+The original party/newly selected items/godowns/batches must be valid and active.
+
+The correction date cannot be in the future, precede the original issue date,
+previous revisions, settlement dependencies or affected stock movements. The
+server locks the business and checks `baseVersion`; a competing revision gets 409. Reload instead of blindly retrying stale edits. Changed retry payloads or
+actors cannot reuse a mutation. An exact retry returns its original result,
+which may be older than a subsequent edit; GET reads the latest version.
+
+Stock is corrected by appending the opposite original allocation and the new
+allocation on `effectiveDate`, atomically. Plain product edits also use explicit
+Main Godown stock checks. Batches, godowns, alternate units and serial selections
+retain the existing stock rules. Services produce no stock movements. A signed
+party-ledger delta records the difference on the correction date. Tax, charge,
+discount and credit-limit checks reuse the existing shared calculations; credit
+checks remove the old invoice exposure before evaluating its replacement.
+Failure of any step, including sync, rolls back all effects.
+
+Outstanding/ageing reports select the revision effective on their `asOfDate`.
+Party balance/ledger and stock history preserve the values before the correction.
+Current invoice search, sorting and summaries use the latest snapshot. Later
+allocations, returns and cancellation use that snapshot and cannot precede its
+revision date. A linked return therefore uses the corrected original price and
+remaining allocations; it does not use today's catalogue prices.
+
+`GET /transactions/{id}/revisions` is available to current members. It returns
+original/revised full snapshots newest first, with version, reason, actor,
+correction date and creation timestamp; pages use 1–100 rows (default 25).
+History is retained after invoice cancellation. The original creator/time stay
+on the invoice; the revision identifies the editor/time separately. A successful
+edit emits a versioned `transaction` update and an `invoice-revision` create in
+the same sync transaction. Client/offline consumers must implement these events;
+frontend screens remain owned by the frontend team.
+
+Apply migration `0023_invoice_revisions` before starting this code. It adds the
+composite tenant/invoice foreign key, version uniqueness, FORCE RLS and an
+append-only trigger. No historical documents or balances are rewritten.
+
+The existing `/transactions/preview` prepares a new standalone invoice; it does
+not release an existing invoice's stock or subtract its balance for an edit.
+Use shared `@pos/domain` calculations for an edit draft and let the revision
+POST enforce stock, credit and dependencies. A dedicated edit-aware preview
+remains in the backlog. Migration `0023_invoice_revisions` is required before
+running these APIs because current list/report reads also use its projection.
+
+`invoice` is a **full replacement** of editable contents, not a partial patch.
+Initialize the edit draft from the current snapshot and preserve its notes, due
+date, shipping selection, explicit line discounts/tax flags, invoice discount,
+charges and rounding when unchanged. Omitting a defaulted field resets it.
+History snapshots preserve the old values even after a successful replacement.
