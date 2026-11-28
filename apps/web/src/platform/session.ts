@@ -5,6 +5,7 @@ import {
   createRotationJournal,
   createBusinessCreationPersistence,
   SessionStorageError,
+  createBusinessReadBatch,
 } from "@pos/api-client";
 import type { AuthSessionSource } from "@pos/ui/auth";
 
@@ -51,6 +52,11 @@ export const sessionController = createSessionController({
     return await navigator.locks.request("pos.web.session.v1", operation);
   },
 });
+// Read-only batches share one live check; writes continue through sessionController.
+const businessReads = createBusinessReadBatch(({ userId, businessId }, work) =>
+  sessionController.withBusiness(userId, businessId, work));
+export const readBusiness = businessReads.read;
+
 export const observeAuthSession: NonNullable<AuthSessionSource["observe"]> = (listener) => {
   let previous: SessionResponse | null = null;
   try {

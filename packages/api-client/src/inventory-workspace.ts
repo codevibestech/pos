@@ -1,5 +1,6 @@
 import { createItemSchema, type AccountContext, type CreateItemRequest, type ItemBatchMutation, type OpeningStockRequest } from '@pos/contracts'
 import { ApiError, type createApiClient } from './index.ts'
+import { createBusinessReadBatch } from './business-read-batch.ts'
 
 type Api = ReturnType<typeof createApiClient>
 type CatalogItem = Awaited<ReturnType<Api['inventory']['listItems']>>['items'][number]
@@ -124,6 +125,25 @@ export type InventoryWorkspaceRequest = <K extends InventoryWorkspaceOperation>(
 ) => Promise<Awaited<ReturnType<InventoryWorkspaceApi[K]>>>
 type InventoryWorkspaceScope = { userId: AccountContext['userId']; businessId: NonNullable<AccountContext['businessId']> }
 export type InventoryWorkspaceTransport = (scope: InventoryWorkspaceScope, operation: InventoryWorkspaceOperation, args: unknown[]) => Promise<unknown>
+
+/** Group same-turn reads under one live identity check, never cache identity.
+ * The supplied runner must hold its session lock until the callback settles.
+ */
+export function createBatchedInventoryTransport(run: <T>(
+  scope: InventoryWorkspaceScope, work: (api: Api, identity: AccountContext) => Promise<T>,
+) => Promise<T>): InventoryWorkspaceTransport {
+  const batch = createBusinessReadBatch(run)
+  // Explicit read-only allowlist. Mutations keep their own live check and lock.
+  const reads = new Set<InventoryWorkspaceOperation>(['listItems', 'listCategories', 'listGodowns', 'balances', 'history', 'itemSettings', 'loadGodownStock'])
+  return (scope, operation, args) => {
+    if (!reads.has(operation)) {
+      // Preserve invocation order: queued reads acquire the lock before this write.
+      batch.flush()
+      return run(scope, (api, identity) => runInventoryWorkspaceOperation(api, identity.role === 'owner', operation, args))
+    }
+    return batch.read(scope, (api, identity) => runInventoryWorkspaceOperation(api, identity.role === 'owner', operation, args))
+  }
+}
 
 export function createInventoryWorkspaceRequest(request: (operation: InventoryWorkspaceOperation, args: unknown[]) => Promise<unknown>): InventoryWorkspaceRequest {
   return ((operation, ...args) => request(operation, args)) as InventoryWorkspaceRequest

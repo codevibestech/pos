@@ -4,14 +4,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { uuidv7 } from 'uuidv7'
 import { formatINR } from '@pos/domain'
 import { createPartySave, type PartyWorkspaceApi, type PartyWorkspaceRunner } from '@pos/api-client'
-import { partiesQuerySchema, type PartyProfile, type PartyDefinition, type PartyPreviewDraft, type PartySettingsPreview } from '@pos/contracts'
+import { partiesQuerySchema, partyDefinitionSchema, partyDefinitionResponseSchema, type PartyProfile, type PartyDefinition, type PartyPreviewDraft, type PartySettingsPreview } from '@pos/contracts'
 import { useAuth } from '../../components/auth/AuthProvider.tsx'
 import { toast } from '../../store/toastStore.ts'
 import type { PartyRow } from '../types.ts'
 import type { PartyIntegration } from './PartyIntegration.ts'
 import { partyForm, partyFormInput, partyFormBank } from './partyForm.ts'
+import { workspaceReadPolicy as partyReadPolicy } from '../readPolicy.ts'
 
-export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, createPartyHostPath?: string) {
+export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, createPartyHostPath?: string, readRun = run) {
   const { context } = useAuth()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
@@ -24,11 +25,15 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   const parsed = partiesQuerySchema.safeParse(Object.fromEntries(['page','search','categoryId','type','sortOrder','includeArchived'].flatMap(key => params.has(key) ? [[key, params.get(key)!]] : [])))
   const query = parsed.success ? parsed.data : partiesQuerySchema.parse({})
   const [search, setSearch] = useState(query.search)
-  const [definitionsRequested, setDefinitionsRequested] = useState(false)
+  const [definitionsRequest, setDefinitionsRequest] = useState<string | null>(null)
+  const definitionScope = scope + ':' + location.key
+  const definitionsRequested = definitionsRequest === definitionScope
+  const requestDefinitions = () => setDefinitionsRequest(definitionScope)
   useEffect(() => { const timer = setTimeout(() => setSearch(query.search), 250); return () => clearTimeout(timer) }, [query.search])
   const listQuery = { ...query, search }
   const prefix = ['parties', scope] as const
   const call = <T,>(work: (api: PartyWorkspaceApi) => Promise<T>) => run({ userId, businessId }, work)
+  const callRead = <T,>(work: (api: PartyWorkspaceApi) => Promise<T>) => readRun({ userId, businessId }, work)
   const read = async (list: PartyWorkspaceApi['listCategories'] | PartyWorkspaceApi['listFields']) => {
       const result: PartyDefinition[] = []
       for (let page = 1; ; page++) {
@@ -37,17 +42,20 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
         if (result.length >= response.totalCount || !response.definitions.length) return result
       }
   }
-  const categoriesQuery = useQuery({ queryKey: [...prefix, 'categories'], enabled: enabled || createEnabled, staleTime: 30_000, retry: false, queryFn: () => call(api => read(api.listCategories)) })
+  const createDefinitionsRequested = createEnabled && definitionsRequested
+  const categoriesQuery = useQuery({ ...partyReadPolicy, queryKey: [...prefix, 'categories'], enabled: enabled || createDefinitionsRequested, retry: false, queryFn: () => callRead(api => read(api.listCategories)) })
   const detailId = enabled ? location.pathname.slice(basePath.length + 1) : ''
-  const shouldLoadFields = createEnabled || (enabled && (!!detailId || definitionsRequested))
-  const fieldsQuery = useQuery({ queryKey: [...prefix, 'fields'], enabled: shouldLoadFields, staleTime: 30_000, retry: false, queryFn: () => call(api => read(api.listFields)) })
-  const listing = useQuery({ queryKey: [...prefix, 'list', listQuery], enabled, staleTime: 10_000, retry: false, queryFn: () => call(api => api.list(listQuery)) })
+  const shouldLoadFields = createDefinitionsRequested || (enabled && (!!detailId || definitionsRequested))
+  const fieldsQuery = useQuery({ ...partyReadPolicy, queryKey: [...prefix, 'fields'], enabled: shouldLoadFields, retry: false, queryFn: () => callRead(api => read(api.listFields)) })
+  const listing = useQuery({ ...partyReadPolicy, queryKey: [...prefix, 'list', listQuery], enabled, retry: false, queryFn: () => callRead(api => api.list(listQuery)) })
   const hasListFilters = !!(query.search || query.categoryId || query.type)
-  const count = useQuery({ queryKey: [...prefix, 'count'], enabled: enabled && hasListFilters, staleTime: 30_000, retry: false, queryFn: () => call(api => api.list({ perPage: 1 })) })
-  const partyIds = listing.data?.parties.map(party => party.id) ?? []
+  const count = useQuery({ ...partyReadPolicy, queryKey: [...prefix, 'count'], enabled: enabled && hasListFilters, retry: false, queryFn: () => callRead(api => api.list({ perPage: 1 })) })
+  // Balances depend on the visible ID set, not its display/sort order.
+  const partyIds = (listing.data?.parties.map(party => party.id) ?? []).sort()
   const balances = useQuery({
+    ...partyReadPolicy,
     queryKey: [...prefix, 'balances', partyIds], enabled: enabled && partyIds.length > 0, retry: false,
-    queryFn: () => call(async api => {
+    queryFn: () => callRead(async api => {
       const results: Record<string, number> = {}
       // The balance endpoint is per party. Keep fan-out limited to this page.
       for (let start = 0; start < partyIds.length; start += 5) {
@@ -76,10 +84,17 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   // Commands and bank data never survive account/business changes.
   const previous = useRef(scope)
   if (previous.current !== scope) { editors.current.clear(); commands.current.clear(); previous.current = scope }
-  const loadEditor = async (id: string): Promise<PartyRow> => call(async api => {
-    setDefinitionsRequested(true)
-    let profile = (await api.get(id)).party
-    const bank = canWrite ? await api.bankDetails(id) : null
+  const loadEditor = async (id: string): Promise<PartyRow> => callRead(async api => {
+    requestDefinitions()
+    // Independent reads share the verified scope. Wait for both on failure too,
+    // so no request can outlive the business lock.
+    const [profileResult, bankResult] = await Promise.allSettled([
+      api.get(id), canWrite ? api.bankDetails(id) : Promise.resolve(null),
+    ])
+    if (profileResult.status === 'rejected') throw profileResult.reason
+    if (bankResult.status === 'rejected') throw bankResult.reason
+    let profile = profileResult.value.party
+    const bank = bankResult.value
     if (bank && bank.version !== profile.version) {
       profile = (await api.get(id)).party
       if (bank.version !== profile.version) throw new Error('Party changed while loading. Try again.')
@@ -89,19 +104,40 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     return { ...row(profile), version: profile.version, details: draft }
   })
   const selected = useQuery({
-    queryKey: [...prefix, 'detail', detailId, categoriesQuery.dataUpdatedAt, fieldsQuery.dataUpdatedAt],
+    ...partyReadPolicy,
+    queryKey: [...prefix, 'detail', detailId],
     enabled: enabled && !!categoriesQuery.data && !!fieldsQuery.data && !!detailId && detailId !== 'new', retry: false,
     placeholderData: (party, previous) => previous?.queryKey[1] === scope && party?.id === detailId ? party : undefined,
     queryFn: () => loadEditor(detailId),
   })
-  const refreshList = async () => {
-    await cache.invalidateQueries({ queryKey: [...prefix, 'list'] })
-    if (hasListFilters) await cache.invalidateQueries({ queryKey: [...prefix, 'count'] })
-    await cache.invalidateQueries({ queryKey: [...prefix, 'detail'] })
-    await cache.invalidateQueries({ queryKey: [...prefix, 'balances'] })
+  // Definition timestamps are not party versions. Resolve labels from current
+  // definitions without re-reading the profile and private bank metadata.
+  const selectedProfile = selected.data && editors.current.get(`${selected.data.id}:${selected.data.version}`)?.profile
+  const selectedCategory = selectedProfile ? categories.find(item => item.id === selectedProfile.categoryId)?.name ?? '' : selected.data?.category ?? ''
+  const selectedParty = selected.data ? {
+    ...selected.data, category: selectedCategory,
+    ...(selected.data.details ? { details: { ...selected.data.details, category: selectedCategory } } : {}),
+  } : undefined
+  const refreshList = async ({ detail = true, balances: refreshBalances = true, count: refreshCount = true } = {}) => {
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: [...prefix, 'list'] }),
+      ...(hasListFilters && refreshCount ? [cache.invalidateQueries({ queryKey: [...prefix, 'count'] })] : []),
+      ...(detail ? [cache.invalidateQueries({ queryKey: [...prefix, 'detail'] })] : []),
+      cache.invalidateQueries({ queryKey: ['invoice-party-picker', scope] }),
+      cache.invalidateQueries({ queryKey: ['invoice-party-profile', scope] }),
+    ])
+    if (refreshBalances) await cache.invalidateQueries({ queryKey: [...prefix, 'balances'] })
   }
-  const refreshDefinitions = async (kind: 'categories' | 'fields') => {
-    await cache.invalidateQueries({ queryKey: [...prefix, kind] })
+  const refreshDefinitions = async (kind: 'categories' | 'fields', result: unknown) => {
+    const definitions = Array.isArray(result) ? partyDefinitionSchema.array().safeParse(result)
+      : partyDefinitionResponseSchema.transform(value => [value.definition]).safeParse(result)
+    const queryKey = [...prefix, kind]
+    if (definitions.success && cache.getQueryData(queryKey)) {
+      cache.setQueryData<PartyDefinition[]>(queryKey, rows => rows && definitions.data.reduce((updated, definition) => {
+        const found = updated.some(row => row.id === definition.id)
+        return found ? updated.map(row => row.id === definition.id ? { ...row, ...definition } : row) : [...updated, definition]
+      }, rows))
+    } else await cache.invalidateQueries({ queryKey })
   }
   const requireOwner = () => { if (!canWrite) throw new Error('Only the current business owner can make this change.') }
   const operations = useRef(new Map<string, { scope: string; run: () => Promise<unknown> }>())
@@ -110,9 +146,12 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     requireOwner()
     let operation = operations.current.get(key)
     if (!operation) { operation = { scope, run: build() }; operations.current.set(key, operation) }
-    await operation.run(); operations.current.delete(key)
-    if (refreshKind === 'parties') await refreshList()
-    else await refreshDefinitions(refreshKind)
+    const result = await operation.run(); operations.current.delete(key)
+    if (refreshKind === 'parties') {
+      // Lifecycle writes change list membership, not other parties' ledger facts.
+      await cache.invalidateQueries({ queryKey: [...prefix, 'detail'], refetchType: 'none' })
+      await refreshList({ detail: false, balances: false })
+    } else await refreshDefinitions(refreshKind, result)
   }
   const saveCategory = (previous: string | null, name: string) => stable(`categories:${previous}:${name}`, () => {
     const found = previous === null ? null : categories.find(item => item.name === previous && !item.archivedAt)
@@ -133,12 +172,12 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     error: !parsed.success ? 'Invalid party filters. Clear the URL filters and retry.'
       : listing.error || listing.isPaused ? 'Could not load parties.' : '',
     retry: () => { void Promise.all([listing.refetch(), categoriesQuery.refetch()]) }, total: listing.data?.totalCount ?? 0, query,
-    loadDefinitions: () => setDefinitionsRequested(true),
+    loadDefinitions: requestDefinitions,
     definitionsLoading: shouldLoadFields && !fieldsQuery.data && !fieldsQuery.error,
     definitionsError: fieldsQuery.error instanceof Error ? fieldsQuery.error.message : '',
     retryDefinitions: () => { void fieldsQuery.refetch() },
     setQuery: changes => { const next = new URLSearchParams(params); next.set('page','1'); for (const [key,value] of Object.entries(changes)) { if (value === undefined || value === '') next.delete(key); else next.set(key,String(value)) } setParams(next, { replace: true }) },
-    selected: selected.data,
+    selected: selectedParty,
     selectedLoading: !selected.data && (selected.isFetching || (!fieldsQuery.data && fieldsQuery.isFetching)),
     selectedRefreshing: Boolean(selected.data && (selected.isFetching || fieldsQuery.isFetching)),
     selectedNotFound: selected.error instanceof Error && 'status' in selected.error && selected.error.status === 404,
@@ -164,9 +203,24 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
         command = { json, scope, save: createPartySave({ profile, ...(existing ? { existing: existing.profile } : {}), bank, bankChanged: JSON.stringify(bank) !== JSON.stringify(existing ? partyFormBank(existing.draft) : null), bankMutationId: uuidv7(), openingMutationId: uuidv7() }) }
         commands.current.set(operationId, command)
       }
-      await call(api => command.save.save({ parties: api }))
+      const result = await call(api => command.save.save({ parties: api }))
+      if (!result.bankChanged) {
+        const profile = result.party
+        const bankInput = partyFormBank(draft)
+        let bankDetails: Parameters<typeof partyForm>[2] = null
+        if (bankInput) {
+          const { confirmAccountNumber: _confirmation, ...details } = bankInput
+          bankDetails = details
+        }
+        const normalized = partyForm(profile, categories.find(item => item.id === profile.categoryId)?.name ?? '', bankDetails)
+        editors.current.set(`${profile.id}:${profile.version}`, { profile, draft: normalized, scope })
+        cache.setQueryData([...prefix, 'detail', profile.id], { ...row(profile), version: profile.version, details: normalized })
+      }
       commands.current.delete(operationId)
-      toast.success('Party saved.'); await refreshList()
+      toast.success('Party saved.')
+      // The list can change ordering/filter membership. Plain profile edits do
+      // not change ledger balances or private bank data.
+      await refreshList({ detail: result.bankChanged, balances: result.openingChanged, count: !initial })
     }, restore: id => lifecycle(id, true),
   }
   return enabled || createEnabled ? {
@@ -187,14 +241,18 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
         const existing = old.find(item => item.id === field.id)
         if (existing?.name === field.name) return []
         const mutationId = uuidv7()
-        return [() => call(api => existing ? api.renameField(field.id, { mutationId, baseVersion: existing.version, name: field.name }) : api.createField({ id: field.id, mutationId, name: field.name }))]
+        return [(api: PartyWorkspaceApi) => existing ? api.renameField(field.id, { mutationId, baseVersion: existing.version, name: field.name }) : api.createField({ id: field.id, mutationId, name: field.name })]
       })
       for (const field of old.filter(field => !value.customFields.some(item => item.id === field.id))) {
         const input = { mutationId: uuidv7(), baseVersion: field.version }
-        tasks.push(() => call(api => api.archiveField(field.id, input)))
+        tasks.push((api: PartyWorkspaceApi) => api.archiveField(field.id, input))
       }
       let index = 0
-      return async () => { while (index < tasks.length) { await tasks[index]!(); index++ } }
+      const definitions: PartyDefinition[] = []
+      return () => tasks.length ? call(async api => {
+        while (index < tasks.length) { definitions.push((await tasks[index]!(api)).definition); index++ }
+        return definitions
+      }) : Promise.resolve(definitions)
     }, 'fields'),
     deleteParty: (id: string) => lifecycle(id, false),
   } : {}

@@ -3,6 +3,7 @@ import type { BusinessCatalogs, BusinessProfileResponse, PatchBusinessInput } fr
 import { AsyncError, ContentSkeleton } from '../../components/AsyncState.tsx'
 import { useAuth } from '../../components/auth/AuthProvider.tsx'
 import CompanySettingsView from './CompanySettings.tsx'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 
 export interface BusinessSettingsSource {
   businessCatalogs(): Promise<BusinessCatalogs>
@@ -15,7 +16,7 @@ export function ConnectedCompanySettings({ source, saveInFooter }: { source: Bus
   const queries = useQueryClient()
   const businessId = context?.businessId ?? null
   const profileKey = ['business-profile', context?.userId, businessId]
-  const queryOptions = { retry: false, refetchOnWindowFocus: false } as const
+  const queryOptions = { ...workspaceReadPolicy, retry: false } as const
   const catalogs = useQuery({
     ...queryOptions,
     queryKey: ['business-catalogs', context?.userId],

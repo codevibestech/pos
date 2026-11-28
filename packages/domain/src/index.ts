@@ -17,3 +17,4 @@ export { parseScaledDecimal, formatScaledInteger } from "./input.ts";
 export { financialYearTag, formatInvoiceNumber } from "./series.ts";
 export { transactionDirections, transactionBalanceEffect, returnedAmount } from './transactions.ts';
 export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from './credit.ts';
+export { calculateStorefrontQuote } from './storefront.ts';

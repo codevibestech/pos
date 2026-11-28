@@ -17,6 +17,7 @@ import { ViewBarcodePreview } from './ViewBarcodePreview.tsx'
 import { generateItemBarcodeCode } from './barcodeCode.ts'
 import { FieldHint } from '../../components/FieldHint.tsx'
 import { itemUnitLockHint, useItemUnitLock } from './useItemUnitLock.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 import '../parties/party-dialog.css'
 
 const sectionIcons = { 'Basic Details': ClipboardList, 'Batch Details': Layers, 'IMEI/Serial No': ScanBarcode, 'Stock Details': Boxes, 'Pricing Details': ReceiptText, 'Custom Fields': Server }
@@ -105,6 +106,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const activeCategories = inventory?.categories?.data?.filter(row => !row.archived) ?? []
   const itemSettings = inventory?.itemSettings
   const fieldSettings = useQuery({
+    ...workspaceReadPolicy,
     queryKey: itemSettingsQueryKey(itemSettings?.scope),
     queryFn: () => itemSettings!.load(),
     enabled: Boolean(itemSettings && section === 'Custom Fields'),

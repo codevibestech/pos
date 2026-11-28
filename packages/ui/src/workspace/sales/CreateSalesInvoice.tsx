@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown, CircleX, Eye, FilePenLine, Keyboard, ScanBarcode, Settings } from 'lucide-react'
-import type { BankAccount, PartyProfile, PostedTransaction } from '@pos/contracts'
+import { formatShopperDeliveryAddress, type BankAccount, type PartyProfile, type PostedTransaction, type OnlineOrder } from '@pos/contracts'
 import { sampleInvoices } from './SalesInvoices.tsx'
 import { Link } from 'react-router-dom'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
@@ -13,7 +13,8 @@ import { InvoiceFooterFields } from './InvoiceFooterFields.tsx'
 import { InvoiceQuickSettings, type InvoiceQuickSettingsSection } from './InvoiceQuickSettings.tsx'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { InvoiceItemPicker, type InvoiceItemCatalog, type InvoiceItemSelection, type InvoiceGodown } from './InvoiceItemPicker.tsx'
-import { formatINR, formatQty, formatScaledInteger, mulDiv, QTY_SCALE } from '@pos/domain'
+import { formatINR, formatQty, formatScaledInteger, mulDiv, QTY_SCALE, calculateStorefrontQuote } from '@pos/domain'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 
 const button = workspaceButton
 const add = 'rounded border border-dashed border-current text-sm text-primary-deep'
@@ -27,7 +28,10 @@ function SettingsButton({ label, onClick }: { label: string; onClick?: () => voi
 
 type InvoiceParty = { id: string; name: string; phone: string | null }
 
-export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false }: {
+export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH }: {
+  initialParty?: PartyProfile | undefined
+  initialOrder?: OnlineOrder
+  backHref?: string
   creditNote?: boolean
   duplicate?: boolean
   businessName: string
@@ -54,7 +58,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     id: line.id, name: line.nameSnapshot, hsn: line.hsnSnapshot, unit: line.unitSnapshot, quantity: line.qtyMilli,
     price: line.ratePaise, discount: line.discountPaise, rate: line.gstRateBp, total: line.totalPaise,
     tax: line.cgstPaise + line.sgstPaise + line.igstPaise + line.cessPaise,
-  })) ?? (sample ? [{ id: invoiceId!, name: 'Sample Item', hsn: null, unit: 'PCS', quantity: QTY_SCALE, price: sample.totalPaise, discount: 0, rate: 0, tax: 0, total: sample.totalPaise }] : []))
+  })) ?? initialOrder?.quote.lines.map(line => ({ id: line.itemId, name: line.name, hsn: null, unit: line.unit, quantity: line.qtyMilli, price: line.ratePaise, discount: 0, rate: line.gstRateBp, tax: line.taxPaise, total: line.totalPaise })) ?? (sample ? [{ id: invoiceId!, name: 'Sample Item', hsn: null, unit: 'PCS', quantity: QTY_SCALE, price: sample.totalPaise, discount: 0, rate: 0, tax: 0, total: sample.totalPaise }] : []))
     .filter(line => !removed.includes(line.id))
   const { createParty, partyIntegration } = useWorkspaceUI()
   const [creatingParty, setCreatingParty] = useState(false)
@@ -75,12 +79,15 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [party, setParty] = useState<InvoiceParty | null>(() => posted
     ? { id: posted.partyId, name: posted.partyNameSnapshot, phone: null }
-    : sample ? { id: invoiceId!, name: sample.party, phone: null } : null)
+    : initialParty ? { id: initialParty.id, name: initialParty.name, phone: initialParty.phone }
+    : initialOrder ? { id: initialOrder.id, name: initialOrder.recipient.name, phone: initialOrder.phone } : sample ? { id: invoiceId!, name: sample.party, phone: null } : null)
   const [shippingChoice, setShippingChoice] = useState<string>()
   const [changingShipping, setChangingShipping] = useState(false)
   const partyProfile = useQuery({
+    ...workspaceReadPolicy,
+    ...(initialParty && party?.id === initialParty.id ? { initialData: initialParty } : {}),
     queryKey: ['invoice-party-profile', partyScope, party?.id],
-    enabled: !!party && party.id !== invoiceId && !isEdit,
+    enabled: !!party && party.id !== invoiceId && party.id !== initialOrder?.id && !isEdit,
     queryFn: () => loadParty(party!.id),
   })
   const shipping = partyProfile.data?.shipping
@@ -93,6 +100,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     return () => clearTimeout(timer)
   }, [search])
   const parties = useQuery({
+    ...workspaceReadPolicy,
     queryKey: ['invoice-party-picker', partyScope, query],
     enabled: pickerOpen,
     queryFn: () => loadParties(query),
@@ -100,7 +108,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   return <section className="flex h-dvh flex-col gap-2 p-2 text-ink-body" aria-labelledby="create-sales-invoice-title">
     <header className="grid shrink-0 items-center gap-3 rounded-lg border border-border bg-white p-3 shadow-sm xl:grid-cols-[1fr_auto_1fr]">
       <div className="flex items-center gap-4">
-        <Link className={button} to={SALES_INVOICES_PATH}><ArrowLeft size={16} /> Exit</Link>
+        <Link className={button} to={backHref}><ArrowLeft size={16} /> Exit</Link>
         <h1 id="create-sales-invoice-title" className="text-lg font-semibold text-ink">{title}</h1>
       </div>
       <div className="flex w-fit rounded-lg bg-bg p-0.5 text-sm">
@@ -153,6 +161,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               </div>
             </> : party ? <div className="min-h-32 space-y-2">
               <h3 className="text-base font-semibold text-ink">{party.name}</h3>
+              {initialOrder && party.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
               {party.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
             </div> : <button type="button" className={add + ' h-36 w-52 max-w-full cursor-pointer'} onClick={openPartyPicker}>+ Add Party</button>}
           </div>
@@ -164,6 +173,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
             <h3 className="text-base font-semibold text-ink">{address?.name ?? party?.name ?? '—'}</h3>
             {party?.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
             {address && <p className="whitespace-pre-line text-sm">{[address.address, address.city, address.pincode].filter(Boolean).join(', ')}</p>}
+            {!address && initialOrder && party?.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
             {changingShipping && <select className={field} aria-label="Shipping address" value={address?.id ?? ''} onChange={event => {
               setShippingChoice(event.target.value)
               setChangingShipping(false)
@@ -265,7 +275,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           </tfoot>
         </table>
       </div>
-      <InvoiceFooterFields scope={partyScope} loadBankAccounts={loadBankAccounts} posted={isEdit ? posted : undefined} creditTotals={creditNote ? {
+      <InvoiceFooterFields scope={partyScope} loadBankAccounts={loadBankAccounts} posted={isEdit ? posted : undefined} previewQuote={initialOrder ? calculateStorefrontQuote(initialOrder.quote.lines.filter(line => !removed.includes(line.itemId)), { minimumOrderPaise: 0, deliveryChargePaise: initialOrder.quote.deliveryPaise, freeDeliveryEnabled: false, freeDeliveryMinimumPaise: 0 }) : undefined} creditTotals={creditNote ? {
         taxablePaise: savedLines.reduce((sum, line) => sum + line.total - line.tax, 0), totalPaise: subtotal,
       } : undefined} />
     </div>

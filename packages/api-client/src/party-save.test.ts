@@ -21,7 +21,9 @@ test('bank retry preserves the committed party and exact bank command', async ()
   } });
   const command = createPartySave({profile,bankChanged:true,bank:{accountNumber:'123456789',confirmAccountNumber:'123456789'},bankMutationId:mutationId});
   await assert.rejects(command.save(client), /Party profile saved/);
-  await command.save(client); await command.save(client);
+  const result = await command.save(client); await command.save(client);
+  assert.equal(result.party.version, 1);
+  assert.equal(result.bankChanged, true);
   assert.equal(calls.length,3); assert.equal(calls[0]?.path,'/parties'); assert.deepEqual(calls[1],calls[2]);
 });
 
@@ -46,8 +48,21 @@ test('an existing party opening retry replays the command before saving the prof
     openingMutationId: mutationId, bankChanged: false, bank: null, bankMutationId: mutationId,
   });
   await assert.rejects(command.save(client));
-  await command.save(client);
+  const result = await command.save(client);
+  assert.equal(result.openingChanged, true);
   assert.equal(calls[0]?.path, `/parties/${id}/opening-entry`);
   assert.deepEqual(calls[0], calls[1]);
   assert.equal(calls[2]?.body.baseVersion, 2);
+});
+
+test('plain profile edits return the confirmed snapshot without financial refresh flags', async () => {
+  let calls = 0;
+  const updated = { ...saved, name: 'Updated party', version: 2 };
+  const command = createPartySave({ profile: { ...profile, name: updated.name }, existing: saved, bankChanged: false, bank: null, bankMutationId: mutationId });
+  const client = createApiClient({ baseUrl: 'https://test.local', tokens: {
+    getAccessToken: async () => 'test', getRefreshToken: async () => null, saveTokens: async () => {}, clearTokens: async () => {},
+  }, fetch: async () => { calls++; return Response.json({ party: updated }); } });
+  assert.deepEqual(await command.save(client), { party: updated, bankChanged: false, openingChanged: false });
+  assert.deepEqual(await command.save(client), { party: updated, bankChanged: false, openingChanged: false });
+  assert.equal(calls, 1);
 });

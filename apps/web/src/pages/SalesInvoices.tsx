@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AsyncError, ContentSkeleton, SalesInvoicesView } from '@pos/ui'
 import { useAuth } from '../platform/AuthProvider'
-import { sessionController } from '../platform/session'
+import { readBusiness, sessionController } from '../platform/session'
+import { financialInvalidationKeys } from '@pos/ui/query-policy'
 
 export default function SalesInvoices() {
   const { context } = useAuth()
@@ -21,7 +22,7 @@ function SalesInvoiceList({ userId, businessId, canCancel }: { userId: string; b
   const [page, setPage] = useState(1)
   const invoices = useQuery({
     queryKey: ['sales-invoices', userId, businessId, range, page],
-    queryFn: () => sessionController.withBusiness(userId, businessId, api =>
+    queryFn: () => readBusiness({ userId, businessId }, api =>
       api.transactions.list({ kind: 'sale', ...range, page, perPage: 25 })),
   })
 
@@ -29,7 +30,9 @@ function SalesInvoiceList({ userId, businessId, canCancel }: { userId: string; b
     onCancelInvoice={canCancel ? async (id, input) => {
       const result = await sessionController.withBusiness(userId, businessId, api => api.transactions.cancel(id, input))
       cache.setQueryData(['sales-invoice', userId, businessId, id], result)
-      void cache.invalidateQueries()
+      // Cancellation changes financial/stock reads in this business, not settings
+      // or another tenant's caches. Keep the complete mutation response above.
+      void Promise.all(financialInvalidationKeys(userId, businessId).map(queryKey => cache.invalidateQueries({ queryKey })))
     } : undefined}
     onRange={next => { setRange(next); setPage(1) }}
     status={invoices.isError || invoices.isPaused

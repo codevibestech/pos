@@ -75,4 +75,9 @@ export { SalesInvoiceDetailView } from './workspace/sales/SalesInvoiceDetail.tsx
 export { useBarcodeScanner } from './hooks/useBarcodeScanner.ts';
 export { CreateItemPreview } from './workspace/inventory/CreateItemPreview.tsx';
 export { CREATE_CREDIT_NOTE_PATH } from './workspace/sales/routes.ts';
+export { OnlineOrdersView, type OnlineOrdersIntegration } from './workspace/online-orders/OnlineOrders.tsx';
+export { StorefrontView, type StorefrontStorage } from './workspace/online-orders/Storefront.tsx';
+export type { StorefrontIntegration } from './workspace/online-orders/integration.ts';
+export { createOnlineOrdersPreview } from './workspace/online-orders/preview.ts';
+export { OnlineOrderQuotationView } from './workspace/online-orders/OnlineOrderQuotation.tsx';
 export { GodownManagementView, type GodownStockRow } from './workspace/inventory/GodownManagement.tsx';

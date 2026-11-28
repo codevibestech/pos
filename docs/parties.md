@@ -172,6 +172,27 @@ opening entries. The web Parties screens still need adapters for these financial
 and ageing cover posted invoices. Import, provider lookups and messaging
 remain in [the shared backlog](settings-backlog.md).
 
+Parties request policy (2026-11-27): the shared live adapter disables window-focus
+refetch for list, count, categories, fields, detail and page balances, and uses a
+30-second stale window. Staleness does not poll; stale route mounts/reconnects and
+explicit invalidation still fetch. Plain profile saves apply their confirmed
+response to the detail/editor cache and revalidate the list (normally four calls:
+scope check, PATCH, scope check, list GET). They do not refetch bank metadata or
+balances. Bank changes still reload the final versioned detail; opening changes
+refresh financial reads. Category/custom-field responses update loaded definition
+caches directly; a multi-field save uses one scope check and retains per-field
+replay commands. Lifecycle writes revalidate list/count without blindly reloading
+detail/bank; a changed visible ID set may still need balance reads. Changes from other clients
+are not automatically discovered by returning to the tab; reload to request fresh
+data. Each page still needs one balance request per party, in batches of five.
+Balance query keys use a sorted ID set so reordering the same fresh page reuses
+balances. Web reads started together share one live `/account/me` check; mutations
+keep their existing coordinated scope check. Definition changes no longer use
+timestamps to recreate profile/bank query keys. Embedded invoice Party definitions
+load when Create Party opens, and saves invalidate invoice party queries.
+See [the web API audit](web-api-performance.md). Identical
+`balance` names in DevTools can refer to different party IDs.
+
 ## Desktop integration (2026-11-10)
 
 Desktop uses the same Parties list, detail views and adapter as web. Its

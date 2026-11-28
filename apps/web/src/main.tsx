@@ -5,9 +5,10 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
 import { WebAuthProvider } from './platform/AuthProvider'
+import { workspaceReadPolicy } from '@pos/ui/query-policy'
 
 const router = createBrowserRouter([{ path: '*', element: <App /> }])
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({ defaultOptions: { queries: workspaceReadPolicy } })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

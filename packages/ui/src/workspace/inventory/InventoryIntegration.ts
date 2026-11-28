@@ -7,6 +7,12 @@ export type InventoryHistory = ReturnType<typeof stockHistoryResponseSchema.pars
 export type InventoryCategory = ReturnType<typeof itemCategorySchema.parse>
 type ItemSettingsSnapshot = ReturnType<typeof itemSettingsResponseSchema.parse>['itemSettings']
 export const itemSettingsQueryKey = (scope: string | undefined) => ['item-settings', scope] as const
+export const inventoryQueryKeys = (userId: string, businessId: string) => ({
+  prefix: ['inventory', userId, businessId] as const,
+  catalog: ['inventory', userId, businessId, 'catalog'] as const,
+  categories: ['inventory', userId, businessId, 'categories'] as const,
+  godowns: ['inventory', userId, businessId, 'godowns'] as const,
+})
 
 export type InventoryRead<T> = { data: T | undefined; pending: boolean; refreshing: boolean; error: boolean; retry: () => void }
 

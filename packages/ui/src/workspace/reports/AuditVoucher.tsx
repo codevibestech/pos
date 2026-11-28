@@ -3,10 +3,10 @@ import { ArrowLeft, Phone } from 'lucide-react'
 import { formatINR, formatQty } from '@pos/domain'
 
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
+import { VoucherVersionHistory } from '../../components/VoucherVersionHistory.tsx'
 import './audit-voucher.css'
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' })
-const timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
 
 export default function AuditVoucherView() {
   const { activityId } = useParams()
@@ -31,7 +31,7 @@ export default function AuditVoucherView() {
           <footer className="voucher-footer"><div className="voucher-terms"><h3>Terms &amp; Conditions</h3><p>1. Goods once sold will not be taken back or exchanged.</p><p>2. All disputes are subject to local jurisdiction only.</p></div><div className="voucher-totals"><div><strong>Total Amount</strong><strong>{formatINR(activity.amountPaise)}</strong></div><div><span>Paid Amount</span><span>{formatINR(0)}</span></div><h3>Total Amount (in words)</h3><p>{line.words}</p></div></footer>
         </article>
       </div>
-      <aside className="voucher-history" aria-labelledby="voucher-history-title"><div className="voucher-history-panel"><h2 id="voucher-history-title">Version History</h2><label className="voucher-history-entry"><span className="voucher-version">1.0</span><span>{dateFormat.format(new Date(activity.at))} {timeFormat.format(new Date(activity.at))}<small>Created by <span>{activity.actorName}</span></small></span><input type="radio" name="voucher-version" checked readOnly aria-label="Version 1.0" /></label></div></aside>
+      <VoucherVersionHistory entries={[{ id: activity.id, version: '1.0', at: activity.at, actorName: activity.actorName, action: 'created' }]} />
     </div>}
   </section>
 }

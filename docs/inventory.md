@@ -210,3 +210,37 @@ These APIs persist preferences and definitions. Valuation reports, expiry
 notification delivery, enforcement of feature toggles, pricing calculations,
 and linking the definitions to item values are separate integration work.
 Existing item values remain readable through the Items API.
+
+### Web request policy (2026-11-27)
+
+The live Inventory adapter uses 30-second query freshness and disables focus
+refetch for catalogue, categories, godowns, item balances/history, warehouse
+stock and custom-field definitions. Freshness is not a polling timer. Stale
+mounts/reconnects, explicit retry and mutation invalidation still fetch; returning
+to a tab alone does not discover another client's changes. Reload for fresh data.
+
+Web groups same-turn read operations for the same actor/business under one live
+`/account/me` check and the existing session lock, then runs the data reads in
+parallel. No identity is cached across batches. The lock waits for every read,
+including failures; writes retain separate live checks and owner validation.
+Initial catalogue loading needs one scope check plus items, categories and
+godowns (four requests); a full page startup also restores auth separately.
+
+Category create/rename/archive uses the complete returned category to update the
+scoped category cache. Item rows resolve category names through stable category
+IDs, so these writes do not refetch items, categories or godowns. A category save
+needs only its live scope check and mutation request. Godown metadata writes also
+update returned records directly. Item writes refresh catalogue/invoice item
+pickers; stock writes additionally refresh stock/history/warehouse dependencies.
+These writes do not refetch unrelated categories or godowns. Warehouse view skips
+unused categories and avoids scope/stock reads when the eligible item list is empty.
+
+Invoice item/location pickers and barcode printing reuse the canonical inventory
+keys; Print Settings and item custom fields share the Item Settings snapshot.
+See [the web API audit](web-api-performance.md) for request counts, freshness,
+accessibility verification and the endpoint-specific backend handoff.
+
+Verification: a browser test with synthetic intercepted responses checked initial
+request counts, a tab return after 31 seconds and category creation from the item
+editor (two save requests, updated selected category, no follow-up reads). This
+does not verify a live backend or shared Neon.

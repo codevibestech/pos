@@ -6,6 +6,8 @@ import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
 
 const CreateAccount = lazy(() => import('./pages/CreateAccount'))
+const OnlineOrders = lazy(() => import('./pages/OnlineOrders'))
+const Storefront = lazy(() => import('./pages/Storefront'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const BarcodePrinting = lazy(() => import('./pages/BarcodePrinting'))
@@ -44,6 +46,12 @@ function App() {
       <Suspense fallback={<LoadingSpinner fullPage />}><Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/create-account" element={<CreateAccount />} />
+        <Route path="/store/:slug/*" element={<Storefront />} />
+        <Route path="/preview/online-orders/*" element={<OnlineOrders />} />
+        <Route path="/preview/online-orders/quotation/view/:orderId" element={<OnlineOrders quotationPage />} />
+        <Route path="/preview/online-orders/quotation/history/:orderId" element={<OnlineOrders quotationPage historyPage />} />
+        <Route path="/preview/online-orders/quotation/create/:orderId" element={<OnlineOrders quotationPage conversion />} />
+        <Route path="/app/home/vouchers/quotation/create/:orderId" element={<AuthGate><OnlineOrders quotationPage conversion /></AuthGate>} />
         <Route path="/app" element={<AuthGate><AppLayout /></AuthGate>}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="reports/show" element={<PartyReport />} />
@@ -53,6 +61,11 @@ function App() {
           <Route path={AGEING_REPORT_PATH} element={<AgeingReport />} />
           <Route path="setup" element={<Navigate to="/app/settings/company" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="home/vouchers/online_orders" element={<OnlineOrders />} />
+          <Route path="home/vouchers/quotation/view/:orderId" element={<OnlineOrders quotationPage />} />
+          <Route path="home/vouchers/quotation/history/:orderId" element={<OnlineOrders quotationPage historyPage />} />
+          <Route path="home/vouchers/online_orders/general-settings" element={<OnlineOrders settingsPage />} />
+          <Route path="online-orders" element={<Navigate to="/app/home/vouchers/online_orders" replace />} />
           <Route path={SALES_INVOICES_PATH} element={<SalesInvoices />} />
           <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />
           <Route path="sales/invoices" element={<Navigate to={SALES_INVOICES_PATH} replace />} />

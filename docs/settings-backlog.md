@@ -1,5 +1,145 @@
 # Project module backlog — remaining work
 
+## Workspace navigation
+
+- NAV-05 — Implemented 2026-11-27: Create Sales Invoice split action uses white
+  label/icons on green in normal, hover and pressed states to preserve contrast.
+
+- NAV-04 — Implemented 2026-11-27: Inventory and Godown Management now share
+  full-size panel framing, green workspace header and compact control/table
+  density. Godown stock table scrolls within the remaining panel space.
+  Browser visual verification pending; inventory operations unchanged.
+
+- NAV-03 — Implemented 2026-11-27: all shared workspace module panels use the
+  full content area without outer margins on desktop and mobile, including
+  settings, lists, Online Orders and report document panels. Internal control
+  spacing retained. Expanded from Parties at the user's clarification.
+
+- NAV-02 — Implemented 2026-11-27: removed dropdown chevrons from horizontal
+  primary navigation labels at user request; existing navigation behavior retained.
+
+- NAV-01 — Implemented 2026-11-27: Create actions popover now explicitly scrolls
+  within its viewport-constrained height. The global visible-overflow popover rule
+  previously overrode the utility and pushed Purchase Transactions outside the
+  menu. Purchase action availability/integration is unchanged. Browser visual
+  verification remains pending.
+
+## Online Orders
+
+2026-11-27 follow-up (ONORD-06/07): Customer Profile and Delivery Address now use
+the common outlined fields with inline required markers, aligned Cancel/Save
+actions and a State selector. State is required on new/edited forms and retained
+in shopper/order snapshots; legacy profiles/orders without state remain readable.
+The same formatter displays state in storefront, order details, quotation and
+preview invoice addresses. This does not change tax calculations or add a backend.
+Merchant-deleted preview orders are hidden from customer Past Orders and direct
+customer detail reads. Open history/details react to same-tab or cross-tab local
+storage notifications; no polling/API loop was added. Internal order facts,
+deletion history and replay receipts remain intact. Desktop/mobile screenshots
+were visually inspected. Synthetic state validation/reopen/reload/deletion test
+source is retained; temporary screenshots/output are removed after verification. Production integration
+and packaged desktop acceptance remain open under the existing IDs.
+
+**Current scope — 2026-11-26: UI only, explicitly clarified by the user.**
+2026-11-27: new merchant stores begin with Create Online Store and derive their
+name and initial URL from the selected business. Duplicate business names use a
+numeric URL suffix. Existing generated placeholder URLs are migrated; customized
+URLs stay unchanged. Store names refresh from selected-business metadata. The
+standalone demo remains pre-created; real provisioning/URL ownership is deferred.
+Create Online Store now opens the reference three-step introduction before an
+explicit guarded Create Store action. Uses shared Modal and existing green tokens;
+illustrations use existing icons. No myBillBook legal-policy agreement is copied
+because a POS policy destination has not been supplied.
+Standing item integration requirement reaffirmed by the user: the real store
+catalogue must include only active items with **Show in Online Store** enabled
+in item creation/editing (`showInOnlineStore`). Current mock catalogue is allowed
+for UI review. Future catalogue reads, cart refresh and checkout must recheck this
+flag and handle an item becoming unpublished; do not expose every inventory item
+or implement a separate, conflicting storefront visibility flag.
+
+Follow-up UI: saved checkout addresses now show a selected address card with
+Edit, using a compact add/edit dialog; cart-added feedback is temporary and clears
+on navigation/removal. Merchant rows navigate to the quotation document view at
+`/app/home/vouchers/quotation/view/:orderId`, including the three-dot action menu.
+Convert to Invoice opens the existing shared invoice editor prefilled from the
+local order. Its authenticated route is outside AppLayout, so the editor opens
+full-screen without sidebar or workspace navigation; Exit returns to the quotation.
+Saving/posting, PDF/print execution and quotation management actions
+remain unconnected, explicitly represented as UI placeholders. Unknown HSN,
+batch/serial dates and quotation expiry are not fabricated. Free delivery now
+requires a positive minimum in the form, with side-by-side delivery/threshold
+inputs. Persisted older demo settings remain readable.
+
+Quotation UI follow-up: Delete now reuses `ConfirmationDialog` and the shared
+submission guard. It records a persistent local soft-deletion marker and removes
+the quotation from merchant lists without destroying the original customer order,
+checkout replay record or snapshots. Edit History reuses the version-history
+sidebar extracted from the existing Audit Voucher component. It shows the actual
+local creation and deletion entries only; no edit versions or user identities are
+fabricated. Version selection displays the retained quotation snapshot. These are
+local preview operations, not backend delete/audit APIs. Edit/Duplicate/PDF/Print
+remain placeholders; invoice Save/posting remains disabled.
+2026-11-27: fixed confirmation-button hover contrast by keeping generic Online
+Orders hover styles out of native dialogs and defining shared confirmation hover/
+pressed states. This prevents a pale background retaining white Delete text.
+Visual alignment: Online Orders/settings/storefront now reuse the existing green
+theme tokens, Poppins headings/amounts, Inter body text, compact controls/table
+rows, tinted section headers and shared workspace panel dimensions. The prior
+purple palette was removed. Browser desktop review and web build passed; no
+backend or API changes are included in this styling pass.
+Online Orders, the three Store Settings tabs, public catalogue, cart, six-digit
+demo OTP, delivery profile, COD selection, success and customer history now use
+shared presentation and an injected local browser preview adapter. No Online
+Orders API, database migration, SMS or payment execution is included. The API
+and migration changes initially started in this pass were removed after the
+scope correction; shared Neon was not changed.
+
+Run `pnpm --filter web dev`. The normal module route is
+`/app/home/vouchers/online_orders`; `/preview/online-orders` allows UI review
+without merchant login. Open View for the locally saved store slug. A fresh
+preview uses `/store/balaji_pos_barelly`. Mock OTP is `123456`; all order/profile
+data is demo data stored on this browser/origin, not a verified customer account.
+Core UI/forms/preview behavior live in `@pos/ui`, preview validation in
+`@pos/contracts`, and quote arithmetic in `@pos/domain`. App adapters own storage.
+
+Browser checks verified the 401500-paise example with 5911-paise GST, demo
+checkout and success, cross-tab merchant visibility, customer history, invalid
+negative settings and saved settings reload. Catalogue/account and settings
+were visually checked at desktop and 360px widths. Shared boundaries, 44 contract,
+26 domain and 12 shared UI tests, and the web build pass. The workspace-wide
+typecheck still encounters the existing SalesInvoices `toSorted`/ES2022 error.
+The shared UI check passes with ES2023 library definitions; the affected desktop
+build also passes. Desktop source and runtime integration were not changed.
+Further reference polish, UPI checkout, all setting branches and packaged desktop
+acceptance remain open; the UI does not establish any backend or reference parity.
+
+Cleanup limitation: automatic approval review rejected removal of the stopped,
+ignored native PostgreSQL fixtures `private/native-pg-GXtwYi` and
+`private/native-pg-5snq2R` under `docs/investigations/online-orders/`. Their cleanup
+remains pending. They contain only this pass's synthetic local fixtures; no
+original user attachments were deleted. Browser screenshots were inspected
+inline and no screenshot files were authored.
+
+Reference review 2026-11-26: user supplied 19 screenshots (original attachments
+retained). Screens 1–5 cover merchant list/settings; 6–9 catalogue/cart controls;
+10–15 cart, phone/OTP, delivery and COD selection; 16 success; 17–19 customer
+profile/history/edit. These show UI states, not request/response contracts or
+server enforcement. The user reports View opens a new tab at
+`/store/balaji_pos_barelly?src=mbb` and placed orders appear in the merchant table.
+
+| Status | ID | Work and acceptance boundary |
+| --- | --- | --- |
+| [ ] | ONORD-02 | Merchant view: store URL copy/View in new tab, settings and sharing entry points; search, date range, date sort; Date, Quotation Number, Party Name, Amount, Status, Mode of Payment columns. Screenshot shows Open/COD. Order detail actions, other statuses and conversion remain unverified. Preserve both requested reference route and existing navigation through an explicit route mapping. |
+| [ ] | ONORD-03 | Store configuration: enabled state, editable unique slug, company phone/hide-phone, tagline, ordering policy, COD/UPI preferences, branding; MRP/wholesale display, minimum order, delivery charge/free-delivery threshold; stock-only ordering and hide-out-of-stock. Screenshot toggles do not prove save/reload rules, wholesale tiers or UPI collection. Define validation, owner writes, version/replay/sync and enforce applicable preferences at checkout. S3/media remains deferred. |
+| [ ] | ONORD-04 | Public storefront: business identity, search/categories/counts, item image fallback/name/unit/price, Add and quantity stepper, cart distinct-line count, added-item popover, company details/contact/policy footer. Show only published tenant items and public data. Handle disabled/missing stores, empty/search-no-result, archived items, loading/errors, narrow screens, slug changes and per-store cart isolation. |
+| [ ] | ONORD-05 | Cart/quote: remove/update quantity, Back to shopping, Cart → Delivery Address → Payment steps. Example shows two distinct lines, quantities 2 and 1, total 401500 paise, taxable subtotal 395589 and GST 5911; GST is already included in this displayed total. Use shared integer calculations and authoritative server repricing. Test changed prices/settings, withdrawn items, exact money/quantity bounds, minimum order and delivery threshold boundaries. Tax breakdown by item/rate is unverified. |
+| [ ] | ONORD-06 | Customer authentication/profile: phone modal, six OTP digits, Edit phone, resend countdown, Verify and continue, saved delivery address selection/edit, profile name/address update with read-only phone, logout. Isolate shopper identity/session from merchant auth and tenant membership. Production SMS/provider decision remains open; a development mock must be labelled and rejected in production. Test wrong/expired/reused OTP, resend/attempt limits, session expiry, cart retention, and customer/store isolation. Do not send reference OTP/SMS without recipient authorization. |
+| [ ] | ONORD-07 | Order submission/history: select COD before Confirm Order; immutable order number, recipient/address/payment/line/price/tax snapshots; success with View Order/Back to shopping; own past orders and details. Screenshot success #6 is 401500 paise; screenshot merchant row #5 is 1500 paise, so these are different orders and do not establish a matching write. Require durable idempotent retry, duplicate-click protection, concurrent stock/setting checks, protected own-order reads and atomic merchant visibility. COD is unpaid; do not post invoice/ledger/stock or infer reservation semantics from these screenshots. Determine accounting/conversion/reservation rules separately. UPI verification, cancellation/refund/fulfilment actions, address-form fields and order-detail screens remain unverified. |
+
+| Status | ID | Work and evidence boundary |
+| --- | --- | --- |
+| [ ] | ONORD-01 | Investigate reference `/app/home/vouchers/online_orders` and agree the backend/common contract before implementation. User supplied YouTube video `biCk01DC868` on 2026-11-26. Its Hindi auto-generated transcript describes generating/copying an online-store link and promoting it through WhatsApp Business profile website, Status, Quick Replies and Away Messages. This is tutorial evidence, not a verified current order API or order lifecycle. Inspect storefront checkout, order details/status actions and invoice/stock/payment effects separately. Existing item `showInOnlineStore` is a visibility preference, not store publishing. Local navigation currently points to `/app/online-orders`. No implementation or external messaging was performed in this review. |
+
 Updated: **2026-11-10, Asia/Kolkata**.
 
 ## Development password signup
@@ -635,6 +775,23 @@ observations and POS tests have separate scopes.
 | [ ] | PART-15 | **Synthetic party deleted with explicit approval; category/definition cleanup pending.** Renamed test category (0 parties), original-name test custom definition and the separate ₹1 reminder fixture remain. | Zero-balance party deletion UI verified (23→22 parties); category/definition deletion still needs exact-action approval and verification. Save & New/duplicate failures/lifecycle restrictions and server error contracts still need test coverage. |
 | [ ] | PART-16 | **Desktop core Parties adapter wired.** Web and desktop share the live list, details, editor, definition and retry logic. Electron scopes each bridged operation to the current actor and business. | User manual acceptance is pending for reads, owner writes, profile/bank retries and business isolation. Financial views remain under PART-05/09/10. |
 
+2026-11-27, PART-02 request optimization: source inspection identified default
+focus refetch, immediately stale page balances and per-party balance fan-out,
+with a coordinated `/account/me` check per query group. Shared Parties queries
+now disable focus refetch and use 30-second freshness; mutation invalidations,
+stale mount/reconnect reads and scope checks remain. Returning to a tab no longer
+discovers external changes automatically; reload for fresh data. Per-party balance
+calls remain an existing API limitation; batch/aggregate endpoint decisions are
+deferred to backend owners. Added stale-tab-return browser regression coverage.
+Its run could not start the disposable PostgreSQL fixture because the local
+Docker Linux engine is unavailable; live browser/packaged desktop acceptance
+remains pending. No traffic captures or temporary evidence were created.
+Shared boundary checks passed. Workspace checks completed 15 tasks before
+failing on unrelated existing UI type errors in OnlineOrderQuotation
+(`selectedId` optional typing) and SalesInvoices (ES2022 `toSorted`). The browser
+runner's Vite production bundle built successfully before fixture startup failed.
+The separate web production build (`tsc -b` and Vite) also passed.
+
 Web integration update (2026-11-06, PART-02..07/14): existing Parties views now
 have an opt-in web API adapter, owner writes/member reads, server list controls,
 direct full-profile reads, categories/custom definitions, stable shipping/custom
@@ -728,7 +885,7 @@ This records POS behavior separately from the reference observations above.
 | Pending | TXN-08 | Mobile offline save/outbox/snapshot/push, web/desktop API adapters and physical device verification. No platform UI changed in this backend implementation. |
 | Pending | TXN-09 | Verify myBillBook successful financial save/cancel/allocation/return wires and limits with controlled fixtures. Current POS rules, original-price returns and invoice series are explicit design decisions. |
 | In progress | TXN-10 | Web Sales Invoices list reads posted sales by date and page. Summary, search and sort are page-scoped pending server-wide support. Mobile search, create and row workflows, reports, bulk download and quick settings persistence remain pending. |
-| In progress | TXN-11 | Web Create Sales Invoice opens in a full-width editor. The initial layout is implemented. Party and item selection, invoice numbering, preview and posting remain pending. |
+| In progress | TXN-11 | Web Create Sales Invoice opens in a full-width editor with API-backed party/item/bank selection. The Party detail primary button and its Sales Invoice menu action now open the editor with a validated, selected party; reload preserves that selection and Exit returns to the party. Global header navigation remains wired. Keyboard navigation and direct-link/reload are covered by synthetic browser tests. Invoice numbering, final financial preview/posting and printing remain pending. |
 | Pending | TXN-12 | After a successful posted sales invoice update, return to the same invoice detail and show a success toast. The transaction API has no posted invoice update operation. Invoice detail has a loading skeleton. |
 
 PART-05/09 now have posting and read APIs for these transaction types. PART-10
@@ -1177,11 +1334,35 @@ under INV-09 below.
 
 ## Inventory web integration gaps
 
+The 2026-11-27 complete web audit supersedes the earlier broad-invalidation
+limitation below: item/stock/godown refreshes are now targeted. See WAPI-01..08
+and [the retained audit and backend handoff](web-api-performance.md).
+
+2026-11-27 request optimization: shared workspace freshness/focus policy now
+covers Inventory and Parties. Inventory reads started in the same turn share one
+live actor/business check through the web transport; batches never retain cached
+identity, wait for all read results under the session lock and isolate failed
+reads. Writes keep their own checks. Category writes now update the returned
+category in cache without invalidating the full inventory prefix. Initial
+inventory data costs four requests, plus separate auth restore on page startup;
+category save costs two. A synthetic browser regression passed initial counts,
+stale tab return (zero extra calls), and category creation/selection (no follow-up
+reads). All 31 API-client and 15 UI tests passed, including scope mismatch,
+read failure, write ordering and focus/invalidation coverage. API-client types,
+web production build and shared boundaries passed. Workspace checks still fail
+on the existing OnlineOrderQuotation optional selectedId typing and SalesInvoices
+ES2022/toSorted errors. Database tests skipped without a test database. Live API,
+other inventory mutations' broad invalidation, external-change notifications and
+packaged desktop acceptance remain open. No production data was changed.
+Temporary Playwright output, including failed-fixture diagnostics, was removed
+after recording these results; the regression test source is retained.
+
 | Status | ID | Work |
 | --- | --- | --- |
 | [ ] | INVENTORY-WEB-01 | **Item form and search.** The existing Items layout and fields are the UI contract. The item API needs SKU/item code, categories, product/service distinction, images, descriptions, alternate units, barcode settings and custom fields. Keep unsupported controls visible while adapting the API. The live screen searches name/HSN and edits supported catalog fields. |
 | [ ] | INVENTORY-WEB-02 | **Stock and reports.** Batch, expiry, serial/IMEI, stock valuation, party-wise reports, bulk actions and warehouse-wide item lists need matching APIs. The Items editor exposes mutually exclusive batching and serialisation drafts with spreadsheet paste and keyboard scanner entry. Tracked item saves are blocked until API support is available. Opening stock is a separate API call. The transfer API accepts multiple lines while this screen submits one item. Godown address is free text. |
 | [ ] | INVENTORY-WEB-03 | **Item mutation safeguards.** Item PATCH has optimistic version checks but no replay key. Item DELETE has no base version. Item CRUD is authenticated and tenant-scoped, but lacks the owner guard used by inventory stock and godown writes. Web restricts its write controls to the owner. Align backend policy and replay before broader rollout. |
+| [ ] | INVENTORY-WEB-04 | **Request optimization partially verified.** Focus control, scope-check batching, response-cache updates and targeted item/stock/godown invalidation are implemented (2026-11-27). See WAPI-01/02 and the web API audit. Live API, external-change freshness and packaged desktop acceptance remain open. |
 
 ### Linked voucher allocation research — 2026-11-09
 
@@ -1371,3 +1552,37 @@ write rejection. Shared client tests covered retry after an unconfirmed opening
 stock response. Web and desktop builds passed. The default shared UI typecheck
 still hits the existing Sales Invoices `toSorted` call under ES2022. It passed
 with ES2023 library definitions. The temporary smoke fixture was deleted.
+
+## Web API performance
+
+2026-11-27. The user requested a complete audit of current web API calls and a
+retained backend handoff. [Web API performance](web-api-performance.md) is the
+canonical report, with endpoint coverage, request counts and freshness/access
+limitations. No backend contracts or shared Neon data were changed; unrelated
+teammate edits were preserved.
+
+| Status | ID | Work |
+| --- | --- | --- |
+| [x] | WAPI-01 | **Frontend audit and implementation.** Current live routes, auth lifecycle and preview-only routes traced. Shared focus/freshness/retry policy; same-scope read batching without identity caching; response-based category/godown updates; targeted inventory/financial invalidation; shared invoice/barcode/settings caches; lazy Party definitions; balance ID-set reuse; definition/profile cache separation; in-flight-only unit activity reuse. Fast responses are delivered before slow batch siblings, while the lock waits for all work. |
+| [ ] | WAPI-02 | **Acceptance and latency.** Synthetic browser and shared unit checks cover request counts, stale focus, sorting, saves, cache reuse, retry, keyboard/draft behavior and scope/failure handling. Live backend latency/load, all screen-reader/device cases and packaged Windows remain unverified. Full workspace typecheck retains unrelated OnlineOrderQuotation optional selectedId and SalesInvoices ES2022/toSorted failures. Backend database tests skip without an explicit test database. |
+| [ ] | WAPI-03 | **BE bulk party balances.** GET /parties/{id}/balance still requires N calls for N visible parties. Design bounded bulk/snapshot reads and aggregate semantics without storing derived balances. |
+| [ ] | WAPI-04 | **BE warehouse stock.** GET /inventory/balances and /inventory/batches are per item. Design a paged warehouse-stock read to replace catalogue-wide fan-out; preserve batches, snapshots and RLS. |
+| [ ] | WAPI-05 | **BE catalogue scale.** GET /inventory/items has no paging/search/projection contract. Add bounded query semantics and inspect real database plans before choosing optimizations. |
+| [ ] | WAPI-06 | **BE item retry contract.** POST/PATCH/DELETE /items lack complete replay/lookup support for multi-step creation recovery. Consider GET /items/{id} and reviewed replay-safe mutations; preserve INVENTORY-WEB-03 ownership/security decisions. |
+| [ ] | WAPI-07 | **BE verified response scope.** Evaluate response/session metadata that can safely eliminate a separate /account/me preflight. Do not weaken live membership or session-epoch enforcement. |
+| [ ] | WAPI-08 | **BE timing and cache policy.** Instrument request/DB cost for catalogue, warehouse and financial reads; review private version/ETag and sensitive inventory/items cache directives. No production bottleneck/index claim is verified. Evaluate existing /sync/pull before proposing new polling APIs. |
+| [x] | WAPI-09 | **Second pass over mutation paths.** The first audit missed normal Party edit-save invalidating detail/bank/all balances. Save commands now return confirmed snapshots and bank/opening flags; plain edits hydrate editor/detail caches and revalidate only list/filter membership. Consecutive edits use the returned version. Definition writes update cache from confirmed responses, multi-field saves share a scope check, archive/restore stop blind detail/bank invalidation, and cancelling an item editor no longer refetches the invoice catalogue. Bank/opening/version and incomplete-save recovery reads remain. Report rewritten in simple Hinglish. |
+| [ ] | WAPI-10 | **BE bank acknowledgement.** Evaluate adding confirmed updatedAt alongside version to the sanitized PATCH /parties/{id}/bank-details acknowledgement so known profile/input state can be updated without extra reads. Preserve private-bank replay/sync restrictions. |
+
+Final checks: 15 API/navigation browser scenarios and three storefront scenarios
+passed, including profile/bank concurrency, consecutive Party edits, selected-party
+invoice navigation/reload, definition saves and editor cancellation. 35 API-client,
+46 contracts and 17 UI tests passed. API-client types, web production
+build, shared boundaries and diff whitespace passed. The workspace command still
+fails on the recorded unrelated UI errors after 15 tasks. No live backend speed
+percentage or exhaustive accessibility claim is made.
+
+The requested audit is retained as a user deliverable. Temporary Playwright
+diagnostics and last-run output are removed after consolidation. Original user
+screenshots and private investigation artifacts are preserved. No commit, push,
+deployment or teammate message was performed.

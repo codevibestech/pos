@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
 import { MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 import { ProfileBlock, WorkspaceCreateAction, type SidebarProps } from './Sidebar.tsx'
@@ -86,7 +86,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
       <nav className="hybrid-primary" aria-label="Primary navigation">
         {primaryNavigation.map(item => <button type="button" key={item.path}
           aria-current={activeModule === item ? 'page' : undefined} onClick={() => goTo(item)}>
-          {item.label}{item.children && <ChevronDown size={12} aria-hidden="true" />}
+          {item.label}
         </button>)}
       </nav>
       <WorkspaceCreateAction {...props} onNavigate={navigate} />

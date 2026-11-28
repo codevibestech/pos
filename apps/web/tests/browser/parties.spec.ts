@@ -1,6 +1,33 @@
 import { test, expect, type Page } from '@playwright/test';
 import { account, login, createShop, logout, api, sessionKey } from './fixtures';
 const path = '/app/home/parties';
+
+test('returning to the Parties tab does not refetch stale list, categories or balances', async ({ page, request, context }) => {
+  const headers = await setup(page, request);
+  const response = await request.post(api + '/parties', { headers, data: {
+    id: crypto.randomUUID(), mutationId: crypto.randomUUID(), name: 'Focus regression party',
+  } });
+  expect(response.status()).toBe(201);
+  await page.clock.install();
+  await page.goto(path);
+  await expect(page.getByRole('row', { name: /Focus regression party/ })).toContainText('0.00');
+  await page.waitForLoadState('networkidle');
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'GET' && /\/api\/(parties|account\/me)(\/|\?|$)/.test(request.url())) reads.push(request.url());
+  });
+  const other = await context.newPage();
+  await other.goto('about:blank');
+  await other.bringToFront();
+  await page.clock.fastForward(31_000);
+  await page.bringToFront();
+  // Exercise the visibility event even on headless platforms without native focus transitions.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
+  expect(reads).toEqual([]);
+  await other.close();
+});
+
 async function setup(page: Page, request: Parameters<typeof account>[0]) {
   const identity = await account(request); await login(page, identity.phone); await createShop(page, 'Parties integration');
   const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);

@@ -8,6 +8,7 @@ import { useInventoryIntegration } from './useInventoryIntegration.ts'
 import '../parties.css'
 
 export { useInventoryIntegration } from './useInventoryIntegration.ts'
+export { inventoryQueryKeys, itemSettingsQueryKey } from './InventoryIntegration.ts'
 
 export function InventoryReportPending({ backTo }: { backTo: string }) {
   return <AsyncError title="This inventory report is still in development."><Link to={backTo}>Back to Inventory</Link></AsyncError>

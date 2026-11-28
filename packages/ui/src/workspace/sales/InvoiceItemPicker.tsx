@@ -6,6 +6,7 @@ import { formatINR, formatQty, mulDiv, QTY_SCALE } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
 import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
 import { workspaceButton } from '../workspaceControls.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
 
 export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[] }
@@ -34,7 +35,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
   const [editing, setEditing] = useState<InventoryItem | null>(null)
   const [creatingItem, setCreatingItem] = useState(false)
   const [scanMessage, setScanMessage] = useState('')
-  const catalog = useQuery({ queryKey: ['invoice-items', scope], queryFn: loadItems, retry: false })
+  const catalog = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-items', scope], queryFn: loadItems, retry: false })
   const rows = (catalog.data?.items ?? []).filter(item => {
     const categoryName = catalog.data?.categories.find(entry => entry.id === item.categoryId)?.name
     return (!category || item.categoryId === category) &&
@@ -116,7 +117,8 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
     </Modal>
     {creatingItem && renderCreateItem?.(() => {
       setCreatingItem(false)
-      void catalog.refetch()
+      // Confirmed item writes invalidate this query through the integration.
+      // Closing/cancelling the editor alone must not reload the catalogue.
     })}
     {editing && <GodownPicker scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
       onClose={() => setEditing(null)} onSave={quantities => {
@@ -133,7 +135,7 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
 }) {
   const [showAll, setShowAll] = useState(false)
   const [quantities, setQuantities] = useState(initial ?? {})
-  const godowns = useQuery({ queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id), retry: false })
+  const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id), retry: false })
   const rows = godowns.data ?? []
   const update = (id: string, quantity: number) => setQuantities(current => ({ ...current, [id]: quantity }))
   const canSave = godowns.isSuccess && Object.entries(quantities).every(([id, quantity]) => quantity === 0 || rows.some(row => row.id === id && quantity <= row.stock))

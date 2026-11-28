@@ -121,7 +121,7 @@ export const MAIN_NAV: NavSection[] = [
         icon: ClipboardCheck,
       },
       { label: "Manage Users", path: "/app/manage-users", icon: UserRoundCog },
-      { label: "Online Orders", path: "/app/online-orders", icon: ShoppingBag },
+      { label: "Online Orders", path: "/app/home/vouchers/online_orders", icon: ShoppingBag },
     ],
   },
 ];

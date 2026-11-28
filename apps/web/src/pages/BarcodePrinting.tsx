@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { inventoryQueryKeys } from '@pos/ui/inventory'
 import { AsyncError, BarcodePrintingView, ContentSkeleton } from '@pos/ui'
 import { BARCODE_PRINT_JOB_LIMIT, uuidSchema } from '@pos/contracts'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
 import { readBarcodePrintSettings } from '../platform/barcodePrintSettings'
 import { printBarcodes } from '../platform/printBarcode'
-import { sessionController } from '../platform/session'
+import { readBusiness } from '../platform/session'
 
 export default function BarcodePrinting() {
   const { context, session } = useAuth()
@@ -15,10 +16,10 @@ export default function BarcodePrinting() {
   const printItems = params.get('printItems') ?? ''
   const ids = [...new Set(printItems.split(',').filter(id => uuidSchema.safeParse(id).success))].slice(0, BARCODE_PRINT_JOB_LIMIT)
   const items = useQuery({
-    queryKey: ['inventory', userId, businessId, 'catalog'],
+    queryKey: inventoryQueryKeys(userId ?? '', businessId ?? '').catalog,
     enabled: Boolean(userId && businessId),
     retry: false,
-    queryFn: () => sessionController.withBusiness(userId!, businessId!, api => api.inventory.listItems()),
+    queryFn: () => readBusiness({ userId: userId!, businessId: businessId! }, api => api.inventory.listItems()),
   })
   if (!userId || !businessId) return null
   if (!items.data) return items.isError || items.isPaused

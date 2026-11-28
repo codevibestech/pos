@@ -3,7 +3,7 @@ import { uuidSchema } from '@pos/contracts'
 import { SalesInvoiceDetailView } from '@pos/ui'
 import { useParams } from 'react-router-dom'
 import { useAuth } from '../platform/AuthProvider'
-import { sessionController } from '../platform/session'
+import { readBusiness } from '../platform/session'
 
 export default function SalesInvoiceDetail({ auditInvoiceId }: { auditInvoiceId?: string | undefined }) {
   const params = useParams()
@@ -16,7 +16,7 @@ export default function SalesInvoiceDetail({ auditInvoiceId }: { auditInvoiceId?
     queryKey: ['sales-invoice', userId, businessId, invoiceId],
     enabled: Boolean(userId && businessId && liveId.success),
     retry: false,
-    queryFn: () => sessionController.withBusiness(userId!, businessId!, api => api.transactions.get(invoiceId)),
+    queryFn: () => readBusiness({ userId: userId!, businessId: businessId! }, api => api.transactions.get(invoiceId)),
   })
   return <SalesInvoiceDetailView key={businessId + ':' + invoiceId} invoiceId={invoiceId}
     audit={auditInvoiceId !== undefined}
