@@ -12,7 +12,7 @@ API gets the business and actor from the verified session.
 
 | Method and path | Shared client method | Result |
 | --- | --- | --- |
-| GET `/parties` | `parties.list(query)` | Lightweight profiles, filtered count, page and per-page size |
+| GET `/parties` | `parties.list(query)` | Lightweight profiles, optional balances, filtered count, page and per-page size |
 | POST `/parties` | `parties.create(input)` | Created profile and optional original opening entry |
 | GET `/parties/{id}` | `parties.get(id)` | Full profile, including archived state and original opening entry |
 | PATCH `/parties/{id}` | `parties.patch(id, input)` | Updated profile |
@@ -46,6 +46,13 @@ for `/parties/custom-fields`.
   deterministic within a dataset. `page` defaults to 1 and `perPage` defaults
   to 25 with a maximum of 100. `includeArchived=true` includes archived rows.
   Concurrent edits can shift offset pages. Names and phone numbers can repeat.
+- Use `GET /api/parties?includeBalance=true` or
+  `parties.list({ includeBalance: "true" })` to include signed `balancePaise`
+  on each returned row. Positive amounts are receivable, negative amounts are
+  payable, and zero means no current balance. The API computes balances for
+  the requested page in one grouped query as of today's India date. The field
+  is omitted by default. Use `parties.balance(id, { asOfDate })` for historical
+  lookups.
 - Profile PATCH merges fields. Omit a field to keep it or pass `null` for a
   nullable field to clear it. Billing uses `address`, `stateCode`, `city` and
   `pincode`. `shipping` replaces the collection and its default together.
@@ -122,8 +129,9 @@ the existing backend routes, services and migrations.
 
 - List search, category/type filters, name sorting, pagination, filtered counts
   and include-archived are server-backed. Search is debounced. Profile routes
-  load by ID independently of the current list page. All Parties counts active
-  parties; financial balance cells and collect/pay totals are unavailable.
+  load by ID independently of the current list page. The list and detail sidebar
+  use `includeBalance=true` for current row balances. All Parties counts active
+  parties. Business-wide collect/pay totals are unavailable.
 - Owners can create/edit profiles, manage categories and custom-field definitions,
   edit values, billing/shipping addresses and the default shipping address, save
   or clear bank metadata, archive eligible parties and restore archived parties.
@@ -182,5 +190,5 @@ shipping edits, and owner-only bank details and mutations.
 Electron's main process accepts an explicit set of Parties operations over the
 existing bridge. Each operation checks the actor and selected business under the
 session lock. Profile and bank retries reuse the shared in-memory save command.
-Desktop manual acceptance is pending. Financial balances, ledgers, opening entry
-input and the deferred web features above remain separate.
+Desktop uses the shared list response for current row balances. Desktop manual
+acceptance and the remaining financial views are pending.

@@ -1887,6 +1887,40 @@ test(
         await assert.rejects(outsider.parties.balance(p.id), status(404));
       },
     );
+    await t.test("party list balances are opt-in, tenant-scoped and consistent with the ledger", async () => {
+      const prefix = "List balance fixture";
+      const create = (name: string, amountPaise?: number, asOfDate = "2026-04-01") =>
+        owner.parties.create({
+          id: uuidv7(), mutationId: uuidv7(), name: `${prefix} ${name}`, stateCode: 29,
+          ...(amountPaise === undefined ? {} : { openingEntry: { id: uuidv7(), amountPaise, asOfDate } }),
+        }).then(({ party }) => party);
+
+      const receivable = await create("A", 1000);
+      const payable = await create("B", -1500);
+      const future = await create("C", 2000, "9999-12-31");
+      const empty = await create("D");
+      await owner.transactions.create(invoiceInput(receivable.id));
+      await owner.parties.archive(empty.id, { mutationId: uuidv7(), baseVersion: empty.version });
+
+      const query = { search: prefix, includeBalance: "true", perPage: 2 } as const;
+      const first = await owner.parties.list(query);
+      assert.equal(first.totalCount, 3);
+      assert.deepEqual(first.parties.map(row => [row.id, row.balancePaise]), [
+        [receivable.id, 12800],
+        [payable.id, -1500],
+      ]);
+      for (const row of first.parties) {
+        assert.equal(row.balancePaise, (await owner.parties.balance(row.id)).balancePaise);
+      }
+      const second = await owner.parties.list({ ...query, page: 2, includeArchived: "true" });
+      assert.equal(second.totalCount, 4);
+      assert.deepEqual(second.parties.map(row => [row.id, row.balancePaise]), [[future.id, 0], [empty.id, 0]]);
+      assert.deepEqual((await owner.parties.list({ ...query, page: 3 })).parties, []);
+      assert.deepEqual((await outsider.parties.list(query)).parties, []);
+      const legacy = await owner.parties.list({ search: prefix });
+      assert.equal(legacy.parties.length, 3);
+      assert.ok(legacy.parties.every(row => !Object.hasOwn(row, "balancePaise")));
+    });
     await t.test(
       "sale and purchase post stock, immutable snapshots, initial split settlement and opening balance atomically",
       async () => {

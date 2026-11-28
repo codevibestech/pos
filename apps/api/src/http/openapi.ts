@@ -332,7 +332,7 @@ for (const route of [
   {
     key: "collection",
     method: "get",
-    summary: "Search and paginate parties",
+    summary: "Search and paginate parties with optional current balances",
     request: { query: partiesQuerySchema },
     response: partiesResponseSchema,
   },

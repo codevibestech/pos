@@ -26,7 +26,7 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   const [search, setSearch] = useState(query.search)
   const [definitionsRequested, setDefinitionsRequested] = useState(false)
   useEffect(() => { const timer = setTimeout(() => setSearch(query.search), 250); return () => clearTimeout(timer) }, [query.search])
-  const listQuery = { ...query, search }
+  const listQuery = { ...query, search, includeBalance: 'true' } as const
   const prefix = ['parties', scope] as const
   const call = <T,>(work: (api: PartyWorkspaceApi) => Promise<T>) => run({ userId, businessId }, work)
   const read = async (list: PartyWorkspaceApi['listCategories'] | PartyWorkspaceApi['listFields']) => {
@@ -44,30 +44,16 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
   const listing = useQuery({ queryKey: [...prefix, 'list', listQuery], enabled, staleTime: 10_000, retry: false, queryFn: () => call(api => api.list(listQuery)) })
   const hasListFilters = !!(query.search || query.categoryId || query.type)
   const count = useQuery({ queryKey: [...prefix, 'count'], enabled: enabled && hasListFilters, staleTime: 30_000, retry: false, queryFn: () => call(api => api.list({ perPage: 1 })) })
-  const partyIds = listing.data?.parties.map(party => party.id) ?? []
-  const balances = useQuery({
-    queryKey: [...prefix, 'balances', partyIds], enabled: enabled && partyIds.length > 0, retry: false,
-    queryFn: () => call(async api => {
-      const results: Record<string, number> = {}
-      // The balance endpoint is per party. Keep fan-out limited to this page.
-      for (let start = 0; start < partyIds.length; start += 5) {
-        const batch = await Promise.allSettled(partyIds.slice(start, start + 5).map(id => api.balance(id)))
-        for (const result of batch) {
-          if (result.status === 'fulfilled') results[result.value.partyId] = result.value.balancePaise
-        }
-      }
-      return results
-    }),
-  })
   const categories = categoriesQuery.data ?? []
   const fields = fieldsQuery.data ?? []
-  const row = (profile: Pick<PartyProfile,'id'|'name'|'phone'|'type'|'categoryId'|'archivedAt'>): PartyRow => {
-    const balance = balances.data?.[profile.id]
+  const row = (profile: Pick<PartyProfile,'id'|'name'|'phone'|'type'|'categoryId'|'archivedAt'> & { balancePaise?: number | undefined }): PartyRow => {
+    const balance = profile.balancePaise
     return {
       id: profile.id, name: profile.name, phone: profile.phone ?? '', type: profile.type === 'customer' ? 'Customer' : 'Supplier',
       category: categories.find(item => item.id === profile.categoryId)?.name ?? '',
       direction: balance === undefined || balance === 0 ? 'settled' : balance > 0 ? 'collect' : 'pay',
       displayBalance: balance === undefined ? '—' : formatINR(Math.abs(balance)).slice(1),
+      ...(balance === undefined ? {} : { balancePaise: balance }),
       archived: !!profile.archivedAt,
     }
   }
@@ -98,7 +84,6 @@ export function usePartiesAdapter(basePath: string, run: PartyWorkspaceRunner, c
     await cache.invalidateQueries({ queryKey: [...prefix, 'list'] })
     if (hasListFilters) await cache.invalidateQueries({ queryKey: [...prefix, 'count'] })
     await cache.invalidateQueries({ queryKey: [...prefix, 'detail'] })
-    await cache.invalidateQueries({ queryKey: [...prefix, 'balances'] })
   }
   const refreshDefinitions = async (kind: 'categories' | 'fields') => {
     await cache.invalidateQueries({ queryKey: [...prefix, kind] })

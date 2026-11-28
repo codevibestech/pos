@@ -7,6 +7,7 @@ import {
 import { and, asc, count, desc, eq, getTableColumns, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "../../db/client.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
+import { readPartyBalances } from "../../db/queries/party-balance.ts";
 import { invoices } from "../../db/schema/invoices.ts";
 import { ledgerEntries } from "../../db/schema/ledger.ts";
 import { parties, partyDefinitions, partyOpeningEntries } from "../../db/schema/parties.ts";
@@ -88,7 +89,14 @@ export function listParties(ctx: RequestContext, input: PartiesQuery) {
     const rows = await tx.select(listColumns).from(parties).where(where)
       .orderBy(order(sortColumn), asc(parties.id)).limit(query.perPage).offset((query.page - 1) * query.perPage);
     const [total] = await tx.select({ count: count() }).from(parties).where(where);
-    return partiesResponseSchema.parse({ parties: rows.map(serializeDates), totalCount: total!.count, page: query.page, perPage: query.perPage });
+    const balances = query.includeBalance === "true"
+      ? await readPartyBalances(tx, ctx.businessId, rows.map(row => row.id), businessCalendar.format(new Date()))
+      : undefined;
+    const entries = rows.map(row => ({
+      ...serializeDates(row),
+      ...(balances && { balancePaise: balances.get(row.id) ?? 0 }),
+    }));
+    return partiesResponseSchema.parse({ parties: entries, totalCount: total!.count, page: query.page, perPage: query.perPage });
   });
 }
 

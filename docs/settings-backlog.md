@@ -306,9 +306,10 @@ one opening entry to an active existing party before accounting activity.
 Existing entries are read-only. Shared client retries retain the original
 mutation IDs. Live browser verification remains pending.
 
-The Parties list and detail sidebar now read as-of balances from the per-party
-API for the loaded page and refresh them after opening-entry saves. Business-wide
-To Collect and To Pay cards still need an aggregate of current party balances.
+The shared Parties adapter requests `includeBalance=true` for the list and
+detail sidebar. Both display balances from the current page response and refresh
+them after party saves. Business-wide To Collect and To Pay cards still need
+an aggregate of current party balances.
 
 Party and item form rows share outlined captions and aligned control heights
 for text fields, category selectors and radio groups. Visual acceptance of the

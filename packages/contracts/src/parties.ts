@@ -96,9 +96,10 @@ export const partySchema = partyValues.extend({
 export const partyListEntrySchema = partySchema.pick({
   id: true, businessId: true, name: true, type: true, categoryId: true,
   phone: true, version: true, createdAt: true, updatedAt: true, archivedAt: true,
-});
+}).extend({ balancePaise: z.number().int().safe().optional() });
 export const partiesQuerySchema = z.object({
   page, perPage, includeArchived, search: text.optional(),
+  includeBalance: z.enum(["true", "false"]).optional(),
   type: partyTypeSchema.optional(), categoryId: id.optional(),
   sortBy: z.enum(["name", "createdAt"]).default("name"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
