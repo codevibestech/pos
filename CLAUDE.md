@@ -164,6 +164,14 @@ layouts and platform adapters stay per-app. See packages/ui/CLAUDE.md. Before bu
 a screen in one app, check `packages/ui` and check what the other app has
 already shipped or is about to; a screen built twice drifts within a month.
 
+## Mandatory API documentation
+
+Every new or changed endpoint must ship with plain-language API documentation in
+the same change. Follow the repository's [mandatory API documentation
+requirements](AGENTS.md#mandatory-api-documentation) for endpoint descriptions,
+every request and response field, workflow steps, examples, and errors. Verify
+the docs against the implementation before marking the change complete.
+
 ## Verifying a change
 
 ```bash

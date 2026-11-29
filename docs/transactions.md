@@ -27,6 +27,27 @@ Shared schemas/types are in `@pos/contracts`, calculations in `@pos/domain`,
 and transport in `@pos/api-client`. Swagger `/docs` and `/openapi.json` expose
 these same schemas outside production.
 
+## How to choose `supplyType`
+
+`supplyType` tells the server how to split GST. Compare the saved business state
+with the saved party state.
+
+| Value   | When to use it                             | GST fields to display       |
+| ------- | ------------------------------------------ | --------------------------- |
+| `intra` | Business and party are in the same state   | `cgstPaise` and `sgstPaise` |
+| `inter` | Business and party are in different states | `igstPaise`                 |
+
+When both states are saved, omit `supplyType` from `POST /transactions/preview`
+and use the resolved `input.supplyType` for posting. If either state is missing,
+preview returns `supply_type_required` and `canPost: false`. Ask the user to
+confirm the tax split, then send the selected value and preview again.
+`POST /transactions` always requires `supplyType` and returns HTTP 400 if the
+value conflicts with the two saved states. Changing the shipping address does
+not change which saved states this API compares.
+
+For a ₹100.00 taxable line at 18%, an `intra` invoice shows ₹9.00 CGST and ₹9.00
+SGST. An `inter` invoice shows ₹18.00 IGST. Use the server's returned amounts.
+
 ## Posting invoices and payments
 
 Send client-generated UUIDs for transaction/line IDs and `mutationId`. Reuse the
@@ -41,8 +62,7 @@ optional `cessRateBp`, `discountPaise` and `rateIsInclusive`. Quantities have
 three decimal places, rates are basis points, and money is integer paise.
 The server calculates totals and snapshots party identity/address and item
 name/HSN/unit. Later master-data edits do not rewrite those documents.
-Supply type must agree with known business/party states. Null due date means
-no due date. The UI can calculate a proposed date from the party credit period.
+Null due date means no due date. The UI can calculate a proposed date from the party credit period.
 
 Invoice documents require a registered device in the session. Keep the existing
 client-assigned `INV/{counter}/{financialYear}/{serial}` series, shared across
@@ -109,8 +129,8 @@ Before-tax invoice discounts suppress preset item discounts. Explicit conflictin
 item discounts still fail shared validation. Default selection rules are portable
 in `@pos/domain`, so offline adapters can reuse them without calling the API.
 
-Unknown supply states require explicit `supplyType`; known states select intra or
-inter automatically and conflicting overrides fail. Due date remains opt-in:
+See [how to choose `supplyType`](#how-to-choose-supplytype) for the GST split.
+Due date remains opt-in:
 `suggestedDueDate` uses the party's credit period, while input `dueDate` defaults
 to null. Pass the suggested date explicitly to use it. The selected shipping
 address defaults to the party's saved default, or send `shippingAddressId: null`

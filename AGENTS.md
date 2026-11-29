@@ -138,6 +138,31 @@ to another team member. Infer public types from shared schemas.
   respect team review; raise breaking public/financial/security changes beyond
   the authorized scope. Run `pnpm check:shared` and affected consumer checks.
 
+## Mandatory API documentation
+
+Every new or changed API endpoint must include documentation in the same change.
+Update the generated Swagger/OpenAPI contract using the shared Zod schemas and
+route registrations in `apps/api/src/http/openapi.ts`. Use summaries,
+descriptions, and examples that the frontend team can read in Swagger UI. If an
+API is outside the generated spec, update its project API docs in `docs/`.
+
+- Document the HTTP method and path, what the endpoint does, when to call it,
+  required permissions, and what changes on success.
+- Explain every API-defined request and response field, including nested and
+  error fields, path and query parameters, and headers. Where applicable, cover
+  allowed values and what each means, units, validation, whether a field is
+  required or nullable, and what happens when it is omitted. Say whether the
+  frontend sends the value or the backend calculates or supplies it.
+- For multi-step flows, explain the prerequisites, which endpoints to call in
+  order, and which values to carry from one response to the next request.
+- Include complete request and response examples for the main flow and for
+  supported cases that behave differently. Explain the relevant status and error
+  codes, what triggers them, and what the client can do next.
+
+Use plain language and define business terms a new teammate may not know.
+Before marking the change complete, verify that the generated spec or API docs
+and examples match the route, validation rules, and actual responses.
+
 ## Existing repository instructions
 
 Read root `CLAUDE.md` and the relevant app/package `CLAUDE.md` before changes.
