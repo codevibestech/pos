@@ -556,3 +556,68 @@ Initialize the edit draft from the current snapshot and preserve its notes, due
 date, shipping selection, explicit line discounts/tax flags, invoice discount,
 charges and rounding when unchanged. Omitting a defaulted field resets it.
 History snapshots preserve the old values even after a successful replacement.
+
+## Retained myBillBook reference findings
+
+Consolidated from November 10–28 test-business web checks. These are observations
+and uncertainty boundaries, not POS API contracts. Backend choices above remain
+authoritative for POS. No new browser investigation ran during this cleanup.
+
+- Sales list exposed paid/unpaid/cancelled, dates/search, report/bulk actions.
+  Drafts exposed notes/terms, bank/QR/signatures, optional due date and columns.
+  Repeat intervals were days/weeks/months/years with start/end and automatic
+  numbering. OCR upload advertised PDF/JPG/JPEG/PNG up to 5 MB; scheduling and
+  extraction were not executed successfully as complete workflows.
+- Issued invoice actions included edit/history, duplicate, credit note, cancel,
+  profit, print/PDF and sharing. Cancellation reasons included Order Cancelled,
+  Duplicate, Wrong and Other, with warnings about linked payments. A visible
+  enabled confirmation is not a verified successful cancellation/result.
+- Invoice 25's ₹20 total/₹15 remaining followed a ₹5 return, not cash receipt.
+  Invoice 27 separately received a ₹5 cash bookkeeping receipt against ₹20;
+  stock did not move on payment. Duplicate opened an unsubmitted draft with
+  received amount reset to zero. Linked return drafts retained original batch/
+  quantity/prices and locked some discount/charge/payment controls.
+- Batch split posting and alternate-unit stock effects were verified (see
+  inventory guide). Serial sale 28 depleted/marked the selected serial Sold;
+  manual sale price changing the displayed catalogue price was observed, but
+  its general propagation rule was not established.
+- Inclusive ₹20 at GST 3% with 10% after-tax discount produced ₹18, taxable
+  19.42, CGST/SGST 0.29 each. Before-tax discount produced taxable 17.48,
+  CGST/SGST 0.26 each. These are individual rounding samples.
+- Mixed lines ₹100 at 5% and ₹100 at 18% totalled ₹223. After-tax 10% gave
+  ₹200.70 with taxable ₹200 and GST ₹23; before-tax 10% gave taxable ₹180
+  plus GST ₹20.70. Fixed ₹30 before-tax split ₹15 per line gave ₹189.55.
+  A ₹20 charge with 18% GST added ₹23.60, unaffected by item before-tax
+  discount; after-tax 10% on ₹246.60 yielded ₹221.94, auto-rounded +₹0.06
+  to ₹222. Original price/proration/rounding algorithms are not proved by
+  these samples alone; POS has explicit shared integer calculations/tests.
+- Wholesale regular 20/wholesale 16/minimum 3 selected 3 PCS for 48 and
+  2 PCS for 40. With 1 PCS = 2 UNT, 3 UNT used regular 10 (30), while
+  6 UNT used wholesale 8 (48). Wider repeated-line/minimum cases remain open.
+- BARELLY batching prevented party-price setup. Wholesale/party toggles were
+  restored off and original wholesale value cleared; batch/serial enabled and
+  expiry 30 were retained. In the user-authorized `subham` business, the
+  synthetic `REA Pricing QA 20261127` item had opening 10, regular 100,
+  wholesale 80/minimum 3, discount 10%. `REA Pricing QA Customer` had no
+  phone/email and zero opening; saved party rate 90 survived reopen. Three
+  units totalled 243 and four 324, showing party price over wholesale in that
+  case. Pricing toggles remained on in this testing business.
+- `subham` invoice 1 (`3327b2e3-94a2-4782-a3b2-b369a2c09dd6`) was created
+  1 PCS/₹81, revised to 2 PCS/₹162, then given a ₹1 bookkeeping cash receipt.
+  Shift+E reopened its editor and a settled 1 PCS/₹81 save succeeded. Reload
+  showed Unpaid/received zero and no linked payment history; whether that receipt
+  was deleted or unallocated was **not verified**. An older menu path had blocked
+  editing with linked payment. These different paths are not a safe universal
+  paid-edit rule. POS deliberately blocks its restricted revisions when payment,
+  allocation, return or cancellation history prevents safe replacement.
+- Reference history showed versions 1/2/3; selecting version 2 displayed 2 PCS/
+  ₹162. A transient stale total was not used as the final save evidence; the
+  confirmed form showed quantity 1, rate 90, discount 9 and total 81.
+- BARELLY invoice 31 (`bc70335c-a40e-4484-b497-4be23148c2a7`) remained an
+  unpaid ₹222 test invoice. Other synthetic invoices/returns remain reference
+  bookkeeping. Do not remove them as part of documentation cleanup.
+- Profit sample displayed sales 20, cost 10, tax zero, profit 10; cost/valuation
+  method and historical correctness remain unverified. PDF options included
+  duplicate/triplicate/all/thermal and thermal left/right margins. Actual POS
+  output, recurrence, OCR, fiscal integrations and full platform parity remain
+  backlog work.

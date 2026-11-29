@@ -49,7 +49,7 @@ deletion while any location has a nonzero balance.
 
 Multi-location voucher allocations, transfer corrections, alternate-unit
 input, batching, serials and advanced reporting are tracked in
-[the shared backlog](settings-backlog.md).
+[the shared backlog](project-backlog.md).
 
 ### Inventory list API
 
@@ -300,7 +300,7 @@ items continue using batch prices: advanced automatic pricing on them is
 unsupported. Creating/changing those advanced rates on batched items returns
 409; dormant prices from a prior tracking mode can still be removed. Existing
 records are preserved when tracking/settings change. Batch/advanced-price
-precedence and wider reference parity remain in `docs/settings-backlog.md`.
+precedence and wider reference parity remain in `docs/project-backlog.md`.
 
 Preview returns concrete rates for posting through the existing transaction API.
 Keep raw draft choices separate from `preview.input`: the returned input contains
@@ -325,3 +325,69 @@ Neon on 27 Nov 2026. All 134 database integration tests passed on the clone
 with zero skips. Shared checks passed with restricted `pos_app`, verified TLS,
 25 FORCE-RLS tables and tenantless zero-row reads. Pricing GET and invoice
 preview returned HTTP 200; unauthenticated pricing GET returned 401.
+
+## Retained myBillBook reference findings
+
+Consolidated from November 8–10 web checks and supplied batch screenshots.
+These are selected-business observations, not universal vendor rules or POS
+policy. Later invoices changed fixture balances; historical quantities below
+are evidence of those operations, not a claim about current live stock.
+
+- Untracked opening 10, adjustment +3 then −2 gave 11 in the QA warehouse.
+  A transfer of 12 was accepted, leaving source −1/Main 12; compensating transfer
+  restored stock. POS deliberately rejects overdraw in supported financial paths.
+  Negative-stock reference behavior needs explicit per-workflow decisions.
+- Bulk transfer of selected products moved their full stock (11 and 8), with no
+  quantity fields; same source/destination was rejected. Editing a transfer from
+  11 to 10 left Main 10/source 1, and restoring 11 reconciled it. Transfer
+  cancellation/replay/races were not fully established.
+- Unit locking was observed after use. With 1 PCS = 2 UNT, a 0.5 UNT transfer
+  moved 0.25 PCS. POS primary quantities support three decimal places; finer
+  reference input must not be silently rounded.
+- Batch creation required number and exposed sales/purchase prices with tax,
+  opening quantity/as-of date, optional manufacture/expiry dates. Duplicate
+  batch number was rejected in the tested UI. Initial batch had 4 PCS;
+  a second expired batch had 2 PCS, sales 20, purchase 10. Transferring 1 PCS
+  of the first batch left Main 1/QA 3 without moving the second batch.
+- Supplied screenshots showed Edit Batch, Transfer Batch and Delete Batch.
+  Delete warned that batch and stock were permanently removed. POS deliberately
+  uses archive and append-only write-offs instead; those APIs are implemented.
+- An expired batch was actually sold on invoice 25; warning did not universally
+  block posting. Linked return 1 restored 0.25 PCS/₹5 against the ₹20 sale.
+  Expiry warnings must not be described as an always-enforced vendor prohibition.
+- Purchase 9 received Product B 2 PCS at ₹10 into previously empty QA, keeping
+  Main 8. Purchase Return 1 removed 1 PCS from QA. A 3-quantity draft was blocked;
+  that UI check alone does not establish every server return-cap rule.
+- Sale 26 split one unit from Main and one from QA. Full Sales Return 2 restored
+  the original distribution. Invoice 29 separately verified split-batch depletion;
+  invoice 30 verified 1 UNT reducing primary stock by 0.5 PCS.
+- Serial stock was linked to Main and excluded from Godown Management. Invoice
+  28 marked the selected serial Sold and depleted it. Duplicate serial attempts
+  produced inconsistent UI evidence; uniqueness/reuse/server behavior needs more
+  verification. Tracked mode and Product/Service controls were disabled for a
+  used tracked fixture; transitions on unused items remain unverified.
+- Item Settings exposed four valuation modes (purchase/sales, with/without tax),
+  batching/expiry, serial label, MRP/discount and wholesale/party pricing. Expiry
+  choices showed 30/60/90 with numeric entry; three batch custom fields were
+  locked in the reference. POS 1–365 alert lead days and 100 definitions are
+  explicit POS limits, not proved vendor limits. Valuation/notifications/MRP
+  consumers remain open even though settings persistence exists.
+- Reference godown address had street/state/pincode/city. POS currently stores
+  free text. A two-godown selector or accepted draft is not successful posting
+  evidence. Batch and serial modes are mutually exclusive per item in POS.
+
+BARELLY fixtures included the QA warehouse, `REA-INV-QA-01`, `REA-INV-QA-02`,
+`REA Inventory QA Batch` (`REA-QA-BATCH-01` and an expired batch), and serial
+fixtures `REA-QA-SERIAL-01` and `REA-QA-SERIAL-02`. Posted test invoices/returns remain historical
+bookkeeping; do not bulk-clean them during documentation maintenance. No payment
+execution was performed by stock/posting tests.
+
+Vendor guide references retained for later comparison (not re-browsed in this
+cleanup): [Godowns](https://mybillbook.in/s/features/godown-management/),
+[units](https://knowledge.mybillbook.in/articles/5396207-how-to-add-or-edit-units-of-an-item-in),
+[batching](https://knowledge.mybillbook.in/en/help/articles/4727101-how-to-use-batching-in-mybillbook),
+[serials](https://knowledge.mybillbook.in/articles/1667710-how-to-add-imei-and-serial-number-details-to-items),
+[valuation](https://knowledge.mybillbook.in/en/articles/0497559-how-to-choose-stock-value-with-or-without-tax-in),
+[negative stock](https://knowledge.mybillbook.in/en/help/articles/3017267-how-to-manage-stockout-items-in-pos-billing),
+[default discount](https://knowledge.mybillbook.in/en/help/articles/1254355-how-to-set-default-item-level-discount-in-mybillbook),
+[bulk items](https://knowledge.mybillbook.in/en/articles/0441947-how-to-add-items-in-bulk-using-mybillbook).

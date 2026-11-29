@@ -43,7 +43,7 @@
   Test destructive fixtures on disposable databases/branches, never shared
   production. Do not invite teammates without explicit recipient authorization.
 - The single backlog for **every current and future module** is
-  `docs/settings-backlog.md`. Read it before module work; add a section for each
+  `docs/project-backlog.md`. Read it before module work; add a section for each
   new module and update its items before finishing. Record unfinished features,
   dependencies, deferred work, bugs and unverified reference behavior there.
   Keep stable IDs and statuses; do not create separate module TODO/backlog files.
@@ -94,7 +94,7 @@ future module and investigation, not just settings.
   working notes, raw captures, intermediate screenshots, one-off scripts and logs.
   Never commit raw credentials, cookies, personal data or unredacted traffic.
 - Before cleanup, move remaining work, decisions, verified facts, limitations and
-  necessary provenance into `docs/settings-backlog.md`. Keep finalized endpoint,
+  necessary provenance into `docs/project-backlog.md`. Keep finalized endpoint,
   request/response and integration documentation in the relevant API guide.
   Preserve useful conclusions; do not leave them only in disposable notes.
 - Keep documentation small: one current API/integration guide per implemented

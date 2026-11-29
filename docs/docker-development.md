@@ -26,15 +26,15 @@ NEON_ADMIN_DATABASE_URL is used only by the role provisioning command.
 
 ## Choose your work
 
-| Command | Starts |
-| --- | --- |
-| pnpm dev:backend | Neon migration job → API in Docker |
-| pnpm dev:web | Same plus Docker Vite web server |
-| pnpm dev:mobile | Same plus host Metro, Android emulator defaults |
-| pnpm dev:mobile -- --device ios | Host Metro with iOS simulator localhost |
+| Command                                               | Starts                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------- |
+| pnpm dev:backend                                      | Neon migration job → API in Docker                      |
+| pnpm dev:web                                          | Same plus Docker Vite web server                        |
+| pnpm dev:mobile                                       | Same plus host Metro, Android emulator defaults         |
+| pnpm dev:mobile -- --device ios                       | Host Metro with iOS simulator localhost                 |
 | pnpm dev:mobile -- --device phone --host 192.168.1.20 | Host Metro/API accessible over the selected LAN address |
-| pnpm dev:mobile:docker | Same backend plus Docker Metro |
-| pnpm dev:desktop | Docker API plus host Electron |
+| pnpm dev:mobile:docker                                | Same backend plus Docker Metro                          |
+| pnpm dev:desktop                                      | Docker API plus host Electron                           |
 
 Commands add services without stopping an earlier selected stack. Use
 pnpm docker:down first if you want only the next selected services. Stopping the
@@ -65,12 +65,12 @@ client using its URL/QR in pnpm docker:logs mobile. Container terminal keys
 cannot launch a host emulator. Local SQLite still supports offline billing;
 using Neon does not remove the on-device database.
 
-| Client | API address |
-| --- | --- |
-| Host browser / Electron / iOS simulator | http://localhost:3000 |
-| Android emulator | http://10.0.2.2:3000 |
-| Physical phone on same Wi-Fi | http://your-computer-LAN-IP:3000 |
-| Vite proxy inside Docker | http://api:3000 |
+| Client                                  | API address                      |
+| --------------------------------------- | -------------------------------- |
+| Host browser / Electron / iOS simulator | http://localhost:3000            |
+| Android emulator                        | http://10.0.2.2:3000             |
+| Physical phone on same Wi-Fi            | http://your-computer-LAN-IP:3000 |
+| Vite proxy inside Docker                | http://api:3000                  |
 
 The launcher injects public mobile URL defaults without rewriting the mobile
 env file. Physical phone mode validates the LAN address and publishes API/Metro
@@ -125,7 +125,7 @@ Manage Users screens still need their own API integration.
 The previous local-Postgres setup was validated with fresh/disposable databases;
 that historical result does not prove the new Neon wiring. Current Neon
 verification and remaining issues are recorded in docs/neon-development.md and
-[the shared backlog](settings-backlog.md). Automated disposable database tests
+[the shared backlog](project-backlog.md). Automated disposable database tests
 remain available and must never be pointed at the shared production branch.
 
 Root-env migration verification: all22 workspace typecheck/test/build tasks pass,

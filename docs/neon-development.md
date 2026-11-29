@@ -151,7 +151,7 @@ rolled-back pooled read/write and tenantless zero-row reads. API health and Swag
 return200. All18 workspace typecheck/test tasks, shared boundaries and all4 builds
 pass, including iOS/Android/web exports. Physical mobile execution, hosted browser
 SQLite, teammate access and historical local-data transfer remain open in
-[the backlog](settings-backlog.md). [Manage Users](manage-users.md) documents the
+[the backlog](project-backlog.md). [Manage Users](manage-users.md) documents the
 current session/invitation integration and deferred granular permissions.
 
 On 2026-11-05, Parties migration `0008_parties` passed on a temporary clone of
