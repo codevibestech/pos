@@ -10,23 +10,54 @@ import { calendarDaySchema } from "./payment-preview.ts";
 import { godownIdSchema } from "./inventory.ts";
 
 export const invoiceDraftLineSchema = transactionLineInputSchema.extend({
-  ratePaise: transactionLineInputSchema.shape.ratePaise.optional(),
-  gstRateBp: transactionLineInputSchema.shape.gstRateBp.optional(),
-  cessRateBp: z.number().int().min(0).max(10000).optional(),
-  discountPaise: z.number().int().nonnegative().safe().optional(),
-  rateIsInclusive: z.boolean().optional(),
+  ratePaise: transactionLineInputSchema.shape.ratePaise
+    .optional()
+    .describe("Price per selling unit in paise. Omit to resolve the applicable catalogue price."),
+  gstRateBp: transactionLineInputSchema.shape.gstRateBp
+    .optional()
+    .describe("GST rate in basis points. Omit to use the saved item GST rate. 1800 means 18%."),
+  cessRateBp: z
+    .number()
+    .int()
+    .min(0)
+    .max(10000)
+    .optional()
+    .describe("Cess rate in basis points. Omit to use the saved item cess rate."),
+  discountPaise: z
+    .number()
+    .int()
+    .nonnegative()
+    .safe()
+    .optional()
+    .describe("Line discount in paise. Omit to use the applicable sales discount or zero."),
+  rateIsInclusive: z
+    .boolean()
+    .optional()
+    .describe("Whether the entered rate includes tax. Omit to use the resolved price setting."),
 });
 export const previewInvoiceSchema = createTransactionSchema
   .innerType()
   .omit({ mutationId: true, number: true })
   .extend({
-    supplyType: z.enum(["intra", "inter"]).optional(),
+    supplyType: createTransactionSchema
+      .innerType()
+      .shape.supplyType.optional()
+      .describe(
+        "Use `intra` for the same state (CGST + SGST) or `inter` for different states (IGST). " +
+          "Omit to let the server compare the saved business and party states. If either state is missing, " +
+          "the preview uses `intra` provisionally and returns `supply_type_required`. Select the correct value and preview again.",
+      ),
     lines: z.array(invoiceDraftLineSchema).min(1).max(500),
   })
   .strict();
 export const previewInvoiceResponseSchema = z
   .object({
-    input: createTransactionSchema.innerType().omit({ mutationId: true, number: true }),
+    input: createTransactionSchema
+      .innerType()
+      .omit({ mutationId: true, number: true })
+      .describe(
+        "Resolved posting payload. When canPost is true, add the client-assigned number and mutationId to post it.",
+      ),
     invoice: postedTransactionSchema.omit({
       number: true,
       createdAt: true,
@@ -67,9 +98,17 @@ export const previewInvoiceResponseSchema = z
         latestDate: calendarDaySchema.nullable(),
       }),
     ),
-    issues: z.array(z.object({ code: z.string(), message: z.string() })),
-    canPost: z.boolean(),
-    warnings: z.array(z.string()),
+    issues: z
+      .array(z.object({ code: z.string(), message: z.string() }))
+      .describe(
+        "Blocking issues the frontend can show to the user. It can use code to choose a field or action.",
+      ),
+    canPost: z
+      .boolean()
+      .describe(
+        "True when the preview found no blocking issues. Posting checks the latest data again.",
+      ),
+    warnings: z.array(z.string()).describe("Advisory messages to show alongside the preview."),
   })
   .strict();
 export type PreviewInvoiceInput = z.input<typeof previewInvoiceSchema>;

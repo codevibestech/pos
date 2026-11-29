@@ -418,6 +418,8 @@ registry.registerPath({
   tags: ["parties"],
   security: secured,
   summary: "Read derived party balance including the original opening exactly once",
+  description:
+    "Load the net amount the selected customer or supplier owes as of a date. Positive means you are owed money. Negative means you owe the party. Use the ledger to explain individual movements.",
   request: { ...partyParams, query: partyBalanceQuerySchema },
   responses: {
     200: {
@@ -433,6 +435,8 @@ registry.registerPath({
   tags: ["parties"],
   security: secured,
   summary: "Read immutable party movements and running balances over a date range",
+  description:
+    "Use this for a party statement. Select a date range, then page through the ledger. Show the opening and closing balances with each recorded movement.",
   request: { ...partyParams, query: partyLedgerQuerySchema },
   responses: {
     200: {
@@ -442,11 +446,141 @@ registry.registerPath({
     ...partyFailures,
   },
 });
+const transactionParams = {
+  params: partyIdParamsSchema.extend({
+    id: uuidSchema.describe(
+      "ID of the posted transaction from the transaction list or write response.",
+    ),
+  }),
+};
+const transactionFailures = {
+  ...failures,
+  400: {
+    description:
+      "Invalid request or invoice data. Correct the fields indicated in the error and try again.",
+    content: json(errorResponse),
+  },
+  403: {
+    description:
+      "A selected business is required. Transaction writes and previews require the current owner.",
+    content: json(errorResponse),
+  },
+  404: {
+    description:
+      "The transaction or a referenced record was not found in the selected business. Refresh the relevant list or check the supplied IDs.",
+    content: json(errorResponse),
+  },
+  409: {
+    description:
+      "The operation conflicts with saved data. Reload the current document or stock before correcting the request. A changed payload cannot reuse a previous mutationId.",
+    content: json(errorResponse),
+  },
+};
+const invoiceExample = {
+  id: "019ab001-0000-7000-8000-000000000001",
+  mutationId: "019ab001-0000-7000-8000-000000000002",
+  partyId: "019ab001-0000-7000-8000-000000000003",
+  kind: "sale",
+  number: "INV/C1/2627/0001",
+  date: "2026-11-26",
+  supplyType: "intra",
+  lines: [
+    {
+      id: "019ab001-0000-7000-8000-000000000004",
+      itemId: "019ab001-0000-7000-8000-000000000005",
+      qtyMilli: 1000,
+      ratePaise: 10000,
+      gstRateBp: 1800,
+    },
+  ],
+} satisfies z.input<typeof createTransactionSchema>;
+
+const invoiceExampleResponses = Object.fromEntries(
+  (["intra", "inter"] as const).map((supplyType) => {
+    const split = supplyType === "intra";
+    const totals = {
+      taxablePaise: 10000,
+      cgstPaise: split ? 900 : 0,
+      sgstPaise: split ? 900 : 0,
+      igstPaise: split ? 0 : 1800,
+      cessPaise: 0,
+      subTotalPaise: 11800,
+      roundOffPaise: 0,
+      totalPaise: 11800,
+    };
+    const line = invoiceExample.lines[0]!;
+    const example = {
+      transaction: {
+        id: invoiceExample.id,
+        version: 1,
+        businessId: "019ab001-0000-7000-8000-000000000006",
+        createdByUserId: "019ab001-0000-7000-8000-000000000007",
+        deviceId: "019ab001-0000-7000-8000-000000000008",
+        kind: invoiceExample.kind,
+        number: invoiceExample.number,
+        date: invoiceExample.date,
+        partyId: invoiceExample.partyId,
+        partyNameSnapshot: "Example Customer",
+        partyGstinSnapshot: null,
+        partyAddressSnapshot: null,
+        shippingAddressId: null,
+        shippingAddressSnapshot: null,
+        dueDate: null,
+        supplyType,
+        sourceId: null,
+        note: "",
+        lines: [
+          {
+            ...line,
+            cessRateBp: 0,
+            discountPaise: 0,
+            rateIsInclusive: false,
+            itemTypeSnapshot: "service",
+            nameSnapshot: "Consultation",
+            hsnSnapshot: "9983",
+            unitSnapshot: "OTH",
+            primaryUnitSnapshot: "OTH",
+            primaryQtyPerUnitMilli: 1000,
+            stockQtyMilli: 1000,
+            sourceLineId: null,
+            grossPaise: 10000,
+            taxablePaise: totals.taxablePaise,
+            cgstPaise: totals.cgstPaise,
+            sgstPaise: totals.sgstPaise,
+            igstPaise: totals.igstPaise,
+            cessPaise: totals.cessPaise,
+            totalPaise: totals.totalPaise,
+          },
+        ],
+        payments: [],
+        totals,
+        balanceEffectPaise: 11800,
+        createdAt: "2026-11-26T08:00:00.000Z",
+      },
+      cancellation: null,
+      settledPaise: 0,
+      remainingPaise: 11800,
+      unallocatedPaise: 0,
+      isOverdue: false,
+      status: "unpaid",
+    } satisfies z.input<typeof transactionResponseSchema>;
+    return [
+      split ? "intraState" : "interState",
+      {
+        summary: split ? "Unpaid same-state invoice" : "Unpaid different-state invoice",
+        value: example,
+      },
+    ];
+  }),
+);
+
 for (const route of [
   {
     key: "collection",
     method: "get",
     summary: "Search, filter and sort posted transactions with totals across all matches",
+    description:
+      "Use this to build the transaction list. Active members can filter by party, type, status and date. The summary covers all matching documents across pages. Use the returned transaction.id to open a document.",
     request: { query: transactionsQuerySchema },
     response: transactionsResponseSchema,
   },
@@ -454,14 +588,34 @@ for (const route of [
     key: "byId",
     method: "get",
     summary: "Read transaction snapshots and derived settlement status",
-    request: partyParams,
+    description:
+      "Use the transaction ID from the list or from a write response. Active members get current settlement, cancellation and overdue details alongside the saved document. Refresh after a payment, return or cancellation.",
+    request: transactionParams,
     response: transactionResponseSchema,
   },
   {
     key: "collection",
     method: "post",
     summary: "Post an invoice with optional split payments and sales stock allocations",
-    request: { body: body(createTransactionSchema) },
+    description:
+      "Owners post a sale or purchase here. Start with POST /transactions/preview where possible. When canPost is true, copy its input and add mutationId and the document number from the registered device. The server validates the GST split, stock and payments again. Split payments are optional and cannot exceed the total. After posting, use transaction.id to view the document or create a linked return.",
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: createTransactionSchema,
+            examples: {
+              intraState: { summary: "Same state (CGST + SGST)", value: invoiceExample },
+              interState: {
+                summary: "Different states (IGST)",
+                value: { ...invoiceExample, supplyType: "inter" },
+              },
+            },
+          },
+        },
+      },
+    },
     response: transactionResponseSchema,
   },
   {
@@ -469,7 +623,29 @@ for (const route of [
     method: "post",
     summary:
       "Preview resolved invoice defaults, prices, stock availability and totals without posting",
-    request: { body: body(previewInvoiceSchema) },
+    description:
+      "Owners use this after choosing a party, date and invoice lines. Omit supplyType to resolve it from saved states, and omit line pricing fields to use applicable defaults. Display invoice.totals, issues and warnings. Resolve all blockers before posting. Preview saves no document and reserves no stock.",
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: previewInvoiceSchema,
+            example: {
+              id: invoiceExample.id,
+              partyId: invoiceExample.partyId,
+              kind: invoiceExample.kind,
+              date: invoiceExample.date,
+              lines: invoiceExample.lines.map(({ id, itemId, qtyMilli }) => ({
+                id,
+                itemId,
+                qtyMilli,
+              })),
+            },
+          },
+        },
+      },
+    },
     response: previewInvoiceResponseSchema,
   },
   {
@@ -477,6 +653,8 @@ for (const route of [
     method: "post",
     summary:
       "Return original invoice quantities and stock allocations with historical tax snapshots",
+    description:
+      "Owners use the original invoice ID as sourceId and original line IDs as sourceLineId. Quantities use the original selling units. Use the original stock locations, batches or serials when applicable. The server uses the original prices and taxes, and prevents returning more than the available original quantity.",
     request: { body: body(createTransactionReturnSchema) },
     response: transactionResponseSchema,
   },
@@ -484,6 +662,8 @@ for (const route of [
     key: "payments",
     method: "post",
     summary: "Record Payment In or Out with optional allocations and advance",
+    description:
+      "Owners record incoming customer payments or outgoing supplier payments. Payment In can be applied to sales, and Payment Out to purchases, for the same party. Leave allocations empty to hold the full amount as an advance. This records the payment without initiating a transfer.",
     request: { body: body(createTransactionPaymentSchema) },
     response: transactionResponseSchema,
   },
@@ -491,14 +671,18 @@ for (const route of [
     key: "allocations",
     method: "post",
     summary: "Allocate an available advance payment to pending invoices",
-    request: { ...partyParams, body: body(allocatePaymentSchema) },
+    description:
+      "Owners pass the standalone payment ID in the URL and each target invoice ID in the body. Each amount is limited by the available advance and the invoice balance. Refresh the affected invoices to show their new settlement status.",
+    request: { ...transactionParams, body: body(allocatePaymentSchema) },
     response: paymentAllocationResponseSchema,
   },
   {
     key: "cancel",
     method: "post",
     summary: "Append a cancellation and reverse ledger and stock effects",
-    request: { ...partyParams, body: body(cancelTransactionSchema) },
+    description:
+      "Owners pass the document ID in the URL and give a cancellation date and reason. The server adds a cancellation record and reverses the associated balance and stock effects. Reload the document to see the cancelled status.",
+    request: { ...transactionParams, body: body(cancelTransactionSchema) },
     response: transactionResponseSchema,
   },
 ] as const)
@@ -510,35 +694,32 @@ for (const route of [
     summary: route.summary,
     request: route.request,
     description:
-      route.method === "get"
-        ? "Active business members only. Settlement is derived from immutable payments, returns and cancellations."
-        : partyWriteDescription +
-          " Financial documents require a registered device and its client-assigned series number. " +
-          "Product sales and purchases support stockAllocations with primary-unit qtyMilli, godownId and optional batchId. " +
-          "Allocations must sum to the converted line stock quantity and stock deductions require sufficient available stock. " +
-          "sellingUnit may select the configured alternative unit; quantity and rate use that selling unit. " +
-          "Posted lines retain primaryUnitSnapshot, primaryQtyPerUnitMilli and stockQtyMilli. " +
-          "Serialised product invoices use serialSelections with serialId and godownId and snapshot serial numbers. " +
-          "Sales returns restore original serials; purchase returns remove selected original serials. " +
-          "Linked returns use original invoice-unit quantities, conversions and stock allocations. " +
-          "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations. " +
-          "Invoices accept invoiceDiscount (before-tax or after-tax, percentage basis points or amount paise), additionalCharges (named tax-exclusive charges), and signed manualRoundOffPaise from -99 to 99. " +
-          "Before-tax invoice discounts require zero item discounts. After-tax discounts include charges and leave tax unchanged. " +
-          "Manual rounding and automatic roundOff are mutually exclusive. Posted pricing and line shares are immutable; linked returns refund original charge and discount shares.",
+      route.description +
+      (route.method === "post" && route.key !== "preview"
+        ? " For an identical retry, keep the same mutationId and payload."
+        : ""),
     responses: {
-      ...partyFailures,
+      ...transactionFailures,
       [route.method === "post" && ["collection", "returns", "payments"].includes(route.key)
         ? 201
-        : 200]: { description: "Result", content: json(route.response) },
+        : 200]:
+        route.method === "post" && route.key === "collection"
+          ? {
+              description: "Posted invoice and current settlement status",
+              content: {
+                "application/json": { schema: route.response, examples: invoiceExampleResponses },
+              },
+            }
+          : { description: "Result", content: json(route.response) },
       409:
         route.method === "post" && route.key === "collection"
           ? {
-              ...partyFailures[409],
+              ...transactionFailures[409],
               description:
-                partyFailures[409].description +
+                transactionFailures[409].description +
                 ". An unpaid sale exceeding the party credit limit returns credit_limit_exceeded.",
             }
-          : partyFailures[409],
+          : transactionFailures[409],
     },
   });
 for (const report of ["outstanding", "ageing"] as const)
@@ -650,6 +831,8 @@ registry.registerPath({
   tags: ["bank-accounts"],
   security: secured,
   summary: "Read a bank account, including archived metadata",
+  description:
+    "Use the bank account ID from the bank list. Archived accounts remain readable so historical transactions can still show their references.",
   request: { params: bankAccountIdParamsSchema },
   responses: {
     200: { description: "Account", content: json(bankAccountResponseSchema) },
@@ -744,6 +927,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.businesses, "itemSettings"),
   tags: ["inventory"],
   summary: "Read business-wide Item Settings",
+  description:
+    "Load the selected business settings before showing item pricing and invoice options. Keep the returned version for edits.",
   security: secured,
   responses: {
     200: {
@@ -814,6 +999,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.auth, "config"),
   tags: ["auth"],
   summary: "Enabled authentication method",
+  description:
+    "Call before showing a sign-in screen. Use the enabled method to choose between password and OTP sign-in.",
   responses: { 200: { description: "Configuration", content: json(authConfigResponseSchema) } },
 });
 registry.registerPath({
@@ -937,6 +1124,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.auth, "switchBusiness"),
   tags: ["auth"],
   summary: "Move this session to another business",
+  description:
+    "Send the refresh token and a business ID from the session response. Replace the stored tokens with the returned tokens before calling APIs for that business.",
   request: { body: body(switchBusinessSchema) },
   responses: { 200: { description: "Switched", content: json(session) }, ...failures },
 });
@@ -946,6 +1135,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.auth, "logout"),
   tags: ["auth"],
   summary: "Revoke this device's session",
+  description:
+    "Call during sign-out. Clear the session tokens from client storage and show the sign-in screen.",
   request: { body: body(refreshSchema) },
   responses: { 204: { description: "Revoked" }, ...failures },
 });
@@ -975,6 +1166,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.account, "me"),
   tags: ["account"],
   summary: "Who this token says you are",
+  description:
+    "Use this after restoring a session to confirm the signed-in user, selected business, role and device. The session response contains the list of available businesses.",
   security: secured,
   responses: {
     200: {
@@ -1142,6 +1335,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.ops, "health"),
   tags: ["ops"],
   summary: "Liveness, including a database round-trip",
+  description:
+    "Use for a service health check. HTTP 503 means the API could not reach the database.",
   responses: {
     200: { description: "Healthy", content: json(healthResponseSchema) },
     503: { description: "Database unreachable", content: json(healthResponseSchema) },
@@ -1152,30 +1347,52 @@ const inventoryReads = [
   [
     "serials",
     "Read serial stock availability and location",
+    "Use the item ID to load available serial numbers and their locations before building a tracked invoice line.",
     itemSerialQuerySchema,
     itemSerialListResponseSchema,
   ],
   [
     "batches",
     "Search item batches and read stock by godown",
+    "Use the item ID and filters to find batches. Use the returned batch and godown IDs for stock or invoice allocations.",
     itemBatchListQuerySchema,
     itemBatchListResponseSchema,
   ],
-  ["catalog", "List inventory items with current stock", undefined, inventoryListResponseSchema],
-  ["godowns", "List main, active and archived godowns", undefined, godownsResponseSchema],
-  ["balances", "Read item stock by godown", stockBalanceQuerySchema, stockBalanceResponseSchema],
+  [
+    "catalog",
+    "List inventory items with current stock",
+    "Load products and their current balances for the selected business. Use this for the inventory list.",
+    undefined,
+    inventoryListResponseSchema,
+  ],
+  [
+    "godowns",
+    "List main, active and archived godowns",
+    "Use this to populate the location picker. A godown is a warehouse or other stock location. Choose an active location for new movements.",
+    undefined,
+    godownsResponseSchema,
+  ],
+  [
+    "balances",
+    "Read item stock by godown",
+    "Use item and location filters to see current quantities by storage location or batch.",
+    stockBalanceQuerySchema,
+    stockBalanceResponseSchema,
+  ],
   [
     "history",
     "Read paginated item stock movements",
+    "Filter by item, location and date to show why stock changed. Use pagination for the movement timeline.",
     stockHistoryQuerySchema,
     stockHistoryResponseSchema,
   ],
 ] as const;
-for (const [key, summary, query, response] of inventoryReads) {
+for (const [key, summary, description, query, response] of inventoryReads) {
   registry.registerPath({
     method: "get",
     path: openApiPath(apiRoutes.inventory, key),
     summary,
+    description,
     tags: ["inventory"],
     security: secured,
     ...(query ? { request: { query } } : {}),
@@ -1280,6 +1497,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.items, "categories"),
   tags: ["items"],
   summary: "List item categories",
+  description:
+    "Use the returned categories to populate the catalogue picker and resolve item category IDs.",
   security: secured,
   responses: {
     200: { description: "Item categories", content: json(itemCategoriesResponseSchema) },
@@ -1291,6 +1510,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.items, "categories"),
   tags: ["items"],
   summary: "Create an item category",
+  description:
+    "Create a category for the selected business. Use its returned ID when creating or editing an item.",
   security: secured,
   request: { body: { required: true, content: json(createItemCategorySchema) } },
   responses: {
@@ -1303,6 +1524,8 @@ registry.registerPath({
   path: openApiPath(apiRoutes.items, "category"),
   tags: ["items"],
   summary: "Rename, archive or restore an item category",
+  description:
+    "Pass the category ID from the list and the last saved version of the category. Use the response to refresh the catalogue picker.",
   security: secured,
   request: {
     params: z.object({ id: uuidSchema }),
@@ -1328,6 +1551,11 @@ export function buildOpenApiDocument() {
         "3. Returning users use `/auth/login`. Paste the access token into **Authorize**.\n" +
         "4. Account-only sessions can create a business with `POST /account/businesses` and select it with `POST /auth/switch-business`.\n" +
         "OTP sign-in routes require AUTH_METHOD=otp. Production SMS delivery is not configured.\n\n" +
+        "### Frontend workflows\n" +
+        "- **Set up billing.** Select a business, load its profile and invoice settings, then load parties, items and any needed stock locations.\n" +
+        "- **Create an invoice.** Preview the draft with `POST /transactions/preview`, fix issues, then post the resolved input to `POST /transactions`. Use `GET /transactions/{id}` to refresh its status.\n" +
+        "- **Record a payment.** Use `POST /transactions/payments` for money received or paid. Use its payment ID with `POST /transactions/{id}/allocations` to apply an advance later.\n" +
+        "- **Refresh an offline workspace.** Pull changes with `GET /sync/pull` and keep the returned cursor for the next request.\n\n" +
         "### Conventions\n" +
         "- Money is an integer number of **paise**. ₹1,181.00 is `118100`.\n" +
         "- Quantities are integers scaled by 1000. 1.5 kg is `1500`.\n" +
@@ -1359,7 +1587,21 @@ export function buildOpenApiDocument() {
         description:
           "Business memberships, manual invitations and immutable management activity. Granular permissions deferred.",
       },
-      { name: "items", description: "Product catalogue." },
+      {
+        name: "items",
+        description:
+          "Set up categories, products and services before billing. Use item pricing for wholesale and party-specific rates, and inventory for stock on hand.",
+      },
+      {
+        name: "transactions",
+        description:
+          "Preview and post invoices, record or apply payments, return items, cancel documents and view invoice revisions.",
+      },
+      {
+        name: "reports",
+        description:
+          "Read unpaid invoice balances or group them by how far past due they are. Use the same as-of date to compare reports.",
+      },
       { name: "inventory", description: "Godowns, stock balances and movements." },
       { name: "sync", description: "Offline change feed." },
       { name: "ops", description: "Health." },
@@ -1422,7 +1664,7 @@ registry.registerPath({
   summary: "Revise an unpaid sales invoice without overwriting its original facts",
   description:
     "Owner and registered device required. Keeps party, issue date and number. Requires baseVersion and no initial payments, active allocations or return history. Appends revision, stock corrections, ledger delta and sync atomically.",
-  request: { params: partyParams.params, body: body(reviseInvoiceSchema) },
+  request: { ...transactionParams, body: body(reviseInvoiceSchema) },
   responses: {
     201: { description: "Updated invoice snapshot", content: json(transactionResponseSchema) },
     ...partyFailures,
@@ -1434,7 +1676,9 @@ registry.registerPath({
   tags: ["transactions"],
   security: secured,
   summary: "Read paged immutable invoice revision history",
-  request: { params: partyParams.params, query: invoiceHistoryQuerySchema },
+  description:
+    "Active members can load all saved versions for the invoice ID. Use this for the invoice history screen and display the currentVersion alongside the historical snapshots.",
+  request: { ...transactionParams, query: invoiceHistoryQuerySchema },
   responses: {
     200: {
       description: "Original and revised snapshots",
