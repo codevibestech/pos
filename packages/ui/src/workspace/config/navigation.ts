@@ -13,7 +13,6 @@ import {
   Monitor,
   PanelsTopLeft,
   ClipboardCheck,
-  UserRoundCog,
   ShoppingBag,
   UserPlus,
   PackagePlus,
@@ -116,12 +115,15 @@ export const MAIN_NAV: NavSection[] = [
         children: [{ label: "Task Assignment", path: "/app/utilities/task-assignment" }],
       },
       {
-        label: "Staff Attendance & Payroll",
-        path: "/app/staff-attendance-payroll",
+        label: "Staff Management",
+        path: "/app/staff-management",
         icon: ClipboardCheck,
+        children: [
+          { label: "Attendance & Payroll", path: "/app/staff-attendance-payroll" },
+          { label: "Manage Users", path: "/app/manage-users" },
+        ],
       },
-      { label: "Manage Users", path: "/app/manage-users", icon: UserRoundCog },
-      { label: "Online Orders", path: "/app/online-orders", icon: ShoppingBag },
+      { label: "Online Orders", path: "/app/home/vouchers/online_orders", icon: ShoppingBag },
     ],
   },
 ];

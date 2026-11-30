@@ -20,6 +20,17 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const session = { accessToken: "new-access", refreshToken: "new-refresh-token-long-enough", expiresIn: 3600,
   businessId: null, businesses: [], deviceId: null, counterCode: null };
 
+test('server validation issues retain useful field paths instead of an empty HTTP status message', async () => {
+  const client = createApiClient({ baseUrl: 'https://example.test', tokens: storage().tokens,
+    fetch: async () => json({ error: { code: 'validation_failed', issues: [
+      { path: ['lines', 0, 'qtyMilli'], message: 'Expected a positive quantity' },
+      { path: ['payments', 0, 'bankAccountId'], message: 'Select an active account' }, null,
+    ] } }, 400),
+  });
+  await assert.rejects(client.items.list(), (failure: unknown) => failure instanceof ApiError &&
+    failure.code === 'validation_failed' && failure.message.includes('lines.0.qtyMilli') && failure.message.includes('Select an active account'));
+});
+
 test("invoice settings validate requests before transport and retain a mutation across auth retry", async () => {
   const state = storage(); const bodies: unknown[] = []; let rotations = 0;
   const result = { invoiceSettings: {

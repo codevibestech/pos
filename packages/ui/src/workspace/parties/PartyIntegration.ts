@@ -24,6 +24,7 @@ export interface PartyIntegration {
   retrySelected?: () => void
   selectedError: string
   loadEditor: (id: string) => Promise<PartyRow>
+  createSalesInvoice?: (partyId: string) => void
   save: (draft: PartyPreviewDraft, initial: PartyRow | undefined, operationId: string) => Promise<void>
   restore: (id: string) => Promise<void>
 }

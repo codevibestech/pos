@@ -5,16 +5,17 @@ import type { TransactionsResponse } from '@pos/contracts'
 import { formatINR, formatQty } from '@pos/domain'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
-import { sampleInvoices, statusLabels } from './SalesInvoices.tsx'
+import { statusLabels } from './SalesInvoices.tsx'
 import { SALES_INVOICES_PATH } from './routes.ts'
 import '../parties.css'
 import { workspaceButton } from '../workspaceControls.ts'
-import { RecordInvoicePayment } from './RecordInvoicePayment.tsx'
+import { RecordInvoicePayment, type InvoicePaymentActions } from './RecordInvoicePayment.tsx'
 
 const control = workspaceButton
 const dateLabel = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' })
 
-export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading, failed, onRetry, audit = false }: {
+export function SalesInvoiceDetailView({ businessName, data, loading, failed, onRetry, audit = false, paymentActions }: {
+  paymentActions?: InvoicePaymentActions | undefined
   audit?: boolean
   invoiceId: string; businessName: string; data: TransactionsResponse['transactions'][number] | undefined
   loading: boolean; failed: boolean; onRetry: () => void
@@ -22,14 +23,13 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
   const [paymentsOpen, setPaymentsOpen] = useState(true)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [paymentOpen, setPaymentOpen] = useState(false)
-  const sample = sampleInvoices.find(row => 'sample-' + row.number === invoiceId)
   const invoice = data?.transaction
-  const number = invoice?.number ?? sample?.number
-  const status = data?.status ?? sample?.status
-  const amount = invoice?.totals.totalPaise ?? sample?.totalPaise ?? 0
-  const received = data?.settledPaise ?? sample?.settledPaise ?? 0
-  const balance = data?.remainingPaise ?? (sample?.status === 'cancelled' ? 0 : amount - received)
-  const canRecord = !audit && (status === 'unpaid' || status === 'partial') && balance > 0
+  const number = invoice?.number
+  const status = data?.status
+  const amount = invoice?.totals.totalPaise ?? 0
+  const received = data?.settledPaise ?? 0
+  const balance = data?.remainingPaise ?? (amount - received)
+  const canRecord = !audit && (!invoice || !!paymentActions) && (!!paymentActions?.initialAttempt || ((status === 'unpaid' || status === 'partial') && balance > 0))
   const initial = invoice?.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) ?? received
   const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
 
@@ -38,10 +38,9 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
       <Link to={SALES_INVOICES_PATH} className={control} aria-label="Back to Sales Invoices"><ArrowLeft size={17} /></Link>
       <h1 id="sales-invoice-detail-title" className="text-lg font-semibold text-ink">{audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}</h1>
       {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
-      {sample && <span className="text-ink-muted">Sample invoice</span>}
       <button type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
     </header>
-    {!invoice && !sample ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role="status">
+    {!invoice ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role="status">
       {loading ? <article className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6 motion-safe:animate-pulse">
         <span className="sr-only">Loading invoice preview</span>
         <div className="h-5 w-1/2 rounded bg-bg" />
@@ -62,11 +61,11 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
           <article className="mx-auto max-w-4xl rounded border border-border bg-white p-4 text-sm text-ink md:p-7">
             <p className="mb-3 text-xs font-semibold">SALES INVOICE <span className="ml-2 font-normal text-ink-muted">ORIGINAL FOR RECIPIENT</span></p>
             <div className="grid grid-cols-2 border border-border">
-              <strong className="border-r border-border p-3">{sample ? 'Sample Business' : businessName}</strong>
+              <strong className="border-r border-border p-3">{businessName}</strong>
               <div className="grid grid-cols-2 gap-2 p-3"><span>Invoice No.<strong className="block">{number}</strong></span>
                 <span>Invoice Date<strong className="block">{invoice ? dateLabel.format(new Date(invoice.date)) : '—'}</strong></span></div>
               <div className="col-span-2 border-t border-border p-3">
-                <div className="text-xs text-ink-muted">BILL TO</div><strong>{invoice?.partyNameSnapshot ?? sample?.party}</strong>
+                <div className="text-xs text-ink-muted">BILL TO</div><strong>{invoice?.partyNameSnapshot}</strong>
                 {invoice?.partyAddressSnapshot && <p className="whitespace-pre-line">{invoice.partyAddressSnapshot}</p>}
               </div>
             </div>
@@ -74,9 +73,9 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
               <table className="w-full min-w-[510px] border-collapse text-left [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:p-2">
                 <thead className="bg-amber-50"><tr>{['No.', 'Items', 'HSN', 'Quantity', 'Price/Item', 'Discount', 'Total'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
                 <tbody>{invoice ? invoice.lines.map((line, index) => <tr key={line.id}>
-                  <td>{index + 1}</td><td>{line.nameSnapshot}</td><td>{line.hsnSnapshot ?? '—'}</td><td>{formatQty(line.qtyMilli)} {line.unitSnapshot}</td>
+                  <td>{index + 1}</td><td>{line.nameSnapshot}{line.batchSnapshots?.map(batch => <small key={batch.batchId} className="block">Batch: {batch.number}{batch.expiresOn ? ' · Exp ' + batch.expiresOn : ''}</small>)}{line.serialNumbersSnapshot?.length ? <small className="block">Serials: {line.serialNumbersSnapshot.map(serial => serial.number).join(', ')}</small> : null}</td><td>{line.hsnSnapshot ?? '—'}</td><td>{formatQty(line.qtyMilli)} {line.unitSnapshot}</td>
                   <td>{formatINR(line.ratePaise)}</td><td>{formatINR(line.discountPaise)}</td><td>{formatINR(line.totalPaise)}</td>
-                </tr>) : <tr><td>1</td><td>Sample Item</td><td>—</td><td>1 PCS</td><td>{formatINR(amount)}</td><td>₹0</td><td>{formatINR(amount)}</td></tr>}</tbody>
+                </tr>) : null}</tbody>
                 <tfoot className="bg-amber-50"><tr><th colSpan={6}>Total</th><td>{formatINR(amount)}</td></tr></tfoot>
               </table>
             </div>
@@ -85,6 +84,8 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
               <dt>Total Tax Amount</dt><dd className="text-right">{formatINR(tax)}</dd>
               <dt className="font-semibold">Invoice Amount</dt><dd className="text-right font-semibold">{formatINR(amount)}</dd>
             </dl>
+            {invoice?.pricing && <dl className="mt-3 grid grid-cols-2 gap-2 border border-border p-3"><dt>Invoice discount</dt><dd className="text-right">{formatINR(invoice.pricing.invoiceDiscountPaise)}</dd>{invoice.pricing.additionalCharges.map(charge => <div key={charge.id} className="col-span-2 flex justify-between"><dt>{charge.name} (including tax)</dt><dd>{formatINR(charge.totalPaise)}</dd></div>)}<dt>Round off</dt><dd className="text-right">{formatINR(invoice.totals.roundOffPaise)}</dd></dl>}
+            {invoice?.shippingAddressSnapshot && <div className="mt-3 border border-border p-3"><strong>Ship To: {invoice.shippingAddressSnapshot.name}</strong><p>{[invoice.shippingAddressSnapshot.address, invoice.shippingAddressSnapshot.city, invoice.shippingAddressSnapshot.pincode].filter(Boolean).join(', ')}</p></div>}
             {invoice?.note && <p className="mt-3 whitespace-pre-line">{invoice.note}</p>}
           </article>
         </div>
@@ -102,13 +103,13 @@ export function SalesInvoiceDetailView({ invoiceId, businessName, data, loading,
               <dt>Initial Amount Received</dt><dd className="text-right">{formatINR(initial)}</dd></dl>
           </div>
           <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-border p-4">
-            <dt>Total Amount Received</dt><dd className="text-right">{formatINR(received)}</dd>
+            <dt>Total Settled (payments + returns)</dt><dd className="text-right">{formatINR(received)}</dd>
             <dt className="font-semibold">Balance Amount</dt><dd className={'text-right font-semibold ' + (balance > 0 ? 'text-danger' : '')}>{formatINR(balance)}</dd>
           </dl>
         </aside>}
       </div>
     </>}
-    {paymentOpen && canRecord && number && <RecordInvoicePayment number={number} amount={amount} pending={balance} dueDate={invoice?.dueDate} onClose={() => setPaymentOpen(false)} />}
+    {paymentOpen && canRecord && number && <RecordInvoicePayment actions={paymentActions} number={number} amount={amount} pending={balance} dueDate={invoice?.dueDate} onClose={() => setPaymentOpen(false)} />}
     <KeyboardShortcuts enabled={!paymentOpen} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />
   </section>
 }

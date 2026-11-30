@@ -4,11 +4,14 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { createInventoryWorkspaceRequest, type InventoryWorkspaceTransport } from "@pos/api-client";
 import { godownUuidSchema } from "@pos/contracts";
 import type { GodownStockRow, GodownTransferBatch } from "./GodownManagement.tsx";
-import type {
-  InventoryCatalog,
-  InventoryIntegration,
-  InventoryRead,
+import {
+  inventoryQueryKeys,
+  type InventoryCatalog,
+  type InventoryIntegration,
+  type InventoryRead,
 } from "./InventoryIntegration.ts";
+import { workspaceReadPolicy } from "../readPolicy.ts";
+import { inventoryInvalidationKeys, type InventoryChange } from "./invalidation.ts";
 
 function readState<T>(query: UseQueryResult<T>): InventoryRead<T> {
   return {
@@ -45,7 +48,8 @@ export function useInventoryIntegration(
   const [offset, setOffset] = useState(0);
   const [balanceOverride, setBalanceOverride] = useState<string>();
   const balanceItem = balanceOverride ?? itemId;
-  const prefix = ["inventory", userId, businessId] as const;
+  const keys = inventoryQueryKeys(userId, businessId);
+  const prefix = keys.prefix;
   const call = useMemo(
     () =>
       createInventoryWorkspaceRequest((operation, args) =>
@@ -54,54 +58,98 @@ export function useInventoryIntegration(
     [request, userId, businessId],
   );
   const catalog = useQuery({
-    queryKey: [...prefix, "catalog"],
+    ...workspaceReadPolicy,
+    queryKey: keys.catalog,
     queryFn: () => call("listItems"),
     retry: false,
   });
   const categories = useQuery({
-    queryKey: [...prefix, "categories"],
+    ...workspaceReadPolicy,
+    queryKey: keys.categories,
+    enabled: !showGodowns,
     queryFn: async () => (await call("listCategories")).categories,
     retry: false,
   });
   const godowns = useQuery({
-    queryKey: [...prefix, "godowns"],
+    ...workspaceReadPolicy,
+    queryKey: keys.godowns,
     queryFn: async () => (await call("listGodowns")).godowns,
     retry: false,
   });
   const balances = useQuery({
+    ...workspaceReadPolicy,
     queryKey: [...prefix, "balances", balanceItem],
     enabled: !!balanceItem,
     queryFn: () => call("balances", { itemId: balanceItem! }),
     retry: false,
   });
   const history = useQuery({
+    ...workspaceReadPolicy,
     queryKey: [...prefix, "history", itemId, offset],
     enabled: !!itemId,
     queryFn: () => call("history", { itemId: itemId!, offset }),
     retry: false,
   });
   const readItemActivity = useCallback(
-    async (id: string) => (await call("history", { itemId: id, limit: 1 })).movements.length > 0,
-    [call],
+    async (id: string) =>
+      (
+        await cache.fetchQuery({
+          queryKey: ["inventory", userId, businessId, "activity", id],
+          staleTime: 0,
+          gcTime: 0,
+          retry: false,
+          queryFn: () => call("history", { itemId: id, limit: 1 }),
+        })
+      ).movements.length > 0,
+    [call, cache, userId, businessId],
   );
-  const write = async (operation: () => Promise<unknown>) => {
+  const invalidate = (change: InventoryChange) =>
+    Promise.all(
+      inventoryInvalidationKeys(userId, businessId, change).map((queryKey) =>
+        cache.invalidateQueries({ queryKey }),
+      ),
+    );
+  const write = async (operation: () => Promise<unknown>, change: InventoryChange) => {
     if (!canWrite) throw new Error("Only the business owner can change inventory.");
     await operation();
     setOffset(0);
-    void cache.invalidateQueries({ queryKey: prefix });
+    void invalidate(change);
   };
   const categoryWrite = async <T extends { category: NonNullable<typeof categories.data>[number] }>(
     operation: () => Promise<T>,
   ) => {
     if (!canWrite) throw new Error("Only the business owner can change categories.");
     const { category } = await operation();
-    cache.setQueryData<NonNullable<typeof categories.data>>([...prefix, "categories"], (rows) =>
-      [...(rows ?? []).filter((row) => row.id !== category.id), category].sort((a, b) =>
-        a.name.localeCompare(b.name),
-      ),
+    cache.setQueryData<NonNullable<typeof categories.data>>(
+      keys.categories,
+      (rows) =>
+        rows &&
+        [...rows.filter((row) => row.id !== category.id), category].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
     );
-    void cache.invalidateQueries({ queryKey: prefix });
+    if (!cache.getQueryData(keys.categories))
+      void cache.invalidateQueries({ queryKey: keys.categories });
+    void cache.invalidateQueries({ queryKey: ["invoice-items", userId + ":" + businessId] });
+    // The response contains the complete category. Catalogue items reference its
+    // stable ID; neither stock nor item records changed, so no follow-up reads.
     return category;
+  };
+  const godownWrite = async (
+    operation: () => Promise<{ godown: NonNullable<typeof godowns.data>[number] }>,
+  ) => {
+    if (!canWrite) throw new Error("Only the business owner can change godowns.");
+    const { godown } = await operation();
+    cache.setQueryData<NonNullable<typeof godowns.data>>(
+      keys.godowns,
+      (rows) =>
+        rows &&
+        (rows.some((row) => row.id === godown.id)
+          ? rows.map((row) => (row.id === godown.id ? godown : row))
+          : [...rows, godown]),
+    );
+    if (!cache.getQueryData(keys.godowns)) void cache.invalidateQueries({ queryKey: keys.godowns });
+    void cache.invalidateQueries({ queryKey: ["invoice-godowns", userId + ":" + businessId] });
   };
 
   const integration: InventoryIntegration = {
@@ -138,30 +186,31 @@ export function useInventoryIntegration(
     },
     createItem: async (input, batch, opening) => {
       try {
-        await write(() => call("createItem", input, batch, opening));
+        await write(() => call("createItem", input, batch, opening), "stock");
       } catch (error) {
         // A multi-step item save may have committed some changes before failing.
-        void cache.invalidateQueries({ queryKey: prefix });
+        void invalidate("stock");
         throw error;
       }
     },
-    updateItem: (id, input) => write(() => call("updateItem", id, input)),
+    updateItem: (id, input) => write(() => call("updateItem", id, input), "items"),
     removeItem: (id) =>
       write(() => {
         const item = catalog.data?.items.find((item) => item.id === id);
         if (!item) throw new Error("Reload inventory before deleting this item.");
         return call("removeItem", id, { baseVersion: item.version });
-      }),
-    createGodown: (input) => write(() => call("createGodown", input)),
-    patchGodown: (id, input) => write(() => call("patchGodown", id, input)),
-    openingStock: (input) => write(() => call("openingStock", input)),
-    adjustStock: (input) => write(() => call("adjustStock", input)),
-    transfer: (input) => write(() => call("transfer", input)),
+      }, "items"),
+    createGodown: (input) => godownWrite(() => call("createGodown", input)),
+    patchGodown: (id, input) => godownWrite(() => call("patchGodown", id, input)),
+    openingStock: (input) => write(() => call("openingStock", input), "stock"),
+    adjustStock: (input) => write(() => call("adjustStock", input), "stock"),
+    transfer: (input) => write(() => call("transfer", input), "stock"),
   };
   const loadStock = async (
     godownId: string,
     items: InventoryCatalog["items"],
   ): Promise<GodownStockRow[]> => {
+    if (!items.length) return [];
     const byId = new Map(items.map((item) => [item.id, item]));
     const rows = await call(
       "loadGodownStock",
@@ -175,7 +224,7 @@ export function useInventoryIntegration(
   };
   const transferBatch: GodownTransferBatch = async (input) => {
     if (!canWrite) throw new Error("Only the business owner can transfer stock.");
-    await call("transferBatch", input);
+    await write(() => call("transferBatch", input), "stock");
   };
   return { inventory: integration, loadStock, transferBatch, scope: userId + ":" + businessId };
 }

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
 import { MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 import { ProfileBlock, WorkspaceCreateAction, type SidebarProps } from './Sidebar.tsx'
@@ -39,7 +39,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
   const goTo = (item: NavItem) => navigate(item.children?.[0]?.path ?? item.path)
   const renderItem = (item: NavItem) => {
     const Icon = item.icon
-    const active = matchesRoute(props.pathname, item.path)
+    const active = matchesRoute(props.pathname, item.path) || item.children?.some(child => matchesRoute(props.pathname, child.path)) === true
     return <div className="hybrid-nav-item" key={item.path}>
       <button type="button" aria-label={item.label} title={item.label}
         aria-current={active ? 'page' : undefined} onClick={() => goTo(item)}>
@@ -86,7 +86,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
       <nav className="hybrid-primary" aria-label="Primary navigation">
         {primaryNavigation.map(item => <button type="button" key={item.path}
           aria-current={activeModule === item ? 'page' : undefined} onClick={() => goTo(item)}>
-          {item.label}{item.children && <ChevronDown size={12} aria-hidden="true" />}
+          {item.label}
         </button>)}
       </nav>
       <WorkspaceCreateAction {...props} onNavigate={navigate} />

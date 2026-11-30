@@ -4,12 +4,14 @@ import { creationStore, sessionController } from './session'
 import type { BusinessCreationDraft } from '@pos/contracts'
 import { usePartiesAdapter } from '@pos/ui/parties'
 import { PARTIES_PATH } from '../config'
-import { runWebPartyWorkspace } from './partiesAdapter'
+import { readWebPartyWorkspace, runWebPartyWorkspace } from './partiesAdapter'
+import { useNavigate } from 'react-router-dom'
 
 export function useWorkspaceAdapter() {
+  const navigate = useNavigate()
   const auth=useAuth()
   const preview=usePreviewWorkspace(null,{emptyParties:true})
-  const parties=usePartiesAdapter(PARTIES_PATH, runWebPartyWorkspace, CREATE_SALES_INVOICE_PATH)
+  const parties=usePartiesAdapter(PARTIES_PATH, runWebPartyWorkspace, CREATE_SALES_INVOICE_PATH, readWebPartyWorkspace)
   let pending:ReturnType<typeof creationStore.read>=null
   let reason:string|undefined
   try { pending=creationStore.read();if(pending&&pending.userId!==auth.context?.userId)reason='A pending business draft belongs to another account. Sign in with that account to recover it.' }
@@ -17,6 +19,10 @@ export function useWorkspaceAdapter() {
   return {
     ...restrictPreviewWorkspace(preview),
     ...parties,
+    ...(parties.partyIntegration ? { partyIntegration: {
+      ...parties.partyIntegration,
+      createSalesInvoice: (partyId: string) => { void navigate(CREATE_SALES_INVOICE_PATH + '?' + new URLSearchParams({ partyId })) },
+    } } : {}),
     ...(reason?{businessCreationUnavailableReason:reason}:{}),
     getBusinessCreationDraft:()=>{const draft=creationStore.read();return draft&&draft.userId===auth.context?.userId?draft.input:undefined},
     createBusiness:async(input:BusinessCreationDraft)=>{

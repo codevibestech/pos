@@ -89,6 +89,13 @@
 [popover] {
   overflow: visible;
 }
+/* Anchored create actions must scroll inside the height set by the popover hook. */
+.workspace-create-menu[popover] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .toast {
   animation: toast-in 0.2s ease-out;
 }
@@ -155,6 +162,8 @@
 .confirmation-dialog-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 18px; }
 .confirmation-dialog-actions button { min-width: 142px; padding: 10px 16px; border: 1px solid var(--color-border-strong); border-radius: 4px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .confirmation-dialog-actions button:last-child { background: var(--color-primary); border-color: var(--color-primary); color: white; }
+:root .confirmation-dialog-actions button:last-child:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); color: white; }
+:root .confirmation-dialog-actions button:last-child:active:not(:disabled) { background: var(--color-primary-active); border-color: var(--color-primary-active); color: white; }
 .confirmation-dialog-actions button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 
 .user-roles-dialog { position: fixed; inset: 0; margin: auto; width: min(1290px, calc(100vw - 24px)); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); max-width: calc(100vw - 24px); padding: 0; border: 1px solid var(--color-border-strong); border-radius: 5px; background: white; color: var(--color-ink-body); overflow: hidden; }

@@ -16,6 +16,26 @@ function fixture(request: typeof fetch) {
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+test('explicit browser registration verifies actor and business and retains the backend-issued series', async () => {
+  const businessId = '01900000-0000-7000-8000-000000000002', userId = '01900000-0000-7000-8000-000000000001', deviceId = '01900000-0000-7000-8000-000000000003';
+  let stored: SessionResponse | null = { ...initial, businessId };
+  let switches = 0;
+  const controller = createSessionController({ baseUrl: 'https://test.local', read: () => stored, write: value => { stored = value; }, exclusive: operation => operation(), platform: 'web',
+    fetch: async (url, init) => {
+      if (String(url).endsWith('/account/me')) return json({ userId, businessId, role: 'owner', deviceId: null });
+      switches++;
+      const input = JSON.parse(String(init?.body));
+      assert.equal(input.deviceId, deviceId); assert.equal(input.businessId, businessId);
+      return json({ ...stored!, deviceId, counterCode: 'C12' });
+    },
+  });
+  await assert.rejects(controller.registerBusinessDevice(businessId, businessId, { deviceId }), /changed/);
+  await assert.rejects(controller.registerBusinessDevice(userId, userId, { deviceId }), /changed/);
+  assert.equal(switches, 0);
+  await controller.registerBusinessDevice(userId, businessId, { deviceId });
+  assert.equal(switches, 1); assert.equal(stored?.counterCode, 'C12');
+});
+
 test('tenant operations verify selected business and actor before invoking a client command', async () => {
   const businessId='01900000-0000-7000-8000-000000000002', actor='01900000-0000-7000-8000-000000000001';
   let requests=0, writes=0;

@@ -21,9 +21,15 @@ export function createPartySave(input: {
   let saved: PartyProfile | null = null;
   let bankCommand: SetPartyBankDetailsInput | null = null;
   let complete = false;
-  let running: Promise<void> | null = null;
+  const result = () => {
+    if (!saved) throw new Error('Party profile has not been confirmed.');
+    // A bank write advances the resource version without returning the full
+    // profile; consumers must re-read that case rather than cache an old version.
+    return { party: saved, bankChanged: input.bankChanged, openingChanged: !!openingEntry };
+  };
+  let running: Promise<ReturnType<typeof result>> | null = null;
   const run = async (api: PartySaveClient) => {
-    if (complete) return;
+    if (complete) return result();
     if (opening) opened ??= (await api.parties.createOpeningEntry(id, opening)).party;
     try {
       saved ??= (patch ? await api.parties.patch(id, { ...patch, baseVersion: opened?.version ?? patch.baseVersion }) : await api.parties.create(profile)).party;
@@ -37,6 +43,7 @@ export function createPartySave(input: {
       catch (error) { throw new Error(`Party profile saved. Bank details are not confirmed. Retry the unchanged form to finish. ${error instanceof Error ? error.message : ''}`, { cause: error }); }
     }
     complete = true;
+    return result();
   };
   return { save: (api: PartySaveClient) => running ??= run(api).finally(() => { running = null; }) };
 }

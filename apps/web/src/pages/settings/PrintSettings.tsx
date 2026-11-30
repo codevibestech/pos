@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PrintSettingsView } from '@pos/ui'
+import { itemSettingsQueryKey } from '@pos/ui/inventory'
 import { useAuth } from '../../platform/AuthProvider'
 import { readBarcodePrintSettings, saveBarcodePrintSettings } from '../../platform/barcodePrintSettings'
-import { sessionController } from '../../platform/session'
+import { readBusiness } from '../../platform/session'
 
 function BusinessPrintSettings({ userId, businessId, businessName }: {
   userId: string
@@ -12,12 +13,12 @@ function BusinessPrintSettings({ userId, businessId, businessName }: {
 }) {
   const [initial] = useState(() => readBarcodePrintSettings(businessId))
   const itemSettings = useQuery({
-    queryKey: ['barcode-item-settings', userId, businessId],
-    queryFn: () => sessionController.withBusiness(userId, businessId, api => api.itemSettings.current()),
+    queryKey: itemSettingsQueryKey(userId + ':' + businessId),
+    queryFn: () => readBusiness({ userId, businessId }, async api => (await api.itemSettings.current()).itemSettings),
     retry: false,
   })
   return <PrintSettingsView businessName={businessName} initial={initial}
-    customFields={itemSettings.data?.itemSettings.values.customFields.filter(field => !field.archived) ?? []}
+    customFields={itemSettings.data?.values.customFields.filter(field => !field.archived) ?? []}
     customFieldsStatus={itemSettings.isPending ? 'Loading custom item fields…' :
       itemSettings.isError ? 'Could not load custom item fields.' : undefined}
     onSave={settings => saveBarcodePrintSettings(businessId, settings)} />

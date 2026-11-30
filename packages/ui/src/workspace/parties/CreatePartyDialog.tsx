@@ -35,6 +35,8 @@ const sectionFor = (key: string): Section => key.startsWith('customValues') ? 'c
 
 export default function CreatePartyDialog({ onClose, onSave, initial, initialSection = 'basic' }: { onClose: () => void; onSave: (draft: PartyPreviewDraft) => ActionResult; initial?: PartyRow; initialSection?: Section }) {
   const { partySettings, partyIntegration: live } = useWorkspaceUI()
+  // Embedded invoice creation must not fetch definitions until this dialog opens.
+  useEffect(() => { live?.loadDefinitions() }, [live?.scope])
   const [categoryEditor, setCategoryEditor] = useState<{initial: string | null} | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [draft, setDraft] = useState<PartyPreviewDraft>(() => initial?.details ?? (initial ? {

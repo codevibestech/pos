@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, CircleX, FilePenLine, Landmark, QrCode } from 'lucide-react'
-import { ITEM_GST_RATE_PRESETS_BP, type BankAccount, type PostedTransaction } from '@pos/contracts'
+import { ITEM_GST_RATE_PRESETS_BP, type BankAccount, type PostedTransaction, type StoreQuote } from '@pos/contracts'
 import { formatINR, parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
 
 const field = workspaceField
@@ -27,11 +28,15 @@ function Remove({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className={remove} aria-label={label} onClick={onClick}><CircleX size={16} /></button>
 }
 
-export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTotals }: {
+export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTotals, previewQuote, creditNoteInput }: {
+  creditNoteInput?: { note: string; onNote: (value: string) => void } | undefined
   scope: string; loadBankAccounts: () => Promise<BankAccount[]>; posted?: PostedTransaction | undefined
   creditTotals?: Pick<PostedTransaction['totals'], 'taxablePaise' | 'totalPaise'> | undefined
+  previewQuote?: StoreQuote | undefined
 }) {
-  const [notes, setNotes] = useState<string | null>(posted?.note || null)
+  const [localNotes, setLocalNotes] = useState<string | null>(posted?.note || null)
+  const notes = creditNoteInput ? (localNotes === null && !creditNoteInput.note ? null : creditNoteInput.note) : localNotes
+  const setNotes = (value: string | null) => { setLocalNotes(value); creditNoteInput?.onNote(value ?? '') }
   const [terms, setTerms] = useState<string | null>(null)
   const [charges, setCharges] = useState<string[]>([])
   const [discount, setDiscount] = useState(false)
@@ -39,7 +44,7 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
   const [payments, setPayments] = useState<{ id: string; amount: string; method: PaymentMethod }[]>([{ id: 'initial', amount: '', method: 'Cash' }])
   const [picker, setPicker] = useState<AccountKind | null>(null)
   const [selections, setSelections] = useState<Partial<Record<AccountKind, BankAccount>>>({})
-  const accounts = useQuery({ queryKey: ['invoice-bank-accounts', scope], enabled: !!picker, queryFn: loadBankAccounts, retry: false })
+  const accounts = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-bank-accounts', scope], enabled: !!picker, queryFn: loadBankAccounts, retry: false })
   const received = payments.reduce((sum, payment) => sum + (parseScaledDecimal(payment.amount, 2) ?? 0), 0)
   const addCharge = () => setCharges(rows => [...rows, crypto.randomUUID()])
   const textRow = (label: string, placeholder: string, value: string | null, update: (next: string | null) => void) => value === null
@@ -60,13 +65,13 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
   return <div className="grid md:grid-cols-[3fr_2fr]">
     <div className="md:border-r md:border-border">
       {textRow('Notes', 'Enter your notes', notes, setNotes)}
-      {textRow('Terms & Conditions', 'Enter your terms and conditions', terms, setTerms)}
+      {creditNoteInput ? <button type="button" disabled title="Custom terms cannot be saved on this credit note" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3 opacity-45'}>Add Terms &amp; Conditions</button> : textRow('Terms & Conditions', 'Enter your terms and conditions', terms, setTerms)}
       {!creditTotals && accountRow('bank', 'Add Bank Account', <Landmark size={17} />)}
       {!creditTotals && accountRow('qr', 'Add Payment QR', <QrCode size={17} />)}
     </div>
-    {creditTotals ? <div className="grid content-start gap-3 p-3 text-sm">
-      <div className="flex justify-between"><strong>Taxable Amount</strong><span>{formatINR(creditTotals.taxablePaise)}</span></div>
-      <div className="flex justify-between border-t border-border pt-3 text-lg font-semibold"><span>Total Amount</span><span>{formatINR(creditTotals.totalPaise)}</span></div>
+    {previewQuote ? <div className="grid content-start gap-3 p-3 text-sm"><div className="flex justify-between"><span>Delivery Charges</span><span>{formatINR(previewQuote.deliveryPaise)}</span></div><div className="flex justify-between"><strong>Taxable Amount</strong><span>{formatINR(previewQuote.taxablePaise)}</span></div><div className="flex justify-between"><span>GST / cess</span><span>{formatINR(previewQuote.taxPaise)}</span></div><div className="flex justify-between border-t border-border pt-3 text-lg font-semibold"><span>Total Amount</span><span>{formatINR(previewQuote.totalPaise)}</span></div></div> : creditTotals ? <div className="grid content-start gap-3 p-3 text-sm">
+      <div className="flex justify-between"><strong>{creditNoteInput ? 'Original taxable amount' : 'Taxable Amount'}</strong><span>{formatINR(creditTotals.taxablePaise)}</span></div>
+      <div className="flex justify-between border-t border-border pt-3 text-lg font-semibold"><span>{creditNoteInput ? 'Original invoice amount' : 'Total Amount'}</span><span>{formatINR(creditTotals.totalPaise)}</span></div>
     </div> : <div className="divide-y divide-border text-sm">
       <div className="grid gap-3 p-3">
         {charges.map((id, index) => <div key={id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-2">

@@ -195,7 +195,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
               </p>
             )}
             {section.items.map((item) => {
-              const expanded = pathname.startsWith(item.path)
+              const expanded = pathname.startsWith(item.path) || item.children?.some(child => pathname === child.path) === true
               const Icon = item.icon
               return (
                 <div key={item.path}>

@@ -1,0 +1,132 @@
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { uuidv7 } from 'uuidv7'
+import { useQuery } from '@tanstack/react-query'
+import { type BankAccount, type CreateTransactionInput, type PreviewInvoiceInput, type PreviewInvoiceResponse } from '@pos/contracts'
+import { formatINR, sumPaise } from '@pos/domain'
+import { toast } from '../../store/toastStore.ts'
+import { useUIAction } from '../../hooks/useUIAction.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
+import { workspaceButton, workspaceField } from '../workspaceControls.ts'
+import { invoiceDecimal, validateInvoiceDraft } from './invoiceDraft.ts'
+
+export type LiveInvoiceActions = {
+  canWrite: boolean
+  numberPrefix: (date: string) => string | undefined
+  registerDevice: () => Promise<void>
+  preview: (input: PreviewInvoiceInput) => Promise<PreviewInvoiceResponse>
+  post: (input: CreateTransactionInput) => Promise<string>
+  onSaved: (id: string, next: boolean) => void
+}
+type BasicDraft = Pick<PreviewInvoiceInput, 'id' | 'partyId' | 'date' | 'dueDate' | 'shippingAddressId' | 'lines'>
+
+export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string) {
+  const [note, setNote] = useState('')
+  const [supply, setSupply] = useState('')
+  const [serial, setSerial] = useState('')
+  const [roundOff, setRoundOff] = useState(false)
+  const [manual, setManual] = useState('')
+  const [negative, setNegative] = useState(false)
+  const [discount, setDiscount] = useState({ type: '', timing: 'after-tax', value: '' })
+  const [charges, setCharges] = useState<{ id: string; name: string; amount: string; tax: string }[]>([])
+  const [payments, setPayments] = useState<{ id: string; amount: string; mode: 'cash' | 'bank' | 'upi' | 'cheque'; bankAccountId: string }[]>([])
+  const [accountsOpen, setAccountsOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [attempted, setAttempted] = useState(false)
+  const [accepted, setAccepted] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
+  const [result, setResult] = useState<{ key: string; data: PreviewInvoiceResponse }>()
+  const action = useUIAction()
+  const previewFlight = useRef<Promise<PreviewInvoiceResponse> | null>(null)
+  const pendingPost = useRef<CreateTransactionInput | null>(null)
+  const registrationIntent = useRef({}).current
+  const key = JSON.stringify({ basic, note, supply, roundOff, manual, negative, discount, charges, payments, draftIssue })
+  const revision = useMemo(() => ({}), [key, serial])
+  const latestKey = useRef(key)
+  latestKey.current = key
+  const accounts = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-bank-accounts', scope], enabled: !!actions && accountsOpen, queryFn: loadBankAccounts })
+  const activeAccounts = accounts.data?.filter(account => !account.archivedAt) ?? []
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  const current = result?.key === key ? result.data : undefined
+  const getPreview = async () => {
+    if (!actions?.canWrite) throw new Error('Only the current owner can post an invoice.')
+    setAttempted(true)
+    if (draftIssue) throw new Error(draftIssue)
+    if (current?.canPost) return current
+    if (previewFlight.current) return previewFlight.current
+    const input = validateInvoiceDraft({ ...basic, kind: 'sale', note,
+      ...(supply ? { supplyType: supply as 'intra' | 'inter' } : {}), roundOff,
+      ...(!roundOff && manual.trim() ? { manualRoundOffPaise: (negative ? -1 : 1) * invoiceDecimal(manual, 2, 'Round off') } : {}),
+      ...(discount.type ? { invoiceDiscount: discount.type === 'percentage'
+        ? { type: 'percentage', timing: discount.timing as 'before-tax' | 'after-tax', rateBp: invoiceDecimal(discount.value, 2, 'Discount percentage') }
+        : { type: 'amount', timing: discount.timing as 'before-tax' | 'after-tax', amountPaise: invoiceDecimal(discount.value, 2, 'Discount amount') } } : {}),
+      additionalCharges: charges.map(charge => ({ id: charge.id, name: charge.name, amountPaise: invoiceDecimal(charge.amount, 2, 'Charge amount'), gstRateBp: invoiceDecimal(charge.tax, 2, 'Charge GST'), cessRateBp: 0 })),
+      payments: payments.map(payment => ({ amountPaise: invoiceDecimal(payment.amount, 2, 'Payment amount'), mode: payment.mode, bankAccountId: payment.mode === 'cash' ? null : payment.bankAccountId })),
+    }, today)
+    const requestKey = key
+    const task = actions.preview(input).then(data => {
+      if (latestKey.current !== requestKey) throw new Error('Draft changed during preview. Preview the updated draft.')
+      setResult({ key: requestKey, data })
+      return data
+    }).finally(() => { previewFlight.current = null })
+    previewFlight.current = task
+    return task
+  }
+  const showPreview = () => action.run(async () => {
+    setError('')
+    try { await getPreview(); return true } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not preview invoice.'); return false }
+  })
+  const save = (next = false, navigate = true) => action.run(async () => {
+    setError(''); setAttempted(true)
+    try {
+      if (!actions?.canWrite) throw new Error('Only the current owner can post an invoice.')
+      if (!pendingPost.current) {
+        const prefix = actions.numberPrefix(basic.date)
+        if (!prefix) throw new Error('Register this browser for invoice numbering first.')
+        if (!/^\d{1,12}$/.test(serial) || Number(serial) < 1 || !Number.isSafeInteger(Number(serial))) throw new Error('Enter an unused positive invoice sequence (up to 12 digits).')
+        const preview = await getPreview()
+        if (!preview.canPost) throw new Error(preview.issues.map(issue => issue.message).join('\n') || 'Resolve preview issues before saving.')
+        pendingPost.current = { ...preview.input, number: prefix + serial.padStart(4, '0'), mutationId: uuidv7() }
+      }
+      const id = await actions.post(pendingPost.current)
+      flushSync(() => { setAccepted(true); setUncertain(false) })
+      toast.success('Sales invoice saved.')
+      if (navigate) actions.onSaved(id, next)
+      return true
+    } catch (failure) {
+      // Once sent, retain the exact identity/payload. A timeout may have committed.
+      if (!uncertain && failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' && failure.status >= 400 && failure.status < 500 && ![408, 429].includes(failure.status)) { pendingPost.current = null; setUncertain(false); setResult(undefined) }
+      if (pendingPost.current) setUncertain(true)
+      setError(failure instanceof Error ? failure.message : 'Could not save invoice. Retry the same save.')
+      return false
+    }
+  }, revision)
+  const busy = action.pending || accepted
+  const footer = <fieldset disabled={busy || uncertain} className="sales-invoice-footer grid gap-3 border-t border-border p-3 md:grid-cols-2">
+    <div className="grid content-start gap-3">
+      <label className="grid gap-1 text-sm">Notes<textarea className={workspaceField} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
+      <button type="button" className={workspaceButton} disabled title="Invoice-specific terms are not accepted by the transaction API">Add Terms &amp; Conditions</button>
+      <button type="button" className={workspaceButton} disabled title="Invoice bank display uses saved Invoice Settings; transaction-level overrides are unsupported">Add Bank Account</button>
+      <button type="button" className={workspaceButton} disabled title="Invoice QR display uses saved Invoice Settings; transaction-level overrides are unsupported">Add Payment QR</button>
+      <label className="grid gap-1 text-sm">Supply type<select className={workspaceField} value={supply} onChange={event => setSupply(event.target.value)}><option value="">Determine from saved States</option><option value="intra">Within State (CGST + SGST)</option><option value="inter">Inter State (IGST)</option></select></label>
+      <p className="text-xs text-ink-muted">Terms, bank display and QR follow Invoice Settings. Custom terms, signature, HSN and item-text overrides are unavailable on this invoice.</p>
+      <button type="button" className={workspaceButton} disabled title="Signature assets are not supported by the current API">+ Add Signature</button>
+    </div>
+    <div className="grid content-start gap-3">
+      {charges.map((charge, index) => <div key={charge.id} className="invoice-charge-row"><label>Charge name {index + 1}<input className={workspaceField + ' w-full'} maxLength={100} value={charge.name} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, name: event.target.value } : row))} /></label><label>Amount (₹)<input className={workspaceField + ' w-full'} inputMode="decimal" value={charge.amount} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, amount: event.target.value } : row))} /></label><label>GST %<input className={workspaceField + ' w-full'} inputMode="decimal" value={charge.tax} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, tax: event.target.value } : row))} /></label><button type="button" onClick={() => setCharges(rows => rows.filter(row => row.id !== charge.id))}>Remove charge {index + 1}</button></div>)}
+      <button type="button" className={workspaceButton} disabled={charges.length >= 20} onClick={() => setCharges(rows => [...rows, { id: uuidv7(), name: '', amount: '', tax: '0' }])}>+ Add Additional Charges</button>
+      <div className="invoice-discount-row"><label>Discount<select className={workspaceField} value={discount.type} onChange={event => setDiscount(row => ({ ...row, type: event.target.value }))}><option value="">None</option><option value="percentage">Percentage</option><option value="amount">Amount (₹)</option></select></label>{discount.type && <><label>Timing<select className={workspaceField} value={discount.timing} onChange={event => setDiscount(row => ({ ...row, timing: event.target.value }))}><option value="after-tax">After Tax</option><option value="before-tax">Before Tax</option></select></label><label>Discount value<input className={workspaceField} inputMode="decimal" value={discount.value} onChange={event => setDiscount(row => ({ ...row, value: event.target.value }))} /></label></>}</div>
+      <label className="invoice-checkbox"><input type="checkbox" checked={roundOff} onChange={event => setRoundOff(event.target.checked)} /> Auto Round Off</label>
+      {!roundOff && <div className="invoice-rounding-row"><label>Round off direction<select className={workspaceField} value={String(negative)} onChange={event => setNegative(event.target.value === 'true')}><option value="false">+ Add</option><option value="true">− Subtract</option></select></label><label>Round off amount (₹, max 0.99)<input className={workspaceField} inputMode="decimal" value={manual} onChange={event => setManual(event.target.value)} /></label></div>}
+      {payments.map((payment, index) => <div key={payment.id} className="invoice-payment-row">{payments.length > 1 && <strong className="invoice-payment-heading">Payment {index + 1}</strong>}<label>Amount received (₹)<input aria-label={payments.length > 1 ? 'Amount received for payment ' + (index + 1) : 'Amount received'} className={workspaceField} inputMode="decimal" value={payment.amount} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, amount: event.target.value } : row))} /></label><label>Payment method<select aria-label={payments.length > 1 ? 'Payment method for payment ' + (index + 1) : 'Payment method'} className={workspaceField} value={payment.mode} onChange={event => { setAccountsOpen(true); setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, mode: event.target.value as typeof row.mode, bankAccountId: '' } : row)) }}>{['cash', 'bank', 'upi', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</select></label>{payment.mode !== 'cash' && <label className="invoice-payment-bank">Bank account<select aria-label={payments.length > 1 ? 'Bank account for payment ' + (index + 1) : 'Bank account'} className={workspaceField} value={payment.bankAccountId} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, bankAccountId: event.target.value } : row))}><option value="">Select active account</option>{activeAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>}<button type="button" onClick={() => setPayments(rows => rows.filter(row => row.id !== payment.id))}>{payments.length > 1 ? 'Remove payment ' + (index + 1) : 'Remove payment'}</button></div>)}
+      {accountsOpen && (accounts.isError || accounts.isPaused) && <p role="alert">Could not load bank accounts. <button type="button" onClick={() => { void accounts.refetch() }}>Retry</button></p>}
+      <button type="button" className={workspaceButton} disabled={payments.length >= 10} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', mode: 'cash', bankAccountId: '' }])}>+ Add / Split Payment</button>
+      <p className="text-xs text-ink-muted">Leave payments empty for unpaid invoices. Payments must be positive and cannot exceed the invoice total.</p>
+      <div aria-live="polite">{current ? <><strong>Total Amount: {formatINR(current.invoice.totals.totalPaise)}</strong><p>Taxable: {formatINR(current.invoice.totals.taxablePaise)} · Round off: {formatINR(current.invoice.totals.roundOffPaise)}</p><p>Amount Received: {formatINR(sumPaise(current.invoice.payments.map(payment => payment.amountPaise)))}</p><p>Balance Amount: {formatINR(sumPaise([current.invoice.totals.totalPaise, ...current.invoice.payments.map(payment => -payment.amountPaise)]))}</p>{current.issues.map((issue, index) => <p key={index} role="alert">{issue.message}</p>)}{current.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</> : <p>Preview to calculate final taxes, pricing and stock checks.</p>}</div>
+    </div>
+  </fieldset>
+  return { footer, save, showPreview, current, error, attempted, busy, uncertain, accepted, serial, setSerial,
+    register: () => action.run(async () => { try { await actions?.registerDevice(); setError(''); return true } catch (failure) { setError(failure instanceof Error ? failure.message : 'Device registration failed.'); return false } }, registrationIntent),
+    dirty: !accepted && (!!basic.partyId || basic.lines.length > 0 || !!note || charges.length > 0 || payments.length > 0),
+  }
+}

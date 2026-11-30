@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowRightLeft, Pencil, Search, Trash2 } from 'lucide-react'
 import { MAIN_GODOWN, transferStockSchema, itemBatchMutationSchema, type Godown, type ItemBatchMutation } from '@pos/contracts'
 import { formatINR, formatQty, parseScaledDecimal } from '@pos/domain'
@@ -11,6 +11,7 @@ import { GodownEditor, InventoryForm } from './InventoryEditors.tsx'
 import type { InventoryIntegration, InventoryItem } from './InventoryIntegration.ts'
 import './inventory.css'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 
 export type GodownStockRow = { item: InventoryItem; batch: string | null; batchId?: string; quantity: number }
 const control = workspaceButton + ' bg-white enabled:cursor-pointer enabled:hover:bg-bg'
@@ -25,7 +26,6 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
   scope: string
   loadStock: (godownId: string, items: InventoryItem[]) => Promise<GodownStockRow[]>
 }) {
-  const cache = useQueryClient()
   const [id, setId] = useState(MAIN_GODOWN)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string[]>([])
@@ -38,6 +38,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
   const active = locations.filter(row => !row.archived)
   const items = (inventory.catalog.data?.items ?? []).filter(item => item.type !== 'service' && item.tracking.mode !== 'serial')
   const stock = useQuery({
+    ...workspaceReadPolicy,
     queryKey: ['godown-stock', scope, id, items.map(item => [item.id, item.version, item.stockQtyMilli])],
     enabled: !!location && !!inventory.catalog.data,
     queryFn: () => loadStock(id, items),
@@ -52,8 +53,8 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
   const canTransfer = canSelect && active.length > 1 && !stock.isFetching && chosen.length > 0 && chosen.length === selected.length && !mixedBatchSelection
   const transferRows = () => setTransfer(chosen)
 
-  return <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" aria-labelledby="godown-title">
-    <header className="flex items-center justify-between gap-3"><h1 id="godown-title" className="text-xl font-semibold text-ink">Godown Management</h1>
+  return <section className="godown-page flex min-h-0 flex-1 flex-col gap-3 overflow-hidden" aria-labelledby="godown-title">
+    <header className="inventory-header"><h1 id="godown-title">Godown Management</h1>
       {inventory.canWrite && <button type="button" className={workspaceButton + ' cursor-pointer border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setEditor('new')}>Create Godown</button>}
     </header>
     <p className="rounded bg-amber-50 p-3 text-center">Serialized items are not shown here</p>
@@ -109,13 +110,10 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
       onBatchSave={async input => {
         await transferBatch(input)
         setSelected([])
-        void cache.invalidateQueries({ queryKey: ['godown-stock', scope] })
-        void cache.invalidateQueries({ queryKey: ['inventory'] })
       }}
       onSave={async input => {
         await inventory.transfer(input)
         setSelected([])
-        void cache.invalidateQueries({ queryKey: ['godown-stock', scope] })
       }} />}
   </section>
 }

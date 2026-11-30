@@ -235,10 +235,15 @@ export function createApiClient(options: {
 
   async function responseError(response: Response): Promise<ApiError> {
     const parsed = errorResponseSchema.safeParse(await response.json().catch(() => null));
+    const validationDetails = parsed.success ? parsed.data.error.issues?.flatMap(issue => {
+      if (!issue || typeof issue !== 'object' || !('message' in issue) || typeof issue.message !== 'string') return [];
+      const path = 'path' in issue && Array.isArray(issue.path) && issue.path.every(part => typeof part === 'string' || typeof part === 'number') ? issue.path.join('.') : '';
+      return [(path ? path + ': ' : '') + issue.message];
+    }).slice(0, 20).join('\n') : undefined;
     return new ApiError(
       response.status,
       parsed.success ? parsed.data.error.code : "error",
-      parsed.success ? (parsed.data.error.message ?? response.statusText) : response.statusText,
+      parsed.success ? (parsed.data.error.message ?? (validationDetails || response.statusText || 'Request failed')) : (response.statusText || 'Request failed'),
     );
   }
   async function refreshSession(): Promise<string | null> {
@@ -880,6 +885,7 @@ function queryString(input: Record<string, unknown>): string {
 }
 
 export { createSessionController } from "./session.ts";
+export { createBusinessReadBatch } from "./business-read-batch.ts";
 export { createSessionPersistence, SessionStorageError } from "./session-persistence.ts";
 export { createRotationJournal } from "./rotation-journal.ts";
 export {

@@ -1,6 +1,6 @@
 /* Shared viewport and density rules for screens inside the hybrid shell. */
 .hybrid-workspace {
-  --workspace-gutter: 8px;
+  --workspace-gutter: 0px;
   --workspace-padding: 12px;
   --workspace-panel-radius: 0px;
   --workspace-panel-line: var(--color-primary-border);
@@ -8,9 +8,22 @@
   --workspace-section-gap: 8px;
 }
 
+/* All workspace modules share the full content area below the navigation. */
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings, .manage-users, .parties-page, .workspace-list-panel,
-  .barcode-settings, .invoice-settings
+  .barcode-settings, .invoice-settings, .oo-panel, .business-settings,
+  .barcode-job, .tally-export, .audit-voucher, .inventory-page, .godown-page, .staff-page
+) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: var(--workspace-height);
+  margin: 0;
+}
+
+.hybrid-workspace .hybrid-content > main :is(
+  .account-settings, .manage-users, .parties-page, .workspace-list-panel,
+  .barcode-settings, .invoice-settings, .oo-panel, .inventory-page, .godown-page, .staff-page
 ) {
   box-sizing: border-box;
   top: 0;
@@ -28,7 +41,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings-header, .manage-users-header, .barcode-settings-header,
   .invoice-settings-header, .parties-header, .inventory-header,
-  .workspace-list-panel > header
+  .workspace-list-panel > header, .staff-header
 ) {
   flex-shrink: 0;
   gap: 8px;
@@ -40,7 +53,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings-header, .manage-users-header, .barcode-settings-header,
   .invoice-settings-header, .parties-header, .inventory-header,
-  .workspace-list-panel > header
+  .workspace-list-panel > header, .staff-header
 ) h1 {
   margin: 0;
   font-size: 18px;
@@ -95,7 +108,7 @@
   width: min(100%, 260px);
 }
 
-.hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table) :is(th, td) {
+.hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table, .staff-table) :is(th, td) {
   padding: 8px 12px;
 }
 
@@ -176,9 +189,34 @@
   margin-inline: -12px;
 }
 
-.hybrid-workspace .hybrid-content > main .inventory-page {
+.hybrid-workspace .hybrid-content > main :is(.inventory-page, .godown-page) {
   padding: 0 12px 10px;
   overflow: hidden;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.hybrid-workspace .hybrid-content > main .godown-page > :not(header) {
+  flex-shrink: 0;
+}
+.hybrid-workspace .hybrid-content > main .godown-page > div:has(> table) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.hybrid-workspace .hybrid-content > main .godown-page > p {
+  padding: 8px 12px;
+}
+.hybrid-workspace .hybrid-content > main .godown-page > div:has(> select) {
+  padding: 8px;
+}
+.hybrid-workspace .hybrid-content > main .godown-page > div :is(button, select, label:has(input)) {
+  min-height: var(--workspace-control-height);
+  font-size: 13px;
+  border-radius: 5px;
+}
+.hybrid-workspace .hybrid-content > main .godown-page :is(th, td) {
+  padding: 7px 10px;
 }
 
 .hybrid-workspace .hybrid-content > main .inventory-header {
@@ -230,7 +268,7 @@
 }
 
 @media (max-width: 700px) {
-  .hybrid-workspace { --workspace-gutter: 8px; --workspace-control-height: 40px; }
+  .hybrid-workspace { --workspace-gutter: 0px; --workspace-control-height: 40px; }
   .hybrid-workspace .hybrid-content > main .parties-category-filter {
     width: auto;
     flex: 1 1 150px;

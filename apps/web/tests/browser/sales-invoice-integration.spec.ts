@@ -1,0 +1,362 @@
+import { test, expect, type Page } from '@playwright/test'
+import { createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema, defaultInvoiceSettingsValues, inventoryListResponseSchema, postedTransactionSchema, previewInvoiceResponseSchema, type CreateTransactionInput } from '@pos/contracts'
+import { calcInvoiceWithPricing } from '@pos/domain'
+import { auditBusinessId, auditUserId, mockEditableParty } from './api-request-fixture'
+
+const base = '/app/home/vouchers/sales_invoice'
+const deviceId = '01900000-0000-7000-8000-000000000009'
+const itemId = '01900000-0000-7000-8000-000000000008'
+const stamp = '2026-11-28T00:00:00Z'
+
+async function fixture(page: Page, failFirst = false) {
+  const party = await mockEditableParty(page)
+  await page.addInitScript(({ deviceId }) => {
+    const saved = JSON.parse(localStorage.getItem('pos.web.session.v1')!)
+    localStorage.setItem('pos.web.session.v1', JSON.stringify({ ...saved, deviceId, counterCode: 'C7' }))
+  }, { deviceId })
+  await page.route('**/api/account/me', route => route.fulfill({ json: { userId: auditUserId, businessId: auditBusinessId, role: 'owner', deviceId } }))
+  const catalog = inventoryListResponseSchema.parse({ items: [{ id: itemId, businessId: auditBusinessId, name: 'Consultation', type: 'service', hsn: null, unit: 'UNT', salePricePaise: 10000, purchasePricePaise: 0, gstRateBp: 1800, cessRateBp: 0, priceIsInclusive: 0, lowStockAtMilli: null, version: 1, createdAt: stamp, updatedAt: stamp, deletedAt: null, stockQtyMilli: 0, lowStock: false }], lowStockCount: 0 })
+  await page.route('**/api/inventory/items', route => route.fulfill({ json: catalog }))
+  const previews: unknown[] = []
+  const posts: CreateTransactionInput[] = []
+  const control = { blockPreview: false, rejectPost: false }
+  const settlements = new Map<string, number>()
+  const saved = new Map<string, ReturnType<typeof postedTransactionSchema.parse>>()
+  function invoice(input: CreateTransactionInput) {
+    const request = createTransactionSchema.parse(input)
+    const calculated = calcInvoiceWithPricing(request.lines, request.supplyType, request)
+    const { lines: amounts, pricing, ...totals } = calculated
+    const { mutationId, roundOff, additionalCharges, invoiceDiscount, manualRoundOffPaise, ...facts } = request
+    return postedTransactionSchema.parse({ ...facts, businessId: auditBusinessId, createdByUserId: auditUserId, deviceId,
+      partyNameSnapshot: 'Editable audit party', partyGstinSnapshot: null, partyAddressSnapshot: null, sourceId: null,
+      lines: request.lines.map((line, index) => ({ ...line, ...amounts[index], nameSnapshot: 'Consultation', hsnSnapshot: null, unitSnapshot: 'UNT', itemTypeSnapshot: 'service', sourceLineId: null })),
+      ...(pricing ? { pricing } : {}), totals, balanceEffectPaise: totals.totalPaise, createdAt: stamp,
+    })
+  }
+  function response(transaction: ReturnType<typeof invoice>) {
+    const settledPaise = settlements.get(transaction.id) ?? 0
+    const remainingPaise = transaction.totals.totalPaise - settledPaise
+    return { transaction, cancellation: null, settledPaise, remainingPaise, unallocatedPaise: 0, isOverdue: false, status: remainingPaise ? settledPaise ? 'partial' : 'unpaid' : 'paid' }
+  }
+  await page.route('**/api/transactions/preview', async route => {
+    const draft = route.request().postDataJSON()
+    previews.push(draft)
+    const input = createTransactionSchema.parse({ ...draft, supplyType: draft.supplyType ?? 'intra', number: 'INV/C7/2627/0001', mutationId: deviceId,
+      lines: draft.lines.map((line: object) => ({ ratePaise: 10000, gstRateBp: 1800, ...line })) })
+    const { number, mutationId, ...normalized } = input
+    const { number: _number, createdAt, createdByUserId, deviceId: _device, ...candidate } = invoice(input)
+    await route.fulfill({ json: previewInvoiceResponseSchema.parse({ input: normalized, invoice: candidate,
+      party: { id: party.id, version: 1, name: 'Editable audit party', address: null, shipping: party.profile().shipping, balancePaise: 0, creditLimitPaise: null, suggestedDueDate: input.date },
+      settings: { version: 0, values: defaultInvoiceSettingsValues(), terms: '', bankAccountId: null, paymentQrBankAccountId: null },
+      availability: [], issues: control.blockPreview ? [{ code: 'insufficient_stock', message: 'Stock changed: refresh item selection.' }] : [], warnings: [], canPost: !control.blockPreview, priceSources: input.lines.map(line => ({ lineId: line.id, source: 'regular', pricingVersion: 0 })),
+    }) })
+  })
+  await page.route('**/api/transactions', async route => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON()
+      posts.push(input)
+      if (control.rejectPost) { await route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'Invoice number already used' } } }); return }
+      const transaction = invoice(input)
+      saved.set(transaction.id, transaction)
+      if (failFirst && posts.length === 1) { await route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Response lost after commit' } } }); return }
+      await route.fulfill({ status: 201, json: response(transaction) })
+    } else await route.fulfill({ json: { transactions: [], totalCount: 0, page: 1, perPage: 25, summary: { activeCount: 0, cancelledCount: 0, totalPaise: 0, settledPaise: 0, remainingPaise: 0, overduePaise: 0, cancelledTotalPaise: 0 } } })
+  })
+  await page.route(/\/api\/transactions\/[0-9a-f-]+$/, async route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    await route.fulfill({ json: response(saved.get(id)!) })
+  })
+  async function fill() {
+    await page.goto(base + '/create?partyId=' + party.id)
+    await page.getByRole('button', { name: '+ Add Item', exact: true }).click()
+    await page.getByRole('button', { name: 'Set quantity for Consultation' }).click()
+    await page.getByRole('dialog', { name: 'Quantity: Consultation' }).getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Add to Bill [F7]' }).click()
+    await page.getByRole('textbox', { name: 'Invoice sequence', exact: true }).fill('1')
+  }
+  return { ...party, previews, posts, fill, control, saved, settlements, response, catalog }
+}
+
+test('server preview supplies final tax totals; Save reuses the preview and navigates to confirmed details once', async ({ page }) => {
+  const state = await fixture(page)
+  await state.fill()
+  await page.getByRole('button', { name: 'Preview Mode' }).click()
+  await expect(page.getByLabel('Invoice preview').getByText('₹118.00', { exact: true }).first()).toBeVisible()
+  await expect.poll(() => state.previews.length).toBe(1)
+  await page.getByRole('button', { name: 'Save', exact: true }).click({ clickCount: 3 })
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts).toHaveLength(1)
+  expect(state.previews).toHaveLength(1)
+  expect(state.posts[0]!.number).toBe('INV/C7/2627/0001')
+  expect(state.posts[0]!.lines[0]!.ratePaise).toBe(10000)
+})
+
+test('missing fields and malformed decimals never send preview or posting requests', async ({ page }) => {
+  const state = await fixture(page)
+  await page.goto(base + '/create')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('sequence')
+  await state.fill()
+  await page.getByRole('textbox', { name: 'Price per item for Consultation' }).fill('1.234')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('ratePaise')
+  expect(state.previews).toHaveLength(0)
+  expect(state.posts).toHaveLength(0)
+})
+
+test('ambiguous save locks editing and retries exactly the same mutation without another preview', async ({ page }) => {
+  const state = await fixture(page, true)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('unconfirmed')
+  await expect(page.getByRole('textbox', { name: 'Invoice sequence' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Retry same save' }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts).toHaveLength(2)
+  expect(state.posts[1]).toEqual(state.posts[0])
+  expect(state.previews).toHaveLength(1)
+})
+
+test('refresh after an ambiguous save offers explicit original-request recovery', async ({ page }) => {
+  const state = await fixture(page, true)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('unconfirmed')
+  await page.route('**/api/parties/' + state.id, route => route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Party no longer available' } } }))
+  page.once('dialog', dialog => dialog.accept())
+  await page.reload()
+  await page.getByRole('button', { name: 'Retry original save' }).click({ clickCount: 3 })
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts).toHaveLength(2)
+  expect(state.posts[1]).toEqual(state.posts[0])
+})
+
+test('Save and New starts a fresh invoice identity and preserves the successful draft guard', async ({ page }) => {
+  const state = await fixture(page)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save & New' }).click({ clickCount: 3 })
+  await expect(page).toHaveURL(base + '/create')
+  await expect(page.getByRole('textbox', { name: 'Invoice sequence' })).toHaveValue('')
+  expect(state.posts).toHaveLength(1)
+  await state.fill()
+  await page.getByRole('textbox', { name: 'Invoice sequence' }).fill('2')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts).toHaveLength(2)
+  expect(state.posts[1]!.id).not.toBe(state.posts[0]!.id)
+  expect(state.posts[1]!.mutationId).not.toBe(state.posts[0]!.mutationId)
+})
+
+test('a later rejected replay cannot erase a previously ambiguous commit', async ({ page }) => {
+  const state = await fixture(page, true)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('unconfirmed')
+  state.control.rejectPost = true
+  await page.getByRole('button', { name: 'Retry same save' }).click()
+  await expect(page.getByRole('alert')).toContainText('already used')
+  await expect(page.getByRole('textbox', { name: 'Invoice sequence' })).toBeDisabled()
+  expect(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('pos.web.invoice-attempt.v1:')))).toBe(true)
+  state.control.rejectPost = false
+  await page.getByRole('button', { name: 'Retry same save' }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts[2]).toEqual(state.posts[0])
+})
+
+test('live list sends debounced search, sort and status to the server; cards use full-match summary', async ({ page }) => {
+  await fixture(page)
+  const queries: URLSearchParams[] = []
+  await page.route('**/api/transactions?*', async route => {
+    queries.push(new URL(route.request().url()).searchParams)
+    await route.fulfill({ json: { transactions: [], totalCount: 50, page: 1, perPage: 25, summary: { activeCount: 50, cancelledCount: 0, totalPaise: 990000, settledPaise: 1000, remainingPaise: 989000, overduePaise: 0, cancelledTotalPaise: 0 } } })
+  })
+  await page.goto(base)
+  await expect(page.getByRole('button', { name: /Total Sales/ })).toContainText('9,900')
+  await page.getByRole('button', { name: 'Search sales invoices' }).click()
+  await page.getByRole('textbox', { name: 'Search by invoice number or party name' }).fill('Example')
+  await expect.poll(() => queries.at(-1)?.get('search')).toBe('Example')
+  await page.getByRole('button', { name: 'Amount ↕' }).click()
+  await expect.poll(() => queries.at(-1)?.get('sortBy')).toBe('totalPaise')
+  await page.getByRole('button', { name: /^Unpaid/ }).click()
+  await expect.poll(() => queries.at(-1)?.get('status')).toBe('unpaid')
+})
+
+test('preview blockers prevent posting and preserve the draft', async ({ page }) => {
+  const state = await fixture(page)
+  state.control.blockPreview = true
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert').first()).toContainText('Stock changed')
+  expect(state.posts).toHaveLength(0)
+  await expect(page.getByRole('textbox', { name: 'Invoice sequence' })).toHaveValue('1')
+})
+
+test('a definitive posting rejection unlocks correction and requires a new preview', async ({ page }) => {
+  const state = await fixture(page)
+  state.control.rejectPost = true
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('already used')
+  await expect(page.getByRole('textbox', { name: 'Invoice sequence' })).toBeEnabled()
+  state.control.rejectPost = false
+  await page.getByRole('textbox', { name: 'Invoice sequence' }).fill('2')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.previews).toHaveLength(2)
+  expect(state.posts[1]!.number).toBe('INV/C7/2627/0002')
+  expect(state.posts[1]!.mutationId).not.toBe(state.posts[0]!.mutationId)
+})
+
+test('payment recording validates bounds, posts a single linked allocation and refreshes settlement', async ({ page }) => {
+  const state = await fixture(page)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  const original = state.posts[0]!.id
+  const payments: unknown[] = []
+  await page.route('**/api/transactions/payments', async route => {
+    const input = createTransactionPaymentSchema.parse(route.request().postDataJSON())
+    payments.push(input)
+    state.settlements.set(original, input.payments[0]!.amountPaise)
+    const transaction = postedTransactionSchema.parse({ ...state.saved.get(original)!, id: input.id, kind: 'payment-in', number: input.number, date: input.date, lines: [], payments: input.payments, note: input.note })
+    await route.fulfill({ status: 201, json: { ...state.response(transaction), status: 'posted' } })
+  })
+  await page.getByRole('button', { name: 'Record Payment In' }).click()
+  const modal = page.getByRole('dialog', { name: /Record Payment For Invoice/ })
+  await modal.getByLabel('Amount Received').fill('119')
+  await modal.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(modal.getByRole('alert')).toContainText('within the invoice balance')
+  expect(payments).toHaveLength(0)
+  await modal.getByLabel('Amount Received').fill('118')
+  await modal.getByRole('button', { name: 'Save', exact: true }).click({ clickCount: 3 })
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Record Payment In' })).toHaveCount(0)
+  expect(payments).toHaveLength(1)
+  expect(createTransactionPaymentSchema.parse(payments[0]).allocations).toEqual([{ transactionId: original, amountPaise: 11800 }])
+})
+
+for (const width of [1280, 390]) {
+test('credit note restores the original editor and saves a partial return at ' + width + 'px', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 850 })
+  const state = await fixture(page)
+  await state.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  const source = state.saved.get(state.posts[0]!.id)!
+  const returns: unknown[] = []
+  await page.route('**/api/transactions/returns', async route => {
+    const input = createTransactionReturnSchema.parse(route.request().postDataJSON())
+    returns.push(input)
+    await route.fulfill({ status: 201, json: { ...state.response(postedTransactionSchema.parse({ ...source, id: input.id, kind: 'sales-return', sourceId: source.id, number: input.number })), status: 'posted' } })
+  })
+  await page.goto('/app/home/vouchers/credit_memo/create?convertible_id=' + source.id)
+  await expect(page.getByRole('button', { name: 'Edit Mode', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Preview Mode', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Link to Invoice', { exact: true })).toHaveValue(source.number)
+  await expect(page.getByRole('columnheader', { name: 'HSN', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Batch No.', exact: true })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Credit note sequence' }).fill('2')
+  await page.getByRole('textbox', { name: 'Return quantity for Consultation' }).fill('0.5')
+  await page.screenshot({ path: testInfo.outputPath('restored-credit-note.png') })
+  await page.getByRole('button', { name: 'Preview Mode', exact: true }).click()
+  await expect(page.getByLabel('Invoice preview', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit Mode', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click({ clickCount: 3 })
+  await expect(page).toHaveURL(base + '/view/' + source.id)
+  expect(returns).toHaveLength(1)
+  expect(createTransactionReturnSchema.parse(returns[0]).lines[0]).toMatchObject({ sourceLineId: source.lines[0]!.id, qtyMilli: 500 })
+})
+}
+
+for (const tracking of ['none', 'batch', 'serial'] as const) {
+  test(`${tracking} product selection preserves exact godown, batch and serial allocation in the submitted invoice`, async ({ page }) => {
+    const state = await fixture(page)
+    const trackingId = '01900000-0000-7000-8000-000000000007'
+    const item = { ...state.catalog.items[0]!, type: 'product', stockQtyMilli: 10000,
+      tracking: tracking === 'none' ? { mode: 'none' } : tracking === 'batch' ? { mode: 'batch', batches: [] } : { mode: 'serial', serials: [{ id: trackingId, number: 'SN-1', openingGodownId: 'main' }] } }
+    await page.route('**/api/inventory/items', route => route.fulfill({ json: { items: [item], lowStockCount: 0 } }))
+    await page.route('**/api/inventory/balances?*', route => route.fulfill({ json: { itemId, totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] } }))
+    await page.route('**/api/inventory/batches?*', route => route.fulfill({ json: { itemId, itemVersion: 1, batches: [{ id: trackingId, number: 'BATCH-1', totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] }] } }))
+    await page.route('**/api/inventory/serials?*', route => route.fulfill({ json: { itemId, serials: [{ id: trackingId, number: 'SN-1', openingGodownId: 'main', status: 'available', godownId: 'main' }] } }))
+    await page.goto(base + '/create?partyId=' + state.id)
+    await page.getByRole('button', { name: '+ Add Item', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Set quantity for Consultation' })).toBeVisible()
+    let scopeChecks = 0
+    page.on('request', request => { if (new URL(request.url()).pathname === '/api/account/me') scopeChecks++ })
+    await page.getByRole('button', { name: 'Set quantity for Consultation' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add Item by Godown' })
+    await dialog.getByRole('button', { name: '+ Add', exact: true }).click()
+    expect(scopeChecks).toBe(1)
+    const qty = dialog.getByRole('textbox', { name: /^Quantity in/ })
+    if (tracking === 'serial') {
+      await qty.fill('0.5')
+      await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+      await qty.fill('1')
+    } else await qty.fill('1.25')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Add to Bill [F7]' }).click()
+    await page.getByRole('textbox', { name: 'Invoice sequence' }).fill('1')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page).toHaveURL(/\/view\//)
+    const line = state.posts[0]!.lines[0]!
+    if (tracking === 'serial') expect(line.serialSelections).toEqual([{ serialId: trackingId, godownId: 'main' }])
+    else expect(line.stockAllocations).toEqual([{ godownId: 'main', batchId: tracking === 'batch' ? trackingId : null, qtyMilli: 1250 }])
+  })
+}
+
+test('non-owners cannot preview or submit financial invoices', async ({ page }) => {
+  const state = await fixture(page)
+  await page.route('**/api/account/me', route => route.fulfill({ json: { userId: auditUserId, businessId: auditBusinessId, role: 'staff', deviceId } }))
+  await page.goto(base + '/create')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Preview Mode' }).click()
+  await expect(page.getByRole('alert')).toContainText('owner')
+  expect(state.previews).toHaveLength(0)
+  expect(state.posts).toHaveLength(0)
+})
+
+test('alternative-unit quantity must match selected primary allocations before the preview API is called', async ({ page }) => {
+  const state = await fixture(page)
+  await page.route('**/api/inventory/items', route => route.fulfill({ json: { items: [{ ...state.catalog.items[0]!, type: 'product', stockQtyMilli: 10000, alternativeUnit: { unit: 'BOX', primaryQtyMilli: 500 } }], lowStockCount: 0 } }))
+  await page.route('**/api/inventory/balances?*', route => route.fulfill({ json: { itemId, totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] } }))
+  await page.goto(base + '/create?partyId=' + state.id)
+  await page.getByRole('button', { name: '+ Add Item', exact: true }).click()
+  await page.getByRole('button', { name: 'Set quantity for Consultation' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add Item by Godown' })
+  await dialog.getByRole('button', { name: '+ Add', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to Bill [F7]' }).click()
+  await page.getByLabel('Selling unit for Consultation').selectOption('BOX')
+  await page.getByLabel('Selling quantity for Consultation').fill('1')
+  await page.getByRole('textbox', { name: 'Invoice sequence' }).fill('1')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('stock allocations')
+  expect(state.previews).toHaveLength(0)
+  await page.getByLabel('Selling quantity for Consultation').fill('2')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/view\//)
+  expect(state.posts[0]!.lines[0]).toMatchObject({ sellingUnit: 'BOX', qtyMilli: 2000, stockAllocations: [{ godownId: 'main', batchId: null, qtyMilli: 1000 }] })
+})
+
+for (const width of [1280, 390]) {
+  test(`invoice controls, validation and footer remain reachable at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 850 })
+    const state = await fixture(page)
+    await state.fill()
+    const sequence = await page.getByRole('textbox', { name: 'Invoice sequence' }).boundingBox()
+    const invoiceDate = await page.getByLabel('Sales Invoice Date', { exact: true }).boundingBox()
+    expect(Math.abs(sequence!.y - invoiceDate!.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(sequence!.height - invoiceDate!.height)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath('invoice-editor.png') })
+    await page.getByRole('button', { name: '+ Add / Split Payment', exact: true }).click()
+    await expect(page.getByLabel('Amount received', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('Payment method', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '+ Add / Split Payment', exact: true }).click()
+    await expect(page.getByText('Payment 1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Payment 2', { exact: true })).toBeVisible()
+    await page.getByLabel('Amount received for payment 1', { exact: true }).fill('100')
+    await page.getByRole('button', { name: '+ Add / Split Payment', exact: true }).scrollIntoViewIfNeeded()
+    await expect(page.getByRole('button', { name: '+ Add / Split Payment', exact: true })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('invoice-footer.png') })
+  })
+}

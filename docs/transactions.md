@@ -161,6 +161,129 @@ rules. Rendering, frontend wiring, saved drafts and offline integration remain
 separate work. Preview and shipping snapshots need no schema migration; the
 pricing records require migration `0022_item_pricing`.
 
+## Web Sales Invoices integration — 2026-11-28
+
+The web list now passes search, payment status, overdue, date range, amount/date
+sorting and page controls to `GET /transactions?kind=sale`. Cards use the server's
+full-match summary. Settlement includes returns as well as payments, so it is
+labelled **Settled**, not cash received. Sample invoices, their toggle and
+detail/editor fallbacks have been removed. Empty lists show no invoices.
+
+Create/duplicate uses the existing shared editor and typed client. Services,
+plain products, batch/godown splits, serial selections and alternative selling
+units are supported. Stock allocation quantities remain in the primary unit;
+alternative-unit quantities must convert exactly to those allocations before
+preview. Catalogue price/tax/discount defaults remain omitted unless the user
+overrides them, so preview can resolve party/wholesale/batch pricing correctly.
+Zero overrides survive. Duplicate copies saved item inputs; invoice-level
+discounts, charges and payments start empty and must be reviewed.
+
+Preview is an explicit action, not a request on every keystroke. An unchanged
+successful preview is reused by Save. Changing party, date, shipping, line
+inputs, notes, payment or pricing adjustments invalidates it. Stock/device
+blockers prevent posting; posting still performs the final backend checks.
+The preview displays server line amounts and tax totals. The editable table's
+catalogue estimate is explicitly labelled and is not the payable total.
+The preview is not a print/PDF or a persisted draft.
+
+Save and Save & New share duplicate-submission protection, as does F7. Success
+navigates to the confirmed invoice; Save & New starts a fresh identity. Owner
+checks and current actor/business checks remain at the command boundary.
+Money/quantity input uses shared exact scaling; extra decimal places are rejected
+rather than silently rounded. Invalid drafts, future dates, conflicting rounding,
+discounts, missing accounts and failed requests remain editable/retryable.
+Backend validation issues are displayed with their field paths.
+
+The browser registers a separate persistent device only after an explicit action,
+through the existing auth switch operation. Invoice numbers use that device's
+backend-issued counter and the document's financial year. **Sequence entry is
+manual:** there is no trusted next-sequence/recovery API. The UI does not guess
+from the current list page or introduce central numbering. Concurrent number
+conflicts are rejected by the backend and remain correctable in the draft.
+
+The detail's Record Payment In creates a new payment with an allocation to this
+invoice. Positive amount, remaining balance, date, mode and account are validated.
+This records bookkeeping, not a transfer. It does not consume an existing advance.
+The linked Credit Note action posts original source-line IDs, selected return
+quantities, split original allocations and original serials. Final return amounts
+and remaining returnable quantities are checked by the backend. The source read
+contains original quantities, so the return editor explicitly warns that earlier
+returns can reduce availability; it does not present those quantities as a fresh
+remaining balance or invent a refund estimate.
+
+Unconfirmed online create/payment/return attempts are persisted **before** POST
+in actor/business-scoped browser storage and serialized with Web Locks. They are
+manual recovery records, not offline drafts or an automatic upload queue. A lost
+response locks editing; retry and reopen use the exact original IDs, mutation and
+payload. Confirmed success clears the record. A definite rejection of the first
+attempt permits correction; a later permission/error response cannot disprove a
+previous ambiguous commit, so that recovery record is retained. Storage failure
+prevents sending a new write. Clearing browser data loses this recovery aid.
+
+Catalogue/categories/godowns and payment accounts reuse scoped query caches.
+Financial writes invalidate sales, balances and affected stock caches, including
+batch/serial pickers, without refreshing unrelated settings/categories. Detail
+uses the confirmed create/cancel response. Payment/return needs one source detail
+refresh because its mutation response describes the new document. Locations and
+availability start together under one scope check when their catalogue is warm.
+No focus-based reload or background financial POST retry loop was introduced.
+Existing auth refresh retries retain the original request identity.
+
+The subsequent layout follow-up aligns invoice number/date controls at 40px,
+keeps the prefix inline, stacks footer captions and groups split payments in
+responsive cards. A single payment is labelled Amount received / Payment method;
+only multiple splits show numbered section headings. Desktop/mobile geometry,
+label behavior and lazy payment-account reads passed targeted browser checks;
+financial payloads and API behavior are unchanged.
+
+The linked Credit Note UI also reuses the original invoice-style view instead
+of a separate simplified screen. Bill To/Ship To, original item columns, invoice
+link, edit/preview toolbar and footer remain. The return controller supplies
+notes, quantity/allocation/serial controls and guarded save/recovery callbacks.
+Original invoice amounts are labelled; final return totals still require the
+backend contract below. Desktop/mobile partial-save and UI checks passed with
+the regular invoice regressions (five targeted browser cases), all 18 workspace
+checks, shared boundaries and web build. Temporary visual captures were removed.
+
+### Backend handoff: missing contracts and reasons
+
+These are proposals, **not existing endpoints**. Keep append-only accounting and
+device numbering when designing them; frontend integration did not change API code.
+
+| Current endpoint / gap | Needed contract and reason |
+| --- | --- |
+| `POST /transactions`, device session has counter but no sequence metadata | A device/financial-year sequence high-water/recovery read. Manual sequence entry is currently necessary; the last visible sales page cannot identify numbers used by purchases/returns or another browser tab. This must not renumber issued documents centrally. |
+| `GET /transactions/{id}` + `POST /transactions/returns` | A returnable-lines read and return preview, e.g. proposed `GET /transactions/{id}/returnable` and `POST /transactions/returns/preview`. Return editor needs remaining quantities, allocations/serials and exact original-price refund after earlier returns, discounts and rounding without paging through all party history. |
+| `GET /transactions/{id}` | A linked settlements/history read with payment IDs, allocation dates, returns and cancellations. Current detail exposes initial payment components and aggregate settlement, not the complete later payment history. |
+| `POST /transactions` / `POST /transactions/preview` | Approved per-document terms, display bank/QR and signature/line-text snapshot contract if these existing UI controls should be saved. Current payload has no such override fields; controls remain visible with explanations. Saved Invoice Settings and master-data HSN are not per-document overrides. |
+| Posted invoice Edit / Edit History | A reviewed append-only correction/reissue and history contract. There is no invoice update API; never solve this by mutating ledger/invoice rows or pretending Save succeeded. |
+| PDF, thermal, sharing, bulk export, e-invoice/e-way actions | Document-generation/export and applicable fiscal workflows are separate. No matching Sales Invoice API was found; these actions remain unavailable. A screen preview is not an exported legal document. |
+| Ambiguous mutation recovery | An actor-bound mutation-result/status read would allow recovery/status confirmation without resending POST and help resolve a revoked-role/rejected replay. Current frontend conservatively retains the original attempt until confirmed. |
+
+### Frontend work that is not a backend gap
+
+Existing-advance selection/allocation UI (`POST /transactions/{id}/allocations`),
+complete linked payment history presentation, quick-settings persistence,
+standalone credit notes, local Online Store preview conversion and document printing/export remain separate work. The
+backend already supports advance allocation; it must not be requested as a new
+API. Desktop/mobile adapters and live database/physical print verification are
+also separate. Web tests use synthetic contract-valid HTTP responses; no shared
+Neon invoice, payment or return was created for this integration.
+Run the matching backend migrations (including item pricing `0022`) through the
+backend team's normal rollout before using its pricing paths. This frontend pass
+did not apply database migrations or verify production financial writes.
+
+Verification: the full 36-scenario browser suite passed, covering the API audit,
+invoice create/preview/retry/recovery, fresh Save & New identities, linked payment
+and partial return, all tracking modes, alternative units, non-owner actions and
+1280px/390px layouts. After the final stock-read grouping change, all four affected
+product/tracking/unit tests passed with the one-scope-check budget. All 18
+workspace typecheck/test tasks, the web production build and shared-code checks
+passed. Database integration cases still skip without an explicit disposable
+database. Temporary browser screenshots were inspected and removed with the
+last-run diagnostics; original user screenshots were preserved. No live latency,
+screen-reader completeness or deployed accounting-write claim is made.
+
 ## Invoice discounts, charges and rounding
 
 Sales and purchases accept optional `invoiceDiscount`, `additionalCharges` and
