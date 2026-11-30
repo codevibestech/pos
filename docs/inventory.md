@@ -92,6 +92,118 @@ reload the item to confirm the result. The item endpoints have no mutation
 replay contract and the item write routes lack the owner check used by inventory
 writes. See the shared backlog for unsupported preview controls.
 
+## Safe item master writes
+
+`GET /items` returns active item masters for the selected business; members may
+read. `POST /items`, `PATCH /items/{id}` and `DELETE /items/{id}` require the
+**current owner**. Membership is rechecked under the business lock, including
+on retries. All writes commit the item, replay receipt and one sync event together.
+No new table/migration is needed for these safeguards.
+
+| Operation            | Input and behavior                                                                                                                                                                                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST `/items`        | Client item `id`, `name` and optional catalogue/setup fields. Optional `mutationId` is a client UUID for this intent. Returns HTTP 201 `{item}`. Same exact retry returns the original snapshot, not a new item/version.                                                                     |
+| PATCH `/items/{id}`  | Flat editable fields plus required `baseVersion` from the item the user saw; optional `mutationId`. Returns HTTP 200 `{item}`. First success increments version once. Omitted fields are preserved; nullable fields can clear with null and arrays replace in full.                          |
+| DELETE `/items/{id}` | **JSON body required:** `{baseVersion, mutationId?}`. Version must match and every godown balance must independently be zero. Sets deletion/update timestamps, increments version and emits one tombstone; returns HTTP 204 with no body. Exact replay remains 204 after the item is hidden. |
+
+Use `Authorization: Bearer <business-access-token>`. Tenant, actor and server
+fields come from the token/database; do not send database credentials, tenant
+headers or `businessId`. The path `id` is the item UUID from the catalogue.
+Reads expose numeric `priceIsInclusive` 0/1; writes retain boolean input. Money is
+integer paise, stock thresholds/conversions are primary-unit thousandths and
+rates are basis points. All fields, nested batch/serial/custom/discount objects,
+null/default behavior and response timestamps are explained in Swagger.
+
+New callers should supply a stable `mutationId`. For compatible create/update
+callers, omission derives a deterministic UUIDv8 retry identity bound to the
+business, current actor, operation, item and normalized request; versioned DELETE
+also supports this fallback. Reordered JSON object keys do not change it. Keep the
+same original payload/version/key on an uncertain retry. If the key was omitted,
+omit it again; adding a key midway is a different intent. Changed explicit-key
+payloads/actors/operations conflict. The internal retry key is never item data.
+A replay can return an older accepted snapshot after a later edit; reload for
+current state rather than using an old replay as the next version baseline.
+
+**Delete integration change:** raw bodyless DELETE now returns 400. The typed
+client is `client.items.remove(id, {baseVersion, mutationId?})`; shared web/desktop
+inventory passes the displayed catalogue version. Do not fetch the latest version
+just to bypass a stale delete confirmation, and do not swallow an unrelated 404
+as if deletion succeeded. Keep the original request on response loss. Coordinate
+backend/client rollout for external consumers of the former bodyless endpoint.
+
+Example create request (the UUIDs are synthetic):
+
+```json
+{
+  "id": "01900000-0000-7000-8000-000000000001",
+  "mutationId": "01900000-0000-7000-8000-000000000002",
+  "name": "Sample product",
+  "sku": "SKU-001",
+  "hsn": "1234",
+  "salePricePaise": 10000,
+  "purchasePricePaise": 6000,
+  "gstRateBp": 1800
+}
+```
+
+Complete HTTP 201 response (tenant/timestamps are supplied by the server):
+
+```json
+{
+  "item": {
+    "id": "01900000-0000-7000-8000-000000000001",
+    "businessId": "01900000-0000-7000-8000-000000000003",
+    "name": "Sample product",
+    "type": "product",
+    "categoryId": null,
+    "sku": "SKU-001",
+    "description": null,
+    "showInOnlineStore": false,
+    "hsn": "1234",
+    "unit": "PCS",
+    "salePricePaise": 10000,
+    "purchasePricePaise": 6000,
+    "gstRateBp": 1800,
+    "cessRateBp": 0,
+    "priceIsInclusive": 0,
+    "lowStockAtMilli": null,
+    "alternativeUnit": null,
+    "salesDiscount": null,
+    "tracking": { "mode": "none" },
+    "customFields": [],
+    "image": null,
+    "version": 1,
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "updatedAt": "2026-11-30T00:00:00.000Z",
+    "deletedAt": null
+  }
+}
+```
+
+Next call PATCH `/items/01900000-0000-7000-8000-000000000001` with
+`{"baseVersion":1,"mutationId":"01900000-0000-7000-8000-000000000005","name":"Renamed product"}`.
+Use the returned `item.version` (2) for a later DELETE body
+`{"baseVersion":2,"mutationId":"01900000-0000-7000-8000-000000000006"}`.
+DELETE succeeds only if stock is reconciled; it returns no JSON. Full rename,
+clear-field, service, legacy-input and batch-setup scenarios are in Swagger.
+Creating master/batch/serial setup alone does not post stock. Post stock through
+the existing inventory endpoints with separate retry identities; multi-step
+setup remains a recoverable workflow, not a single transaction across HTTP calls.
+
+| Status / error code        | Trigger and client action                                                                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400 `validation_failed`    | Invalid body/version/UUID; `error.issues` has field `path`, `code`, `message` and type-specific details. Correct those fields. DELETE without a body/version is invalid.                 |
+| 400 `bad_request`          | Invalid active category, service stock/tracking or alternate-unit combination. Read `error.message` and correct the selection.                                                           |
+| 401 `unauthorized`         | Missing/invalid session. Authenticate/refresh through the shared client.                                                                                                                 |
+| 403 `forbidden`            | Actor is not the current owner, including revocation/demotion before replay. Reads still use current membership.                                                                         |
+| 404 `not_found`            | Item/business/location unavailable in this tenant or unrelated archived item. Reload; never assume an unrecognized delete succeeded.                                                     |
+| 409 `conflict`             | Stale version, duplicate SKU/ID, key collision, nonzero location stock or forbidden tracking/type/unit change. Reload/reconcile, then use a new identity for a genuinely changed intent. |
+| 503 `database_unavailable` | Connection lost; outcome can be uncertain. Retain original intent/version/key and retry; never invent a replacement invoice/payment/item to recover.                                     |
+| 500 `internal_error`       | Unexpected database/sync failure, sanitized response. Keep original intent for retry and report persistent failure.                                                                      |
+
+Errors use `{error:{code,message? ,issues?}}`. No internal SQL/credentials are
+returned. `message` describes application errors; validation uses `issues`.
+
 ## Item catalogue fields
 
 The existing item create, update, and list APIs and `GET /inventory/items`
@@ -129,9 +241,9 @@ clear it. Existing items default to `null`.
 | `salesDiscount`   | `{"kind":"percent","basisPoints":1500}` or `{"kind":"fixed","amountPaise":500}` | Stores a 15% or ₹5 default. A percentage must be between 0 and 100%.                          |
 
 These catalogue values are available to billing clients when composing
-drafts. The current transaction API still expects primary-unit quantities
-and explicit line discounts. Stock conversion and automatic invoice
-discount defaults are tracked in the shared backlog.
+drafts. The transaction API already supports alternate selling units and exact stock
+conversion; preview resolves default discounts. Posted input must preserve the
+resolved values. See [Transactions](transactions.md#alternate-unit-sales-and-purchases).
 
 ### Batch, serial, custom field, and image setup
 

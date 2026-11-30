@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-11-29, Asia/Kolkata**.
+Updated: **2026-11-30, Asia/Kolkata**.
 
 This is the single backlog for all modules. It records open implementation,
 product decisions and verification gaps. An implemented API does not establish
@@ -8,30 +8,503 @@ myBillBook parity, frontend integration or production readiness. Statuses below
 refer to the remaining scope only. Completed work is removed from active tasks;
 its contract and useful reference findings stay in the existing module guides.
 
-## Important backend work and recommended order
+## Completion plan: Items, Parties, Sales and Purchases
 
-1. **Item mutation safeguards — INVENTORY-WEB-03.** Align item create/update/delete
-   authorization with owner-only inventory writes. Add safe mutation replay and
-   delete version checks. Tenant isolation exists; frontend owner gating alone
-   cannot enforce the backend write policy. This is separate from the deferred
-   granular role-permissions project.
-2. **Database connection resilience — WAUTH-05.** Handle idle pool errors and
-   verify recovery after connection loss. Graceful shutdown already exists.
-3. **Edit-aware sales invoice preview — TXN-13.** Preview a replacement invoice
-   using released original stock and replaced credit exposure, without saving.
-   Saving restricted unpaid sales edits already performs these checks.
-4. **Item and party reports — Items INV-07, PART-02, TXN-05.** Item Sales,
-   Party-wise Item Sales/Purchases, stock valuation and business-wide party
-   To Collect/To Pay summaries. Reuse existing posted transactions and movements.
-5. **Purchase workflow gaps — PUR-01.** Research the remaining purchase-specific
-   behavior and extend the existing posting/returns APIs; do not rebuild the core.
-6. **Payment adjustments and standalone notes — TXN-02/03/06.** Settlement
-   discounts, write-offs, allocation changes, opening corrections and standalone
-   credit/debit notes need explicit append-only accounting rules.
+**User direction, 2026-11-29:** plan all four areas and their connections before
+further implementation. This section contains the working checklist and execution order; the ID tables later
+in this same file hold the detailed open tasks. There is no separate module plan.
 
-This is a recommendation, not authorization to implement every task. PDF/CSV,
-imports, provider lookups, reminders, fiscal integrations and mobile sync remain
-open below. Media and granular permissions retain the user's explicit deferral.
+### Read this first
+
+We already have the core financial engine. We will extend it, rather than build
+separate stock/balance/payment calculations for each document. A feature is not
+complete just because its form or create API exists. We must also check edit,
+return, cancellation, reports and its effect on other modules.
+
+**Status language:** Built = code/contracts exist, with the previously recorded
+verification limits. Partial = some workflow exists but more work remains.
+Missing = not represented by the current backend. Research = reference behavior
+or a product decision still needs proof. These are not completion percentages.
+
+**Planning boundary:** the checklist covers the current code, retained earlier
+research and the fresh selected-business web review below. It does not claim all
+hidden, conditional, other-role or Android/Windows features have been verified.
+Every newly discovered field/action must be added here before its implementation;
+no unresolved feature silently disappears or counts as completed. UI-only evidence
+is not an API request/response recording or a successful-save test.
+
+### Working checklist — check tasks off here
+
+**Use this section when implementation starts.** Work from step 0 onward; search
+its linked existing backlog IDs for detail. Each checkbox has a stable PLAN ID.
+The feature matrices later in this file explain scope; this checklist tracks execution. Do not
+maintain a second competing checklist in a module guide or another file.
+
+- `[ ]` means work or final verification is still required. A task saying
+  **Verify existing** reuses built code; it does not mean rebuilding that feature.
+- Change to `[x]` only when the scoped work and the mandatory checks below are
+  finished. Add a short completion note on that same item: date, commit/reference,
+  relevant test evidence and any separately tracked dependency.
+- For partial work, leave `[ ]` and append `In progress — ...`. For a blocked or
+  deferred task, leave `[ ]` and record its blocker/next action. Never check it
+  simply because it was deferred, a menu was visible, or the create API exists.
+- If research proves an action does not apply, retain the item and its evidence/
+  scope decision; do not silently delete it or claim the feature was implemented.
+- A new myBillBook feature gets a new unchecked PLAN ID, links to its affected
+  modules and tests, and a position before dependent work. Keep existing IDs.
+- Before each feature starts, inspect all its reference controls and saved
+  lifecycle. Before closing a module, repeat discovery for hidden/conditional
+  actions. **An exhaustive parity claim stays open until that evidence exists.**
+
+#### Step 0 — Verify the full reference scope and fix safety gaps
+
+- [ ] **PLAN-001** Research: inventory every Items, Parties, Sales and Purchases screen/submenu, including enabled/disabled, plan-specific and platform-specific entries. Keep the 12 observed document workflows as the minimum, not a final feature ceiling. (COVER-01)
+- [ ] **PLAN-002** Research: record every field, dropdown option, menu/row action, quick setting, bulk action, keyboard action, report and document conversion; add newly found work to this checklist before implementation. (COVER-01)
+- [ ] **PLAN-003** Research: inspect conditional controls with plain/service/batch/serial/alternate-unit items, multiple godowns, GST/non-GST cases, customer/supplier, paid/unpaid/returned documents and different settings. (COVER-01, VERIFY-05)
+- [ ] **PLAN-004** Research: capture successful save/read-back, validation failures, edit/cancel and conversion request/response behavior for the next work package; distinguish observed behavior, POS policy and unresolved cases. Menu inspection alone does not close this task. (COVER-01, TXN-09)
+- [x] **PLAN-005** Implement item create/update/delete owner enforcement, actor-bound replay, delete-version checks and atomic sync; test denied, stale, concurrent and lost-response cases. Completed 2026-11-30 in the working tree: Items integration tests cover live owner checks, denied/stale/concurrent/replayed writes, rollback, tenant isolation and per-godown delete guards; shared client and Swagger examples verified. See [safe item writes](inventory.md#safe-item-master-writes). Client screen/release acceptance remains INVENTORY-WEB-01/02 and CLIENT-01. (INVENTORY-WEB-03)
+- [x] **PLAN-006** Implement safe database idle-error handling and connection-loss recovery; prove uncertain financial writes are not blindly repeated. Completed 2026-11-30 in the working tree: real idle-connection termination/reconnection, injected HTTP connection loss (one attempt, sanitized 503), exact-intent replay and error tests passed. No automatic transaction retry was added. Physical connection loss during financial COMMIT remains outside this test evidence; deployment/outage acceptance remains ROLLOUT-01/NEON-03. See [connection recovery](neon-development.md#connection-loss-and-safe-recovery). (WAUTH-05)
+- [ ] **PLAN-007** Agree source/target document rules, correction dates, cumulative return/refund limits, costing/valuation inputs and historical snapshot rules before extending posting. (LINK-01, NOTE-01, PAY-01, Items INV-07)
+- [ ] **PLAN-008** Inventory existing contracts/routes/client/tests against the checklist; retain implemented features and record their actual verification evidence. (COVER-01) In progress, 2026-11-30 — item write safeguards and the connected financial fixture are verified. The broader field audit remains open: reconcile catalogue versus voucher numeric bounds (catalogue base prices currently lack the voucher safe-integer bound; catalogue GST/cess allows up to 100000 basis points versus voucher 10000), and verify every remaining field/lifecycle against the reference before tightening contracts. Coordinate PLAN-012/140/142.
+
+#### Step 1 — Finish the Items and Parties inputs used by invoices
+
+- [ ] **PLAN-009** Implement item catalogue server search/filter/sort/pagination, counts and large-data behavior; cover name/HSN/SKU/barcode/batch/serial/custom-field lookup according to researched support. (Items INV-01, ITEM-11)
+- [ ] **PLAN-010** Verify existing product/service, category, SKU, HSN, units, description, default discounts, online-store preference, custom values and dummy image create/read/edit behavior. (Items INV-01/02/08)
+- [ ] **PLAN-011** Research and finish item/category duplicate, archive/restore, used-item deletion and product/tracking/unit transition rules. Preserve historical references. (Items INV-01/04/06)
+- [ ] **PLAN-012** Research then implement independent sale/purchase tax-price flags and MRP amount/validation; migrate legacy single-flag values explicitly. (ITEM-12)
+- [ ] **PLAN-013** Finish alternate-unit precision, rate conversion and defaults; verify primary-unit quantities are conserved in sale/purchase/return/transfer workflows. (Items INV-02/05)
+- [ ] **PLAN-014** Finish barcode identity/mapping/generation/lookup distinct from SKU and serial/IMEI; verify collisions and scanner resolution. (ITEM-11, PRINT-02)
+- [ ] **PLAN-015** Verify existing wholesale and party pricing, thresholds, explicit overrides, zero prices, unit/tax conversions and changes of party/quantity; resolve tracked/service/repeated-line cases. (Items INV-02)
+- [ ] **PLAN-016** Implement historical last-five item prices by party/direction with labelled unit/tax/date/document context and safe access. (Invoice Settings INV-06)
+- [ ] **PLAN-017** Verify existing party master/category/private-bank/custom-field/address/default-shipping CRUD, clear/null/duplicate rules and Save & New integration contract. (PART-03/04/06/07/15)
+- [ ] **PLAN-018** Implement global party To Collect/To Pay/overdue summaries and balance filter/sort; keep filtered page totals separate from whole-business totals. (PART-02)
+- [ ] **PLAN-019** Finish opening-balance corrections/settlement after activity using append-only entries; preserve original openings and as-of statements. (PART-05, TXN-06)
+- [ ] **PLAN-020** Verify credit-period/default due-date and credit-limit zero/unlimited behavior, customers who are also suppliers, advances, revisions and returns. (PART-05)
+- [ ] **PLAN-021** Finish shared document metadata needed by invoices: supplier bill identity, references, terms/custom values, seller/payment snapshots and deferred-media references. Research each supported field first. (TXN-15, DOC-01/02)
+- [ ] **PLAN-022** Verify changes to master data and settings never rewrite an already issued invoice, stock fact or historical statement. (TXN-15)
+
+#### Step 2 — Complete Purchase Invoice
+
+- [ ] **PLAN-023** Research purchase-specific forms, quick settings, list actions, detail/history, editing, duplicate and cancellation behavior. (PUR-01, TXN-09)
+- [ ] **PLAN-024** Implement separate supplier Original Invoice No. and internal document number; research original date, supplier-scoped duplicates and number-series rules. (PUR-01, TXN-15)
+- [ ] **PLAN-025** Complete purchase preview/posting for product/service, mixed taxes/cess, inclusive/exclusive prices, discounts, taxed charges, rounding and due dates. Reuse the existing engine. (PUR-01)
+- [ ] **PLAN-026** Verify purchase receipt into Main/other godowns, split locations, batches/new batches and serials/new serials with exact alternate-unit conversion. (PUR-01, Items INV-05/06)
+- [ ] **PLAN-027** Implement supported purchase revision/edit-aware preview/history with stock, supplier balance and historical cost corrections; define paid/returned/consumed-stock blockers. (PUR-01, TXN-12/13)
+- [ ] **PLAN-028** Verify purchase initial payment, split payments, later Payment Out and advances against supplier balances and due amounts. (PUR-01, TXN-02)
+- [ ] **PLAN-029** Complete purchase draft/duplicate/Save & New and version/retry behavior without premature stock or payable effects. (PUR-01, TXN-14)
+- [ ] **PLAN-030** Complete purchase list/search/status/date/sort/global totals, detail snapshots, linked document navigation and archive/cancel visibility. (PUR-01, TXN-10)
+- [ ] **PLAN-031** Verify cancellation/dependency reversals after payments/returns and consumed batch/serial stock; never erase the original invoice. (PUR-01, TXN-09)
+- [ ] **PLAN-032** Research separate goods receipt, landed costs, purchase expenses and ITC/tax categories; record implementation or explicit unresolved scope under their existing tasks. (PUR-01, STOCK-01, FISCAL-01/02)
+
+#### Step 3 — Complete Sales Invoice
+
+- [ ] **PLAN-033** Implement edit-aware sales preview using the replaced invoice stock/credit effects, with no writes and version-aware errors. (TXN-13)
+- [ ] **PLAN-034** Verify existing post/preview across regular/party/wholesale pricing, explicit overrides, all discount timings, mixed GST/cess, charges and manual/auto rounding. (TXN-09, Items INV-02)
+- [ ] **PLAN-035** Verify godown/batch/serial/alternate-unit allocation, service exclusion, insufficient/expired/negative stock policy and current credit exposure. (TXN-09, Items INV-05/06)
+- [ ] **PLAN-036** Complete persistent drafts, hold/resume if supported, duplicate reset rules, Save & New and invoice numbering/retry behavior. (TXN-14, COUNTER-01)
+- [ ] **PLAN-037** Complete invoice metadata, notes/terms, shipping, custom values, bank/QR/signature references, free quantities and display consumers where supported. (TXN-15, DOC-02)
+- [ ] **PLAN-038** Verify existing restricted unpaid edits/history, including omitted/defaulted fields and latest-versus-as-of projections. (TXN-12)
+- [ ] **PLAN-039** Research then implement supported wider edits, or document explicit product restrictions, for paid/returned invoices and party/date/number changes; preserve accepted history. (TXN-12, TXN-09)
+- [ ] **PLAN-040** Complete list/detail search/status/overdue/sort/global summaries, quick settings, linked payment/return/source documents and history access. (TXN-10/11/12)
+- [ ] **PLAN-041** Verify cancellation reasons, linked dependency handling, reversals and replay; record unsupported fiscal/closed-period behavior. (TXN-09, BIZ-04)
+- [ ] **PLAN-042** Prepare printable/shareable document data and ensure totals/snapshots match the stored accepted invoice; actual render/delivery closes in step 11. (DOC-01, TXN-15)
+
+#### Step 4 — Complete Payment In and Payment Out
+
+- [ ] **PLAN-043** Research both payment forms/settings/lists/details and all modes, references, invoice selectors, date filters and settlement discount controls. (TXN-02, PAY-01)
+- [ ] **PLAN-044** Verify unpaid/partial/full, split initial payments, multiple receipts, one payment across invoices, advances and excess amounts with existing APIs. (TXN-02)
+- [ ] **PLAN-045** Implement payment-level and invoice-level settlement discounts/write-offs with explicit accounting and tax treatment, distinct from money received/paid. (TXN-02)
+- [ ] **PLAN-046** Implement allocation reversal/unallocation/reallocation with immutable history, version/replay and cumulative entitlement checks. (TXN-02)
+- [ ] **PLAN-047** Implement supported payment correction/edit/cancel behavior and reconcile linked invoices, party net balance and account history. (TXN-02, PAY-01)
+- [ ] **PLAN-048** Finish cash/bank/UPI/cheque metadata, references and account mapping, including provider-pending/unknown states only when backed by a real integration. (BANK-01, PAY-01)
+- [ ] **PLAN-049** Verify customer/supplier net balance versus invoice outstanding with an unallocated advance: allocating or unallocating it must not record money twice. (PART-05/10, TXN-02)
+- [ ] **PLAN-050** Complete receipt/payment list/detail/filter/sort/totals and output data for print/share/export. (TXN-02, DOC-01)
+
+#### Step 5 — Complete Sales Return, Purchase Return, Credit Note and Debit Note
+
+- [ ] **PLAN-051** Research all four as separate workflows, including source linking, standalone entry, reason, tax/value-only versus goods-moving behavior and refund/credit choices. (TXN-03/16, NOTE-01, PAY-01)
+- [ ] **PLAN-052** Verify existing linked partial/full Sales Return with original lines, prices, discounts, charges, rounding and cumulative return caps. (TXN-03)
+- [ ] **PLAN-053** Verify existing linked Purchase Return with source entitlement and stock actually available after intervening sales/transfers/returns. (TXN-03)
+- [ ] **PLAN-054** Implement supported standalone/unlinked Sales Return and Purchase Return with explicit price/tax, stock, party and settlement rules. (TXN-16)
+- [ ] **PLAN-055** Implement standalone Credit Note lifecycle, source link/amount adjustments and separately specified stock/tax/settlement effects. (NOTE-01)
+- [ ] **PLAN-056** Implement standalone Debit Note lifecycle, source link/amount adjustments and separately specified stock/tax/settlement effects. (NOTE-01)
+- [ ] **PLAN-057** Implement return refund/customer credit/supplier credit settlement and original-tender/account references; bookkeeping is separate from executed provider refunds. (PAY-01)
+- [ ] **PLAN-058** Finish damaged/quarantined/sellable disposition and warehouse/batch/serial/alternate-unit return routing when supported. (STOCK-01, Items INV-06)
+- [ ] **PLAN-059** Complete edit/revision/duplicate/cancellation and dependent payment/note/return restrictions for each supported return/note type. (TXN-03/09/16, NOTE-01)
+- [ ] **PLAN-060** Verify concurrent partial returns/refunds, same-key replay, source revisions, fully paid sources and reversal after later stock use. (TXN-03, PAY-01)
+- [ ] **PLAN-061** Complete all four lists/details/status/date filters, source navigation, ledger/report tax signs and output data. (NOTE-01, TXN-03/16, PART-09)
+
+#### Step 6 — Build Quotation / Estimate and Proforma Invoice
+
+- [ ] **PLAN-062** Research and record separate saved lifecycle/conversion behavior, validity/payment terms, expiry and any advance controls for each document. (FLOW-01)
+- [ ] **PLAN-063** Implement shared non-posting document/draft storage, numbers, snapshots, calculations, version/replay and source/target links. (FLOW-01, LINK-01)
+- [ ] **PLAN-064** Implement Quotation create/preview/list/detail/edit/history/duplicate/Save & New and expiry/open/closed/cancel lifecycle. (FLOW-01)
+- [ ] **PLAN-065** Implement Proforma create/preview/list/detail/edit/history/duplicate/Save & New and expiry/open/closed/cancel lifecycle. (FLOW-01)
+- [ ] **PLAN-066** Implement supported conversion from each document to Sales Invoice, with correct pricing/snapshots, source status and atomic replay. (LINK-01)
+- [ ] **PLAN-067** Verify partial/multiple conversion where supported, later source edits, expired/cancelled/consumed sources and concurrent conversion. (LINK-01)
+- [ ] **PLAN-068** Verify no premature stock/debt; record a supported advance separately and transfer its allocation without recording money twice. (FLOW-01, TXN-02)
+- [ ] **PLAN-069** Complete party history links, print/share/output data, permissions and source/target navigation for both types. (PART-09, DOC-01, FLOW-01)
+
+#### Step 7 — Build Purchase Orders and verify Sales Order scope
+
+- [ ] **PLAN-070** Research Purchase Order saved actions, validity, partial conversion, close/reopen, deposit and over-receipt behavior. (FLOW-01, LINK-01)
+- [ ] **PLAN-071** Implement Purchase Order create/preview/list/detail/edit/history/duplicate/Save & New and open/partial/fulfilled/closed/cancelled states supported by the researched contract. (FLOW-01)
+- [ ] **PLAN-072** Implement per-line ordered/received/pending quantities, units/prices/taxes and links to one or multiple purchases. (LINK-01)
+- [ ] **PLAN-073** Implement partial/full purchase conversion, over-receipt policy, atomic remaining-quantity checks and replay. (LINK-01)
+- [ ] **PLAN-074** Implement receipt cancellation/reversal/source edits and agreed reopening behavior; preserve fulfillment history. (LINK-01)
+- [ ] **PLAN-075** Connect deposits/advances, supplier/item/godown records, output and receiving views without posting stock/debt twice. (FLOW-01, TXN-02)
+- [ ] **PLAN-076** Research Sales Order availability across settings/plan/platform or other entry points; record evidence rather than declaring it absent from one menu. (FLOW-01, COVER-01)
+- [ ] **PLAN-077** If Sales Orders are required, implement their create/edit/lifecycle, ordered/fulfilled/pending quantities, reservations/deposits and partial challan/invoice conversion. Otherwise retain the documented scope decision. (FLOW-01, LINK-01)
+
+#### Step 8 — Build Delivery Challan and dispatch-to-invoice connections
+
+- [ ] **PLAN-078** Research dispatch/return/non-sale cases, transport details, stock timing, pricing visibility, partial billing and saved actions. (FLOW-01, LINK-01)
+- [ ] **PLAN-079** Implement challan create/preview/list/detail/edit/history/duplicate, numbering, party/ship-to/transport snapshots and output data. (FLOW-01, TXN-15)
+- [ ] **PLAN-080** Implement researched dispatch stock effects with godown/batch/serial/alternate-unit allocation and optional order links. (LINK-01, Items INV-05/06)
+- [ ] **PLAN-081** Implement partial/full challan-to-invoice conversion with a single stock effect and traceable source-line quantities. (LINK-01)
+- [ ] **PLAN-082** Implement supported returns, cancellation, reopen and correction before/after partial invoicing; enforce dependencies. (FLOW-01, LINK-01)
+- [ ] **PLAN-083** Verify concurrent/replayed conversion, unbilled quantities, cross-party/location restrictions and consistency in party/item reports. (LINK-01, PART-09/10)
+
+#### Step 9 — Finish Inventory, Godowns, Item Settings and offers
+
+- [ ] **PLAN-084** Finish structured godown address, enable/disable, Main/default restrictions, pre-existing stock migration and plan-limit decisions. (Items INV-04)
+- [ ] **PLAN-085** Complete godown-wide stock lists/search, archived/empty-location lifecycle and source/destination validation. (Items INV-04/05)
+- [ ] **PLAN-086** Complete stock opening/adjustment/date/history behavior for supported tracking modes; verify zero/negative/backdated policies. (Items INV-03/06)
+- [ ] **PLAN-087** Implement transfer edit/reversal/cancellation and supported alternate-unit/batch/serial transfers with linked history/replay. (Items INV-05/06)
+- [ ] **PLAN-088** Implement supported serial correction/reuse/status timeline and general batch adjustment/history; preserve source-document traceability. (Items INV-06)
+- [ ] **PLAN-089** Research then implement physical counts, discrepancy reconciliation, stock-in-transit and damaged/quarantine handling when required. (STOCK-01)
+- [ ] **PLAN-090** Implement scheduled offers CRUD/lifecycle, percentage/dates/items, overlap/replacement/timezone policy and price/discount precedence with historical snapshots. (ITEM-10)
+- [ ] **PLAN-091** Implement MRP amount/display/discount consumers and barcode label data with researched limits. (ITEM-12, PRINT-02)
+- [ ] **PLAN-092** Implement expiry lead-day notification jobs with timezone, deduplication, consent/access and delivery/retry state. (Items INV-08)
+- [ ] **PLAN-093** Verify every Item Settings toggle/default/definition against its actual consumer; disabling must preserve issued documents and tracked history. (Items INV-08)
+- [ ] **PLAN-094** Finish custom-definition rename/archive and item-value consumers; retain dummy media until the deferred storage work resumes. (Items INV-08, MEDIA-01)
+- [ ] **PLAN-095** Research actual online-store publishing/visibility/stock behavior and keep it distinct from the implemented saved visibility preference. (Items INV-01/08, PART-13)
+- [ ] **PLAN-096** Verify revised invoices, purchase receipts, returns and reversals still conserve stock and use the completed pricing/settings rules. (Items INV-02/05/06)
+
+#### Step 10 — Complete all connected reports and summary APIs
+
+- [ ] **PLAN-097** Research each named report independently: fields, date basis, filters, totals, gross/net/tax/discount/return/cancellation and cost/valuation formulas. Resolve the observed ₹90 report versus ₹81 invoice case. (Items INV-07, PART-10, SALES-03)
+- [ ] **PLAN-098** Implement Rate List and Low Stock Summary with category/location filters, correct price/unit context and counts. (Items INV-07)
+- [ ] **PLAN-099** Implement Stock Summary, Stock Detail and Godown-wise Stock with as-of/opening/closing movement reconciliation and all four valuation modes. (Items INV-07)
+- [ ] **PLAN-100** Implement Batch and Serial Items reports including expiry/location/status/history and tracked totals. (Items INV-07)
+- [ ] **PLAN-101** Implement Item Sales Summary and combined Item Sales and Purchase Summary with explicit quantity/amount bases. (Items INV-07)
+- [ ] **PLAN-102** Implement Item Report By Party and Party Report By Item; both navigation directions must resolve the same source facts. (PART-10, Items INV-07)
+- [ ] **PLAN-103** Implement Sales/Purchase Summary and Category-wise Sales with revised/cancelled/returned document handling. (Items INV-07, SALES-03)
+- [ ] **PLAN-104** Complete party-wide balance/overdue summaries and verify existing statements/outstanding/ageing for openings, advances, both debt directions and historical dates. (PART-02/10)
+- [ ] **PLAN-105** Implement Bill Wise Profit with finance-approved historical cost allocation and returns/revisions; do not use current catalogue cost blindly. (SALES-03)
+- [ ] **PLAN-106** Implement required GST Sales/Purchase with HSN, HSN Sales Summary and GSTR-1/2/3b output only after supported tax rules/data are defined and verified. (FISCAL-01/05)
+- [ ] **PLAN-107** Implement TDS/TCS Payable/Receivable after the corresponding fiscal calculations/posting/configuration exist. (FISCAL-02)
+- [ ] **PLAN-108** Connect Daybook/Cash and Bank views to actual source events; full Balance Sheet/Profit And Loss remain dependent on broader accounting. (BANK-01, CASH-01)
+- [ ] **PLAN-109** Verify report sorting/pages/global totals, large data, mixed units, drilldown, access and identical CSV/PDF figures before closure. (Items INV-07, PART-10/11)
+
+#### Step 11 — Finish printing, sharing, imports and provider helpers
+
+- [ ] **PLAN-110** Implement invoice/quotation/proforma/order/challan/return/note/payment PDF and printable layouts using immutable source snapshots and selected settings. (DOC-01/02)
+- [ ] **PLAN-111** Implement thermal settings/rendering with pagination/repeating headers/footers, widths/margins and real printer acceptance when the deferred printing work resumes. (PRINT-01)
+- [ ] **PLAN-112** Implement barcode label persistence/layout/output, scanner lookup and actual label/hardware acceptance. (PRINT-02, ITEM-11)
+- [ ] **PLAN-113** Implement party ledger/outstanding/item/stock CSV/Excel/PDF exports, bulk document download and large-job status/access. (PART-11, Items INV-07, DOC-01)
+- [ ] **PLAN-114** Implement authorized share links, expiry/revocation, email/CA delivery and failure/retry tracking without exposing private party/bank data. (PART-11/13, USERS-06)
+- [ ] **PLAN-115** Implement item bulk create/import, product-library workflow and migration-file mapping with preview/row errors/duplicates/partial failures. (Items INV-08)
+- [ ] **PLAN-116** Implement Bulk Edit Items/Edit GST Rates with review, versions, replay and explicit historical-price/tax behavior. (Items INV-08)
+- [ ] **PLAN-117** Implement party bulk import/update with mapping, validation, duplicate/partial-error policy, job status and safe retry. (PART-12)
+- [ ] **PLAN-118** Implement GST/pincode lookups with valid/invalid/not-found/outage cases, state mapping and safe form reconciliation. (PART-08, BIZ-01)
+- [ ] **PLAN-119** Implement reminders/greetings, templates, consent/opt-out, scheduling, deduplication, delivery status and retry; verify controlled recipient delivery. (PART-07/11)
+- [ ] **PLAN-120** Keep real item/business/signature/attachment uploads explicitly deferred; implement access-controlled storage only when the user resumes it. Dummy references never claim a real upload. (MEDIA-01)
+
+#### Step 12 — Finish automation, remaining dependencies and final acceptance
+
+- [ ] **PLAN-121** Implement recurring invoice schedules/timezones/rule snapshots, job retries/cancel and exactly one accepted posting per scheduled run. (SALES-01)
+- [ ] **PLAN-122** Implement OCR/file/phone capture, incomplete-scan jobs, review/correction, existing/new master matching, duplicate bills and atomic posting. (SALES-02, PUR-01)
+- [ ] **PLAN-123** Research then complete required SharedLedger links/invoice-to-purchase conversion, loyalty and collection dependencies; protect against duplicate imports and unauthorized sharing. (PART-13, BANK-01)
+- [ ] **PLAN-124** Complete required fiscal integrations, financial-year locks, supported tax categories and foreign-currency dependencies with explicit provider/finance evidence. (FISCAL-01/02/03/04/05, BIZ-04)
+- [ ] **PLAN-125** Resume granular role/data permissions only when agreed; then verify every route/report/export/sync path and denied case. Keep this open while deferred. (USERS-05/08, PART-14)
+- [ ] **PLAN-126** Resume mobile/desktop offline bootstrap/push/outbox/device recovery and compatibility acceptance when agreed; preserve the browser offline-read-only boundary. (CLIENT-02, TXN-08, RECOVERY-01/02)
+- [x] **PLAN-127** Verify the complete purchase → stock → sale → payment → return → remaining payment example below against every balance, ledger and stock projection. Completed 2026-11-30 in the working tree: the disposable-PostgreSQL integration example verifies stock 10 → 7 → 5 → 6, supplier/customer balances, settlement allocations, ledger/outstanding zero and replay without duplicate effects. This fixture is not exhaustive lifecycle or myBillBook parity verification. (COVER-01)
+- [ ] **PLAN-128** Verify purchase order partial receipts/reversal, quote/proforma conversion and challan partial invoicing with replay and concurrent requests. (LINK-01, COVER-01)
+- [ ] **PLAN-129** Verify fully paid/part-paid/unpaid/advance/overpayment/refund/opening and same-contact customer/supplier scenarios, including historical reports. (PAY-01, PART-05/10)
+- [ ] **PLAN-130** Verify plain/service/batch/serial/alternate-unit fixtures, multiple godowns, master/settings changes, expiry and backdated revision/cancellation. (COVER-01)
+- [ ] **PLAN-131** Verify fresh/upgrade migrations, append-only storage, FORCE RLS, race/fault rollback and normal-runner replay on disposable databases before applying approved rollout. (ROLLOUT-01, RELEASE-01)
+- [ ] **PLAN-132** Verify shared contracts/client/calculations, full Swagger workflow/fields/examples/errors and affected consumers for every changed endpoint. (COVER-01)
+- [ ] **PLAN-133** Complete real frontend/mobile/packaged-Windows acceptance with teammates; distinguish UI, backend, provider and offline acceptance instead of marking all complete from API tests. (CLIENT-01/02, INV-09, PART-16, NEON-04)
+- [ ] **PLAN-134** Run the final reference discovery pass again after integrations: every previously captured screen/control/action and conditional branch is implemented/verified or remains explicitly open with evidence and reason. Do not close the whole module with unexplained gaps. (COVER-01)
+
+#### Second-audit additions — run with the step named on each task
+
+These checks are required before closing their linked work packages; they do
+not wait until after step 12. Existing PLAN IDs are preserved. IDs identify tasks;
+the step/dependency determines execution order.
+
+- [ ] **PLAN-135** With steps 1–3: research and connect per-document Quick Settings, full Invoice Settings and Item Settings. Cover prefix switch, industry suggestions, PO/e-way/vehicle/custom fields, party fields, purchase-price entry, image/history switches and fixed/custom line columns; distinguish business persistence, local preview and per-document overrides. (VERIFY-02/03, TXN-10/15, DOC-02)
+- [ ] **PLAN-136** With steps 2–8: verify custom prefix/sequence versus existing per-device financial-year series, per-document number scope, original supplier number, uniqueness, gaps/voids, exhausted series, concurrent devices, year rollover and device restore. Never silently replace an issued number. (TXN-09/15, FLOW-01, RECOVERY-02)
+- [ ] **PLAN-137** With steps 1/3/6: test business, party, item, invoice and line custom definitions separately. Verify data type, label/ID, defaults/visibility/order, rename/archive/remove, existing saved values, source conversion and historical snapshots; an identical caption must not merge unrelated scopes. (PART-07, Items INV-08, Invoice Settings INV-05, TXN-15)
+- [ ] **PLAN-138** With steps 1/11: research multiple item images and primary-image/order/remove/limits behavior. The current form advertises up to 5 PNG/JPEG images, each no more than 5 MB; POS currently has one placeholder image. Plan compatible dummy metadata as needed while retaining the real-storage deferral; do not label a single dummy image full multi-image parity. (MEDIA-01, Items INV-01/08, DOC-02)
+- [ ] **PLAN-139** With steps 1/9/10: verify enable/remove low-stock warning and null/zero threshold; implement consistent Low Stock, Stock Value and Items Expiring summary cards, filters, warning thresholds and global/page/location scope. A scheduled notification and an on-screen count are separate consumers. (Items INV-03/07/08, INVENTORY-WEB-02)
+- [ ] **PLAN-140** With steps 1/2/3/11: research Find HSN Code/search and the tax catalogue, including distinct None, Exempted and GST 0% identities plus combined GST/cess choices. Store supported tax classification where needed, propagate it to invoices/returns/HSN reports, and validate current applicable rules separately from vendor dropdown labels. (PART-08, BIZ-01, FISCAL-01/05, ITEM-12)
+- [ ] **PLAN-141** With steps 1/2/3: test multi-step creation/recovery: item + multiple-godown dated opening; party + category/definitions/shipping/private bank; inline Add Item/Add Party during billing. On partial failure/reload/lost response, resume safely without duplicate masters/openings or fake all-or-nothing success. Decide server atomicity versus an explicit recoverable workflow. (PART-04/06/07, Items INV-03/04, TXN-11, UX-LOAD-01)
+- [ ] **PLAN-142** With step 0 and every affected feature: audit every existing public input/output/query field and route against its shared schema, client, service and Swagger. Cover omitted/default/null/blank/zero/unknown fields, safe integers/decimal scaling, enums/date/time, nested bank/address/batch/serial/price/snapshot objects, replay/conflict/error shapes and old client compatibility. Existing implementation must pass regression, not just new endpoints. (COVER-01, RELEASE-01, TXN-05)
+- [ ] **PLAN-143** With steps 0/10/12: reconcile existing/legacy party openings, ledger entries, transaction history and migration journals. Decide reviewed backfill/import/cutoff handling, preserve IDs and unmatched historical migration entries, and explain incomplete report scope until legacy reconciliation is proven. Never use shared Neon as destructive fixtures. (TXN-07, NEON-01, ROLLOUT-01)
+- [ ] **PLAN-144** With steps 1/3/9: research and implement required product shortcodes/aliases separately from barcode/SKU and action commands, with normalization/scope precedence, collisions, permissions, deactivation, imports and versioned lookup. A scanner or alias must never bypass stock/price/authorization checks. (ALIAS-01, ITEM-11, COUNTER-01)
+- [ ] **PLAN-145** With step 11: verify rendered document content individually: amount in words/language, HSN/SAC tax summary, document/copy labels, date/number/due date, bill-to/ship-to, custom columns, units/free quantities, notes/terms, charges/discount/rounding, bank/QR and signatures. Cover missing/long/multipage content and zero/mixed quantities; use accepted snapshots and shared formatting. (DOC-01/02, PRINT-01/02, VERIFY-06)
+- [ ] **PLAN-146** With steps 1/3/6/7/12: coordinate online-store/Online Orders dependency on public item visibility/prices/stock, shopper versus merchant auth, shipping/delivery charges and online-origin quotations. Conversion must show quantity/price/tax changes for review, never silently truncate a line to zero, post only once, and reconcile COD/UPI via real Payment In/allocations. Merchant order, fulfillment, quotation and payment statuses remain distinct. (FLOW-01, LINK-01, PART-13, BANK-01)
+- [ ] **PLAN-147** With steps 1/4/11: verify party contact person/DOB and all private bank fields/confirmation, supplier/customer bank versus seller payment account, GST/pincode/IFSC/UPI lookup clear/invalid/outage behavior, and stale async results. An untouched displayed DOB must not become a fabricated birthday; failed lookup must not silently overwrite user edits or assert verified ownership. (PART-06/07/08, VERIFY-01/04)
+- [ ] **PLAN-148** With every backend handover and step 12: verify actual web/desktop/mobile adapters consume the correct route/contract and loading/empty/error/retry states. Keep unsupported actions honest, reconcile preview designer versus real settings, and test business/session changes, offline caches and protected purchase-price/private-bank display with teammates. Core backend code existing is not completed frontend integration. (INVENTORY-WEB-01/02, UX-LOAD-01, CLIENT-01/02, PART-16)
+- [ ] **PLAN-149** With steps 0/12: prove large-catalogue/report/queue/storage performance, operational error visibility, backup/restore/device-replacement recovery and release/environment separation; document measured targets and production enrollment prerequisites. Replay/retention, secrets, provider callbacks, expired membership/offline grants and updates must not strand financial records. Deferred release dependencies remain unchecked. (PERF-01, RELEASE-01/02, NEON-03, AUTH-SIGNUP-02, RECOVERY-01/02)
+
+### What the fresh myBillBook review confirmed
+
+The signed-in `subham` test business was reviewed on November 29. Lists, blank
+creation forms, report menus, Item Settings and existing synthetic records were
+read. Drafts were exited/cancelled; no new document/offer/payment was submitted,
+no setting was saved and Godowns were not enabled. The tab was returned to
+Purchase Invoices. No new network capture was produced.
+
+| Area                     | Visible evidence                                                                                                                                                                                                                                                                        | Still needs a focused research test                                                                                                                                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sales menu               | Sales Invoices, Quotation / Estimate, Payment In, Sales Return, Credit Note, Delivery Challan, Proforma Invoice. Lists/create forms inspected for the six non-invoice entries; earlier invoice research is retained in the transactions guide.                                          | Saved-document actions, all lifecycle transitions, conditional controls, conversion/error contracts and role/platform differences. Sales Orders were not visible; do not promise that reference feature from assumption.             |
+| Purchase menu            | Purchase Invoices, Payment Out, Purchase Return, Debit Note, Purchase Orders; lists/create forms inspected.                                                                                                                                                                             | Supplier invoice duplicate rules, all edits/cancellations, order conversion/partial receiving and successful request/response contracts.                                                                                             |
+| Document forms           | Quotation validity days/date; proforma terms/expiry; PO valid-till; separate internal purchase number and Original Invoice No.; return/note source-invoice selector; shared line discounts/tax/charges/rounding/notes/signature controls.                                               | Which values actually persist, validation/defaults, accounting/stock effects and output. Similar forms do not mean identical document semantics.                                                                                     |
+| Purchase capture         | OCR panel, PDF/JPG/JPEG/PNG up to 5 MB, phone upload, incomplete scans; UI says New-tagged items/parties can be created.                                                                                                                                                                | Actual extraction, master matching, duplicate handling, atomic creation/rollback, upload privacy and limits. No file uploaded.                                                                                                       |
+| Payment settlement       | Payment In/Out forms expose discounts and invoice settlement; receipt list distinguishes Amount Received/Paid from Total Amount Settled. Existing receipt 1: ₹1 received, ₹0 settled. Party ledger shows sale ₹81, receipt ₹1, balance ₹80 while invoice remains ₹81 unpaid.            | Edit/unallocate/reallocate/cancel rules and settlement discounts. This resolves the older UI uncertainty that the ₹1 receipt might have disappeared; server mutation semantics still need capture.                                   |
+| Items / offers           | Manage Offer; name, percentage, start/end, selected items/category search, after-tax discounted-price preview. Intro states one active offer per item and replacement by a new offer.                                                                                                   | Overlap boundaries/timezone, historical snapshots, expiry, override precedence versus party/wholesale/default discounts, permissions and actual saves. Offers were missing from the earlier plan and are now ITEM-10.                |
+| Item settings / godowns  | Four purchase/sales with/without-tax valuation choices, batching/expiry, serial label, MRP/discount, wholesale, party pricing and custom definitions. Godown screen has Enable Godown in this business.                                                                                 | Consumers of stored toggles, full dropdown limits and enabled-location behavior. Use earlier BARELLY warehouse research as scoped evidence; no current multi-godown write test ran.                                                  |
+| Party / item connection  | Party Transactions/Profile/Ledger/Item Wise tabs; transaction filter includes all invoice/payment/quotation/challan/proforma/return/note types. Item Stock Details/Party Wise Report/Party Wise Prices.                                                                                 | Full detail navigation, archived references, all filters and consistent final-versus-historical projections.                                                                                                                         |
+| Report calculation basis | Item-wise report and item Party Wise Report show ₹90 for the synthetic 1-unit sale, while invoice/ledger show ₹81 after discount.                                                                                                                                                       | Determine gross/net/tax/discount/charge/return allocation per report with controlled fixtures. Do not label ₹90 as a verified universal gross formula.                                                                               |
+| Report catalogue         | Rate List, Stock Summary, Stock Detail, Low Stock, Batch, Serial, Godown-wise Stock, Item Sales/Purchase Summary, Item Report By Party, Party Report By Item, Category-wise Sales, Ledger, Outstanding, Ageing; also Sales/Purchase Summary, Bill Wise Profit, Daybook and GST reports. | Query/field/total/date/rounding/cancellation rules, export/email limits, valuation/cost basis and entitlements. Combined item summary and stock summary were opened; other catalogue entries were inventoried, not fully researched. |
+
+Canonical source review: route registry, item/settings/pricing schemas and
+services, transaction input/preview/revision services, financial report routes
+and existing module guides, against main at `3948968`. Transaction kinds currently
+cover sale, purchase, two linked return types and two payment types. There are no
+quotation/order/challan/proforma/standalone-note contracts in that registry.
+Catalogue list pagination, item mutation safety, edit-aware preview, report APIs
+and the gaps below were checked in source, not inferred from screenshots.
+
+### Second verification pass — what was checked and what remains open
+
+On November 29 the selected Chrome business was BARELLY (the earlier pass used
+subham). Read-only review covered a blank Sales Invoice and all three Quick
+Settings tabs, the existing synthetic invoice 31 preview/shortcuts, Create Item
+Basic/Stock/Pricing/Custom sections, tax choices, and Create Party contact/bank
+sections. A synthetic unsaved item name and low-stock draft toggle were used to
+reach dependent fields, then discarded with Leave. No master, invoice, payment,
+setting, upload or provider action was submitted; the Online Orders page was
+restored. No network contract/save behavior is claimed from this pass.
+
+Source review inspected the live exported shared Zod shapes for item master,
+Item Settings, godowns, party master/private-bank mutations, invoice lines,
+posting/preview, returns, payments/allocations, revisions, financial report
+queries and Invoice Settings. Their fields are assigned to PLAN-142 plus the
+feature-specific tasks. This was a field/route source audit, not a rerun of
+financial database tests or proof that all reference saves match our behavior.
+
+| Finding                                                                                                                                                   | Plan coverage / acceptance still required                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Three Quick Settings tabs; custom prefix/sequence, suggested PO/e-way/vehicle fields, party fields, purchase-price entry, images/history and line columns | PLAN-135/136/137; actual persistence, defaults and cross-document scope remain to verify.                                                                  |
+| Multi-godown dated openings, low-stock enable/remove and multiple image inputs                                                                            | PLAN-138/139/141; source APIs already cover parts, but combined save/recovery and multiple-image parity are unverified.                                    |
+| HSN lookup, None/Exempted/0% and compound tax entries                                                                                                     | PLAN-140; catalogue labels are observations, not legal-rate approval or proof of server tax-category behavior.                                             |
+| Contact name/DOB and private bank account/confirmation, IFSC, holder, bank/branch, UPI                                                                    | PLAN-147; existing schemas cover much of this. Placeholder dates, clear/mismatch and async-provider paths still require regression/reference tests.        |
+| Saved invoice includes a tax summary and amount in words; keyboard actions expose edit/delete/print/download                                              | PLAN-145 and existing lifecycle checks; a keyboard path must obey the same backend restrictions as the menu, and no destructive action was invoked.        |
+| Separate Online Orders work depends on shared item/quotation/invoice/payment services                                                                     | PLAN-146 records the cross-module acceptance. Existing draft work was read and preserved; this pass did not change its design or create another plan file. |
+| Older backlog also contains non-module production/settings/UI tasks                                                                                       | Reconciliation table below keeps those visible. They are not silently considered finished by these four-module tasks.                                      |
+
+### The important connections — plain-language rules
+
+| When this happens                   | What must change together                                                                                      | What must not happen                                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Create/edit a party or item         | Master record, version/retry result and sync event. New document defaults can use it.                          | An old issued invoice must not change because its master was renamed/repriced.                        |
+| Buy goods                           | Purchase snapshot, selected godown/batch/serial receipt and supplier payable; initial payment reduces payable. | Services must not create stock; a payment alone must not receive goods.                               |
+| Sell goods                          | Sale snapshot, correct unit-converted stock deduction and customer receivable; initial payment reduces it.     | Do not subtract alternate-unit quantities as primary quantities or consume a serial twice.            |
+| Receive/pay money                   | One payment fact and party balance effect; invoice allocations say which debt is settled.                      | Allocating an already recorded advance must not change the party balance a second time.               |
+| Return goods                        | Original quantity/price/tax entitlement, opposite stock movement and correct party credit/debit.               | A credit note is not automatically proof that goods moved or money was refunded; establish each path. |
+| Refund a paid return                | Customer/supplier balance and a separate, linked bookkeeping payment/refund; provider status if enabled later. | Do not treat cancellation or a return entry as an executed bank transfer.                             |
+| Change/cancel a posted document     | Authorized append-only correction/reversal, dependency checks and matching report effects.                     | Do not erase history or reverse the same stock/balance twice.                                         |
+| Convert quotation/proforma/order    | Traceable source/target, copied snapshot/default policy and remaining quantity/status.                         | Do not create debt/stock twice or consume the same source quantity concurrently.                      |
+| Dispatch a challan, then invoice it | Decide the one stock event responsible for dispatch; invoice adds the financial effect and source link.        | Do not deduct the same dispatched stock again on invoicing.                                           |
+| Read reports/export/print           | Resolve the same accepted facts/revisions with explicit date, scope, amounts and valuation rules.              | Do not let each report invent a different balance or mix gross sales with receipts.                   |
+
+### Full feature coverage to complete
+
+This matrix groups related controls to keep the plan readable. Before coding a
+row, enumerate its individual fields, menus, defaults, actions and errors using
+the feature acceptance template below. The referenced task IDs remain the source
+of detailed work; Built portions are reused, not added to the queue again.
+
+#### Items, Inventory and Godowns
+
+| Feature group                            | Current backend                                                                                                              | Remaining work / research                                                                                                                                                    | Task IDs                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Item identity and lifecycle              | Built product/service, category, SKU, HSN/unit, description, archive guard and master snapshots                              | Large-data search/filter/sort/pagination; archive/restore choices, duplicate/name/SKU/barcode rules and transitions after use.                                               | Items INV-01, INVENTORY-WEB-01        |
+| Write reliability                        | Built: live owner guard, tenant scoping, versioned PATCH/DELETE and atomic replay/sync                                       | Frontend adoption/release acceptance remains; scoped backend safeguards and denied/race/retry/rollback tests passed 2026-11-30 (PLAN-005).                                   | INVENTORY-WEB-03                      |
+| Price/tax/discount defaults              | Built sale/purchase amounts, GST/cess, one item inclusivity flag, percentage/fixed discount and alternate unit               | Verify separate purchase/sale tax flags, nil/exempt categories, quantity precision, free quantities and line defaults. Changes need backward-compatible migration/snapshots. | Items INV-02, ITEM-12, DOC-02         |
+| Wholesale, party price and price history | Built wholesale thresholds and party-price books consumed by preview                                                         | Repeated lines, tax/units/zero override, tracked items/services, changing party/quantity, inactive prices and last-five historical price queries.                            | Items INV-02, Invoice Settings INV-06 |
+| Time-limited offers                      | Missing                                                                                                                      | Offer lifecycle, selected items, dates/percentage, overlaps/replacement, timezone, actual price/discount precedence and issued snapshots.                                    | ITEM-10                               |
+| MRP and barcode/aliases                  | Partial: settings flags/SKU, no MRP field or complete barcode mapping                                                        | MRP data/validation and discount display, barcode generation/multiple mappings/scanner lookup/labels; clarify SKU versus barcode versus serial.                              | ITEM-11/12, PRINT-02, ALIAS-01        |
+| Batches and expiry                       | Built batch setup/prices/dates/opening, list/filter/location balances, transfer/archive/write-off, invoice/return allocation | General adjustments, tracking enable/disable/transition rules, expired-sale policy, warnings/alerts, history and all races.                                                  | Items INV-03/06/08                    |
+| Serials / IMEI                           | Built setup/opening/availability and invoice/return/reversal effects                                                         | General movement/transfer/correction, duplicate/reuse rules and status timeline/report; test item/godown ownership and used identifiers.                                     | Items INV-06/07                       |
+| Stock and units                          | Built ledger, openings, untracked adjustments/transfers and exact invoice conversion                                         | Transfer edit/reversal, physical counts, negative/backdated policy, tracked adjustments and reconciliation after changes.                                                    | Items INV-03/05, STOCK-01             |
+| Godowns                                  | Built Main plus create/edit/archive/restore and location balances/routing                                                    | Structured address, enable/disable/existing stock migration, service/serial restrictions, location-wide lists, default/plan rules and source/destination races.              | Items INV-04/05                       |
+| Custom fields and images                 | Built stable business definitions/item values and dummy image                                                                | Verify definition rename/archive/types/default visibility and document snapshot consumers; real uploads stay deferred.                                                       | Items INV-08, MEDIA-01                |
+| Item Settings behavior                   | Built persistence/catalog/validation                                                                                         | Connect each switch to its consumer: valuation, expiry jobs, MRP output, tracked entry and pricing. Toggle off must preserve historical data.                                | Items INV-08                          |
+| Bulk/import/library                      | Missing production workflows                                                                                                 | Add Items, Bulk Edit, Edit GST Rates, spreadsheet mapping/preview/errors/retries, Product Library and migration from other software; distinguish import from opening stock.  | Items INV-08                          |
+| Reports                                  | Basic balances/history/low-stock exist                                                                                       | Rate List, stock/detail/godown summary, batch/serial reports, sale/purchase quantities, item↔party reports, valuation and cost/profit rules, exports.                        | Items INV-07, SALES-03                |
+
+#### Parties
+
+| Feature group                       | Current backend                                                                   | Remaining work / research                                                                                                                                             | Task IDs              |
+| ----------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Customer/supplier/contact master    | Built CRUD/archive/restore, contact/tax fields, categories                        | Verify field-by-field format/clear/duplicate limits and Save & New; vendor/customer identity must not force balance direction.                                        | PART-03/15, BIZ-01    |
+| Billing/shipping/bank/custom fields | Built stable addresses/default, private bank metadata, stable definitions/values  | Provider validation, reference deletion/default/copy semantics, rename/archival and snapshot behavior; never expose bank data in general sync.                        | PART-04/06/07         |
+| Balance lists and search            | Built name/phone/category/type/archive filtering, pages and optional row balances | Business-wide To Collect/To Pay/overdue, balance-direction filter/sort and page-versus-global totals.                                                                 | PART-02               |
+| Opening and credit                  | Built dated initial/one-time opening, credit period/limit and sale enforcement    | Corrections after history, explicit unlimited/zero policy, backdated/opening settlement, customer/supplier with both directions, edit/return/advance credit exposure. | PART-05, TXN-06       |
+| Transactions and statements         | Built financial history, current/as-of balance, ledger, outstanding/ageing        | Include new nonfinancial document links without affecting balances; all types/status/date filters, source navigation and historical data reconciliation.              | PART-09/10, TXN-07    |
+| Item-wise and category reports      | Missing richer reports                                                            | Item↔party sale/purchase quantities/amounts, category sales, return/cancellation/discount rules and exports.                                                          | PART-10, Items INV-07 |
+| Provider/automation                 | Missing                                                                           | GST/pincode lookup/failure states, reminders and greetings with consent/schedule/deduplication/delivery tracking.                                                     | PART-07/08/11         |
+| Bulk and sharing                    | Missing production workflows                                                      | Party import/update/validation/partial failures; ledger CSV/PDF/share-link authorization/expiry and SharedLedger conversion.                                          | PART-11/12/13         |
+| Adjacent features                   | Research                                                                          | Loyalty/collections/virtual accounts and SharedLedger invoice-to-purchase linking; avoid duplicate purchases and unsupported automatic success.                       | PART-13, BANK-01      |
+
+#### Sales — every visible submodule
+
+| Submodule                    | Current backend                                                                                                                       | Completion scope                                                                                                                                                                                                                                              | Task IDs                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Sales Invoices               | Built core post/preview/list/detail, payments, allocations, stock/credit checks, restricted unpaid revisions/history and cancellation | Edit-aware preview; explicit supported broader edits; duplicate/persistent drafts; full document metadata/terms/bank/QR/signature snapshots; search/summaries; all line modes and settings consumers; history/printing/sharing; provider/fiscal dependencies. | TXN-09/10/11/12/13/14/15, DOC-01/02 |
+| Quotation / Estimate         | Missing                                                                                                                               | Create/preview/list/detail/edit/revision/duplicate, validity/expiry, open/closed/cancel behavior, share/print and conversion. Verify whether any advance is separate; draft quotation must not be treated as posted debt/stock.                               | FLOW-01                             |
+| Payment In                   | Built receipts/advances/initial split tenders and later allocations                                                                   | Payment/line settlement discounts, write-offs, unallocate/reallocate/correct/cancel, overpayment/negative party cases, receipt numbering/reference and print/share, account mapping and reconciliation.                                                       | TXN-02, PAY-01                      |
+| Sales Return                 | Built original-linked partial/full returns and reversals                                                                              | Standalone/unlinked path if supported; paid/part-paid refund/credit, charges/rounding proration, used/revised source, alternate units/batches/serials, damaged stock policy, repeat/concurrent returns and cancellation.                                      | TXN-03/09/16, PAY-01, STOCK-01      |
+| Credit Note                  | Missing distinct standalone workflow                                                                                                  | Research distinction from Sales Return, link/unlink and reason, amount/quantity adjustments, GST and stock effects, settlement/refund, lifecycle/history and reporting. Do not merely rename the existing linked-return API.                                  | TXN-03, NOTE-01                     |
+| Delivery Challan             | Missing                                                                                                                               | Dispatch date/transport/party/address/items, godown/batch/serial handling, open/closed/partial-invoice lifecycle, return/cancel and invoice conversion with exactly one stock effect. Pricing/tax visibility and non-sale dispatch need research.             | FLOW-01, LINK-01                    |
+| Proforma Invoice             | Missing                                                                                                                               | Number/date/terms/expiry, create/edit/duplicate/open/closed lifecycle, preview/share/print and invoice conversion. Confirm advance handling; a payment-looking field is not proof of posting.                                                                 | FLOW-01                             |
+| Recurring / scanned invoices | Missing complete workflow                                                                                                             | Scheduling, dates/timezone, rule snapshots, failed-job retries/cancel, OCR review/item-party matching and attachment access; recurring jobs cannot duplicate invoices.                                                                                        | SALES-01/02                         |
+| Sales Orders                 | Not visible in this business                                                                                                          | Verify other reference entry points/plan/platform first. If required, cover ordered/fulfilled/pending quantities, reservations, deposits and partial challan/invoice conversion.                                                                              | FLOW-01                             |
+
+#### Purchases — every visible submodule
+
+| Submodule                       | Current backend                                                                                          | Completion scope                                                                                                                                                                                                                                                                    | Task IDs                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Purchase Invoices               | Built posting/preview/list/detail, stock receipts, payments/allocations, linked returns and cancellation | Supplier Original Invoice No. distinct from our internal number; duplicate policy per supplier, original date if supported; purchase edit/revision preview/history; purchase-specific price/tax/default rules; due terms, totals, stock/cost snapshots and full list/detail/output. | PUR-01, TXN-12/15, Items INV-02/07 |
+| Payment Out                     | Built outgoing payments/advances/allocations                                                             | Supplier settlement discount/write-off, unallocate/reallocate/correct/cancel, refunds/overpayments, cash/bank references and receipt history/output.                                                                                                                                | TXN-02, PAY-01                     |
+| Purchase Return                 | Built original-linked partial/full returns/reversals                                                     | Standalone path, source-price/tax/quantity caps, already-consumed batch/serial stock, supplier credit/refund, new godown routing, edit/cancel/dependencies and output.                                                                                                              | TXN-03/09/16, PAY-01               |
+| Debit Note                      | Missing distinct standalone workflow                                                                     | Research difference from Purchase Return, source linking, value/tax adjustments, stock movement and supplier-credit settlement; history/cancel/output.                                                                                                                              | TXN-03, NOTE-01                    |
+| Purchase Orders                 | Missing                                                                                                  | Create/preview/list/detail/edit/version/duplicate, validity/open/closed/cancel, partial/multiple purchase conversions, ordered/received/pending/over-received policy, advances and source-price behavior.                                                                           | FLOW-01, LINK-01                   |
+| Bill capture / incomplete scans | Missing complete workflow                                                                                | OCR/phone upload, scan job/review/retry, file limits, extracted supplier invoice identity, existing/new master matching, duplicate prevention, access-controlled attachments and atomic posting.                                                                                    | PUR-01, SALES-02, MEDIA-01         |
+| Procurement extensions          | Research / scope decision                                                                                | Goods receipt separate from purchase bill, expenses/landed costs/ITC categories, foreign currency/TDS/TCS if the selected workflow exposes/requires them. They are not assumed features merely because another billing product has them.                                            | PUR-01, STOCK-01, FISCAL-01/02/04  |
+
+#### Report coverage and boundaries
+
+Track each report as its own acceptance case under Items INV-07, PART-10,
+SALES-03 and the relevant fiscal/bank task. A common export button does not
+prove the report data or permission scope.
+
+| Report group                   | Named reports to cover                                                                                                                | Required dependencies / unresolved rules                                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item and location              | Rate List; Low Stock Summary; Stock Summary; Stock Detail Report; Stock Summary - Godown wise; Item Batch Report; Serial Items Report | Quantity units, category/location/batch/serial filters, opening/movements/as-of date, selected valuation mode, archived records, latest versus historical price and negative stock.                                    |
+| Item/party sales and purchases | Item Sales Summary; Item Sales and Purchase Summary; Item Report By Party; Party Report By Item; Sales Summary - Category Wise        | Source line snapshots, quantities, gross/net/tax/discount/charge amounts, linked returns, corrections and cancelled documents. Verify each basis independently.                                                        |
+| Party financial                | Party Statement (Ledger); Party Wise Outstanding; Receivable Ageing Report; business To Collect/To Pay/overdue                        | Opening and signed movement balance versus invoice outstanding, unapplied advances, due dates, payable direction, buckets, historical date and page/global totals. Existing ledger/outstanding/ageing APIs are reused. |
+| Sales/purchase financial       | Sales Summary; Purchase Summary; Bill Wise Profit; related Daybook/Cash and Bank views                                                | Finance-approved cost basis, payment versus revenue, return/correction treatment and cash/bank module dependencies. Full Profit And Loss/Balance Sheet requires broader accounting, not just adding invoice totals.    |
+| Tax                            | GSTR-1 (Sales); GSTR-2 (Purchase); GSTR-3b; GST Sales/Purchase (With HSN); HSN Wise Sales Summary; TDS/TCS Payable/Receivable         | Establish applicable tax-document/category rules, revisions/returns, output schemas and provider/finance validation. TDS/TCS is FISCAL-02; do not claim these reports from a GST amount calculation alone.             |
+
+For each enabled report cover search/category/date, sort/page, totals, drilldown,
+CSV/Excel/PDF/print and email/share if supported. File/large-job delivery,
+CA sharing, permissions, data freshness and totals across mixed units must be
+specified. Adjacent accounting reports stay explicitly dependent until their
+source module is implemented.
+
+### Explicit new gaps identified in this review
+
+| ID       | Remaining work                                                                                                                                                                                                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ITEM-10  | Scheduled item offers and price/discount precedence. Research actual saves, replacement, time boundaries and reports before designing the shared contract.                                                                                                                                   |
+| ITEM-11  | Distinct barcode identities/lookup/generation/mapping and MRP label integration. SKU alone is not every barcode; ALIAS-01 covers user aliases/actions.                                                                                                                                       |
+| ITEM-12  | Independent purchase/sales tax-inclusivity and MRP data. Current item contract has one `priceIsInclusive` and no MRP amount; verify/extend without reinterpreting legacy saved values.                                                                                                       |
+| TXN-15   | Document metadata and immutable presentation snapshots: supplier original number, references/PO/vehicle/e-way fields when supported, terms/custom values, seller/payment identity and dummy media references. Inventory current fields first; free text `note` is not all document metadata. |
+| TXN-16   | Standalone/unlinked Sales/Purchase Return workflow distinct from original-linked returns. Verify source-optional creation, limits, financial/stock effects, settlement and cancellation.                                                                                                     |
+| NOTE-01  | Separate Credit Note and Debit Note lifecycle/semantics; establish which supported paths move goods, adjust value/tax or consume settlement entitlement.                                                                                                                                     |
+| PAY-01   | Return refund/credit settlement and original-tender/account mapping. Distinguish recorded cash/bank bookkeeping from actual provider execution and never double-adjust party balance.                                                                                                        |
+| LINK-01  | Common source→target document links and line quantities for quote/proforma/order/challan conversion. Atomic consumption, replay, partial conversion, cancel/reopen rules, snapshot selection and source status derived from accepted links.                                                  |
+| COVER-01 | Field/action and conditional-branch coverage for all rows above, including documented policy differences, negative paths and provider/role/platform dependencies. Never close this solely from a visible menu.                                                                               |
+
+### Mandatory checks for every feature, including already implemented ones
+
+Use one acceptance record within the relevant task here: **feature/field/action;
+myBillBook evidence/date/business; POS existing contract; desired behavior or
+explicit difference; dependencies; test scenarios; API/Swagger/client coverage;
+migration/rollout evidence; unresolved cases; final status**. Keep raw captures
+private and temporary; preserve original supplied material and move durable
+reference findings into the existing module guide. Do not create another TODO doc.
+
+1. **List/read:** search modes, combined filters, sort, pages/global totals,
+   empty/large results, dates, archived/cancelled records and direct detail links.
+2. **Form/data:** every visible/conditional field and dropdown, units, null/zero/
+   blank/omission/default, clear, duplicate and limit behavior; dependent flags.
+3. **Lifecycle:** create, Save & New, draft/hold, duplicate, preview, edit/history,
+   archive/delete/restore/cancel, convert/part-convert, retry and concurrent write.
+   Mark an action Not applicable with a reason instead of silently skipping it.
+4. **Financial correctness:** intra/inter GST, inclusive/exclusive, supported tax
+   categories, mixed rates/cess, all discount timings, taxed charges, rounding,
+   zero/large values, credit exposure, original-price returns and historical dates.
+5. **Inventory correctness:** product versus service, primary/alternate units,
+   decimal limits, every godown/batch/serial combination, expired/insufficient/
+   negative stock, backdating and return/reversal after subsequent stock use.
+6. **Payments/balances:** unpaid/part/fully paid, advances/overpayment, one payment
+   across invoices, multiple payments, settlement discount versus cash, allocation
+   changes, refund, same party buying and selling, openings and as-of statements.
+7. **Connections:** same-transaction financial/stock/replay/sync commit, source
+   document/line links, immutable issued snapshots, revisions/cancellation and
+   report/export parity. Fault midway must leave no partial posted result.
+8. **Security/recovery:** current-owner/member policy, tenant/ID isolation, stale
+   versions, same-key replay, changed-payload conflict, lost responses, concurrent
+   stock/return/credit use and sensitive bank/attachment visibility. Granular
+   permissions remain visibly deferred until implemented, never implied complete.
+9. **Handover:** shared portable contracts/calculations/client first, complete
+   Swagger fields/examples/errors/workflows and existing guide updates. Use
+   disposable DB/migration tests and backend integration fixtures. Teammates own
+   screen integration; shared client tests do not prove Android/Windows behavior.
+10. **Close honestly:** backend acceptance, reference parity, frontend integration,
+    provider delivery and device/offline acceptance are separate statuses. An
+    unverified/provider-blocked branch stays open with its exact next test.
+
+### Connected acceptance examples
+
+**Simple reconciliation fixture (no tax/discount/charges):** buy 10 units at ₹100
+and pay supplier ₹400 → stock 10, supplier payable ₹600. Sell 3 at ₹150 and
+receive ₹200 → stock 7, customer receivable ₹250. Return 2 to supplier → stock 5,
+supplier payable ₹400. Customer returns 1 → stock 6, customer receivable ₹100.
+Collect ₹100 and pay ₹400 → both party balances zero, stock still 6. Ledger,
+invoices, allocations, item/party reports and godown movements must agree.
+
+Also test these complete paths before claiming module completion:
+
+- Purchase Order 10 → receive 6 then 4 through linked purchases → pending 4 then
+  zero, never receive the same 10 twice. Cancel/reverse a linked receipt and
+  verify the agreed remaining/order status rule.
+- Quotation/Proforma → one invoice, retry conversion → same result. Try editing
+  or converting an already consumed source; no duplicate sale/debt/stock.
+- Dispatch 5 on challan → invoice 3 then 2 → total stock deduction remains 5.
+  Check unbilled remainder, return before/after invoice and cancellation policy.
+- Opening/advance payment → allocate later → no second balance deduction.
+  Remove/reassign allocation → outstanding changes, money is not recorded twice.
+- Fully paid sale → partial return → customer credit or explicit refund under
+  the agreed policy; no invented bank transfer and no refundable amount overflow.
+- Batch/serial/alternate-unit purchase → sale → partial return → correction or
+  cancellation. All current/as-of stock, history and costs reconcile; used serials
+  cannot simultaneously belong to two active stock positions.
+- Same contact acts as customer and supplier; net balance and invoice-level
+  receivable/payable ageing remain explainable. Do not merge debt directions
+  merely to hide an unpaid invoice or erase an advance.
+- Rename/reprice item or party, change settings, replay after connection loss,
+  reopen old invoice and reprint: original legal snapshot is retained and only
+  one accepted financial effect exists.
+
+### Decisions that must stay visible
+
+Document source links/stock timing, note versus return semantics, refund/credit
+rules, supplier duplicate identity, report gross/net/cost basis and historical
+setting snapshots need focused evidence before their respective implementation.
+Retain the explicit deferrals: real media storage, detailed role permissions and
+full mobile offline push are unfinished product scope. Financial-year locks,
+fiscal/GST reporting, TDS/TCS, foreign currency, full bank/expenses and provider
+settlement are connected dependencies under their existing IDs, not silently
+included in a claim that these four modules are finished.
 
 ## Implemented foundation to reuse
 
@@ -106,20 +579,20 @@ Detailed permissions remain deferred by user. Existing owner checks and online
 revocation must continue to work while that project is deferred. The retained
 reference permission matrix lives in [Manage Users](manage-users.md).
 
-| ID       | Remaining scope                                                                                                                                                      |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| USERS-01 | Reference large lists, role/plan differences and client acceptance; list API exists.                                                                                 |
-| USERS-02 | Automatic invitation SMS/email delivery and successful reference invitation/acceptance capture; manual capability delivery already works.                            |
-| USERS-03 | Reference edit locks/global account identity boundaries and client acceptance; member name/email/role mutations exist.                                               |
-| USERS-04 | Ownership transfer/recovery policy and reference revoke/re-add checks; POS protected-owner handling and revoke/re-add exist.                                         |
-| USERS-05 | Deferred granular role/action/data visibility rules. Stored role labels do not enforce the full reference matrix.                                                    |
-| USERS-06 | CA report consent, entitlement, report scope, scheduling and delivery; ordinary accountant invitations exist.                                                        |
-| USERS-07 | Cross-module financial/settings activity feed, missing filter/search/sort behavior and producers; immutable management audit already exists.                         |
-| USERS-08 | Deferred cross-module authorization and denied-path tests, including reports/sync visibility. Item CRUD's existing-policy gap remains urgent under INVENTORY-WEB-03. |
-| USERS-09 | Client/offline cache invalidation and in-flight access limits; next-request live membership/session-epoch revocation exists.                                         |
-| USERS-10 | Production verified enrollment and recovery; reuse AUTH-SIGNUP-02.                                                                                                   |
-| USERS-11 | Seat counting/plan-limit policy and enforcement; replay/version/audit/sync safety for management mutations already exists.                                           |
-| USERS-13 | Web/mobile/desktop adapters, actual invite delivery workflow and role/platform acceptance; backend integration tests do not prove these.                             |
+| ID       | Remaining scope                                                                                                                                                                                                         |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| USERS-01 | Reference large lists, role/plan differences and client acceptance; list API exists.                                                                                                                                    |
+| USERS-02 | Automatic invitation SMS/email delivery and successful reference invitation/acceptance capture; manual capability delivery already works.                                                                               |
+| USERS-03 | Reference edit locks/global account identity boundaries and client acceptance; member name/email/role mutations exist.                                                                                                  |
+| USERS-04 | Ownership transfer/recovery policy and reference revoke/re-add checks; POS protected-owner handling and revoke/re-add exist.                                                                                            |
+| USERS-05 | Deferred granular role/action/data visibility rules. Stored role labels do not enforce the full reference matrix.                                                                                                       |
+| USERS-06 | CA report consent, entitlement, report scope, scheduling and delivery; ordinary accountant invitations exist.                                                                                                           |
+| USERS-07 | Cross-module financial/settings activity feed, missing filter/search/sort behavior and producers; immutable management audit already exists.                                                                            |
+| USERS-08 | Deferred cross-module authorization and denied-path tests, including reports/sync visibility. Item CRUD now enforces the current owner policy (PLAN-005); granular permissions and wider visibility checks remain open. |
+| USERS-09 | Client/offline cache invalidation and in-flight access limits; next-request live membership/session-epoch revocation exists.                                                                                            |
+| USERS-10 | Production verified enrollment and recovery; reuse AUTH-SIGNUP-02.                                                                                                                                                      |
+| USERS-11 | Seat counting/plan-limit policy and enforcement; replay/version/audit/sync safety for management mutations already exists.                                                                                              |
+| USERS-13 | Web/mobile/desktop adapters, actual invite delivery workflow and role/platform acceptance; backend integration tests do not prove these.                                                                                |
 
 ## Parties
 
@@ -158,11 +631,10 @@ for confirmed vendor endpoints, report fields, sample exports and fixture status
 | INV-08     | Partial                | Item Settings consumers: valuation, scheduled expiry alerts, MRP data/discount/barcode behavior; bulk item create/edit/GST import and platform/plan parity. Settings/custom-field APIs and wholesale/party-price preview consumers exist. Saving a toggle is not implementing its downstream feature.                                    |
 | INV-09     | Client acceptance      | Packaged Windows/live fixture verification of catalogue, categories, settings, stock and godowns. Offline inventory, printing and unfinished reports remain separate.                                                                                                                                                                    |
 
-| ID               | Remaining scope                                                                                                                                                                                                                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| INVENTORY-WEB-01 | Wire the existing item fields/typed client and error handling where not yet adopted; live form/search acceptance. Do not request new APIs for catalogue fields that already exist. Backend pagination/search is Items INV-01.                              |
-| INVENTORY-WEB-02 | Tracked-item UI acceptance/adapters, report/bulk consumers, warehouse lists and multi-line transfer UI. Batch/serial setup and stock APIs exist; current screen limitations are not missing backend data management.                                       |
-| INVENTORY-WEB-03 | **Backend safety:** item create/update/delete lack the owner guard used by other stock writes. PATCH has a version check but lacks replay; DELETE lacks base-version/replay checks. Add consistent policy, atomic replay/sync and denied/race/retry tests. |
+| ID               | Remaining scope                                                                                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| INVENTORY-WEB-01 | Wire the existing item fields/typed client and error handling where not yet adopted; live form/search acceptance. Do not request new APIs for catalogue fields that already exist. Backend pagination/search is Items INV-01. |
+| INVENTORY-WEB-02 | Tracked-item UI acceptance/adapters, report/bulk consumers, warehouse lists and multi-line transfer UI. Batch/serial setup and stock APIs exist; current screen limitations are not missing backend data management.          |
 
 Reference observations and fixture provenance live in
 [Inventory reference findings](inventory.md#retained-mybillbook-reference-findings).
@@ -238,7 +710,6 @@ missing. Coordinate with the UI owners before editing their screens.
 
 | ID             | Status                            | Remaining scope                                                                                                                                                                                                               |
 | -------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WAUTH-05       | Backend safety                    | `pg.Pool` lacks an idle-error listener. Reproduce loss/reconnect and prove safe health/recovery behavior; do not blindly retry financial writes. SIGINT/SIGTERM shutdown and pool closing already exist.                      |
 | AUTH-SIGNUP-02 | Required before production signup | Choose verified enrollment/recovery/delivery. Static development code `123456` is not phone ownership verification. Password authentication may remain a production choice; the missing piece is trusted enrollment/recovery. |
 | ROLLOUT-01     | Per-target release work           | Apply/check migrations and restricted roles on each new target, reconcile legacy data and retain recovery policy. Existing shared Neon rollout through 0023 is complete.                                                      |
 | NEON-01        | Data decision                     | Decide whether historical local data needs a reviewed migration; preserve volumes and never reset shared data.                                                                                                                |
@@ -246,13 +717,21 @@ missing. Coordinate with the UI owners before editing their screens.
 | NEON-03        | Before customer use               | Separate development/test/production lifecycle, backup/restore and release policy. A testing branch called production is not proof of production readiness.                                                                   |
 | NEON-04        | Device verification               | Actual mobile/emulator and packaged desktop end-to-end verification with shared Neon, including local SQLite/client boundaries.                                                                                               |
 
-Most recent recorded backend verification (prior implementation, **not rerun for
-this documentation cleanup**): 140 database integration tests with zero skips,
-47 contract tests, 37 domain tests and 22 workspace tasks passed. Migration 0023
-was applied/rerun on a disposable Neon clone and shared Neon; 26 FORCE-RLS tables
-and append-only revision protection were checked. Two older unmatched database
-journal entries were preserved, not deleted. Temporary clone/artifacts were
-removed. See [Neon guide](neon-development.md) and [transactions](transactions.md).
+Most recent backend verification (**2026-11-30**, current working tree):
+148 PostgreSQL integration tests passed with zero failures/skips; the runner applied
+existing migrations twice against its disposable database and removed the container.
+All 22 workspace typecheck/test/build tasks passed (Turbo cache was used where valid),
+including 49 contract, 28 API-client and 37 domain tests. The normal unit run skips
+its 11 database suites; the separate integration run executes all of them.
+Shared-code checks passed with the two existing legacy web tax-helper warnings.
+No new schema or migration was needed, and this pass did not access shared Neon.
+Completed safety IDs **INVENTORY-WEB-03** and **WAUTH-05** are retained here for
+traceability and checked off as PLAN-005/006, rather than left as active gaps.
+
+The earlier shared Neon rollout through migration 0023 is a separate recorded
+result: 26 FORCE-RLS tables and append-only revision protection were checked; two
+older unmatched database journal entries were preserved, not deleted. See the
+[Neon guide](neon-development.md) and [transactions](transactions.md).
 
 ## Retained product and release requirements
 
@@ -283,6 +762,25 @@ are needed for enabled document types. Static QR/cash bookkeeping does not
 implement provider callbacks: authenticate/deduplicate callbacks and reconcile
 out-of-order states when BANK-01 is implemented. Track refund amounts separately
 from linked return quantities and limit both cumulatively.
+
+## Backlog reconciliation — nothing removed by the four-module checklist
+
+Every earlier task remains in its existing section. The following groups were
+not all explicitly named by the first checklist; this cross-reference states
+where they fit. Completed historical IDs retain their earlier completion status.
+A reference here is not a completion mark.
+
+| Existing backlog work                                                                     | Where it belongs                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ALIAS-01; INVENTORY-WEB-01/02; TXN-05/07; UX-LOAD-01; PERF-01; RELEASE-02; NEON-01/03     | Explicit additions PLAN-142/143/144/148/149; related original feature tasks remain.                                                                                                                                                                |
+| VERIFY-01/02/03/04/06                                                                     | Field/provider/quick-setting/output acceptance PLAN-135/137/145/147 and the existing verification section.                                                                                                                                         |
+| BIZ-02/03/04; FISCAL-01/02/03/04/05                                                       | Required fiscal/year-close dependencies under PLAN-124 and tax/report tasks; configuration alone does not close real behavior.                                                                                                                     |
+| AUTH-SIGNUP-01/02; WAUTH-04; DAUTH-01/02/03                                               | Existing auth/browser/desktop acceptance and production enrollment/recovery. PLAN-006/126/133/149 cover dependent safety/release work; the auth module tasks remain separately open.                                                               |
+| BIZ-01/05/06/07/08/09; WBIZ-03; DBIZ-01/02; ACCT-01/02/03/04                              | Business/account validation, Tally, lifecycle/history, entitlements/support and client acceptance remain in their original sections. They are broader product work, not an unspoken claim of completion when Items/Parties/Sales/Purchases finish. |
+| USERS-01/02/03/04/05/06/07/08/09/10/11/13                                                 | Existing staff reference/client/delivery/audit/seat/permission tasks remain open as scoped. PLAN-125/133/149 and reporting/sharing tasks consume those capabilities without replacing the Manage Users backlog.                                    |
+| WUI-AUTH-01; WUI-BIZ-01; WUI-SURFACE-01; WUI-NAV-01; WUI-LAYOUT-01; CLIENT-01/02; NEON-04 | Teammate-owned visual/platform/adapter and offline acceptance. PLAN-126/133/148 links these; no UI work was implemented by this planning pass.                                                                                                     |
+| NEON-02; ROLLOUT-01; RELEASE-01; RECOVERY-01/02                                           | Team access remains maintainer work with authorized recipient identities; rollout/compatibility/recovery remain explicit release gates, including PLAN-131/149.                                                                                    |
+| MEDIA-01; PRINT-01/02; DOC-01/02; PART-15                                                 | Deferred media/printing/output and separately authorized reference-fixture cleanup remain visible. An unchecked deferred task is not completed parity.                                                                                             |
 
 ## Rules for maintaining this backlog
 

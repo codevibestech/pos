@@ -122,6 +122,8 @@ import {
   type UpdateItemRequest,
   type VerifyOtpInput,
   updateItemSchema,
+  deleteItemSchema,
+  type DeleteItemRequest,
   invoiceSettingsResponseSchema,
   invoiceSettingsCatalogsSchema,
   patchInvoiceSettingsSchema,
@@ -853,7 +855,11 @@ export function createApiClient(options: {
         ),
       update: (id: string, input: UpdateItemRequest) =>
         jsonRequest(itemPath(id), "PATCH", updateItemSchema.parse(input), itemResponseSchema),
-      remove: (id: string) => api<void>(itemPath(id), { method: "DELETE" }),
+      remove: (id: string, input: DeleteItemRequest) =>
+        api<void>(itemPath(id), {
+          method: "DELETE",
+          body: JSON.stringify(deleteItemSchema.parse(input)),
+        }),
     },
     sync: {
       pull: (since = 0, limit?: number) => {

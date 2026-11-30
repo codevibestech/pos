@@ -60,8 +60,8 @@ Never use the Neon owner as the API role.
    route/validation/response behavior; generated schemas alone do not prevent
    incorrect descriptions, examples or missing route registration.
 6. Update the existing module guide and backlog, then run appropriate checks.
-   Existing item CRUD still has authorization/replay gaps; see
-   `INVENTORY-WEB-03` in the backlog rather than copying it as a complete write pattern.
+   Item CRUD now uses the shared transaction-backed owner/replay helper; see
+   [safe item writes](../../docs/inventory.md#safe-item-master-writes) for retry and versioned-delete behavior.
 
 Keep the `db/types.ts` import before pool initialization. It configures bigint
 handling; money is integer paise and quantities use scaled integers. Development

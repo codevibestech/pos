@@ -3,7 +3,11 @@ import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { ApiError, createApiClient, type TokenStorage } from "@pos/api-client";
-import { type CreateTransactionInput, type CreateTransactionPaymentInput } from "@pos/contracts";
+import {
+  errorResponseSchema,
+  type CreateTransactionInput,
+  type CreateTransactionPaymentInput,
+} from "@pos/contracts";
 import { and, eq, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { createLegacyTestAccount } from "../auth/test-accounts.ts";
@@ -856,7 +860,10 @@ test(
           owner.items.update(legacyItem.id, { baseVersion: legacyItem.version, unit: "KG" }),
           status(409),
         );
-        await assert.rejects(owner.items.remove(legacyItem.id), status(409));
+        await assert.rejects(
+          owner.items.remove(legacyItem.id, { baseVersion: legacyItem.version }),
+          status(409),
+        );
 
         for (const line of transfer.lines)
           await owner.inventory.adjustStock({
@@ -1887,40 +1894,59 @@ test(
         await assert.rejects(outsider.parties.balance(p.id), status(404));
       },
     );
-    await t.test("party list balances are opt-in, tenant-scoped and consistent with the ledger", async () => {
-      const prefix = "List balance fixture";
-      const create = (name: string, amountPaise?: number, asOfDate = "2026-04-01") =>
-        owner.parties.create({
-          id: uuidv7(), mutationId: uuidv7(), name: `${prefix} ${name}`, stateCode: 29,
-          ...(amountPaise === undefined ? {} : { openingEntry: { id: uuidv7(), amountPaise, asOfDate } }),
-        }).then(({ party }) => party);
+    await t.test(
+      "party list balances are opt-in, tenant-scoped and consistent with the ledger",
+      async () => {
+        const prefix = "List balance fixture";
+        const create = (name: string, amountPaise?: number, asOfDate = "2026-04-01") =>
+          owner.parties
+            .create({
+              id: uuidv7(),
+              mutationId: uuidv7(),
+              name: `${prefix} ${name}`,
+              stateCode: 29,
+              ...(amountPaise === undefined
+                ? {}
+                : { openingEntry: { id: uuidv7(), amountPaise, asOfDate } }),
+            })
+            .then(({ party }) => party);
 
-      const receivable = await create("A", 1000);
-      const payable = await create("B", -1500);
-      const future = await create("C", 2000, "9999-12-31");
-      const empty = await create("D");
-      await owner.transactions.create(invoiceInput(receivable.id));
-      await owner.parties.archive(empty.id, { mutationId: uuidv7(), baseVersion: empty.version });
+        const receivable = await create("A", 1000);
+        const payable = await create("B", -1500);
+        const future = await create("C", 2000, "9999-12-31");
+        const empty = await create("D");
+        await owner.transactions.create(invoiceInput(receivable.id));
+        await owner.parties.archive(empty.id, { mutationId: uuidv7(), baseVersion: empty.version });
 
-      const query = { search: prefix, includeBalance: "true", perPage: 2 } as const;
-      const first = await owner.parties.list(query);
-      assert.equal(first.totalCount, 3);
-      assert.deepEqual(first.parties.map(row => [row.id, row.balancePaise]), [
-        [receivable.id, 12800],
-        [payable.id, -1500],
-      ]);
-      for (const row of first.parties) {
-        assert.equal(row.balancePaise, (await owner.parties.balance(row.id)).balancePaise);
-      }
-      const second = await owner.parties.list({ ...query, page: 2, includeArchived: "true" });
-      assert.equal(second.totalCount, 4);
-      assert.deepEqual(second.parties.map(row => [row.id, row.balancePaise]), [[future.id, 0], [empty.id, 0]]);
-      assert.deepEqual((await owner.parties.list({ ...query, page: 3 })).parties, []);
-      assert.deepEqual((await outsider.parties.list(query)).parties, []);
-      const legacy = await owner.parties.list({ search: prefix });
-      assert.equal(legacy.parties.length, 3);
-      assert.ok(legacy.parties.every(row => !Object.hasOwn(row, "balancePaise")));
-    });
+        const query = { search: prefix, includeBalance: "true", perPage: 2 } as const;
+        const first = await owner.parties.list(query);
+        assert.equal(first.totalCount, 3);
+        assert.deepEqual(
+          first.parties.map((row) => [row.id, row.balancePaise]),
+          [
+            [receivable.id, 12800],
+            [payable.id, -1500],
+          ],
+        );
+        for (const row of first.parties) {
+          assert.equal(row.balancePaise, (await owner.parties.balance(row.id)).balancePaise);
+        }
+        const second = await owner.parties.list({ ...query, page: 2, includeArchived: "true" });
+        assert.equal(second.totalCount, 4);
+        assert.deepEqual(
+          second.parties.map((row) => [row.id, row.balancePaise]),
+          [
+            [future.id, 0],
+            [empty.id, 0],
+          ],
+        );
+        assert.deepEqual((await owner.parties.list({ ...query, page: 3 })).parties, []);
+        assert.deepEqual((await outsider.parties.list(query)).parties, []);
+        const legacy = await owner.parties.list({ search: prefix });
+        assert.equal(legacy.parties.length, 3);
+        assert.ok(legacy.parties.every((row) => !Object.hasOwn(row, "balancePaise")));
+      },
+    );
     await t.test(
       "sale and purchase post stock, immutable snapshots, initial split settlement and opening balance atomically",
       async () => {
@@ -3331,6 +3357,385 @@ test(
         assert.equal(revised.transaction.version, 2);
         assert.equal(revised.remainingPaise, 2360);
         assert.deepEqual(await owner.transactions.revise(source.id, request), revised);
+      },
+    );
+
+    await t.test(
+      "item writes enforce live owner membership, stale-delete protection and exact replay",
+      async () => {
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Safe item write" };
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        await assert.rejects(owner.items.create({ ...input, name: "Changed intent" }), status(409));
+        const change = {
+          baseVersion: created.item.version,
+          mutationId: uuidv7(),
+          name: "Safe updated item",
+        };
+        const [first, replay] = await Promise.all([
+          owner.items.update(input.id, change),
+          owner.items.update(input.id, change),
+        ]);
+        assert.deepEqual(first, replay);
+        assert.equal(first.item.version, created.item.version + 1);
+        await assert.rejects(
+          owner.items.update(input.id, { ...change, name: "Other payload" }),
+          status(409),
+        );
+        await assert.rejects(
+          owner.items.remove(input.id, { baseVersion: created.item.version }),
+          status(409),
+        );
+        await assert.rejects(
+          outsider.items.update(input.id, {
+            baseVersion: first.item.version,
+            name: "Wrong tenant",
+          }),
+          status(404),
+        );
+        await assert.rejects(
+          outsider.items.remove(input.id, { baseVersion: first.item.version }),
+          status(404),
+        );
+        await assert.rejects(
+          owner.items.update(input.id, {
+            baseVersion: first.item.version,
+            mutationId: input.mutationId,
+            name: "Wrong operation",
+          }),
+          status(409),
+        );
+        const missingVersion = await fetch(baseUrl + "/items/" + input.id, {
+          method: "DELETE",
+          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: "{}",
+        });
+        assert.equal(missingVersion.status, 400);
+        await pool.query(
+          "update memberships set role='staff' where business_id=$1 and user_id=$2",
+          [a, account.userId],
+        );
+        try {
+          assert.ok((await owner.items.list()).items.some((i) => i.id === input.id));
+          await assert.rejects(owner.items.create(input), status(403));
+          await assert.rejects(owner.items.update(input.id, change), status(403));
+          await assert.rejects(
+            owner.items.remove(input.id, { baseVersion: first.item.version }),
+            status(403),
+          );
+          const { updateItem } = await import("../items/items.service.ts");
+          await assert.rejects(
+            updateItem(
+              { businessId: a, userId: account.userId, role: "owner", deviceId },
+              input.id,
+              change,
+            ),
+            { status: 403 },
+          );
+        } finally {
+          await pool.query(
+            "update memberships set role='owner' where business_id=$1 and user_id=$2",
+            [a, account.userId],
+          );
+        }
+        const deletion = { baseVersion: first.item.version, mutationId: uuidv7() };
+        await owner.items.remove(input.id, deletion);
+        await owner.items.remove(input.id, deletion);
+        await assert.rejects(
+          owner.items.remove(input.id, { ...deletion, baseVersion: first.item.version + 1 }),
+          status(409),
+        );
+        assert.equal(
+          (await owner.items.list()).items.some((i) => i.id === input.id),
+          false,
+        );
+        const events = await withTenant(a, (tx) =>
+          tx.execute(
+            sql`select op, version from sync_log where entity='item' and entity_id=${input.id} order by seq`,
+          ),
+        );
+        assert.deepEqual(
+          events.rows.map((r) => [r.op, r.version]),
+          [
+            ["create", 1],
+            ["update", 2],
+            ["delete", 3],
+          ],
+        );
+      },
+    );
+    await t.test(
+      "legacy item create/update/delete retry identities remain stable and payload-bound",
+      async () => {
+        const input = { id: uuidv7(), name: "Legacy retry item" };
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        const change = { baseVersion: created.item.version, name: "Legacy update" };
+        const updated = await owner.items.update(input.id, change);
+        assert.deepEqual(
+          await owner.items.update(input.id, {
+            name: change.name,
+            baseVersion: change.baseVersion,
+          }),
+          updated,
+        );
+        await assert.rejects(
+          owner.items.update(input.id, { ...change, name: "Different update" }),
+          status(409),
+        );
+        await owner.items.remove(input.id, { baseVersion: updated.item.version });
+        await owner.items.remove(input.id, { baseVersion: updated.item.version });
+      },
+    );
+    await t.test(
+      "item create/update/delete and replay receipts roll back when sync cannot commit",
+      async () => {
+        const { syncCounters } = await import("../../db/schema/sync.ts");
+        async function failWrite(write: () => Promise<unknown>) {
+          const before = await snapshotCounts();
+          const counter = await withTenant(a, async (tx) => {
+            const [row] = await tx
+              .select()
+              .from(syncCounters)
+              .where(eq(syncCounters.businessId, a));
+            await tx.delete(syncCounters).where(eq(syncCounters.businessId, a));
+            return row!;
+          });
+          try {
+            await assert.rejects(write(), status(500));
+          } finally {
+            await withTenant(a, (tx) => tx.insert(syncCounters).values(counter));
+          }
+          assert.deepEqual(await snapshotCounts(), before);
+        }
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Atomic item" };
+        await failWrite(() => owner.items.create(input));
+        assert.equal(
+          (await owner.items.list()).items.some((i) => i.id === input.id),
+          false,
+        );
+        const created = await owner.items.create(input);
+        const change = {
+          mutationId: uuidv7(),
+          baseVersion: created.item.version,
+          name: "Atomic changed",
+        };
+        await failWrite(() => owner.items.update(input.id, change));
+        assert.equal((await owner.items.list()).items.find((i) => i.id === input.id)?.version, 1);
+        const updated = await owner.items.update(input.id, change);
+        const deletion = { mutationId: uuidv7(), baseVersion: updated.item.version };
+        await failWrite(() => owner.items.remove(input.id, deletion));
+        assert.equal((await owner.items.list()).items.find((i) => i.id === input.id)?.version, 2);
+        await owner.items.remove(input.id, deletion);
+        await owner.items.remove(input.id, deletion);
+      },
+    );
+    await t.test(
+      "purchase to sale, partial payments and both returns reconcile stock and both parties",
+      async () => {
+        const supplier = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Flow supplier",
+            type: "supplier",
+            stateCode: 29,
+          })
+        ).party;
+        const customer = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Flow customer",
+            stateCode: 29,
+          })
+        ).party;
+        const item = (await owner.items.create({ id: uuidv7(), name: "Flow product" })).item;
+        const line = (qtyMilli: number, ratePaise: number) => ({
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli,
+          ratePaise,
+          gstRateBp: 0,
+        });
+        const check = async (stock: number, supplierBalance: number, customerBalance: number) => {
+          assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, stock);
+          assert.equal((await owner.parties.balance(supplier.id)).balancePaise, supplierBalance);
+          assert.equal((await owner.parties.balance(customer.id)).balancePaise, customerBalance);
+        };
+        const purchaseRequest = invoiceInput(supplier.id, {
+          kind: "purchase",
+          lines: [line(10000, 10000)],
+          payments: [{ amountPaise: 40000, mode: "cash" }],
+        });
+        const purchase = await owner.transactions.create(purchaseRequest);
+        assert.deepEqual(await owner.transactions.create(purchaseRequest), purchase);
+        await check(10000, -60000, 0);
+        const sale = await owner.transactions.create(
+          invoiceInput(customer.id, {
+            lines: [line(3000, 15000)],
+            payments: [{ amountPaise: 20000, mode: "cash" }],
+          }),
+        );
+        await check(7000, -60000, 25000);
+        const returnSupplier = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          number: number(),
+          date: "2026-05-03",
+          sourceId: purchase.transaction.id,
+          lines: [
+            { id: uuidv7(), sourceLineId: purchase.transaction.lines[0]!.id, qtyMilli: 2000 },
+          ],
+        };
+        const sr = await owner.transactions.createReturn(returnSupplier);
+        assert.deepEqual(await owner.transactions.createReturn(returnSupplier), sr);
+        await check(5000, -40000, 25000);
+        await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          number: number(),
+          date: "2026-05-03",
+          sourceId: sale.transaction.id,
+          lines: [{ id: uuidv7(), sourceLineId: sale.transaction.lines[0]!.id, qtyMilli: 1000 }],
+        });
+        await check(6000, -40000, 10000);
+        await owner.transactions.createPayment(
+          paymentInput(customer.id, 10000, {
+            date: "2026-05-04",
+            allocations: [{ transactionId: sale.transaction.id, amountPaise: 10000 }],
+          }),
+        );
+        await owner.transactions.createPayment(
+          paymentInput(supplier.id, 40000, {
+            kind: "payment-out",
+            date: "2026-05-04",
+            allocations: [{ transactionId: purchase.transaction.id, amountPaise: 40000 }],
+          }),
+        );
+        await check(6000, 0, 0);
+        assert.equal((await owner.transactions.get(sale.transaction.id)).remainingPaise, 0);
+        assert.equal((await owner.transactions.get(purchase.transaction.id)).remainingPaise, 0);
+        assert.equal((await owner.parties.ledger(customer.id)).closingBalancePaise, 0);
+        assert.equal((await owner.parties.ledger(supplier.id)).closingBalancePaise, 0);
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: customer.id })).summary.totalOutstandingPaise,
+          0,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: supplier.id, direction: "payable" })).summary
+            .totalOutstandingPaise,
+          0,
+        );
+      },
+    );
+    await t.test(
+      "HTTP availability failures return 503 without auto-retry or duplicate item effects",
+      async () => {
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Connection retry item" };
+        const failure = t.mock.method(pool, "connect", async () => {
+          throw Object.assign(new Error("private database connection details"), {
+            code: "ECONNRESET",
+          });
+        });
+        try {
+          const response = await fetch(baseUrl + "/items", {
+            method: "POST",
+            headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+            body: JSON.stringify(input),
+          });
+          assert.equal(response.status, 503);
+          const body = errorResponseSchema.parse(await response.json());
+          assert.equal(body.error.code, "database_unavailable");
+          assert.match(body.error.message ?? "", /original mutationId/);
+          assert.doesNotMatch(JSON.stringify(body), /private database/);
+          assert.equal(
+            failure.mock.callCount(),
+            1,
+            "The server must not automatically repeat work",
+          );
+        } finally {
+          failure.mock.restore();
+        }
+        assert.equal(
+          (await owner.items.list()).items.some((row) => row.id === input.id),
+          false,
+        );
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        const events = await withTenant(a, (tx) =>
+          tx.execute(
+            sql`select count(*)::int n from sync_log where entity='item' and entity_id=${input.id}`,
+          ),
+        );
+        assert.equal(events.rows[0]!.n, 1);
+      },
+    );
+    await t.test(
+      "zero overall stock cannot hide nonzero godown balances during deletion",
+      async () => {
+        const item = (await owner.items.create({ id: uuidv7(), name: "Offset location stock" }))
+          .item;
+        const location = (
+          await owner.inventory.createGodown({
+            mutationId: uuidv7(),
+            name: "Delete guard " + item.id,
+          })
+        ).godown;
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: 1000,
+        });
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: location.id,
+          date: "2026-05-01",
+          qtyMilli: -1000,
+        });
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 0);
+        const deletion = { mutationId: uuidv7(), baseVersion: item.version };
+        await assert.rejects(owner.items.remove(item.id, deletion), status(409));
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: -1000,
+        });
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: location.id,
+          date: "2026-05-01",
+          qtyMilli: 1000,
+        });
+        await owner.items.remove(item.id, deletion);
+        await owner.items.remove(item.id, deletion);
+      },
+    );
+    await t.test(
+      "an idle PostgreSQL disconnect does not crash the API and health recovers",
+      async () => {
+        assert.ok(pool.listenerCount("error") >= 1, "Idle failures must have a permanent handler");
+        const victim = await pool.connect();
+        const controller = await pool.connect();
+        try {
+          const {
+            rows: [{ pid }],
+          } = await victim.query("select pg_backend_pid() pid");
+          const disconnected = once(pool, "error", { signal: AbortSignal.timeout(5000) });
+          victim.release();
+          await controller.query("select pg_terminate_backend($1)", [pid]);
+          await disconnected;
+          assert.equal((await fetch(baseUrl + "/health")).status, 200);
+          assert.equal((await owner.items.list()).items.length > 0, true);
+        } finally {
+          controller.release();
+        }
       },
     );
   },

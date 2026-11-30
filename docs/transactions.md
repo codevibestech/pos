@@ -626,8 +626,13 @@ authoritative for POS. No new browser investigation ran during this cleanup.
   1 PCS/₹81, revised to 2 PCS/₹162, then given a ₹1 bookkeeping cash receipt.
   Shift+E reopened its editor and a settled 1 PCS/₹81 save succeeded. Reload
   showed Unpaid/received zero and no linked payment history; whether that receipt
-  was deleted or unallocated was **not verified**. An older menu path had blocked
-  editing with linked payment. These different paths are not a safe universal
+  was deleted or unallocated was **not verified in that pass**. A November 29
+  read-only follow-up found receipt 1 still listed with ₹1 received/₹0 settled;
+  the party ledger showed ₹81 sale, ₹1 receipt and ₹80 balance while the invoice
+  remained ₹81 unpaid. The current UI therefore shows the receipt retained and
+  unallocated; the original edit request/server mutation sequence is still not
+  captured. An older menu path had blocked editing with linked payment.
+  These different paths are not a safe universal
   paid-edit rule. POS deliberately blocks its restricted revisions when payment,
   allocation, return or cancellation history prevents safe replacement.
 - Reference history showed versions 1/2/3; selecting version 2 displayed 2 PCS/

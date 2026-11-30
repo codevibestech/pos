@@ -77,6 +77,7 @@ import {
   registerSchema,
   createItemSchema,
   updateItemSchema,
+  deleteItemSchema,
   businessCatalogsResponseSchema,
   businessProfileResponseSchema,
   patchBusinessSchema,
@@ -167,7 +168,15 @@ const body = <T extends z.ZodTypeAny>(schema: T) => ({ content: json(schema) });
 const failures = {
   400: { description: "Validation failed", content: json(errorResponse) },
   401: { description: "Not authenticated", content: json(errorResponse) },
-  403: { description: "Business required or method disabled", content: json(errorResponse) },
+  403: {
+    description: "Business required, current role insufficient, or method disabled",
+    content: json(errorResponse),
+  },
+  503: {
+    description:
+      "Database connection interrupted (database_unavailable). The operation may already have committed: retain the original mutationId, version and payload and retry the same operation, never create a replacement financial write.",
+    content: json(errorResponse),
+  },
 };
 
 const userFailures = {
@@ -1244,65 +1253,290 @@ const itemIdParam = z.object({
   id: uuidSchema.openapi({ param: { name: "id", in: "path" } }),
 });
 
+const sampleItemId = "01900000-0000-7000-8000-000000000001";
+const sampleItemMutation = "01900000-0000-7000-8000-000000000002";
+const sampleItem = {
+  id: sampleItemId,
+  businessId: "01900000-0000-7000-8000-000000000003",
+  name: "Sample product",
+  type: "product",
+  categoryId: null,
+  sku: "SKU-001",
+  description: null,
+  showInOnlineStore: false,
+  hsn: "1234",
+  unit: "PCS",
+  salePricePaise: 10000,
+  purchasePricePaise: 6000,
+  gstRateBp: 1800,
+  cessRateBp: 0,
+  priceIsInclusive: 0,
+  lowStockAtMilli: null,
+  alternativeUnit: null,
+  salesDiscount: null,
+  tracking: { mode: "none" },
+  customFields: [],
+  image: null,
+  version: 1,
+  createdAt: "2026-11-30T00:00:00.000Z",
+  updatedAt: "2026-11-30T00:00:00.000Z",
+  deletedAt: null,
+};
+const itemErrors = {
+  ...failures,
+  400: {
+    description:
+      "validation_failed: malformed body/UUID/version; issues contains Zod field paths, codes and messages. bad_request: invalid category, service stock/tracking or alternate-unit combination. Correct the indicated inputs. DELETE requires a JSON baseVersion; a bodyless legacy DELETE is rejected.",
+    content: json(errorResponse),
+  },
+  404: {
+    description:
+      "not_found: item/business/godown is absent or outside this tenant, or the item was already archived by another request. Same successful delete replay still returns 204.",
+    content: json(errorResponse),
+  },
+  409: {
+    description:
+      "conflict: stale version, duplicate active SKU/ID, different actor/payload/operation reusing a mutationId, forbidden tracking/unit/type change, or nonzero stock at any godown on delete. Reload and reconcile. Never change the payload under a previous explicit mutationId.",
+    content: json(errorResponse),
+  },
+  500: {
+    description:
+      "internal_error: unexpected server/sync failure. No internal details are returned. Keep the original request identity for a safe retry; data, replay receipt and sync commit atomically.",
+    content: json(errorResponse),
+  },
+};
+const itemWorkflow =
+  "Use an authenticated business Bearer token (Authorization: Bearer <accessToken>). Tenant/actor are taken only from that token. Only the current owner can write, checked again under the business lock. Read items with GET /items or GET /inventory/items; keep id and version. POST creates master/setup data only: post openings through the inventory endpoints separately and retain their own mutation IDs. PATCH uses flat editable fields, not a changes wrapper. DELETE requires baseVersion in JSON. Retry each uncertain write with its original mutationId, version and payload. Optional mutationId exists for compatible create/update callers; when absent, a stable server identity is bound to the tenant, actor, operation, item and normalized intent. This fallback is also supported for versioned DELETE. A replay returns the original snapshot/status, not a later edit. If mutationId was omitted originally, omit it again on retry; do not add a new key midway. No private database headers, tenant IDs, uploads or financial totals are accepted here. ";
+
 registry.registerPath({
   method: "get",
   path: openApiPath(apiRoutes.items, "collection"),
   tags: ["items"],
-  summary: "List items",
-  description: "Scoped to the business in your token. Soft-deleted items are excluded.",
+  summary: "List active item masters",
   security: secured,
+  description:
+    "Current members can read this tenant's unbounded active catalogue. No query parameters are defined. items is the array of item objects; no stock totals/pagination are returned. Soft-deleted items are excluded. id identifies the item; version is the server baseline for the next PATCH/DELETE. See GET /inventory/items for stock quantities. All money is paise, quantity thresholds are primary-unit thousandths and rates are basis points. Read priceIsInclusive is legacy 0/1; writes use boolean.",
   responses: {
-    200: { description: "Items", content: json(itemsResponseSchema) },
+    200: {
+      description: "Active tenant item array; empty items means no active records.",
+      content: {
+        "application/json": { schema: itemsResponseSchema, example: { items: [sampleItem] } },
+      },
+    },
     ...failures,
   },
 });
-
 registry.registerPath({
   method: "post",
   path: openApiPath(apiRoutes.items, "collection"),
   tags: ["items"],
-  summary: "Create an item",
-  description:
-    "Money is integer **paise** and rates are **basis points** — ₹99.50 is " +
-    "`9950`, and 18% GST is `1800`. Devices create items offline, so `id` is " +
-    "generated by the client. Batch and serial opening data is saved as item setup only. " +
-    "The image field accepts a placeholder marker.",
+  summary: "Create an item with atomic replay and sync",
   security: secured,
-  request: { body: body(createItemSchema) },
+  description:
+    itemWorkflow +
+    "Client supplies UUID id/name and optional catalogue fields; defaults are visible in the schema. product is default; service never moves stock or uses alternate stock units/tracking/low-stock thresholds. categoryId must name an active tenant category. sku is case-insensitively unique among active tenant items. Batch/serial identities and intended opening allocations are setup only. Server supplies tenant, timestamps/version and batch creation/archive state. Result is {item}; no mutationId is stored in the public item. On replay the same 201 and original item are returned. No implicit stock, invoice or payment is created.",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: createItemSchema,
+          examples: {
+            product: {
+              summary: "Product with explicit safe retry identity",
+              value: {
+                id: sampleItemId,
+                mutationId: sampleItemMutation,
+                name: "Sample product",
+                sku: "SKU-001",
+                hsn: "1234",
+                salePricePaise: 10000,
+                purchasePricePaise: 6000,
+                gstRateBp: 1800,
+              },
+            },
+            service: {
+              summary: "Service, dummy media and no stock tracking",
+              value: {
+                id: sampleItemId,
+                mutationId: sampleItemMutation,
+                name: "Repair service",
+                type: "service",
+                image: { kind: "placeholder" },
+                salePricePaise: 50000,
+              },
+            },
+            legacy: {
+              summary: "Compatible input; server derives a stable retry identity",
+              value: { id: sampleItemId, name: "Sample product" },
+            },
+            batch: {
+              summary: "Batch setup; still requires a separate opening mutation",
+              value: {
+                id: sampleItemId,
+                mutationId: sampleItemMutation,
+                name: "Batch product",
+                tracking: {
+                  mode: "batch",
+                  batches: [
+                    {
+                      id: "01900000-0000-7000-8000-000000000004",
+                      number: "LOT-01",
+                      openingDate: "2026-11-30",
+                      openingAllocations: [{ godownId: "main", qtyMilli: 1000 }],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   responses: {
-    201: { description: "Created", content: json(itemResponseSchema) },
-    ...failures,
+    201: {
+      description: "Created, or exact original create response replayed. item.version starts at 1.",
+      content: {
+        "application/json": {
+          schema: itemResponseSchema,
+          examples: {
+            product: { summary: "Created product", value: { item: sampleItem } },
+            service: {
+              summary: "Created service with dummy media",
+              value: {
+                item: {
+                  ...sampleItem,
+                  name: "Repair service",
+                  type: "service",
+                  sku: null,
+                  hsn: null,
+                  salePricePaise: 50000,
+                  purchasePricePaise: 0,
+                  gstRateBp: 0,
+                  image: { kind: "placeholder" },
+                },
+              },
+            },
+            batch: {
+              summary: "Created batch setup, no stock posted yet",
+              value: {
+                item: {
+                  ...sampleItem,
+                  name: "Batch product",
+                  sku: null,
+                  hsn: null,
+                  salePricePaise: 0,
+                  purchasePricePaise: 0,
+                  gstRateBp: 0,
+                  tracking: {
+                    mode: "batch",
+                    batches: [
+                      {
+                        id: "01900000-0000-7000-8000-000000000004",
+                        number: "LOT-01",
+                        manufacturedOn: null,
+                        expiresOn: null,
+                        salePricePaise: null,
+                        purchasePricePaise: null,
+                        salePriceIncludesTax: true,
+                        purchasePriceIncludesTax: true,
+                        openingDate: "2026-11-30",
+                        createdAt: sampleItem.createdAt,
+                        archivedAt: null,
+                        openingAllocations: [{ godownId: "main", qtyMilli: 1000 }],
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    ...itemErrors,
   },
 });
-
 registry.registerPath({
   method: "patch",
   path: openApiPath(apiRoutes.items, "byId"),
   tags: ["items"],
-  summary: "Update an item",
-  description:
-    "Send the `baseVersion` you last read. If it no longer matches, the item " +
-    "changed on the server and you get a 409 rather than a silent overwrite. " +
-    "Omit tracking, customFields or image to preserve them. Sending tracking or customFields " +
-    "replaces that collection, and image can be cleared with null.",
+  summary: "Update an item without stale overwrites or duplicate retries",
   security: secured,
-  request: { params: itemIdParam, body: body(updateItemSchema) },
+  description:
+    itemWorkflow +
+    "id is the item UUID from the catalogue. Send baseVersion plus only fields being edited. Omitted fields are preserved; nullable fields accept null to clear, customFields: [] clears values. tracking/customFields replace their collections. type is fixed. Primary unit/tracking changes are restricted after activity; use batch endpoints for posted/archived batches and retain posted serial identity/location. First accepted update increments version once and emits one item sync event. Same-key exact replay succeeds with the original response even if its baseVersion is now older; a new stale request fails 409.",
+  request: {
+    params: itemIdParam,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: updateItemSchema,
+          examples: {
+            rename: {
+              summary: "Keep the original version and retry key until confirmed",
+              value: { baseVersion: 1, mutationId: sampleItemMutation, name: "Renamed product" },
+            },
+            clear: {
+              summary: "Clear optional values without changing other fields",
+              value: {
+                baseVersion: 1,
+                mutationId: sampleItemMutation,
+                image: null,
+                description: null,
+                salesDiscount: null,
+                alternativeUnit: null,
+                customFields: [],
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   responses: {
-    200: { description: "Updated", content: json(itemResponseSchema) },
-    409: { description: "Changed on the server", content: json(errorResponse) },
-    ...failures,
+    200: {
+      description: "Updated item with incremented version, or original successful update replayed.",
+      content: {
+        "application/json": {
+          schema: itemResponseSchema,
+          example: { item: { ...sampleItem, name: "Renamed product", version: 2 } },
+        },
+      },
+    },
+    ...itemErrors,
   },
 });
-
 registry.registerPath({
   method: "delete",
   path: openApiPath(apiRoutes.items, "byId"),
   tags: ["items"],
-  summary: "Delete an item (soft)",
-  description: "The row stays — invoices reference it, and other devices need the tombstone.",
+  summary: "Version-check and soft-delete an item safely",
   security: secured,
-  request: { params: itemIdParam },
-  responses: { 204: { description: "Deleted" }, ...failures },
+  description:
+    itemWorkflow +
+    "id is the item UUID. Required baseVersion comes from the displayed item; do not fetch a new version just to bypass a stale confirmation. Stock must be zero separately at every godown (opposite location balances cannot cancel each other). Server sets deletedAt/updatedAt, increments version and emits one tombstone in the same transaction as replay. Original rows/snapshots remain. No ledger movements are invented to force deletion. A matching successful replay returns 204 after the item is hidden. A missing unrelated item returns 404; this is not unconditional deletion success. Raw callers must upgrade bodyless DELETE requests to the versioned body below.",
+  request: {
+    params: itemIdParam,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: deleteItemSchema,
+          example: { baseVersion: 2, mutationId: sampleItemMutation },
+        },
+      },
+    },
+  },
+  responses: {
+    204: {
+      description:
+        "No response body. Item archived, or the same successful deletion replayed. Refresh the active catalogue; retain historical references.",
+    },
+    ...itemErrors,
+  },
 });
 
 /* ---------------------------------------------------------------- */

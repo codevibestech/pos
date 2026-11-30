@@ -6,6 +6,7 @@ import {
   deleteItemPartyPriceSchema,
   createItemSchema,
   updateItemSchema,
+  deleteItemSchema,
   createItemCategorySchema,
   updateItemCategorySchema,
   emptyQuerySchema,
@@ -25,9 +26,14 @@ itemsRouter.get(apiRoutes.items.collection, async (req, res) => {
   res.json({ items: await service.listItems(requireContext(req)) });
 });
 
-itemsRouter.post(apiRoutes.items.collection, validateBody(createItemSchema), async (req, res) => {
-  res.status(201).json({ item: await service.createItem(requireContext(req), req.body) });
-});
+itemsRouter.post(
+  apiRoutes.items.collection,
+  requireRole("owner"),
+  validateBody(createItemSchema),
+  async (req, res) => {
+    res.status(201).json(await service.createItem(requireContext(req), req.body));
+  },
+);
 
 itemsRouter.get(apiRoutes.items.categories, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await categories.listItemCategories(requireContext(req)));
@@ -57,15 +63,24 @@ itemsRouter.patch(
   },
 );
 
-itemsRouter.patch(apiRoutes.items.byId, validateBody(updateItemSchema), async (req, res) => {
-  const item = await service.updateItem(requireContext(req), uuidParam(req), req.body);
-  res.json({ item });
-});
+itemsRouter.patch(
+  apiRoutes.items.byId,
+  requireRole("owner"),
+  validateBody(updateItemSchema),
+  async (req, res) => {
+    res.json(await service.updateItem(requireContext(req), uuidParam(req).toLowerCase(), req.body));
+  },
+);
 
-itemsRouter.delete(apiRoutes.items.byId, async (req, res) => {
-  await service.deleteItem(requireContext(req), uuidParam(req));
-  res.status(204).end();
-});
+itemsRouter.delete(
+  apiRoutes.items.byId,
+  requireRole("owner"),
+  validateBody(deleteItemSchema),
+  async (req, res) => {
+    await service.deleteItem(requireContext(req), uuidParam(req).toLowerCase(), req.body);
+    res.status(204).end();
+  },
+);
 
 itemsRouter.use(apiRoutes.items.pricing, (_req, res, next) => {
   res.set("Cache-Control", "no-store");

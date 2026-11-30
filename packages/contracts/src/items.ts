@@ -15,16 +15,43 @@ export const ITEM_GST_RATE_PRESETS_BP = [0, 25, 150, 300, 500, 600, 890, 1200, 1
 // One alternative unit contains this many thousandths of the primary unit.
 export const itemAlternativeUnitSchema = z
   .object({
-    unit: z.string().trim().min(1).max(16),
-    primaryQtyMilli: z.number().int().safe().positive(),
+    unit: z
+      .string()
+      .trim()
+      .min(1)
+      .max(16)
+      .describe(
+        "Alternative selling-unit label; must differ from the item primary unit, ignoring case.",
+      ),
+    primaryQtyMilli: z
+      .number()
+      .int()
+      .safe()
+      .positive()
+      .describe("Primary-unit thousandths in one alternative unit. BOX=12 PCS means 12000."),
   })
   .strict();
 
 export const itemSalesDiscountSchema = z.discriminatedUnion("kind", [
   z
-    .object({ kind: z.literal("percent"), basisPoints: z.number().int().min(0).max(10_000) })
+    .object({
+      kind: z.literal("percent"),
+      basisPoints: z
+        .number()
+        .int()
+        .min(0)
+        .max(10_000)
+        .describe("Percent in basis points: 1500 means 15%; range 0–10000."),
+    })
     .strict(),
-  z.object({ kind: z.literal("fixed"), amountPaise: paise.safe() }).strict(),
+  z
+    .object({
+      kind: z.literal("fixed"),
+      amountPaise: paise
+        .safe()
+        .describe("Fixed default sales discount per line in nonnegative integer paise."),
+    })
+    .strict(),
 ]);
 
 export type ItemAlternativeUnit = z.infer<typeof itemAlternativeUnitSchema>;
@@ -44,33 +71,100 @@ export function itemAlternativeUnitError(
 
 const openingAllocationSchema = z
   .object({
-    godownId: godownIdSchema,
-    qtyMilli: z.number().int().safe().positive(),
+    godownId: godownIdSchema.describe("Use main or an active selected-business godown UUID."),
+    qtyMilli: z
+      .number()
+      .int()
+      .safe()
+      .positive()
+      .describe("Positive quantity in thousandths of the primary stock unit."),
   })
   .strict();
 
 export const itemBatchSchema = z
   .object({
-    id: godownUuidSchema,
-    number: z.string().trim().min(1).max(100),
-    manufacturedOn: calendarDaySchema.nullable().default(null),
-    expiresOn: calendarDaySchema.nullable().default(null),
-    salePricePaise: paise.safe().nullable().default(null),
-    purchasePricePaise: paise.safe().nullable().default(null),
-    salePriceIncludesTax: z.boolean().default(true),
-    purchasePriceIncludesTax: z.boolean().default(true),
-    openingDate: calendarDaySchema.nullable().default(null),
-    createdAt: z.string().datetime().nullable().default(null),
-    archivedAt: z.string().datetime().nullable().default(null),
-    openingAllocations: z.array(openingAllocationSchema).max(50).default([]),
+    id: godownUuidSchema.describe(
+      "Stable client-generated UUID for this batch, serial identity or custom definition. Keep it when renaming; never use the display label as identity.",
+    ),
+    number: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .describe("Batch label, unique ignoring case within this item."),
+    manufacturedOn: calendarDaySchema
+      .nullable()
+      .default(null)
+      .describe("Manufacture calendar date YYYY-MM-DD, or null."),
+    expiresOn: calendarDaySchema
+      .nullable()
+      .default(null)
+      .describe("Expiry YYYY-MM-DD, or null. Must not precede manufacture."),
+    salePricePaise: paise
+      .safe()
+      .nullable()
+      .default(null)
+      .describe(
+        "Optional batch sale price per primary unit in integer paise; null has no batch override.",
+      ),
+    purchasePricePaise: paise
+      .safe()
+      .nullable()
+      .default(null)
+      .describe(
+        "Optional batch purchase price per primary unit in integer paise; null has no batch override.",
+      ),
+    salePriceIncludesTax: z
+      .boolean()
+      .default(true)
+      .describe("Whether this batch sale price includes tax; default true."),
+    purchasePriceIncludesTax: z
+      .boolean()
+      .default(true)
+      .describe("Whether this batch purchase price includes tax; default true."),
+    openingDate: calendarDaySchema
+      .nullable()
+      .default(null)
+      .describe(
+        "Intended batch opening date YYYY-MM-DD; setup metadata alone does not post stock.",
+      ),
+    createdAt: z
+      .string()
+      .datetime()
+      .nullable()
+      .default(null)
+      .describe(
+        "Batch creation instant; server assigns it on item setup. Null accepted as an input placeholder.",
+      ),
+    archivedAt: z
+      .string()
+      .datetime()
+      .nullable()
+      .default(null)
+      .describe(
+        "Batch archive instant in reads; item setup keeps active batches. Use batch mutation endpoints for live lifecycle.",
+      ),
+    openingAllocations: z
+      .array(openingAllocationSchema)
+      .max(50)
+      .default([])
+      .describe(
+        "Up to 50 intended godown openings; locations unique. This saves setup, not stock movements.",
+      ),
   })
   .strict();
 
 const serialSchema = z
   .object({
-    id: godownUuidSchema,
-    number: itemSerialNumberSchema,
-    openingGodownId: godownIdSchema,
+    id: godownUuidSchema.describe(
+      "Stable client-generated UUID for this batch, serial identity or custom definition. Keep it when renaming; never use the display label as identity.",
+    ),
+    number: itemSerialNumberSchema.describe(
+      "Trimmed serial/IMEI label, 1–25 characters; unique ignoring case within the item.",
+    ),
+    openingGodownId: godownIdSchema.describe(
+      "Intended opening location; post serial opening separately to make it available.",
+    ),
   })
   .strict();
 
@@ -119,9 +213,23 @@ export const itemCustomFieldsSchema = z
   .array(
     z
       .object({
-        id: godownUuidSchema,
-        name: z.string().trim().min(1).max(120),
-        value: z.string().max(1000),
+        id: godownUuidSchema.describe(
+          "Stable client-generated UUID for this batch, serial identity or custom definition. Keep it when renaming; never use the display label as identity.",
+        ),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .describe(
+            "Custom field caption, 1–120 trimmed characters. Stable id preserves identity when renamed.",
+          ),
+        value: z
+          .string()
+          .max(1000)
+          .describe(
+            "Custom metadata text up to 1000 characters; not a calculated financial value.",
+          ),
       })
       .strict(),
   )
@@ -133,23 +241,83 @@ export const itemCustomFieldsSchema = z
     "Custom field IDs and names must be unique within an item",
   );
 
-export const itemImageSchema = z.object({ kind: z.literal("placeholder") }).strict();
+export const itemImageSchema = z
+  .object({
+    kind: z
+      .literal("placeholder")
+      .describe("Dummy media marker only; no uploaded file or URL exists."),
+  })
+  .strict();
 
 export type ItemTracking = z.infer<typeof itemTrackingSchema>;
 export type ItemCustomFields = z.infer<typeof itemCustomFieldsSchema>;
 export type ItemImage = z.infer<typeof itemImageSchema>;
 
 const itemMetadata = {
-  tracking: itemTrackingSchema.default({ mode: "none" }),
-  customFields: itemCustomFieldsSchema.default([]),
-  image: itemImageSchema.nullable().default(null),
-  alternativeUnit: itemAlternativeUnitSchema.nullable().default(null),
-  salesDiscount: itemSalesDiscountSchema.nullable().default(null),
-  type: itemTypeSchema.default("product"),
-  categoryId: z.string().uuid().nullable().default(null),
-  sku: z.string().trim().min(1).max(100).nullable().default(null),
-  description: z.string().trim().max(2000).nullable().default(null),
-  showInOnlineStore: z.boolean().default(false),
+  tracking: itemTrackingSchema
+    .default({ mode: "none" })
+    .describe(
+      "none: untracked; batch: up to 100 batches; serial: up to 500 serial identities. Products only for tracked modes. Collections replace on PATCH; omit to preserve.",
+    ),
+  customFields: itemCustomFieldsSchema
+    .default([])
+    .describe(
+      "Up to 20 custom values with unique IDs/names. PATCH replaces the array; empty clears it; omission preserves it.",
+    ),
+  image: itemImageSchema
+    .nullable()
+    .default(null)
+    .describe(
+      "Only {kind: placeholder} dummy media, or null. No URL/upload/storage. Omit on PATCH to preserve, null to clear.",
+    ),
+  alternativeUnit: itemAlternativeUnitSchema
+    .nullable()
+    .default(null)
+    .describe(
+      "Product-only alternate-unit conversion, or null. PATCH omission preserves; null clears.",
+    ),
+  salesDiscount: itemSalesDiscountSchema
+    .nullable()
+    .default(null)
+    .describe(
+      "Default sales discount: percent uses basisPoints 0–10000; fixed uses nonnegative integer amountPaise per line. Null clears; PATCH omission preserves.",
+    ),
+  type: itemTypeSchema
+    .default("product")
+    .describe("product tracks goods; service never moves stock. Fixed after creation."),
+  categoryId: z
+    .string()
+    .uuid()
+    .nullable()
+    .default(null)
+    .describe(
+      "Active category UUID from this business, or null. PATCH omission preserves; null clears.",
+    ),
+  sku: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .nullable()
+    .default(null)
+    .describe(
+      "Optional user item code, trimmed 1–100 characters and unique ignoring case among active tenant items. Null clears.",
+    ),
+  description: z
+    .string()
+    .trim()
+    .max(2000)
+    .nullable()
+    .default(null)
+    .describe(
+      "Optional description up to 2000 trimmed characters; null clears. PATCH omission preserves.",
+    ),
+  showInOnlineStore: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Saved online-store visibility preference, default false; this endpoint does not publish a store.",
+    ),
 };
 
 const categoryName = z.string().trim().min(1).max(120);
@@ -182,23 +350,101 @@ export type UpdateItemCategoryInput = z.input<typeof updateItemCategorySchema>;
 
 export const createItemSchema = z.object({
   /** Client-generated UUIDv7 — devices create items offline. */
-  id: z.string().uuid(),
-  name: z.string().min(1).max(200),
+  id: z
+    .string()
+    .uuid()
+    .describe("Client-generated item UUID; keep it across retries and later stock setup."),
+  name: z.string().min(1).max(200).describe("Item display name, 1–200 characters."),
+  mutationId: z
+    .string()
+    .uuid()
+    .optional()
+    .describe(
+      "Optional client-generated retry UUID. Reuse it with the same payload. Omit only for legacy callers; the server derives a stable actor/resource/request-bound retry identity.",
+    ),
   ...itemMetadata,
-  hsn: z.string().max(8).optional(),
-  unit: z.string().max(16).default("PCS"),
-  salePricePaise: paise.default(0),
-  purchasePricePaise: paise.default(0),
-  gstRateBp: rateBp.default(0),
-  cessRateBp: rateBp.default(0),
-  priceIsInclusive: z.boolean().default(false),
-  lowStockAtMilli: z.number().int().min(0).nullable().optional(),
+  hsn: z
+    .string()
+    .max(8)
+    .optional()
+    .describe(
+      "HSN/SAC text up to 8 characters; omit on creation for no code, omit on PATCH to preserve. Empty string clears the displayed code.",
+    ),
+  unit: z
+    .string()
+    .max(16)
+    .default("PCS")
+    .describe(
+      "Primary unit label up to 16 characters, default PCS. Cannot change after stock activity.",
+    ),
+  salePricePaise: paise
+    .default(0)
+    .describe("Nonnegative integer sale price per primary unit in paise; default 0."),
+  purchasePricePaise: paise
+    .default(0)
+    .describe("Nonnegative integer purchase price per primary unit in paise; default 0."),
+  gstRateBp: rateBp
+    .default(0)
+    .describe(
+      "Catalogue GST basis points, schema range 0–100000; 1800 means 18%. Default 0. Voucher rules may be narrower.",
+    ),
+  cessRateBp: rateBp
+    .default(0)
+    .describe(
+      "Catalogue cess basis points, schema range 0–100000; default 0. Voucher rules may be narrower.",
+    ),
+  priceIsInclusive: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Whether catalogue prices include tax; default false. Read responses retain legacy numeric 0/1.",
+    ),
+  lowStockAtMilli: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .optional()
+    .describe(
+      "Product low-stock threshold in primary-unit thousandths. Null disables; zero is a real threshold. Defaults to null on create; omit on PATCH to preserve. Services require null.",
+    ),
 });
 
-export const updateItemSchema = createItemSchema.omit({ id: true }).partial().extend({
-  /** The version the client last saw, for conflict detection. */
-  baseVersion: z.number().int().positive(),
-});
+export const updateItemSchema = createItemSchema
+  .omit({ id: true })
+  .partial()
+  .extend({
+    /** The version the client last saw, for conflict detection. */
+    baseVersion: z
+      .number()
+      .int()
+      .positive()
+      .max(2147483646)
+      .describe(
+        "Version from the item you read, not a newly fetched version substituted during save. A stale version returns 409. Reuse this original version when retrying an uncertain save.",
+      ),
+  });
+
+export const deleteItemSchema = z
+  .object({
+    baseVersion: z
+      .number()
+      .int()
+      .positive()
+      .max(2147483646)
+      .describe(
+        "Required version from the item being deleted. Every godown balance must be zero. Reuse the original version on retry.",
+      ),
+    mutationId: z
+      .string()
+      .uuid()
+      .optional()
+      .describe(
+        "Optional client-generated retry UUID, reused with the same item/version. Without it the server derives a stable actor/resource/request-bound identity.",
+      ),
+  })
+  .strict();
+export type DeleteItemRequest = z.input<typeof deleteItemSchema>;
 
 export type CreateItemInput = z.infer<typeof createItemSchema>;
 export type UpdateItemInput = z.infer<typeof updateItemSchema>;
@@ -208,21 +454,37 @@ export type UpdateItemRequest = z.input<typeof updateItemSchema>;
 // Storage adapters convert to local booleans/columns; the wire shape stays unchanged.
 export const itemSchema = z.object({
   ...itemMetadata,
-  id: z.string().uuid(),
-  businessId: z.string().uuid(),
-  name: z.string(),
-  hsn: z.string().nullable(),
-  unit: z.string(),
-  salePricePaise: z.number().int(),
-  purchasePricePaise: z.number().int(),
-  gstRateBp: z.number().int(),
-  cessRateBp: z.number().int(),
-  priceIsInclusive: z.union([z.literal(0), z.literal(1)]),
-  lowStockAtMilli: z.number().int().nullable(),
-  version: z.number().int(),
-  createdAt: z.string().datetime({ offset: true }),
-  updatedAt: z.string().datetime({ offset: true }),
-  deletedAt: z.string().datetime({ offset: true }).nullable(),
+  id: z.string().uuid().describe("Item UUID assigned by the client."),
+  businessId: z.string().uuid().describe("Selected business UUID from verified server context."),
+  name: z.string().describe("Stored item display name."),
+  hsn: z.string().nullable().describe("Stored HSN/SAC text, nullable for no code."),
+  unit: z.string().describe("Primary stock-unit label."),
+  salePricePaise: z
+    .number()
+    .int()
+    .describe("Catalogue sale price per primary unit in integer paise."),
+  purchasePricePaise: z
+    .number()
+    .int()
+    .describe("Catalogue purchase price per primary unit in integer paise."),
+  gstRateBp: z.number().int().describe("Catalogue GST rate in basis points."),
+  cessRateBp: z.number().int().describe("Catalogue cess rate in basis points."),
+  priceIsInclusive: z
+    .union([z.literal(0), z.literal(1)])
+    .describe("Legacy read encoding: 0 excludes tax, 1 includes tax. Writes accept boolean."),
+  lowStockAtMilli: z
+    .number()
+    .int()
+    .nullable()
+    .describe("Primary-unit thousandths low-stock threshold; null means disabled."),
+  version: z.number().int().describe("Server version; send as baseVersion on the next write."),
+  createdAt: z.string().datetime({ offset: true }).describe("Server creation ISO timestamp."),
+  updatedAt: z.string().datetime({ offset: true }).describe("Server last-update ISO timestamp."),
+  deletedAt: z
+    .string()
+    .datetime({ offset: true })
+    .nullable()
+    .describe("Server soft-deletion ISO timestamp, or null for active."),
 });
 export const itemResponseSchema = z.object({ item: itemSchema });
 export const itemsResponseSchema = z.object({ items: z.array(itemSchema) });
