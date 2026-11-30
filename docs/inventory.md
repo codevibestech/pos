@@ -49,7 +49,7 @@ deletion while any location has a nonzero balance.
 
 Multi-location voucher allocations, transfer corrections, alternate-unit
 input, batching, serials and advanced reporting are tracked in
-[the shared backlog](settings-backlog.md).
+[the shared backlog](project-backlog.md).
 
 ### Inventory list API
 
@@ -92,6 +92,118 @@ reload the item to confirm the result. The item endpoints have no mutation
 replay contract and the item write routes lack the owner check used by inventory
 writes. See the shared backlog for unsupported preview controls.
 
+## Safe item master writes
+
+`GET /items` returns active item masters for the selected business; members may
+read. `POST /items`, `PATCH /items/{id}` and `DELETE /items/{id}` require the
+**current owner**. Membership is rechecked under the business lock, including
+on retries. All writes commit the item, replay receipt and one sync event together.
+No new table/migration is needed for these safeguards.
+
+| Operation            | Input and behavior                                                                                                                                                                                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST `/items`        | Client item `id`, `name` and optional catalogue/setup fields. Optional `mutationId` is a client UUID for this intent. Returns HTTP 201 `{item}`. Same exact retry returns the original snapshot, not a new item/version.                                                                     |
+| PATCH `/items/{id}`  | Flat editable fields plus required `baseVersion` from the item the user saw; optional `mutationId`. Returns HTTP 200 `{item}`. First success increments version once. Omitted fields are preserved; nullable fields can clear with null and arrays replace in full.                          |
+| DELETE `/items/{id}` | **JSON body required:** `{baseVersion, mutationId?}`. Version must match and every godown balance must independently be zero. Sets deletion/update timestamps, increments version and emits one tombstone; returns HTTP 204 with no body. Exact replay remains 204 after the item is hidden. |
+
+Use `Authorization: Bearer <business-access-token>`. Tenant, actor and server
+fields come from the token/database; do not send database credentials, tenant
+headers or `businessId`. The path `id` is the item UUID from the catalogue.
+Reads expose numeric `priceIsInclusive` 0/1; writes retain boolean input. Money is
+integer paise, stock thresholds/conversions are primary-unit thousandths and
+rates are basis points. All fields, nested batch/serial/custom/discount objects,
+null/default behavior and response timestamps are explained in Swagger.
+
+New callers should supply a stable `mutationId`. For compatible create/update
+callers, omission derives a deterministic UUIDv8 retry identity bound to the
+business, current actor, operation, item and normalized request; versioned DELETE
+also supports this fallback. Reordered JSON object keys do not change it. Keep the
+same original payload/version/key on an uncertain retry. If the key was omitted,
+omit it again; adding a key midway is a different intent. Changed explicit-key
+payloads/actors/operations conflict. The internal retry key is never item data.
+A replay can return an older accepted snapshot after a later edit; reload for
+current state rather than using an old replay as the next version baseline.
+
+**Delete integration change:** raw bodyless DELETE now returns 400. The typed
+client is `client.items.remove(id, {baseVersion, mutationId?})`; shared web/desktop
+inventory passes the displayed catalogue version. Do not fetch the latest version
+just to bypass a stale delete confirmation, and do not swallow an unrelated 404
+as if deletion succeeded. Keep the original request on response loss. Coordinate
+backend/client rollout for external consumers of the former bodyless endpoint.
+
+Example create request (the UUIDs are synthetic):
+
+```json
+{
+  "id": "01900000-0000-7000-8000-000000000001",
+  "mutationId": "01900000-0000-7000-8000-000000000002",
+  "name": "Sample product",
+  "sku": "SKU-001",
+  "hsn": "1234",
+  "salePricePaise": 10000,
+  "purchasePricePaise": 6000,
+  "gstRateBp": 1800
+}
+```
+
+Complete HTTP 201 response (tenant/timestamps are supplied by the server):
+
+```json
+{
+  "item": {
+    "id": "01900000-0000-7000-8000-000000000001",
+    "businessId": "01900000-0000-7000-8000-000000000003",
+    "name": "Sample product",
+    "type": "product",
+    "categoryId": null,
+    "sku": "SKU-001",
+    "description": null,
+    "showInOnlineStore": false,
+    "hsn": "1234",
+    "unit": "PCS",
+    "salePricePaise": 10000,
+    "purchasePricePaise": 6000,
+    "gstRateBp": 1800,
+    "cessRateBp": 0,
+    "priceIsInclusive": 0,
+    "lowStockAtMilli": null,
+    "alternativeUnit": null,
+    "salesDiscount": null,
+    "tracking": { "mode": "none" },
+    "customFields": [],
+    "image": null,
+    "version": 1,
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "updatedAt": "2026-11-30T00:00:00.000Z",
+    "deletedAt": null
+  }
+}
+```
+
+Next call PATCH `/items/01900000-0000-7000-8000-000000000001` with
+`{"baseVersion":1,"mutationId":"01900000-0000-7000-8000-000000000005","name":"Renamed product"}`.
+Use the returned `item.version` (2) for a later DELETE body
+`{"baseVersion":2,"mutationId":"01900000-0000-7000-8000-000000000006"}`.
+DELETE succeeds only if stock is reconciled; it returns no JSON. Full rename,
+clear-field, service, legacy-input and batch-setup scenarios are in Swagger.
+Creating master/batch/serial setup alone does not post stock. Post stock through
+the existing inventory endpoints with separate retry identities; multi-step
+setup remains a recoverable workflow, not a single transaction across HTTP calls.
+
+| Status / error code        | Trigger and client action                                                                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400 `validation_failed`    | Invalid body/version/UUID; `error.issues` has field `path`, `code`, `message` and type-specific details. Correct those fields. DELETE without a body/version is invalid.                 |
+| 400 `bad_request`          | Invalid active category, service stock/tracking or alternate-unit combination. Read `error.message` and correct the selection.                                                           |
+| 401 `unauthorized`         | Missing/invalid session. Authenticate/refresh through the shared client.                                                                                                                 |
+| 403 `forbidden`            | Actor is not the current owner, including revocation/demotion before replay. Reads still use current membership.                                                                         |
+| 404 `not_found`            | Item/business/location unavailable in this tenant or unrelated archived item. Reload; never assume an unrecognized delete succeeded.                                                     |
+| 409 `conflict`             | Stale version, duplicate SKU/ID, key collision, nonzero location stock or forbidden tracking/type/unit change. Reload/reconcile, then use a new identity for a genuinely changed intent. |
+| 503 `database_unavailable` | Connection lost; outcome can be uncertain. Retain original intent/version/key and retry; never invent a replacement invoice/payment/item to recover.                                     |
+| 500 `internal_error`       | Unexpected database/sync failure, sanitized response. Keep original intent for retry and report persistent failure.                                                                      |
+
+Errors use `{error:{code,message? ,issues?}}`. No internal SQL/credentials are
+returned. `message` describes application errors; validation uses `issues`.
+
 ## Item catalogue fields
 
 The existing item create, update, and list APIs and `GET /inventory/items`
@@ -129,9 +241,9 @@ clear it. Existing items default to `null`.
 | `salesDiscount`   | `{"kind":"percent","basisPoints":1500}` or `{"kind":"fixed","amountPaise":500}` | Stores a 15% or ₹5 default. A percentage must be between 0 and 100%.                          |
 
 These catalogue values are available to billing clients when composing
-drafts. The current transaction API still expects primary-unit quantities
-and explicit line discounts. Stock conversion and automatic invoice
-discount defaults are tracked in the shared backlog.
+drafts. The transaction API already supports alternate selling units and exact stock
+conversion; preview resolves default discounts. Posted input must preserve the
+resolved values. See [Transactions](transactions.md#alternate-unit-sales-and-purchases).
 
 ### Batch, serial, custom field, and image setup
 
@@ -334,7 +446,7 @@ items continue using batch prices: advanced automatic pricing on them is
 unsupported. Creating/changing those advanced rates on batched items returns
 409; dormant prices from a prior tracking mode can still be removed. Existing
 records are preserved when tracking/settings change. Batch/advanced-price
-precedence and wider reference parity remain in `docs/settings-backlog.md`.
+precedence and wider reference parity remain in `docs/project-backlog.md`.
 
 Preview returns concrete rates for posting through the existing transaction API.
 Keep raw draft choices separate from `preview.input`: the returned input contains
@@ -359,3 +471,69 @@ Neon on 27 Nov 2026. All 134 database integration tests passed on the clone
 with zero skips. Shared checks passed with restricted `pos_app`, verified TLS,
 25 FORCE-RLS tables and tenantless zero-row reads. Pricing GET and invoice
 preview returned HTTP 200; unauthenticated pricing GET returned 401.
+
+## Retained myBillBook reference findings
+
+Consolidated from November 8–10 web checks and supplied batch screenshots.
+These are selected-business observations, not universal vendor rules or POS
+policy. Later invoices changed fixture balances; historical quantities below
+are evidence of those operations, not a claim about current live stock.
+
+- Untracked opening 10, adjustment +3 then −2 gave 11 in the QA warehouse.
+  A transfer of 12 was accepted, leaving source −1/Main 12; compensating transfer
+  restored stock. POS deliberately rejects overdraw in supported financial paths.
+  Negative-stock reference behavior needs explicit per-workflow decisions.
+- Bulk transfer of selected products moved their full stock (11 and 8), with no
+  quantity fields; same source/destination was rejected. Editing a transfer from
+  11 to 10 left Main 10/source 1, and restoring 11 reconciled it. Transfer
+  cancellation/replay/races were not fully established.
+- Unit locking was observed after use. With 1 PCS = 2 UNT, a 0.5 UNT transfer
+  moved 0.25 PCS. POS primary quantities support three decimal places; finer
+  reference input must not be silently rounded.
+- Batch creation required number and exposed sales/purchase prices with tax,
+  opening quantity/as-of date, optional manufacture/expiry dates. Duplicate
+  batch number was rejected in the tested UI. Initial batch had 4 PCS;
+  a second expired batch had 2 PCS, sales 20, purchase 10. Transferring 1 PCS
+  of the first batch left Main 1/QA 3 without moving the second batch.
+- Supplied screenshots showed Edit Batch, Transfer Batch and Delete Batch.
+  Delete warned that batch and stock were permanently removed. POS deliberately
+  uses archive and append-only write-offs instead; those APIs are implemented.
+- An expired batch was actually sold on invoice 25; warning did not universally
+  block posting. Linked return 1 restored 0.25 PCS/₹5 against the ₹20 sale.
+  Expiry warnings must not be described as an always-enforced vendor prohibition.
+- Purchase 9 received Product B 2 PCS at ₹10 into previously empty QA, keeping
+  Main 8. Purchase Return 1 removed 1 PCS from QA. A 3-quantity draft was blocked;
+  that UI check alone does not establish every server return-cap rule.
+- Sale 26 split one unit from Main and one from QA. Full Sales Return 2 restored
+  the original distribution. Invoice 29 separately verified split-batch depletion;
+  invoice 30 verified 1 UNT reducing primary stock by 0.5 PCS.
+- Serial stock was linked to Main and excluded from Godown Management. Invoice
+  28 marked the selected serial Sold and depleted it. Duplicate serial attempts
+  produced inconsistent UI evidence; uniqueness/reuse/server behavior needs more
+  verification. Tracked mode and Product/Service controls were disabled for a
+  used tracked fixture; transitions on unused items remain unverified.
+- Item Settings exposed four valuation modes (purchase/sales, with/without tax),
+  batching/expiry, serial label, MRP/discount and wholesale/party pricing. Expiry
+  choices showed 30/60/90 with numeric entry; three batch custom fields were
+  locked in the reference. POS 1–365 alert lead days and 100 definitions are
+  explicit POS limits, not proved vendor limits. Valuation/notifications/MRP
+  consumers remain open even though settings persistence exists.
+- Reference godown address had street/state/pincode/city. POS currently stores
+  free text. A two-godown selector or accepted draft is not successful posting
+  evidence. Batch and serial modes are mutually exclusive per item in POS.
+
+BARELLY fixtures included the QA warehouse, `REA-INV-QA-01`, `REA-INV-QA-02`,
+`REA Inventory QA Batch` (`REA-QA-BATCH-01` and an expired batch), and serial
+fixtures `REA-QA-SERIAL-01` and `REA-QA-SERIAL-02`. Posted test invoices/returns remain historical
+bookkeeping; do not bulk-clean them during documentation maintenance. No payment
+execution was performed by stock/posting tests.
+
+Vendor guide references retained for later comparison (not re-browsed in this
+cleanup): [Godowns](https://mybillbook.in/s/features/godown-management/),
+[units](https://knowledge.mybillbook.in/articles/5396207-how-to-add-or-edit-units-of-an-item-in),
+[batching](https://knowledge.mybillbook.in/en/help/articles/4727101-how-to-use-batching-in-mybillbook),
+[serials](https://knowledge.mybillbook.in/articles/1667710-how-to-add-imei-and-serial-number-details-to-items),
+[valuation](https://knowledge.mybillbook.in/en/articles/0497559-how-to-choose-stock-value-with-or-without-tax-in),
+[negative stock](https://knowledge.mybillbook.in/en/help/articles/3017267-how-to-manage-stockout-items-in-pos-billing),
+[default discount](https://knowledge.mybillbook.in/en/help/articles/1254355-how-to-set-default-item-level-discount-in-mybillbook),
+[bulk items](https://knowledge.mybillbook.in/en/articles/0441947-how-to-add-items-in-bulk-using-mybillbook).

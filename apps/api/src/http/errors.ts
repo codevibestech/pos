@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
+import { isDatabaseConnectionError } from "../db/connection-errors.ts";
 
 export class AppError extends Error {
   readonly status: number;
@@ -38,6 +39,20 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 
   if (err instanceof AppError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    return;
+  }
+
+  if (isDatabaseConnectionError(err)) {
+    // A lost COMMIT acknowledgement may mean the write succeeded. Let the caller
+    // replay its original mutation identity, rather than blindly resending here.
+    console.error("Database connection unavailable during request.");
+    res.status(503).json({
+      error: {
+        code: "database_unavailable",
+        message:
+          "Database connection interrupted. Retry the same operation with its original mutationId and payload; do not create a new operation.",
+      },
+    });
     return;
   }
 

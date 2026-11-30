@@ -151,7 +151,7 @@ rolled-back pooled read/write and tenantless zero-row reads. API health and Swag
 return200. All18 workspace typecheck/test tasks, shared boundaries and all4 builds
 pass, including iOS/Android/web exports. Physical mobile execution, hosted browser
 SQLite, teammate access and historical local-data transfer remain open in
-[the backlog](settings-backlog.md). [Manage Users](manage-users.md) documents the
+[the backlog](project-backlog.md). [Manage Users](manage-users.md) documents the
 current session/invitation integration and deferred granular permissions.
 
 On 2026-11-05, Parties migration `0008_parties` passed on a temporary clone of
@@ -193,3 +193,36 @@ posted to shared Neon. All 22 workspace typecheck/test/build tasks passed.
 The temporary item-pricing verification Neon clone was deleted and its removal
 verified. Task-owned rollout scripts/logs were removed after consolidating the
 results here; user-supplied captures were preserved.
+
+On 2026-11-28, migration `0023_invoice_revisions` was tested twice on an isolated
+Neon clone before shared rollout. SHA/timestamp matched once and all 25 prior
+journal entries were preserved. The clone passed end-to-end revision, replay,
+history, stock, as-of report, balance, list and cancellation checks. Shared Neon
+passed TLS/restricted-role checks, 26 FORCE-RLS tables, the revision append-only
+trigger and tenantless reads. Authenticated transaction list/history and public
+health/Swagger returned 200; unauthenticated history returned 401. No shared
+business records were posted for smoke testing. All 140 local database tests
+passed with zero skips and all 22 workspace tasks passed. The temporary clone
+was deleted after verification.
+
+## Connection loss and safe recovery
+
+The API handles idle `pg.Pool` errors so a disconnected idle client does not crash
+the process. The pool discards that connection; later requests can establish a
+new one. Availability failures during a request return HTTP 503
+`{error:{code:"database_unavailable",message:...}}`; internal SQL/driver details
+are not exposed. `/health` still returns 503 `{ok:false}` while its probe fails
+and 200 `{ok:true}` when connectivity works again.
+
+An interrupted COMMIT acknowledgement can leave an uncertain result. The server
+never automatically reruns the business transaction. Retry the original request
+with its original mutation identity, version and payload. If a compatible item
+caller omitted mutationId, preserve that omission on retry. A conflict requires
+explicit reconciliation, not silently choosing a newer version. These safeguards
+use existing replay/sync tables; no new migration is introduced by this change.
+
+Verification uses the disposable PostgreSQL runner, including a real terminated
+idle backend and subsequent HTTP health/catalogue reads, an injected HTTP
+connection failure returning 503 without automatic retry, and item fault/replay
+checks. This does not claim all long outages, active COMMIT-loss cases or every
+Neon incident have been physically reproduced.

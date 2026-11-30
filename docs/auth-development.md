@@ -268,15 +268,12 @@ concurrent OTP consumption, tenant isolation, sequence allocation, and append-on
 storage. These tests are separate from unit tests, so ordinary test commands do
 not implicitly start Docker or modify a database.
 
-Validation in this task: unit and disposable-database suites pass, the API builds,
-and the Android app bundles. Full mobile web export still encounters the existing
-expo-sqlite WASM asset-resolution issue; native UI interaction was not tested.
-Use a supported Node runtime (22.18+) on the command PATH when running pnpm tasks.
-
-Historical 2026-10-29 results: 32 unit tests and 17 disposable-database integration tests passed.
-All six Turbo typecheck/test tasks completed successfully; API compilation and
-Android export passed. Normal test runs intentionally skip database cases; the
-separate integration run executed them without skips.
+Recorded auth verification includes unit/database tests and client builds.
+These do not establish complete native UI, offline recovery or production signup.
+Current cross-module rollout/verification is summarized in the
+[single backlog](project-backlog.md#infrastructure-and-production-readiness);
+platform acceptance remains separate. Do not treat an older build failure or
+per-pass test count as the current project status. Use Node 22.18+ on PATH.
 
 ## Shared source of truth
 

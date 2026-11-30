@@ -52,7 +52,7 @@ role enforcement or successful writes. The empty onboarding state, session
 history, same-day time restriction and Monthly/Daily draft choices are POS UI
 decisions; they are not claims of complete reference parity. Original user
 screenshots are preserved. Unfinished work is tracked only in
-`docs/settings-backlog.md` under STAFF-UI IDs.
+`docs/project-backlog.md` under STAFF-UI IDs.
 
 Staff row/name activation now opens a full split detail view instead of a modal. The left staff list switches selection; Attendance shows monthly daily records and month navigation. Transactions shows preview payment history, Details shows the staff draft, and Payroll displays salary metadata with the accrual limitation. Header actions reuse payment/edit and deactivation flows. Keyboard Enter/Space on the row also opens detail. Back returns to the list.
 

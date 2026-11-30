@@ -21,16 +21,17 @@ links. Shared packages ship source and need no separate build.
 
 ## Current screens and status
 
-Implemented presentation includes landing/registration and mock login, a dashboard
-shell, Parties, Account Settings, Manage Business, Manage Users, user activities,
-Tally Export and audit voucher previews. Settings include business/user dialogs,
-a reference roles table, keyboard shortcuts and unsaved-changes confirmations.
+Web uses backend authentication and protected routes through its platform
+adapter and `@pos/api-client`. Business/profile and Parties integration, inventory
+and other adapter capabilities are documented in their module guides. Shared
+presentation comes from `@pos/ui`; an existing screen does not establish that
+all of its actions have live backend support. Inspect its adapter and the
+[single backlog](../../docs/project-backlog.md) before describing its status.
 
-Web and desktop render common presentation from `@pos/ui`. The web adapter uses
-mock/preview data. Backend authentication/profile integration, server permissions,
-invitations, business deletion and Tally export are not implemented by these
-previews. Mock roles are not API permissions. Preview saves do not establish
-durable backend persistence. App routes are not yet auth-protected.
+Mock roles are not API permissions. Restricted preview saves do not establish
+durable persistence; deferred deletion, export, printing and provider features
+must not report fake success. See [current web decisions](docs/decision.md) and
+[shared UI architecture](../../docs/desktop-shared-ui.md).
 
 ## Architecture
 
@@ -45,22 +46,24 @@ shows the filtered count. Details load directly by ID and default to Profile.
 
 Owner profile/category/custom-field/shipping/credit/bank edits and party
 archive/restore are connected. Member reads exclude owner-only bank requests.
-Financial balances, transaction/ledger/item/report views, messaging, lookup and
-import/export remain unavailable. Existing standalone report layouts are still
-previews; Parties does not route unsupported actions into fake financial results.
-Opening entry dates and Months conversion await the user's backend decisions.
+Party page-row balances and dated opening-entry APIs are available. Financial
+history/statements/outstanding/ageing APIs are documented in the Transactions
+guide; check each screen adapter before assuming those views are integrated.
+Item reports, messaging, provider lookup and import/export retain the backlog
+scope. UI month/week display conversion is separate from the backend day count.
 
 See [the Parties guide](../../docs/parties.md#web-integration-2026-11-06) for
 supported behavior, retry/partial-save limitations and verification, and
-[the shared backlog](../../docs/settings-backlog.md) for deferred work. Shared
-views retain desktop preview behavior unless an app supplies the optional live
-adapter. Browser tests always use the unchanged API and disposable database.
+[the shared backlog](../../docs/project-backlog.md) for deferred work. Shared
+views use the platform-supplied adapter; web and desktop integration must each
+be verified independently. Browser tests always use the unchanged API and disposable database.
 
 ### Application structure
 
 React + strict TypeScript, Vite, React Router browser data routing and Tailwind v4.
-TanStack Query is provided for server state; shared Zustand stores currently serve
-mock session/UI state. package.json is the source of installed versions.
+TanStack Query owns server state. Legacy stores may still serve preview UI
+state; real authentication uses the shared session adapter. `package.json` is
+the source of installed versions.
 
 ```text
 apps/web/src/
@@ -73,12 +76,12 @@ apps/web/src/
   index.css                      Tailwind and shared theme/source scanning
 ```
 
-| Shared package | Responsibility |
-| --- | --- |
-| `@pos/ui` | Common screens, styles, forms, dialogs and reusable React behavior |
-| `@pos/contracts` | Portable validation, catalogs, API schemas and inferred types |
-| `@pos/domain` | Integer money/tax logic, exact input scaling and formatting |
-| `@pos/api-client` | Typed portable transport for future web API integration |
+| Shared package    | Responsibility                                                     |
+| ----------------- | ------------------------------------------------------------------ |
+| `@pos/ui`         | Common screens, styles, forms, dialogs and reusable React behavior |
+| `@pos/contracts`  | Portable validation, catalogs, API schemas and inferred types      |
+| `@pos/domain`     | Integer money/tax logic, exact input scaling and formatting        |
+| `@pos/api-client` | Typed portable transport used by web API adapters                  |
 
 Search shared packages before implementing reusable behavior. Keep routes,
 browser storage and platform configuration in the app. Supply data/actions through

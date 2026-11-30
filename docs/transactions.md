@@ -27,6 +27,27 @@ Shared schemas/types are in `@pos/contracts`, calculations in `@pos/domain`,
 and transport in `@pos/api-client`. Swagger `/docs` and `/openapi.json` expose
 these same schemas outside production.
 
+## How to choose `supplyType`
+
+`supplyType` tells the server how to split GST. Compare the saved business state
+with the saved party state.
+
+| Value   | When to use it                             | GST fields to display       |
+| ------- | ------------------------------------------ | --------------------------- |
+| `intra` | Business and party are in the same state   | `cgstPaise` and `sgstPaise` |
+| `inter` | Business and party are in different states | `igstPaise`                 |
+
+When both states are saved, omit `supplyType` from `POST /transactions/preview`
+and use the resolved `input.supplyType` for posting. If either state is missing,
+preview returns `supply_type_required` and `canPost: false`. Ask the user to
+confirm the tax split, then send the selected value and preview again.
+`POST /transactions` always requires `supplyType` and returns HTTP 400 if the
+value conflicts with the two saved states. Changing the shipping address does
+not change which saved states this API compares.
+
+For a ₹100.00 taxable line at 18%, an `intra` invoice shows ₹9.00 CGST and ₹9.00
+SGST. An `inter` invoice shows ₹18.00 IGST. Use the server's returned amounts.
+
 ## Posting invoices and payments
 
 Send client-generated UUIDs for transaction/line IDs and `mutationId`. Reuse the
@@ -41,8 +62,7 @@ optional `cessRateBp`, `discountPaise` and `rateIsInclusive`. Quantities have
 three decimal places, rates are basis points, and money is integer paise.
 The server calculates totals and snapshots party identity/address and item
 name/HSN/unit. Later master-data edits do not rewrite those documents.
-Supply type must agree with known business/party states. Null due date means
-no due date. The UI can calculate a proposed date from the party credit period.
+Null due date means no due date. The UI can calculate a proposed date from the party credit period.
 
 Invoice documents require a registered device in the session. Keep the existing
 client-assigned `INV/{counter}/{financialYear}/{serial}` series, shared across
@@ -109,8 +129,8 @@ Before-tax invoice discounts suppress preset item discounts. Explicit conflictin
 item discounts still fail shared validation. Default selection rules are portable
 in `@pos/domain`, so offline adapters can reuse them without calling the API.
 
-Unknown supply states require explicit `supplyType`; known states select intra or
-inter automatically and conflicting overrides fail. Due date remains opt-in:
+See [how to choose `supplyType`](#how-to-choose-supplytype) for the GST split.
+Due date remains opt-in:
 `suggestedDueDate` uses the party's credit period, while input `dueDate` defaults
 to null. Pass the suggested date explicitly to use it. The selected shipping
 address defaults to the party's saved default, or send `shippingAddressId: null`
@@ -588,3 +608,164 @@ movements, snapshots and transaction sync events commit atomically.
 POS requires stock movement dates to follow the latest movement for the
 selected allocation or serial. These purchase validation and reversal rules
 require separate comparison against myBillBook's remaining reference cases.
+
+## Saved sales invoice revisions
+
+`POST /transactions/{id}/revisions` (`client.transactions.revise`) saves a
+correction without updating/deleting the original `posted_transactions`,
+`invoices` or `invoice_lines` records. `transaction.version` starts at 1,
+including legacy documents, and increments per successful revision. All current
+transaction APIs resolve the latest snapshot. Raw original invoice rows remain
+historical facts; use the APIs for the current invoice.
+
+```ts
+const saved = await client.transactions.get(invoiceId);
+const updated = await client.transactions.revise(invoiceId, {
+  id: revisionId, // new client-generated UUID
+  mutationId, // reuse with identical input on retry
+  baseVersion: saved.transaction.version,
+  effectiveDate: "2026-11-28",
+  reason: "Correct item quantity",
+  invoice: {
+    supplyType: "intra",
+    dueDate: "2026-12-28",
+    lines: [{ id: lineId, itemId, qtyMilli: 3000, ratePaise: 10000, gstRateBp: 1800 }],
+  },
+});
+const history = await client.transactions.history(invoiceId, { page: 1, perPage: 25 });
+```
+
+`invoice` replaces the editable contents rather than merging a partial patch.
+It accepts the existing invoice line selections, supply type, due date, shipping
+selection, note, discounts, charges and rounding inputs. Omitted optional fields
+use their documented creation defaults; carry them forward explicitly when
+retaining them. Use `transactions.preview` for calculations/default selection,
+then send the editable fields only. Do not send its identity/number/payments
+fields into the revision's strict nested invoice object.
+
+The route fixes the original ID, invoice number, party, issue date and kind.
+Renumbering, changing party/date, purchase edits, initial-payment edits, fiscal
+provider documents and edits with returns are not supported by this contract.
+Only the current owner with a registered tenant device can revise. There must
+be no initial payment, no active later payment allocation, no return history
+(including cancelled returns), and no cancellation. A cancelled standalone payment
+can release its allocation; the revision must still follow its dependency date.
+The original party/newly selected items/godowns/batches must be valid and active.
+
+The correction date cannot be in the future, precede the original issue date,
+previous revisions, settlement dependencies or affected stock movements. The
+server locks the business and checks `baseVersion`; a competing revision gets 409. Reload instead of blindly retrying stale edits. Changed retry payloads or
+actors cannot reuse a mutation. An exact retry returns its original result,
+which may be older than a subsequent edit; GET reads the latest version.
+
+Stock is corrected by appending the opposite original allocation and the new
+allocation on `effectiveDate`, atomically. Plain product edits also use explicit
+Main Godown stock checks. Batches, godowns, alternate units and serial selections
+retain the existing stock rules. Services produce no stock movements. A signed
+party-ledger delta records the difference on the correction date. Tax, charge,
+discount and credit-limit checks reuse the existing shared calculations; credit
+checks remove the old invoice exposure before evaluating its replacement.
+Failure of any step, including sync, rolls back all effects.
+
+Outstanding/ageing reports select the revision effective on their `asOfDate`.
+Party balance/ledger and stock history preserve the values before the correction.
+Current invoice search, sorting and summaries use the latest snapshot. Later
+allocations, returns and cancellation use that snapshot and cannot precede its
+revision date. A linked return therefore uses the corrected original price and
+remaining allocations; it does not use today's catalogue prices.
+
+`GET /transactions/{id}/revisions` is available to current members. It returns
+original/revised full snapshots newest first, with version, reason, actor,
+correction date and creation timestamp; pages use 1–100 rows (default 25).
+History is retained after invoice cancellation. The original creator/time stay
+on the invoice; the revision identifies the editor/time separately. A successful
+edit emits a versioned `transaction` update and an `invoice-revision` create in
+the same sync transaction. Client/offline consumers must implement these events;
+frontend screens remain owned by the frontend team.
+
+Apply migration `0023_invoice_revisions` before starting this code. It adds the
+composite tenant/invoice foreign key, version uniqueness, FORCE RLS and an
+append-only trigger. No historical documents or balances are rewritten.
+
+The existing `/transactions/preview` prepares a new standalone invoice; it does
+not release an existing invoice's stock or subtract its balance for an edit.
+Use shared `@pos/domain` calculations for an edit draft and let the revision
+POST enforce stock, credit and dependencies. A dedicated edit-aware preview
+remains in the backlog. Migration `0023_invoice_revisions` is required before
+running these APIs because current list/report reads also use its projection.
+
+`invoice` is a **full replacement** of editable contents, not a partial patch.
+Initialize the edit draft from the current snapshot and preserve its notes, due
+date, shipping selection, explicit line discounts/tax flags, invoice discount,
+charges and rounding when unchanged. Omitting a defaulted field resets it.
+History snapshots preserve the old values even after a successful replacement.
+
+## Retained myBillBook reference findings
+
+Consolidated from November 10–28 test-business web checks. These are observations
+and uncertainty boundaries, not POS API contracts. Backend choices above remain
+authoritative for POS. No new browser investigation ran during this cleanup.
+
+- Sales list exposed paid/unpaid/cancelled, dates/search, report/bulk actions.
+  Drafts exposed notes/terms, bank/QR/signatures, optional due date and columns.
+  Repeat intervals were days/weeks/months/years with start/end and automatic
+  numbering. OCR upload advertised PDF/JPG/JPEG/PNG up to 5 MB; scheduling and
+  extraction were not executed successfully as complete workflows.
+- Issued invoice actions included edit/history, duplicate, credit note, cancel,
+  profit, print/PDF and sharing. Cancellation reasons included Order Cancelled,
+  Duplicate, Wrong and Other, with warnings about linked payments. A visible
+  enabled confirmation is not a verified successful cancellation/result.
+- Invoice 25's ₹20 total/₹15 remaining followed a ₹5 return, not cash receipt.
+  Invoice 27 separately received a ₹5 cash bookkeeping receipt against ₹20;
+  stock did not move on payment. Duplicate opened an unsubmitted draft with
+  received amount reset to zero. Linked return drafts retained original batch/
+  quantity/prices and locked some discount/charge/payment controls.
+- Batch split posting and alternate-unit stock effects were verified (see
+  inventory guide). Serial sale 28 depleted/marked the selected serial Sold;
+  manual sale price changing the displayed catalogue price was observed, but
+  its general propagation rule was not established.
+- Inclusive ₹20 at GST 3% with 10% after-tax discount produced ₹18, taxable
+  19.42, CGST/SGST 0.29 each. Before-tax discount produced taxable 17.48,
+  CGST/SGST 0.26 each. These are individual rounding samples.
+- Mixed lines ₹100 at 5% and ₹100 at 18% totalled ₹223. After-tax 10% gave
+  ₹200.70 with taxable ₹200 and GST ₹23; before-tax 10% gave taxable ₹180
+  plus GST ₹20.70. Fixed ₹30 before-tax split ₹15 per line gave ₹189.55.
+  A ₹20 charge with 18% GST added ₹23.60, unaffected by item before-tax
+  discount; after-tax 10% on ₹246.60 yielded ₹221.94, auto-rounded +₹0.06
+  to ₹222. Original price/proration/rounding algorithms are not proved by
+  these samples alone; POS has explicit shared integer calculations/tests.
+- Wholesale regular 20/wholesale 16/minimum 3 selected 3 PCS for 48 and
+  2 PCS for 40. With 1 PCS = 2 UNT, 3 UNT used regular 10 (30), while
+  6 UNT used wholesale 8 (48). Wider repeated-line/minimum cases remain open.
+- BARELLY batching prevented party-price setup. Wholesale/party toggles were
+  restored off and original wholesale value cleared; batch/serial enabled and
+  expiry 30 were retained. In the user-authorized `subham` business, the
+  synthetic `REA Pricing QA 20261127` item had opening 10, regular 100,
+  wholesale 80/minimum 3, discount 10%. `REA Pricing QA Customer` had no
+  phone/email and zero opening; saved party rate 90 survived reopen. Three
+  units totalled 243 and four 324, showing party price over wholesale in that
+  case. Pricing toggles remained on in this testing business.
+- `subham` invoice 1 (`3327b2e3-94a2-4782-a3b2-b369a2c09dd6`) was created
+  1 PCS/₹81, revised to 2 PCS/₹162, then given a ₹1 bookkeeping cash receipt.
+  Shift+E reopened its editor and a settled 1 PCS/₹81 save succeeded. Reload
+  showed Unpaid/received zero and no linked payment history; whether that receipt
+  was deleted or unallocated was **not verified in that pass**. A November 29
+  read-only follow-up found receipt 1 still listed with ₹1 received/₹0 settled;
+  the party ledger showed ₹81 sale, ₹1 receipt and ₹80 balance while the invoice
+  remained ₹81 unpaid. The current UI therefore shows the receipt retained and
+  unallocated; the original edit request/server mutation sequence is still not
+  captured. An older menu path had blocked editing with linked payment.
+  These different paths are not a safe universal
+  paid-edit rule. POS deliberately blocks its restricted revisions when payment,
+  allocation, return or cancellation history prevents safe replacement.
+- Reference history showed versions 1/2/3; selecting version 2 displayed 2 PCS/
+  ₹162. A transient stale total was not used as the final save evidence; the
+  confirmed form showed quantity 1, rate 90, discount 9 and total 81.
+- BARELLY invoice 31 (`bc70335c-a40e-4484-b497-4be23148c2a7`) remained an
+  unpaid ₹222 test invoice. Other synthetic invoices/returns remain reference
+  bookkeeping. Do not remove them as part of documentation cleanup.
+- Profit sample displayed sales 20, cost 10, tax zero, profit 10; cost/valuation
+  method and historical correctness remain unverified. PDF options included
+  duplicate/triplicate/all/thermal and thermal left/right margins. Actual POS
+  output, recurrence, OCR, fiscal integrations and full platform parity remain
+  backlog work.

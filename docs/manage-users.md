@@ -6,7 +6,7 @@ are implemented in the API, shared contracts, typed client and generated OpenAPI
 Teammate screens remain unchanged. The reference findings later in this guide
 are evidence, not a claim of identical myBillBook behavior.
 
-The single remaining-work ledger is [the project backlog](settings-backlog.md#manage-users--investigation-and-implementation-backlog).
+The single remaining-work ledger is [the project backlog](project-backlog.md#manage-users--investigation-and-implementation-backlog).
 
 ## Implemented POS API
 
@@ -17,22 +17,22 @@ interim policy is separate from myBillBook's observed `show_all_users` permissio
 Business identity comes from the access JWT. Acceptance instead scopes its
 transaction from a verified, signed invitation capability, never a raw tenant ID.
 
-| Method | Path | Result |
-| --- | --- | --- |
-| GET | /businesses/current/users | `{ members, totalCount, page, pageSize }` |
-| GET | /businesses/current/users/{id} | `{ member }`, including revoked state |
-| GET | /businesses/current/user-membership | Your own `{ member }`; any active member |
-| GET | /businesses/current/user-roles | `{ roles, permissionEnforcement }` |
-| GET | /businesses/current/user-management-summary | Active member/pending invitation counts, seats and capabilities |
-| POST | /businesses/current/user-invitations | 201 `{ invitation, delivery: { mode: "manual", token } }` |
-| GET | /businesses/current/user-invitations | `{ invitations, totalCount, page, pageSize }`; no tokens |
-| POST | /businesses/current/user-invitations/{id}/resend | `{ invitation, delivery }`; rotates token and renews seven-day expiry |
-| POST | /businesses/current/user-invitations/{id}/cancel | `{ invitation }`; cancels pending or expired invitation |
-| POST | /account/user-invitations/{id}/accept | `{ invitation, member }`; authenticated invitee plus signed capability |
-| PATCH | /businesses/current/users/{id} | `{ member }`; business-local metadata/assigned role |
-| POST | /businesses/current/users/{id}/revoke | `{ member }`; soft revocation and online business-session invalidation |
-| GET | /businesses/current/user-activities | `{ activities, totalCount, page, pageSize }` |
-| GET | /businesses/current/user-activities/stats | `{ totalCount }` with the same filters as the list |
+| Method | Path                                             | Result                                                                 |
+| ------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
+| GET    | /businesses/current/users                        | `{ members, totalCount, page, pageSize }`                              |
+| GET    | /businesses/current/users/{id}                   | `{ member }`, including revoked state                                  |
+| GET    | /businesses/current/user-membership              | Your own `{ member }`; any active member                               |
+| GET    | /businesses/current/user-roles                   | `{ roles, permissionEnforcement }`                                     |
+| GET    | /businesses/current/user-management-summary      | Active member/pending invitation counts, seats and capabilities        |
+| POST   | /businesses/current/user-invitations             | 201 `{ invitation, delivery: { mode: "manual", token } }`              |
+| GET    | /businesses/current/user-invitations             | `{ invitations, totalCount, page, pageSize }`; no tokens               |
+| POST   | /businesses/current/user-invitations/{id}/resend | `{ invitation, delivery }`; rotates token and renews seven-day expiry  |
+| POST   | /businesses/current/user-invitations/{id}/cancel | `{ invitation }`; cancels pending or expired invitation                |
+| POST   | /account/user-invitations/{id}/accept            | `{ invitation, member }`; authenticated invitee plus signed capability |
+| PATCH  | /businesses/current/users/{id}                   | `{ member }`; business-local metadata/assigned role                    |
+| POST   | /businesses/current/users/{id}/revoke            | `{ member }`; soft revocation and online business-session invalidation |
+| GET    | /businesses/current/user-activities              | `{ activities, totalCount, page, pageSize }`                           |
+| GET    | /businesses/current/user-activities/stats        | `{ totalCount }` with the same filters as the list                     |
 
 ## Frontend integration with the existing UI
 
@@ -58,24 +58,24 @@ Other module payloads remain in [Business Profile](business-profile.md),
 
 All tenant paths below start with `/businesses/current`.
 
-| Existing UI/control | API or typed client | Integration behavior |
-| --- | --- | --- |
-| Screen load and Number of Users card | `manageUsers.self()`, `roles()`, `summary()`, `list()` | Require real selected-business auth. Card reads summary.activeMembers; list.totalCount is the filtered count used for pagination. Include the owner returned by the API; remove the synthetic demo-admin row. |
-| User table | GET `/users` | Use member.id as row/mutation key. Name is displayName ?? phone; mobile is phone; role label comes from the shared catalog. API active status can display Joined. Owner may retain the current blank status/action cells as presentation. |
-| Search input | `list({ search, page: 1 })` | Debounce and reset page; server search matches name/phone. Existing preview also searches role/status text: use explicit role/status filters for those, or adjust the placeholder. Do not claim free-text role search is supported. |
-| User Name sort | `list({ sortBy: "name", sortOrder: "asc" or "desc", page: 1 })` | Apply on the server across all rows. Do not sort only the current fetched page or pin the owner row. |
-| Add New User → Save | POST `/user-invitations`, `manageUsers.invite(input)` | Name → displayName; normalize/validate phone as E.164; role → catalog ID. Generate UUIDv7 id, membershipId and mutationId. Keep the returned invitation pending; no Joined user or sent-message success toast yet. |
-| Pending invitations | GET `/user-invitations`, `invitations({ status: "pending" })` | Keep invitation rows/state distinct from members (for example a pending section using the same table styling). Show expiresAt/status and offer resend/cancel. Initial filter omits expired/cancelled/accepted; fetch those explicitly when needed. |
-| Resend / Cancel | POST `/user-invitations/{id}/resend` or `/cancel` | Send invitation.id, invitation.version as baseVersion and a new mutationId. Resend returns a new manual token; cancellation returns no token. Refetch invitation list, summary and activities. |
-| Add Your CA | Same invite API, role preset `accountant` | Distinguish this button's mode from Add New User; the current mock opens the same generic dialog. Optional email can be added by the UI owner. No automatic reports or CA entitlement promise. |
-| Edit User → Save | PATCH `/users/{id}`, `manageUsers.patch(id, input)` | Preserve the current disabled name/mobile fields if desired; submit only changes.role. Use member.version as baseVersion. API also supports local displayName/email if later exposed. Skip a completely unchanged save. |
-| Delete User → confirmation | POST `/users/{id}/revoke`, `manageUsers.revoke(id, input)` | Use membership id/version. Hide owner actions. On success remove from active list/refetch; this revokes business access and preserves global identity/history. No global-user DELETE API is needed. |
-| Business field in Add User | Existing selected-business profile/token | Keep the selector locked to the selected business. Never send businessId in the invitation body. Switch businesses through auth first if needed. |
-| Role options/help | GET `/user-roles` and shared `USER_ROLE_CATALOG` | Option value must be role.id and only assignable=true may be selected. The preview's Admin choice cannot be submitted. The static permissions dialog is reference information; it is not an enforced POS permission matrix. |
-| Activities Performed card | GET `/user-activities/stats`, `activityStats(filters)` | Pass the date bounds used for the card. Supply only dates for a date-wide card, or include actor/action for a filtered count. Replace the preview activities.length with the server count. |
-| Activity rows | GET `/user-activities`, `activities(filters)` | Time → createdAt; actor → actorName/actorUserId and historical actorRole; details → action/targetName/targetType/targetId/previousRole/role. Use targetType for navigation; never route every event to audit-voucher. |
-| Activity user filter | `activities({ actorUserId })` and matching stats if desired | Use member.userId, not membership.id. All Users omits the filter. Include revoked members when constructing historical-actor choices; deleted actors may still appear in event snapshots. |
-| Last7/Last30/All Time selector | `from` inclusive / `to` exclusive RFC3339 timestamps | Existing UI uses a rolling7/30-day window: send its computed start and current end. All Time omits both bounds. Format timestamps in the UI's Asia/Kolkata timezone; if later changing to calendar-day presets, compute explicit local boundaries before converting to ISO. |
+| Existing UI/control                  | API or typed client                                             | Integration behavior                                                                                                                                                                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Screen load and Number of Users card | `manageUsers.self()`, `roles()`, `summary()`, `list()`          | Require real selected-business auth. Card reads summary.activeMembers; list.totalCount is the filtered count used for pagination. Include the owner returned by the API; remove the synthetic demo-admin row.                                                               |
+| User table                           | GET `/users`                                                    | Use member.id as row/mutation key. Name is displayName ?? phone; mobile is phone; role label comes from the shared catalog. API active status can display Joined. Owner may retain the current blank status/action cells as presentation.                                   |
+| Search input                         | `list({ search, page: 1 })`                                     | Debounce and reset page; server search matches name/phone. Existing preview also searches role/status text: use explicit role/status filters for those, or adjust the placeholder. Do not claim free-text role search is supported.                                         |
+| User Name sort                       | `list({ sortBy: "name", sortOrder: "asc" or "desc", page: 1 })` | Apply on the server across all rows. Do not sort only the current fetched page or pin the owner row.                                                                                                                                                                        |
+| Add New User → Save                  | POST `/user-invitations`, `manageUsers.invite(input)`           | Name → displayName; normalize/validate phone as E.164; role → catalog ID. Generate UUIDv7 id, membershipId and mutationId. Keep the returned invitation pending; no Joined user or sent-message success toast yet.                                                          |
+| Pending invitations                  | GET `/user-invitations`, `invitations({ status: "pending" })`   | Keep invitation rows/state distinct from members (for example a pending section using the same table styling). Show expiresAt/status and offer resend/cancel. Initial filter omits expired/cancelled/accepted; fetch those explicitly when needed.                          |
+| Resend / Cancel                      | POST `/user-invitations/{id}/resend` or `/cancel`               | Send invitation.id, invitation.version as baseVersion and a new mutationId. Resend returns a new manual token; cancellation returns no token. Refetch invitation list, summary and activities.                                                                              |
+| Add Your CA                          | Same invite API, role preset `accountant`                       | Distinguish this button's mode from Add New User; the current mock opens the same generic dialog. Optional email can be added by the UI owner. No automatic reports or CA entitlement promise.                                                                              |
+| Edit User → Save                     | PATCH `/users/{id}`, `manageUsers.patch(id, input)`             | Preserve the current disabled name/mobile fields if desired; submit only changes.role. Use member.version as baseVersion. API also supports local displayName/email if later exposed. Skip a completely unchanged save.                                                     |
+| Delete User → confirmation           | POST `/users/{id}/revoke`, `manageUsers.revoke(id, input)`      | Use membership id/version. Hide owner actions. On success remove from active list/refetch; this revokes business access and preserves global identity/history. No global-user DELETE API is needed.                                                                         |
+| Business field in Add User           | Existing selected-business profile/token                        | Keep the selector locked to the selected business. Never send businessId in the invitation body. Switch businesses through auth first if needed.                                                                                                                            |
+| Role options/help                    | GET `/user-roles` and shared `USER_ROLE_CATALOG`                | Option value must be role.id and only assignable=true may be selected. The preview's Admin choice cannot be submitted. The static permissions dialog is reference information; it is not an enforced POS permission matrix.                                                 |
+| Activities Performed card            | GET `/user-activities/stats`, `activityStats(filters)`          | Pass the date bounds used for the card. Supply only dates for a date-wide card, or include actor/action for a filtered count. Replace the preview activities.length with the server count.                                                                                  |
+| Activity rows                        | GET `/user-activities`, `activities(filters)`                   | Time → createdAt; actor → actorName/actorUserId and historical actorRole; details → action/targetName/targetType/targetId/previousRole/role. Use targetType for navigation; never route every event to audit-voucher.                                                       |
+| Activity user filter                 | `activities({ actorUserId })` and matching stats if desired     | Use member.userId, not membership.id. All Users omits the filter. Include revoked members when constructing historical-actor choices; deleted actors may still appear in event snapshots.                                                                                   |
+| Last7/Last30/All Time selector       | `from` inclusive / `to` exclusive RFC3339 timestamps            | Existing UI uses a rolling7/30-day window: send its computed start and current end. All Time omits both bounds. Format timestamps in the UI's Asia/Kolkata timezone; if later changing to calendar-day presets, compute explicit local boundaries before converting to ISO. |
 
 ### Required adapter details
 
@@ -101,16 +101,16 @@ as the client's baseUrl; direct local API callers use `http://localhost:3000`.
 
 Current preview labels differ from the shared API IDs:
 
-| Preview label/value | API role ID | Handling |
-| --- | --- | --- |
-| Admin | owner | Display existing owner only; exclude from assignable options. |
-| Partner | partner | Assignable. |
-| Salesman (With edit access) | salesman_edit | Assignable; detailed access rules deferred. |
-| Salesman (Without edit access) | salesman_view | Assignable; detailed access rules deferred. |
-| Delivery Boy | delivery | Assignable. |
-| Stock Manager | stock_manager | Assignable. |
-| Accountant / Advocate; current mock value Accountant | accountant | Use for Add Your CA. |
-| Manager / Staff, if present in existing data | manager / staff | Preserve the legacy role; do not silently remap. |
+| Preview label/value                                  | API role ID     | Handling                                                      |
+| ---------------------------------------------------- | --------------- | ------------------------------------------------------------- |
+| Admin                                                | owner           | Display existing owner only; exclude from assignable options. |
+| Partner                                              | partner         | Assignable.                                                   |
+| Salesman (With edit access)                          | salesman_edit   | Assignable; detailed access rules deferred.                   |
+| Salesman (Without edit access)                       | salesman_view   | Assignable; detailed access rules deferred.                   |
+| Delivery Boy                                         | delivery        | Assignable.                                                   |
+| Stock Manager                                        | stock_manager   | Assignable.                                                   |
+| Accountant / Advocate; current mock value Accountant | accountant      | Use for Add Your CA.                                          |
+| Manager / Staff, if present in existing data         | manager / staff | Preserve the legacy role; do not silently remap.              |
 
 This table explains migration from preview data. Actual dropdowns should store
 the API ID and obtain labels/options from the shared catalog, rather than adding
@@ -176,10 +176,12 @@ const [roles, summary, firstPage, pending] = await Promise.all([
   client.manageUsers.list({ page: 1, pageSize: 25 }),
   client.manageUsers.invitations(),
 ]);
-const assignableRoles = roles.roles.filter(role => role.assignable);
+const assignableRoles = roles.roles.filter((role) => role.assignable);
 
 const result = await client.manageUsers.invite({
-  id: uuidv7(), membershipId: uuidv7(), mutationId: uuidv7(),
+  id: uuidv7(),
+  membershipId: uuidv7(),
+  mutationId: uuidv7(),
   displayName: form.name.trim(),
   phone: phoneSchema.parse(normalizeLoginPhone(form.phone)),
   role: assignableRoleSchema.parse(form.roleId),
@@ -188,7 +190,8 @@ const result = await client.manageUsers.invite({
 // handoff of result.delivery.token; no message was automatically sent.
 
 await client.manageUsers.patch(member.id, {
-  mutationId: uuidv7(), baseVersion: member.version,
+  mutationId: uuidv7(),
+  baseVersion: member.version,
   changes: { role: assignableRoleSchema.parse(form.roleId) },
 });
 // After any save, use the returned/refetched version for later edits/revoke.
@@ -211,7 +214,7 @@ Ownership transfer/recovery remains a separate workflow. Partner does not grant
 ownership. Accountant/CA uses the normal invitation lifecycle with a role preset.
 
 **Role assignment is stored, but salesperson/stock/delivery/accountant restrictions
-across items, sync, reports and future transaction APIs are not implemented yet.**
+across items, sync, reports and financial APIs are not implemented yet.**
 Existing owner-only settings guards remain; non-owner item access retains its
 existing behavior. Neither clients nor callers should treat role labels as a
 completed authorization matrix. Catalog returns
@@ -392,7 +395,7 @@ unverified. Remaining actions are USERS-01..13 in the single backlog.
 - Activity queries used start_date/end_date,sort_by=created_at,sort_order=desc,
   page=1,per_page=15 and optional user_id,operation_type=backdate/update,
   version_type=voucher. You/backdate/update returned empty rows. Last30Days
- 2026-10-05→2026-11-03 counted4; Today counted0. Stats URLs supplied dates only,
+  2026-10-05→2026-11-03 counted4; Today counted0. Stats URLs supplied dates only,
   without actor/action filters. Create/delete isolated-filter requests, page2,
   custom applied ranges, actor-history semantics and transaction links remain open.
 - UI actions: All Transactions, Edited Old Transaction (one day after creation),
@@ -472,81 +475,81 @@ Sales Vouchers covers Sales, Quotation, Proforma, Payment In, Credit Note,
 Delivery Chalan and Online Store. Purchase Vouchers covers Purchase, Payment Out,
 Purchase Order and Debit Note, as grouped by the reference.
 
-| Feature | Permission | Salesman | Delivery Boy | Stock Manager | Partner | Admin | Accountant / Advocate |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Sales Vouchers | Create (includes edit of item details) | YES | Only Payment | NO | YES | YES | YES |
-| Sales Vouchers | Edit | Y/N | NO | NO | YES | YES | YES |
-| Sales Vouchers | View | YES | YES | YES | YES | YES | YES |
-| Sales Vouchers | Delete | NO | NO | NO | YES | YES | YES |
-| Purchase Vouchers | Create (includes edit of item details) | NO | NO | YES | YES | YES | YES |
-| Purchase Vouchers | Edit | NO | NO | YES | YES | YES | YES |
-| Purchase Vouchers | View | NO | NO | YES | YES | YES | YES |
-| Purchase Vouchers | Delete | NO | NO | NO | YES | YES | YES |
-| Expense | Create, Edit & View | Y/N | YES | YES | YES | YES | YES |
-| Expense | Delete | NO | NO | NO | YES | YES | YES |
-| Stock Adjustment | Create | NO | NO | YES | YES | YES | YES |
-| Items | Create | NO | NO | YES | YES | YES | YES |
-| Items | Edit | NO | NO | YES | YES | YES | YES |
-| Items | View | YES | NO | YES | YES | YES | YES |
-| Items | Delete | NO | NO | NO | YES | YES | YES |
-| Items | Share Images | YES | NO | YES | YES | YES | YES |
-| Items | Category (View) | YES | NO | YES | YES | YES | YES |
-| Items | Category (Create, Edit, Delete) | NO | NO | YES | YES | YES | YES |
-| Online Store | Create | NO | NO | NO | NO | YES | YES |
-| Online Store | Share link/app | YES | YES | NO | YES | YES | YES |
-| Customers | Create | YES | NO | NO | YES | YES | YES |
-| Customers | Edit | YES | NO | NO | YES | YES | YES |
-| Customers | View | YES | YES | NO | YES | YES | YES |
-| Customers | Delete | NO | NO | NO | YES | YES | YES |
-| Suppliers | Create | NO | NO | YES | YES | YES | YES |
-| Suppliers | Edit | NO | NO | YES | YES | YES | YES |
-| Suppliers | View | NO | NO | YES | YES | YES | YES |
-| Suppliers | Delete | NO | NO | NO | YES | YES | YES |
-| Reports | Transaction | NO | NO | NO | YES | YES | YES |
-| Reports | Item | NO | NO | YES | YES | YES | YES |
-| Reports | Party | Party Statement | Party Statement | Party Statement | YES | YES | YES |
-| Reports | P&L | NO | NO | NO | YES | YES | YES |
-| Reports | Expenses | NO | NO | NO | YES | YES | YES |
-| Company Settings | Invoice Settings | NO | NO | NO | NO | YES | NO |
-| Company Settings | Item Settings | NO | NO | NO | NO | YES | NO |
-| Company Settings | Store Settings | NO | NO | NO | NO | YES | NO |
-| Company Settings | Company Settings | NO | NO | NO | NO | YES | NO |
-| Company Settings | Account/Profile Settings | YES | YES | YES | YES | YES | YES |
-| Company Settings | UPI Payment Link | NO | NO | NO | NO | YES | NO |
-| Company Settings | Delete Data | NO | NO | NO | NO | YES | NO |
-| Company Settings | Subscription Plan | NO | NO | NO | NO | YES | NO |
-| Manage users | Edit User | NO | NO | NO | NO | YES | NO |
-| Manage users | Add User | NO | NO | NO | NO | YES | NO |
-| Manage users | Remove User | NO | NO | NO | NO | YES | NO |
-| Manage users | Change User Role | NO | NO | NO | NO | YES | NO |
-| App Settings | Security and Backup Settings | YES | YES | YES | YES | YES | NO |
-| App Settings | Change Language | YES | YES | YES | YES | YES | NO |
-| Reminders | Low Stock | NO | NO | NO | YES | YES | NO |
-| Reminders | Yesterday’s Sales Summary | NO | NO | NO | YES | YES | NO |
-| Reminders | Due | NO | NO | NO | YES | YES | NO |
-| Reminders | Overdue | NO | NO | NO | YES | YES | NO |
-| Reminders | WhatsApp Reminder for Collection | NO | NO | NO | YES | YES | NO |
-| Reminders | Online Store order notification (WhatsApp + SMS) | NO | NO | NO | YES | YES | NO |
-| Reminders | Automatic SMS | NO | NO | NO | NO | YES | NO |
-| Reminders | Outstanding Payment | NO | NO | NO | NO | YES | NO |
-| Bulk Item Upload | All (Create, Delete, Edit & View) | NO | NO | YES | YES | YES | YES |
-| Vyapar Data Import | — | NO | NO | NO | YES | YES | YES |
-| Rating | — | YES | YES | YES | YES | YES | YES |
-| Referral | — | YES | YES | YES | YES | YES | YES |
-| Conflict Resolution | — | NO | NO | NO | YES | YES | YES |
-| Cash & Bank | Transfer | NO | NO | NO | YES | YES | YES |
-| Cash & Bank | Add/Reduce Money | NO | NO | NO | YES | YES | YES |
-| Cash & Bank | Edit Bank Acc | NO | NO | NO | NO | YES | NO |
-| Cash & Bank | Download Statement | NO | NO | NO | YES | YES | YES |
-| Cash & Bank | View Transactions | NO | NO | NO | YES | YES | YES |
-| Cash & Bank | Add New Acc | NO | NO | NO | NO | YES | NO |
-| SAM | Add Staff | NO | NO | NO | YES | YES | YES |
-| SAM | Attendance Settings | NO | NO | NO | YES | YES | YES |
-| SAM | Mark Payment | NO | NO | NO | YES | YES | YES |
-| SAM | View Payroll Details | NO | NO | NO | YES | YES | YES |
-| SAM | Download Salary slips | NO | NO | NO | YES | YES | YES |
-| E-Invoicing | Generate E-invoice | No (Without Edit Access) | NO | NO | YES | YES | YES |
-| E-Invoicing | Download | No (Without Edit Access) | NO | NO | YES | YES | YES |
-| E-Invoicing | Cancel | NO | NO | NO | YES | YES | NO |
-| SMS Marketing | Create & send Campaign | No (asks to upgrade) | NO | No (asks to upgrade) | No (asks to upgrade) | YES | Yes but no party names are visible |
-| Send Manual Reminders | Send Payment Reminder | YES | NO | NO | YES | YES | NO |
+| Feature               | Permission                                       | Salesman                 | Delivery Boy    | Stock Manager        | Partner              | Admin | Accountant / Advocate              |
+| --------------------- | ------------------------------------------------ | ------------------------ | --------------- | -------------------- | -------------------- | ----- | ---------------------------------- |
+| Sales Vouchers        | Create (includes edit of item details)           | YES                      | Only Payment    | NO                   | YES                  | YES   | YES                                |
+| Sales Vouchers        | Edit                                             | Y/N                      | NO              | NO                   | YES                  | YES   | YES                                |
+| Sales Vouchers        | View                                             | YES                      | YES             | YES                  | YES                  | YES   | YES                                |
+| Sales Vouchers        | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Purchase Vouchers     | Create (includes edit of item details)           | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Purchase Vouchers     | Edit                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Purchase Vouchers     | View                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Purchase Vouchers     | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Expense               | Create, Edit & View                              | Y/N                      | YES             | YES                  | YES                  | YES   | YES                                |
+| Expense               | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Stock Adjustment      | Create                                           | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | Create                                           | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | Edit                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | View                                             | YES                      | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Items                 | Share Images                                     | YES                      | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | Category (View)                                  | YES                      | NO              | YES                  | YES                  | YES   | YES                                |
+| Items                 | Category (Create, Edit, Delete)                  | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Online Store          | Create                                           | NO                       | NO              | NO                   | NO                   | YES   | YES                                |
+| Online Store          | Share link/app                                   | YES                      | YES             | NO                   | YES                  | YES   | YES                                |
+| Customers             | Create                                           | YES                      | NO              | NO                   | YES                  | YES   | YES                                |
+| Customers             | Edit                                             | YES                      | NO              | NO                   | YES                  | YES   | YES                                |
+| Customers             | View                                             | YES                      | YES             | NO                   | YES                  | YES   | YES                                |
+| Customers             | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Suppliers             | Create                                           | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Suppliers             | Edit                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Suppliers             | View                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Suppliers             | Delete                                           | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Reports               | Transaction                                      | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Reports               | Item                                             | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Reports               | Party                                            | Party Statement          | Party Statement | Party Statement      | YES                  | YES   | YES                                |
+| Reports               | P&L                                              | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Reports               | Expenses                                         | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Company Settings      | Invoice Settings                                 | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Item Settings                                    | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Store Settings                                   | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Company Settings                                 | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Account/Profile Settings                         | YES                      | YES             | YES                  | YES                  | YES   | YES                                |
+| Company Settings      | UPI Payment Link                                 | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Delete Data                                      | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Company Settings      | Subscription Plan                                | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Manage users          | Edit User                                        | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Manage users          | Add User                                         | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Manage users          | Remove User                                      | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Manage users          | Change User Role                                 | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| App Settings          | Security and Backup Settings                     | YES                      | YES             | YES                  | YES                  | YES   | NO                                 |
+| App Settings          | Change Language                                  | YES                      | YES             | YES                  | YES                  | YES   | NO                                 |
+| Reminders             | Low Stock                                        | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | Yesterday’s Sales Summary                        | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | Due                                              | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | Overdue                                          | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | WhatsApp Reminder for Collection                 | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | Online Store order notification (WhatsApp + SMS) | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| Reminders             | Automatic SMS                                    | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Reminders             | Outstanding Payment                              | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Bulk Item Upload      | All (Create, Delete, Edit & View)                | NO                       | NO              | YES                  | YES                  | YES   | YES                                |
+| Vyapar Data Import    | —                                                | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Rating                | —                                                | YES                      | YES             | YES                  | YES                  | YES   | YES                                |
+| Referral              | —                                                | YES                      | YES             | YES                  | YES                  | YES   | YES                                |
+| Conflict Resolution   | —                                                | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Cash & Bank           | Transfer                                         | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Cash & Bank           | Add/Reduce Money                                 | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Cash & Bank           | Edit Bank Acc                                    | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| Cash & Bank           | Download Statement                               | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Cash & Bank           | View Transactions                                | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| Cash & Bank           | Add New Acc                                      | NO                       | NO              | NO                   | NO                   | YES   | NO                                 |
+| SAM                   | Add Staff                                        | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| SAM                   | Attendance Settings                              | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| SAM                   | Mark Payment                                     | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| SAM                   | View Payroll Details                             | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| SAM                   | Download Salary slips                            | NO                       | NO              | NO                   | YES                  | YES   | YES                                |
+| E-Invoicing           | Generate E-invoice                               | No (Without Edit Access) | NO              | NO                   | YES                  | YES   | YES                                |
+| E-Invoicing           | Download                                         | No (Without Edit Access) | NO              | NO                   | YES                  | YES   | YES                                |
+| E-Invoicing           | Cancel                                           | NO                       | NO              | NO                   | YES                  | YES   | NO                                 |
+| SMS Marketing         | Create & send Campaign                           | No (asks to upgrade)     | NO              | No (asks to upgrade) | No (asks to upgrade) | YES   | Yes but no party names are visible |
+| Send Manual Reminders | Send Payment Reminder                            | YES                      | NO              | NO                   | YES                  | YES   | NO                                 |

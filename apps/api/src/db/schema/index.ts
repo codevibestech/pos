@@ -12,3 +12,4 @@ export * from "./transactions.ts";
 export * from "./godowns.ts";
 export * from "./item-settings.ts";
 export * from "./item-pricing.ts";
+export * from "./invoice-revisions.ts";

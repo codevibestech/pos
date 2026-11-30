@@ -76,6 +76,11 @@ import {
   type TransactionsQuery,
   apiPath,
   apiRoutes,
+  reviseInvoiceSchema,
+  invoiceHistoryQuerySchema,
+  invoiceHistoryResponseSchema,
+  type ReviseInvoiceInput,
+  type InvoiceHistoryQuery,
   itemPath,
   accountContextResponseSchema,
   healthResponseSchema,
@@ -117,6 +122,8 @@ import {
   type UpdateItemRequest,
   type VerifyOtpInput,
   updateItemSchema,
+  deleteItemSchema,
+  type DeleteItemRequest,
   invoiceSettingsResponseSchema,
   invoiceSettingsCatalogsSchema,
   patchInvoiceSettingsSchema,
@@ -534,6 +541,18 @@ export function createApiClient(options: {
         ),
     },
     transactions: {
+      revise: (id: string, input: ReviseInvoiceInput) =>
+        jsonRequest(
+          transactionPath(id, "revisions"),
+          "POST",
+          reviseInvoiceSchema.parse(input),
+          transactionResponseSchema,
+        ),
+      history: (id: string, input: InvoiceHistoryQuery = {}) =>
+        api(
+          transactionPath(id, "revisions") + queryString(invoiceHistoryQuerySchema.parse(input)),
+          { responseSchema: invoiceHistoryResponseSchema },
+        ),
       preview: (input: PreviewInvoiceInput) =>
         jsonRequest(
           apiPath(apiRoutes.transactions, "preview"),
@@ -841,7 +860,11 @@ export function createApiClient(options: {
         ),
       update: (id: string, input: UpdateItemRequest) =>
         jsonRequest(itemPath(id), "PATCH", updateItemSchema.parse(input), itemResponseSchema),
-      remove: (id: string) => api<void>(itemPath(id), { method: "DELETE" }),
+      remove: (id: string, input: DeleteItemRequest) =>
+        api<void>(itemPath(id), {
+          method: "DELETE",
+          body: JSON.stringify(deleteItemSchema.parse(input)),
+        }),
     },
     sync: {
       pull: (since = 0, limit?: number) => {

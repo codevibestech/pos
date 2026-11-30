@@ -39,10 +39,10 @@ test('unsupported Bank/QR overrides remain visible and payment account reads sta
   expect(requests.filter(request => request.path === '/api/bank-accounts')).toHaveLength(1);
 });
 
-test('Parties groups initial reads and a stale tab return does not repeat per-party balances', async ({ page }) => {
+test('Parties uses list balances without fan-out and preserves grouped reads and stale-tab policy', async ({ page }) => {
   const parties = Array.from({ length: 5 }, (_, index) => ({
     id: `01900000-0000-7000-8000-${String(index + 3).padStart(12, '0')}`, businessId: auditBusinessId,
-    name: `Audit party ${index}`, type: 'customer', categoryId: null, phone: null, version: 1,
+    name: `Audit party ${index}`, type: 'customer', categoryId: null, phone: null, version: 1, balancePaise: index === 4 ? 12345 : 0,
     createdAt: '2026-11-27T00:00:00Z', updatedAt: '2026-11-27T00:00:00Z', archivedAt: null,
   }));
   const requests = await mockWorkspaceRequests(page, {
@@ -50,6 +50,7 @@ test('Parties groups initial reads and a stale tab return does not repeat per-pa
   });
   await page.route('**/api/parties?*', async route => {
     requests.push({ method: 'GET', path: '/api/parties' });
+    expect(new URL(route.request().url()).searchParams.get('includeBalance')).toBe('true');
     const descending = new URL(route.request().url()).searchParams.get('sortOrder') === 'desc';
     await route.fulfill({ json: { parties: descending ? [...parties].reverse() : parties, totalCount: 5, page: 1, perPage: 25 } });
   });
@@ -60,10 +61,10 @@ test('Parties groups initial reads and a stale tab return does not repeat per-pa
   });
   await page.clock.install();
   await page.goto('/app/home/parties');
-  await expect(page.getByRole('row', { name: /Audit party 4/ })).toContainText('0.00');
+  await expect(page.getByRole('row', { name: /Audit party 4/ })).toContainText('123.45');
   await page.waitForLoadState('networkidle');
-  expect(balances).toBe(5);
-  expect(requests.filter(request => request.path === '/api/account/me')).toHaveLength(3);
+  expect(balances).toBe(0);
+  expect(requests.filter(request => request.path === '/api/account/me')).toHaveLength(2);
   expect(requests.filter(request => request.path === '/api/parties/custom-fields')).toHaveLength(0);
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/api/parties' && new URL(response.url()).searchParams.get('sortOrder') === 'desc'),
@@ -72,13 +73,13 @@ test('Parties groups initial reads and a stale tab return does not repeat per-pa
   await expect(page.getByRole('columnheader', { name: 'Party Name', exact: true })).toHaveAttribute('aria-sort', 'descending');
   await expect(page.locator('.parties-table tbody tr').first()).toContainText('Audit party 4');
   await page.waitForLoadState('networkidle');
-  expect(balances).toBe(5); // Reordering the same page must reuse its balances.
+  expect(balances).toBe(0); // Reordering reads balances from the returned page.
   const initial = requests.length;
   await page.clock.fastForward(31_000);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(300);
   expect(requests).toHaveLength(initial);
-  expect(balances).toBe(5);
+  expect(balances).toBe(0);
 });
 
 test('Account draft and keyboard focus survive tab return without rereading the profile', async ({ page }) => {

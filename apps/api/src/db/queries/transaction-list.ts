@@ -1,3 +1,4 @@
+import { transactionDocuments } from "./invoice-revisions.ts";
 import { sql } from "drizzle-orm";
 import {
   transactionsQuerySchema,
@@ -18,12 +19,12 @@ export async function readTransactionList(
   const query = transactionsQuerySchema.parse(input);
   const search = query.search ? `%${query.search.replace(/[\\%_]/g, "\\$&")}%` : undefined;
   const data = sql`
-    WITH selected AS (
+    WITH documents AS (${transactionDocuments(businessId)}), selected AS (
       SELECT t.*, c.id AS cancellation_id,
         COALESCE(t.document->>'partyNameSnapshot', '') AS party_name,
         (t.document->'totals'->>'totalPaise')::numeric AS total,
         (t.document->>'dueDate')::date AS due_date
-      FROM posted_transactions t
+      FROM documents t
       LEFT JOIN transaction_cancellations c
         ON c.business_id = t.business_id AND c.transaction_id = t.id
       WHERE t.business_id = ${businessId}::uuid

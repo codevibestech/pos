@@ -13,12 +13,22 @@ export const pool = new pg.Pool({
   connectionTimeoutMillis: 60_000,
 });
 
+// pg-pool discards the failed idle connection before emitting this event. Handle
+// it so the process survives; the next checkout establishes a fresh connection.
+// Never log the driver error/DSN, and never retry an interrupted transaction here.
+pool.on("error", () => {
+  console.error("Database idle connection failed; the pool will replace it.");
+});
+
 export const db = drizzle(pool, { schema });
 
 /** Fail before serving requests if a configuration accidentally bypasses RLS. */
 export async function verifyDatabaseRole(): Promise<void> {
-  const { rows: [role] } = await pool.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user");
-  if (!role || role.rolsuper || role.rolbypassrls) throw new Error("API requires a non-superuser, non-BYPASSRLS database role");
+  const {
+    rows: [role],
+  } = await pool.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user");
+  if (!role || role.rolsuper || role.rolbypassrls)
+    throw new Error("API requires a non-superuser, non-BYPASSRLS database role");
 }
 
 /** A transaction handle. Pass this, never `db`, inside withTenant. */

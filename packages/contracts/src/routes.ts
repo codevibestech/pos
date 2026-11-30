@@ -104,6 +104,7 @@ export const apiRoutes = {
     payments: "/payments",
     cancel: "/:id/cancel",
     allocations: "/:id/allocations",
+    revisions: "/:id/revisions",
   },
   sync: { base: "/sync", pull: "/pull" },
 } as const;
@@ -173,7 +174,7 @@ export function partyDefinitionPath(
 
 export function transactionPath(
   id: string,
-  operation: "byId" | "cancel" | "allocations" = "byId",
+  operation: "byId" | "cancel" | "allocations" | "revisions" = "byId",
 ): string {
   return apiPath(apiRoutes.transactions, operation).replace(
     ":id",

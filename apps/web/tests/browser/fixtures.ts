@@ -35,12 +35,13 @@ async function createShop(page: Page, name: string) {
   const next = await selected.json();
   await page.evaluate(({ key, value }) => { localStorage.setItem(key, JSON.stringify(value)); }, { key: sessionKey, value: next });
   await page.goto('/app/dashboard');
-  await expect(page.getByRole('combobox', { name: 'Switch business' }).first()).toHaveValue(id);
+  await expect(page.getByRole('button', { name: 'Switch business: ' + name, exact: true })).toBeVisible();
   return id;
 }
 async function logout(page: Page) {
   await page.goto('/app/settings/company');
   await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await expect(page).toHaveURL('/');
 }
 
 export { password,api,control,origin,sessionKey,phone,account,login,createShop,logout };

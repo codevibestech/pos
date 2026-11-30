@@ -3,7 +3,11 @@ import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { ApiError, createApiClient, type TokenStorage } from "@pos/api-client";
-import { type CreateTransactionInput, type CreateTransactionPaymentInput } from "@pos/contracts";
+import {
+  errorResponseSchema,
+  type CreateTransactionInput,
+  type CreateTransactionPaymentInput,
+} from "@pos/contracts";
 import { and, eq, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { createLegacyTestAccount } from "../auth/test-accounts.ts";
@@ -856,7 +860,10 @@ test(
           owner.items.update(legacyItem.id, { baseVersion: legacyItem.version, unit: "KG" }),
           status(409),
         );
-        await assert.rejects(owner.items.remove(legacyItem.id), status(409));
+        await assert.rejects(
+          owner.items.remove(legacyItem.id, { baseVersion: legacyItem.version }),
+          status(409),
+        );
 
         for (const line of transfer.lines)
           await owner.inventory.adjustStock({
@@ -1888,6 +1895,59 @@ test(
       },
     );
     await t.test(
+      "party list balances are opt-in, tenant-scoped and consistent with the ledger",
+      async () => {
+        const prefix = "List balance fixture";
+        const create = (name: string, amountPaise?: number, asOfDate = "2026-04-01") =>
+          owner.parties
+            .create({
+              id: uuidv7(),
+              mutationId: uuidv7(),
+              name: `${prefix} ${name}`,
+              stateCode: 29,
+              ...(amountPaise === undefined
+                ? {}
+                : { openingEntry: { id: uuidv7(), amountPaise, asOfDate } }),
+            })
+            .then(({ party }) => party);
+
+        const receivable = await create("A", 1000);
+        const payable = await create("B", -1500);
+        const future = await create("C", 2000, "9999-12-31");
+        const empty = await create("D");
+        await owner.transactions.create(invoiceInput(receivable.id));
+        await owner.parties.archive(empty.id, { mutationId: uuidv7(), baseVersion: empty.version });
+
+        const query = { search: prefix, includeBalance: "true", perPage: 2 } as const;
+        const first = await owner.parties.list(query);
+        assert.equal(first.totalCount, 3);
+        assert.deepEqual(
+          first.parties.map((row) => [row.id, row.balancePaise]),
+          [
+            [receivable.id, 12800],
+            [payable.id, -1500],
+          ],
+        );
+        for (const row of first.parties) {
+          assert.equal(row.balancePaise, (await owner.parties.balance(row.id)).balancePaise);
+        }
+        const second = await owner.parties.list({ ...query, page: 2, includeArchived: "true" });
+        assert.equal(second.totalCount, 4);
+        assert.deepEqual(
+          second.parties.map((row) => [row.id, row.balancePaise]),
+          [
+            [future.id, 0],
+            [empty.id, 0],
+          ],
+        );
+        assert.deepEqual((await owner.parties.list({ ...query, page: 3 })).parties, []);
+        assert.deepEqual((await outsider.parties.list(query)).parties, []);
+        const legacy = await owner.parties.list({ search: prefix });
+        assert.equal(legacy.parties.length, 3);
+        assert.ok(legacy.parties.every((row) => !Object.hasOwn(row, "balancePaise")));
+      },
+    );
+    await t.test(
       "sale and purchase post stock, immutable snapshots, initial split settlement and opening balance atomically",
       async () => {
         const p = await contact(1000);
@@ -2779,6 +2839,903 @@ test(
           baseVersion: settings.version,
           changes: flags,
         });
+      },
+    );
+    await t.test(
+      "invoice revisions preserve original facts, effective-date reports and stock while history stays immutable",
+      async () => {
+        const p = await contact();
+        const item = (await owner.items.create({ id: uuidv7(), name: "Revision stock fixture" }))
+          .item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          qtyMilli: 10000,
+          date: "2026-05-01",
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 3000,
+          ratePaise: 10000,
+          gstRateBp: 1800,
+        };
+        const original = (
+          await owner.transactions.create(invoiceInput(p.id, { date: "2026-05-02", lines: [line] }))
+        ).transaction;
+        assert.equal(original.version, 1);
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-04",
+          reason: "Correct quantity",
+          invoice: {
+            supplyType: "intra" as const,
+            dueDate: "2026-06-01",
+            lines: [{ ...line, qtyMilli: 1000 }],
+          },
+        };
+        const first = await owner.transactions.revise(original.id, request);
+        assert.equal(first.transaction.id, original.id);
+        assert.equal(first.transaction.number, original.number);
+        assert.equal(first.transaction.version, 2);
+        assert.equal(first.transaction.totals.totalPaise, 11800);
+        assert.equal(first.transaction.createdAt, original.createdAt);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 9000);
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-03" })).balancePaise,
+          35400,
+        );
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-04" })).balancePaise,
+          11800,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-03" })).summary
+            .totalOutstandingPaise,
+          35400,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-04" })).summary
+            .totalOutstandingPaise,
+          11800,
+        );
+        assert.equal(
+          (await owner.transactions.list({ partyId: p.id, kind: "sale" })).summary.totalPaise,
+          11800,
+        );
+        assert.deepEqual(await owner.transactions.get(original.id), first);
+        const savedCounts = await snapshotCounts();
+        assert.deepEqual(await owner.transactions.revise(original.id, request), first);
+        assert.deepEqual(await snapshotCounts(), savedCounts);
+        const history = await owner.transactions.history(original.id, { perPage: 1 });
+        assert.equal(history.totalCount, 2);
+        assert.equal(history.revisions[0]!.version, 2);
+        const old = await owner.transactions.history(original.id, { page: 2, perPage: 1 });
+        assert.deepEqual(old.revisions[0]!.transaction, original);
+        const { invoiceRevisions } = await import("../../db/schema/invoice-revisions.ts");
+        await withTenant(a, async (tx) => {
+          const result = await tx.execute(
+            sql`select document from posted_transactions where id=${original.id}::uuid`,
+          );
+          assert.deepEqual(result.rows[0]!.document, original);
+          const invoice = await tx.execute(
+            sql`select total_paise from invoices where id=${original.id}::uuid`,
+          );
+          assert.equal(Number(invoice.rows[0]!.total_paise), 35400);
+        });
+        for (const statement of [
+          sql`update invoice_revisions set reason='erase' where id=${request.id}::uuid`,
+          sql`delete from invoice_revisions where id=${request.id}::uuid`,
+        ])
+          await assert.rejects(
+            withTenant(a, (tx) => tx.execute(statement)),
+            /append.only/i,
+          );
+        assert.equal(
+          (await pool.query("select count(*)::int n from invoice_revisions")).rows[0].n,
+          0,
+        );
+        await assert.rejects(outsider.transactions.history(original.id), status(404));
+        await assert.rejects(outsider.transactions.revise(original.id, request), status(404));
+        await assert.rejects(client().transactions.history(original.id), status(401));
+        await assert.rejects(
+          owner.transactions.revise(original.id, {
+            ...request,
+            id: uuidv7(),
+            mutationId: uuidv7(),
+          }),
+          status(409),
+        );
+        await assert.rejects(
+          owner.transactions.revise(original.id, { ...request, reason: "Different replay" }),
+          status(409),
+        );
+        const second = await owner.transactions.revise(original.id, {
+          ...request,
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          effectiveDate: "2026-05-05",
+          invoice: { ...request.invoice, lines: [{ ...line, qtyMilli: 2000, ratePaise: 5000 }] },
+        });
+        assert.equal(second.transaction.version, 3);
+        assert.equal((await owner.transactions.history(original.id)).totalCount, 3);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 8000);
+        assert.equal(
+          (await owner.parties.ledger(p.id, { endDate: "2026-05-05" })).closingBalancePaise,
+          11800,
+        );
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: original.id,
+          number: number(),
+          date: "2026-05-06",
+          lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+        });
+        assert.equal(returned.transaction.version, 1);
+        assert.equal(returned.transaction.totals.totalPaise, 5900);
+        assert.equal((await owner.transactions.get(original.id)).remainingPaise, 5900);
+        await cancel(returned.transaction.id);
+        await cancel(original.id);
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 10000);
+        assert.equal(
+          (await owner.parties.balance(p.id, { asOfDate: "2026-05-10" })).balancePaise,
+          0,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: p.id, asOfDate: "2026-05-10" })).totalCount,
+          0,
+        );
+        assert.equal((await owner.transactions.history(original.id)).revisions.length, 3);
+        const spec = (await fetch(baseUrl + "/openapi.json").then((r) => r.json())) as {
+          paths: Record<string, { get: unknown; post: unknown }>;
+        };
+        assert.ok(spec.paths["/transactions/{id}/revisions"]!.get);
+        assert.ok(spec.paths["/transactions/{id}/revisions"]!.post);
+      },
+    );
+    await t.test(
+      "revision blockers preserve paid, allocated, returned, cancelled and cross-tenant invoices",
+      async () => {
+        const p = await contact();
+        const item = (
+          await owner.items.create({ id: uuidv7(), name: "Edit blocker service", type: "service" })
+        ).item;
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          ratePaise: 10000,
+          gstRateBp: 0,
+        };
+        const make = async (extra: Partial<CreateTransactionInput> = {}) =>
+          (
+            await owner.transactions.create(
+              invoiceInput(p.id, { lines: [{ ...line, id: uuidv7() }], ...extra }),
+            )
+          ).transaction;
+        const edit = (version = 1) => ({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: version,
+          effectiveDate: "2026-05-09",
+          reason: "Test edit",
+          invoice: { supplyType: "intra" as const, lines: [line] },
+        });
+        const paid = await make({ payments: [{ amountPaise: 1, mode: "cash" }] });
+        await assert.rejects(owner.transactions.revise(paid.id, edit()), status(409));
+        const sale = await make();
+        const payment = await owner.transactions.createPayment({
+          ...paymentInput(p.id, 1000),
+          allocations: [{ transactionId: sale.id, amountPaise: 1000 }],
+        });
+        await assert.rejects(owner.transactions.revise(sale.id, edit()), status(409));
+        await cancel(payment.transaction.id);
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(), effectiveDate: "2026-05-09" }),
+          status(409),
+        );
+        // After cancelling the allocation source, a correction on/after its reversal date is safe.
+        const corrected = await owner.transactions.revise(sale.id, {
+          ...edit(),
+          effectiveDate: "2026-05-10",
+        });
+        assert.equal(corrected.transaction.version, 2);
+        const returned = await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          sourceId: sale.id,
+          number: number(),
+          date: "2026-05-10",
+          lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+        });
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(2), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        await cancel(returned.transaction.id);
+        await assert.rejects(
+          owner.transactions.revise(sale.id, { ...edit(2), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        const cancelled = await make();
+        await cancel(cancelled.id);
+        await assert.rejects(
+          owner.transactions.revise(cancelled.id, { ...edit(), effectiveDate: "2026-05-10" }),
+          status(409),
+        );
+        const purchase = await make({ kind: "purchase" });
+        await assert.rejects(owner.transactions.revise(purchase.id, edit()), status(400));
+        const plain = await make();
+        const noDevice = client(
+          await signAccessToken({ sub: account.userId, biz: a, role: "owner", did: null }),
+        );
+        await assert.rejects(noDevice.transactions.revise(plain.id, edit()), status(400));
+        await pool.query(
+          "update memberships set role='staff' where business_id=$1 and user_id=$2",
+          [a, account.userId],
+        );
+        try {
+          assert.equal((await owner.transactions.history(plain.id)).totalCount, 1);
+          await assert.rejects(owner.transactions.revise(plain.id, edit()), status(403));
+        } finally {
+          await pool.query(
+            "update memberships set role='owner' where business_id=$1 and user_id=$2",
+            [a, account.userId],
+          );
+        }
+      },
+    );
+    await t.test(
+      "invoice revision races, stock and credit failures roll back every effect",
+      async () => {
+        let p = await contact();
+        const item = (await owner.items.create({ id: uuidv7(), name: "Atomic edit stock" })).item;
+        await owner.inventory.openingStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          qtyMilli: 5000,
+          date: "2026-05-01",
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 2000,
+          ratePaise: 10000,
+          gstRateBp: 0,
+        };
+        const source = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        p = (
+          await owner.parties.patch(p.id, {
+            mutationId: uuidv7(),
+            baseVersion: p.version,
+            changes: { creditLimitPaise: 20000 },
+          })
+        ).party;
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Atomic test",
+          invoice: { supplyType: "intra" as const, lines: [{ ...line, qtyMilli: 1000 }] },
+        };
+        const counts = await snapshotCounts();
+        const beforeHistory = await owner.transactions.history(source.id);
+        await assert.rejects(
+          owner.transactions.revise(source.id, {
+            ...request,
+            invoice: { ...request.invoice, lines: [{ ...line, qtyMilli: 6000, ratePaise: 1 }] },
+          }),
+          status(409),
+        );
+        assert.deepEqual(await snapshotCounts(), counts);
+        assert.deepEqual(await owner.transactions.history(source.id), beforeHistory);
+        await assert.rejects(
+          owner.transactions.revise(source.id, {
+            ...request,
+            invoice: { ...request.invoice, lines: [{ ...line, ratePaise: 20000 }] },
+          }),
+          (e) => e instanceof ApiError && e.code === "credit_limit_exceeded",
+        );
+        assert.deepEqual(await snapshotCounts(), counts);
+        const results = await Promise.allSettled(
+          [request, { ...request, id: uuidv7(), mutationId: uuidv7() }].map((r) =>
+            owner.transactions.revise(source.id, r),
+          ),
+        );
+        assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+        assert.equal((await owner.transactions.get(source.id)).transaction.version, 2);
+        assert.equal((await owner.parties.balance(p.id)).balancePaise, 10000);
+        const backdated = {
+          ...request,
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 2,
+          effectiveDate: "2026-05-02",
+        };
+        await assert.rejects(owner.transactions.revise(source.id, backdated), status(409));
+        await assert.rejects(
+          owner.transactions.createReturn({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            sourceId: source.id,
+            number: number(),
+            date: "2026-05-02",
+            lines: [{ id: uuidv7(), sourceLineId: line.id, qtyMilli: 1000 }],
+          }),
+          status(409),
+        );
+        const pay = await owner.transactions.createPayment(paymentInput(p.id, 100));
+        await assert.rejects(
+          owner.transactions.allocatePayment(pay.transaction.id, {
+            mutationId: uuidv7(),
+            date: "2026-05-02",
+            allocations: [{ transactionId: source.id, amountPaise: 100 }],
+          }),
+          status(409),
+        );
+      },
+    );
+    await t.test(
+      "revisions reconcile batch warehouses, alternate units and individual serial identities",
+      async () => {
+        const p = await contact();
+        const godown = (
+          await owner.inventory.createGodown({
+            mutationId: uuidv7(),
+            name: "Invoice revision warehouse",
+          })
+        ).godown;
+        const batchId = uuidv7();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revised batch",
+            alternativeUnit: { unit: "BOX", primaryQtyMilli: 2000 },
+            tracking: { mode: "batch", batches: [] },
+          })
+        ).item;
+        await owner.inventory.mutateBatch({
+          action: "save",
+          mutationId: uuidv7(),
+          itemId: item.id,
+          baseVersion: item.version,
+          batch: {
+            id: batchId,
+            number: "REV-BATCH",
+            openingDate: "2026-05-01",
+            openingAllocations: [
+              { godownId: "main", qtyMilli: 4000 },
+              { godownId: godown.id, qtyMilli: 4000 },
+            ],
+          },
+        });
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          sellingUnit: "BOX",
+          ratePaise: 10000,
+          gstRateBp: 0,
+          stockAllocations: [{ godownId: "main", batchId, qtyMilli: 2000 }],
+        };
+        const sale = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        const revision = await owner.transactions.revise(sale.id, {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Move corrected batch selection",
+          invoice: {
+            supplyType: "intra",
+            lines: [
+              {
+                ...line,
+                qtyMilli: 2000,
+                stockAllocations: [{ godownId: godown.id, batchId, qtyMilli: 4000 }],
+              },
+            ],
+          },
+        });
+        assert.equal(revision.transaction.lines[0]!.stockQtyMilli, 4000);
+        let balances = await owner.inventory.listBatches({ itemId: item.id });
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === "main")!.qtyMilli,
+          4000,
+        );
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === godown.id)!.qtyMilli,
+          0,
+        );
+        await cancel(sale.id);
+        balances = await owner.inventory.listBatches({ itemId: item.id });
+        assert.equal(
+          balances.batches[0]!.balances.find((r) => r.godownId === godown.id)!.qtyMilli,
+          4000,
+        );
+        const serials = [
+          { id: uuidv7(), number: "REV-SN-A", openingGodownId: "main" },
+          { id: uuidv7(), number: "REV-SN-B", openingGodownId: "main" },
+        ];
+        const serialItem = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revised serial",
+            tracking: { mode: "serial", serials },
+          })
+        ).item;
+        await owner.inventory.postSerialOpening({
+          itemId: serialItem.id,
+          serialIds: serials.map((s) => s.id),
+          date: "2026-05-01",
+          mutationId: uuidv7(),
+        });
+        const serialLine = {
+          id: uuidv7(),
+          itemId: serialItem.id,
+          qtyMilli: 1000,
+          ratePaise: 2000,
+          gstRateBp: 0,
+          serialSelections: [{ serialId: serials[0]!.id, godownId: "main" }],
+        };
+        const serialSale = (
+          await owner.transactions.create(invoiceInput(p.id, { lines: [serialLine] }))
+        ).transaction;
+        const updated = await owner.transactions.revise(serialSale.id, {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Correct serial",
+          invoice: {
+            supplyType: "intra",
+            lines: [
+              { ...serialLine, serialSelections: [{ serialId: serials[1]!.id, godownId: "main" }] },
+            ],
+          },
+        });
+        assert.equal(updated.transaction.lines[0]!.serialNumbersSnapshot![0]!.number, "REV-SN-B");
+        let available = await owner.inventory.listSerials({ itemId: serialItem.id });
+        assert.equal(available.serials.find((s) => s.id === serials[0]!.id)!.status, "available");
+        assert.equal(available.serials.find((s) => s.id === serials[1]!.id)!.status, "out");
+        await cancel(serialSale.id);
+        available = await owner.inventory.listSerials({ itemId: serialItem.id });
+        assert.ok(available.serials.every((s) => s.status === "available"));
+      },
+    );
+    await t.test(
+      "revision sync failure rolls back snapshot, ledger, stock and replay together",
+      async () => {
+        const p = await contact();
+        const item = (
+          await owner.items.create({
+            id: uuidv7(),
+            name: "Revision rollback service",
+            type: "service",
+          })
+        ).item;
+        const line = {
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli: 1000,
+          ratePaise: 1000,
+          gstRateBp: 1800,
+        };
+        const source = (await owner.transactions.create(invoiceInput(p.id, { lines: [line] })))
+          .transaction;
+        const request = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          baseVersion: 1,
+          effectiveDate: "2026-05-03",
+          reason: "Atomic sync",
+          invoice: { supplyType: "intra" as const, lines: [{ ...line, ratePaise: 2000 }] },
+        };
+        const counts = await snapshotCounts();
+        const { syncCounters } = await import("../../db/schema/sync.ts");
+        const counter = await withTenant(a, async (tx) => {
+          const [r] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, a));
+          await tx.delete(syncCounters).where(eq(syncCounters.businessId, a));
+          return r!;
+        });
+        try {
+          await assert.rejects(owner.transactions.revise(source.id, request), status(500));
+        } finally {
+          await withTenant(a, (tx) => tx.insert(syncCounters).values(counter));
+        }
+        assert.equal((await owner.transactions.history(source.id)).totalCount, 1);
+        assert.deepEqual(await snapshotCounts(), counts);
+        const revised = await owner.transactions.revise(source.id, request);
+        assert.equal(revised.transaction.version, 2);
+        assert.equal(revised.remainingPaise, 2360);
+        assert.deepEqual(await owner.transactions.revise(source.id, request), revised);
+      },
+    );
+
+    await t.test(
+      "item writes enforce live owner membership, stale-delete protection and exact replay",
+      async () => {
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Safe item write" };
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        await assert.rejects(owner.items.create({ ...input, name: "Changed intent" }), status(409));
+        const change = {
+          baseVersion: created.item.version,
+          mutationId: uuidv7(),
+          name: "Safe updated item",
+        };
+        const [first, replay] = await Promise.all([
+          owner.items.update(input.id, change),
+          owner.items.update(input.id, change),
+        ]);
+        assert.deepEqual(first, replay);
+        assert.equal(first.item.version, created.item.version + 1);
+        await assert.rejects(
+          owner.items.update(input.id, { ...change, name: "Other payload" }),
+          status(409),
+        );
+        await assert.rejects(
+          owner.items.remove(input.id, { baseVersion: created.item.version }),
+          status(409),
+        );
+        await assert.rejects(
+          outsider.items.update(input.id, {
+            baseVersion: first.item.version,
+            name: "Wrong tenant",
+          }),
+          status(404),
+        );
+        await assert.rejects(
+          outsider.items.remove(input.id, { baseVersion: first.item.version }),
+          status(404),
+        );
+        await assert.rejects(
+          owner.items.update(input.id, {
+            baseVersion: first.item.version,
+            mutationId: input.mutationId,
+            name: "Wrong operation",
+          }),
+          status(409),
+        );
+        const missingVersion = await fetch(baseUrl + "/items/" + input.id, {
+          method: "DELETE",
+          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: "{}",
+        });
+        assert.equal(missingVersion.status, 400);
+        await pool.query(
+          "update memberships set role='staff' where business_id=$1 and user_id=$2",
+          [a, account.userId],
+        );
+        try {
+          assert.ok((await owner.items.list()).items.some((i) => i.id === input.id));
+          await assert.rejects(owner.items.create(input), status(403));
+          await assert.rejects(owner.items.update(input.id, change), status(403));
+          await assert.rejects(
+            owner.items.remove(input.id, { baseVersion: first.item.version }),
+            status(403),
+          );
+          const { updateItem } = await import("../items/items.service.ts");
+          await assert.rejects(
+            updateItem(
+              { businessId: a, userId: account.userId, role: "owner", deviceId },
+              input.id,
+              change,
+            ),
+            { status: 403 },
+          );
+        } finally {
+          await pool.query(
+            "update memberships set role='owner' where business_id=$1 and user_id=$2",
+            [a, account.userId],
+          );
+        }
+        const deletion = { baseVersion: first.item.version, mutationId: uuidv7() };
+        await owner.items.remove(input.id, deletion);
+        await owner.items.remove(input.id, deletion);
+        await assert.rejects(
+          owner.items.remove(input.id, { ...deletion, baseVersion: first.item.version + 1 }),
+          status(409),
+        );
+        assert.equal(
+          (await owner.items.list()).items.some((i) => i.id === input.id),
+          false,
+        );
+        const events = await withTenant(a, (tx) =>
+          tx.execute(
+            sql`select op, version from sync_log where entity='item' and entity_id=${input.id} order by seq`,
+          ),
+        );
+        assert.deepEqual(
+          events.rows.map((r) => [r.op, r.version]),
+          [
+            ["create", 1],
+            ["update", 2],
+            ["delete", 3],
+          ],
+        );
+      },
+    );
+    await t.test(
+      "legacy item create/update/delete retry identities remain stable and payload-bound",
+      async () => {
+        const input = { id: uuidv7(), name: "Legacy retry item" };
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        const change = { baseVersion: created.item.version, name: "Legacy update" };
+        const updated = await owner.items.update(input.id, change);
+        assert.deepEqual(
+          await owner.items.update(input.id, {
+            name: change.name,
+            baseVersion: change.baseVersion,
+          }),
+          updated,
+        );
+        await assert.rejects(
+          owner.items.update(input.id, { ...change, name: "Different update" }),
+          status(409),
+        );
+        await owner.items.remove(input.id, { baseVersion: updated.item.version });
+        await owner.items.remove(input.id, { baseVersion: updated.item.version });
+      },
+    );
+    await t.test(
+      "item create/update/delete and replay receipts roll back when sync cannot commit",
+      async () => {
+        const { syncCounters } = await import("../../db/schema/sync.ts");
+        async function failWrite(write: () => Promise<unknown>) {
+          const before = await snapshotCounts();
+          const counter = await withTenant(a, async (tx) => {
+            const [row] = await tx
+              .select()
+              .from(syncCounters)
+              .where(eq(syncCounters.businessId, a));
+            await tx.delete(syncCounters).where(eq(syncCounters.businessId, a));
+            return row!;
+          });
+          try {
+            await assert.rejects(write(), status(500));
+          } finally {
+            await withTenant(a, (tx) => tx.insert(syncCounters).values(counter));
+          }
+          assert.deepEqual(await snapshotCounts(), before);
+        }
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Atomic item" };
+        await failWrite(() => owner.items.create(input));
+        assert.equal(
+          (await owner.items.list()).items.some((i) => i.id === input.id),
+          false,
+        );
+        const created = await owner.items.create(input);
+        const change = {
+          mutationId: uuidv7(),
+          baseVersion: created.item.version,
+          name: "Atomic changed",
+        };
+        await failWrite(() => owner.items.update(input.id, change));
+        assert.equal((await owner.items.list()).items.find((i) => i.id === input.id)?.version, 1);
+        const updated = await owner.items.update(input.id, change);
+        const deletion = { mutationId: uuidv7(), baseVersion: updated.item.version };
+        await failWrite(() => owner.items.remove(input.id, deletion));
+        assert.equal((await owner.items.list()).items.find((i) => i.id === input.id)?.version, 2);
+        await owner.items.remove(input.id, deletion);
+        await owner.items.remove(input.id, deletion);
+      },
+    );
+    await t.test(
+      "purchase to sale, partial payments and both returns reconcile stock and both parties",
+      async () => {
+        const supplier = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Flow supplier",
+            type: "supplier",
+            stateCode: 29,
+          })
+        ).party;
+        const customer = (
+          await owner.parties.create({
+            id: uuidv7(),
+            mutationId: uuidv7(),
+            name: "Flow customer",
+            stateCode: 29,
+          })
+        ).party;
+        const item = (await owner.items.create({ id: uuidv7(), name: "Flow product" })).item;
+        const line = (qtyMilli: number, ratePaise: number) => ({
+          id: uuidv7(),
+          itemId: item.id,
+          qtyMilli,
+          ratePaise,
+          gstRateBp: 0,
+        });
+        const check = async (stock: number, supplierBalance: number, customerBalance: number) => {
+          assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, stock);
+          assert.equal((await owner.parties.balance(supplier.id)).balancePaise, supplierBalance);
+          assert.equal((await owner.parties.balance(customer.id)).balancePaise, customerBalance);
+        };
+        const purchaseRequest = invoiceInput(supplier.id, {
+          kind: "purchase",
+          lines: [line(10000, 10000)],
+          payments: [{ amountPaise: 40000, mode: "cash" }],
+        });
+        const purchase = await owner.transactions.create(purchaseRequest);
+        assert.deepEqual(await owner.transactions.create(purchaseRequest), purchase);
+        await check(10000, -60000, 0);
+        const sale = await owner.transactions.create(
+          invoiceInput(customer.id, {
+            lines: [line(3000, 15000)],
+            payments: [{ amountPaise: 20000, mode: "cash" }],
+          }),
+        );
+        await check(7000, -60000, 25000);
+        const returnSupplier = {
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          number: number(),
+          date: "2026-05-03",
+          sourceId: purchase.transaction.id,
+          lines: [
+            { id: uuidv7(), sourceLineId: purchase.transaction.lines[0]!.id, qtyMilli: 2000 },
+          ],
+        };
+        const sr = await owner.transactions.createReturn(returnSupplier);
+        assert.deepEqual(await owner.transactions.createReturn(returnSupplier), sr);
+        await check(5000, -40000, 25000);
+        await owner.transactions.createReturn({
+          id: uuidv7(),
+          mutationId: uuidv7(),
+          number: number(),
+          date: "2026-05-03",
+          sourceId: sale.transaction.id,
+          lines: [{ id: uuidv7(), sourceLineId: sale.transaction.lines[0]!.id, qtyMilli: 1000 }],
+        });
+        await check(6000, -40000, 10000);
+        await owner.transactions.createPayment(
+          paymentInput(customer.id, 10000, {
+            date: "2026-05-04",
+            allocations: [{ transactionId: sale.transaction.id, amountPaise: 10000 }],
+          }),
+        );
+        await owner.transactions.createPayment(
+          paymentInput(supplier.id, 40000, {
+            kind: "payment-out",
+            date: "2026-05-04",
+            allocations: [{ transactionId: purchase.transaction.id, amountPaise: 40000 }],
+          }),
+        );
+        await check(6000, 0, 0);
+        assert.equal((await owner.transactions.get(sale.transaction.id)).remainingPaise, 0);
+        assert.equal((await owner.transactions.get(purchase.transaction.id)).remainingPaise, 0);
+        assert.equal((await owner.parties.ledger(customer.id)).closingBalancePaise, 0);
+        assert.equal((await owner.parties.ledger(supplier.id)).closingBalancePaise, 0);
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: customer.id })).summary.totalOutstandingPaise,
+          0,
+        );
+        assert.equal(
+          (await owner.reports.outstanding({ partyId: supplier.id, direction: "payable" })).summary
+            .totalOutstandingPaise,
+          0,
+        );
+      },
+    );
+    await t.test(
+      "HTTP availability failures return 503 without auto-retry or duplicate item effects",
+      async () => {
+        const input = { id: uuidv7(), mutationId: uuidv7(), name: "Connection retry item" };
+        const failure = t.mock.method(pool, "connect", async () => {
+          throw Object.assign(new Error("private database connection details"), {
+            code: "ECONNRESET",
+          });
+        });
+        try {
+          const response = await fetch(baseUrl + "/items", {
+            method: "POST",
+            headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+            body: JSON.stringify(input),
+          });
+          assert.equal(response.status, 503);
+          const body = errorResponseSchema.parse(await response.json());
+          assert.equal(body.error.code, "database_unavailable");
+          assert.match(body.error.message ?? "", /original mutationId/);
+          assert.doesNotMatch(JSON.stringify(body), /private database/);
+          assert.equal(
+            failure.mock.callCount(),
+            1,
+            "The server must not automatically repeat work",
+          );
+        } finally {
+          failure.mock.restore();
+        }
+        assert.equal(
+          (await owner.items.list()).items.some((row) => row.id === input.id),
+          false,
+        );
+        const created = await owner.items.create(input);
+        assert.deepEqual(await owner.items.create(input), created);
+        const events = await withTenant(a, (tx) =>
+          tx.execute(
+            sql`select count(*)::int n from sync_log where entity='item' and entity_id=${input.id}`,
+          ),
+        );
+        assert.equal(events.rows[0]!.n, 1);
+      },
+    );
+    await t.test(
+      "zero overall stock cannot hide nonzero godown balances during deletion",
+      async () => {
+        const item = (await owner.items.create({ id: uuidv7(), name: "Offset location stock" }))
+          .item;
+        const location = (
+          await owner.inventory.createGodown({
+            mutationId: uuidv7(),
+            name: "Delete guard " + item.id,
+          })
+        ).godown;
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: 1000,
+        });
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: location.id,
+          date: "2026-05-01",
+          qtyMilli: -1000,
+        });
+        assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 0);
+        const deletion = { mutationId: uuidv7(), baseVersion: item.version };
+        await assert.rejects(owner.items.remove(item.id, deletion), status(409));
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: "main",
+          date: "2026-05-01",
+          qtyMilli: -1000,
+        });
+        await owner.inventory.adjustStock({
+          mutationId: uuidv7(),
+          itemId: item.id,
+          godownId: location.id,
+          date: "2026-05-01",
+          qtyMilli: 1000,
+        });
+        await owner.items.remove(item.id, deletion);
+        await owner.items.remove(item.id, deletion);
+      },
+    );
+    await t.test(
+      "an idle PostgreSQL disconnect does not crash the API and health recovers",
+      async () => {
+        assert.ok(pool.listenerCount("error") >= 1, "Idle failures must have a permanent handler");
+        const victim = await pool.connect();
+        const controller = await pool.connect();
+        try {
+          const {
+            rows: [{ pid }],
+          } = await victim.query("select pg_backend_pid() pid");
+          const disconnected = once(pool, "error", { signal: AbortSignal.timeout(5000) });
+          victim.release();
+          await controller.query("select pg_terminate_backend($1)", [pid]);
+          await disconnected;
+          assert.equal((await fetch(baseUrl + "/health")).status, 200);
+          assert.equal((await owner.items.list()).items.length > 0, true);
+        } finally {
+          controller.release();
+        }
       },
     );
   },

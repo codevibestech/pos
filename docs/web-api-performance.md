@@ -54,14 +54,14 @@ Original audit mein ye sirf UI navigation tha. 2026-11-28 integration mein Sales
 
 ## Backend ko bhejne wali list
 
-Ye proposals hain; implement ya kisi teammate ko send nahi kiye. IDs ka status [single backlog](settings-backlog.md#web-api-performance) mein hai.
+Ye retained handoff hai. 2026-11-30 merge mein page-row balances aur safe item writes ke incoming contracts adopt hue; remaining proposals neeche scoped hain. Kisi teammate ko message nahi bheja. IDs ka status [single backlog](project-backlog.md#web-api-performance) mein hai.
 
 | Priority / ID | Endpoint | Backend se kya chahiye aur kyon |
 | --- | --- | --- |
-| High WAPI-03 | `GET /parties/{id}/balance` | Abhi 25 visible parties ke liye 25 balance GET lagte hain. Bounded bulk balance API ya party-list balance option dein, ek consistent date/snapshot ke saath. Balance ledger se calculate ho; derived balance store/sync na ho. |
+| High WAPI-03 | `GET /parties/{id}/balance` | 2026-11-30: implemented includeBalance=true party-list option aur shared UI adoption eliminate visible-row balance fan-out. Business-wide summaries/filtering/sorting remain PART-02. Balance ledger-derived hi rehta hai. |
 | High WAPI-04 | `GET /inventory/balances`, `GET /inventory/batches` | Godown screen har eligible item ki stock/batch API chalati hai. Paged warehouse-stock endpoint dein, taaki sirf required stock rows load hon. Batch IDs, tenant isolation aur stock correctness preserve hon. |
 | High WAPI-05 | `GET /inventory/items` | Abhi poora catalogue milta hai; paging/search/projection contract nahi hai. Server search, category filter, sort, pagination aur light picker response dein. Exact SKU/barcode lookup bhi useful hai. Real query plans dekhkar indexes choose karein; stock movements se derive ho. |
-| High WAPI-06 | `POST/PATCH/DELETE /items`; proposed `GET /items/{id}` | Retry recovery mein existing UUID check karne ke liye poora catalogue read hota hai. Single-item lookup aur reviewed replay-safe mutations chahiye. Partial item/batch/opening recovery aur owner/tenant checks preserve karein. |
+| High WAPI-06 | `POST/PATCH/DELETE /items`; proposed `GET /items/{id}` | Retry recovery mein existing UUID check karne ke liye poora catalogue read hota hai. Incoming owner enforcement, mutation replay and delete baseVersion are implemented; single-item lookup remains useful. Partial item/batch/opening recovery aur owner/tenant checks preserve karein. |
 | Medium WAPI-07 | `GET /account/me` + resource responses | Batching ke baad bhi later read group ko scope check chahiye. Verified actor/business/session metadata resource response mein dene ka contract evaluate karein, taaki separate preflight safely kam ho sake. Live membership checks remove/cache na karein. |
 | Medium WAPI-08 | Inventory/item/transaction reads | Safe request/DB timings add karein, taaki network, Neon wake-up, membership lookup aur actual query cost alag samajh aaye. Private cache/version/ETag policy review karein. Sirf `304` aana proof nahi ki database work bacha. Tenant data ko public cache na karein. |
 | Medium WAPI-10 | `PATCH /parties/{id}/bank-details` | Current acknowledgement version deta hai, poora final profile/timestamp nahi. Sanitized response mein confirmed `updatedAt` bhi dene ka contract evaluate karein, taaki client apne known profile aur bank input ko safely update kar sake aur extra reads kam hon. Private bank values ko replay/sync responses mein add na karein. |

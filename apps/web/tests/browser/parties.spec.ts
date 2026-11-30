@@ -35,6 +35,11 @@ async function setup(page: Page, request: Parameters<typeof account>[0]) {
 }
 test('parties create, edit and direct profile reload use real data without mock balances', async ({ page, request }) => {
   const headers = await setup(page, request); await page.goto(path);
+  const balanceRequests: string[] = [];
+  page.on('request', request => {
+    const pathname = new URL(request.url()).pathname;
+    if (/^\/api\/parties\/[^/]+\/balance$/.test(pathname)) balanceRequests.push(pathname);
+  });
   await page.getByRole('button', { name: 'Create Party', exact: true }).click();
   const dialog = page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Create New Party',exact:true})});
   await dialog.locator('input[name="name"]').fill('Synthetic customer');
@@ -57,6 +62,9 @@ test('parties create, edit and direct profile reload use real data without mock 
   await expect(page.getByRole('heading', { name: 'Synthetic customer', exact: true })).toBeVisible();
   await expect(page.getByText('party@example.test', { exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const sidebar = page.getByRole('complementary', { name: 'Business parties' });
+  await expect(sidebar.getByRole('link', { name: /Synthetic customer/ })).toContainText('125.50');
+  expect(balanceRequests).toEqual([]);
   await page.getByRole('button', { name: 'Actions for Synthetic customer', exact: true }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const edit = page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Edit Party',exact:true})});
@@ -65,17 +73,36 @@ test('parties create, edit and direct profile reload use real data without mock 
   await expect(edit).toHaveCount(0); await page.reload();
   await expect(page.getByRole('heading', { name: 'Updated customer', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Transactions', exact: true }).click();
-  await expect(page.getByText('This view requires financial APIs that are not available yet.')).toBeVisible();
+  await expect(page.getByText('Financial data is not connected to this view yet.')).toBeVisible();
 });
 
 test('party server search, pagination, archive and restore', async ({ page, request }) => {
   const headers = await setup(page, request);
   for (let index = 0; index < 26; index++) {
-    const response = await request.post(api + '/parties', { headers, data: { id: crypto.randomUUID(), mutationId: crypto.randomUUID(), name: 'Party ' + String(index).padStart(2,'0') } }); expect(response.status()).toBe(201);
+    const amountPaise = index === 0 ? 12550 : index === 25 ? -3400 : 0;
+    const response = await request.post(api + '/parties', { headers, data: {
+      id: crypto.randomUUID(), mutationId: crypto.randomUUID(), name: 'Party ' + String(index).padStart(2, '0'),
+      ...(amountPaise === 0 ? {} : { openingEntry: { id: crypto.randomUUID(), amountPaise, asOfDate: '2024-02-29' } }),
+    } });
+    expect(response.status()).toBe(201);
   }
-  await page.goto(path); await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
+  const pagesRequested: string[] = [];
+  const balanceRequests: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/parties' && url.searchParams.get('includeBalance') === 'true') {
+      pagesRequested.push(url.searchParams.get('page') ?? '1');
+    }
+    if (/^\/api\/parties\/[^/]+\/balance$/.test(url.pathname)) balanceRequests.push(url.pathname);
+  });
+  await page.goto(path);
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
+  await expect(page.getByRole('row', { name: /Party 00/ }).getByRole('cell', { name: /To collect.*125\.50/i })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Party 01/ })).toContainText('0.00');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Party 25', exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Party 25/ }).getByRole('cell', { name: /To pay.*34\.00/i })).toBeVisible();
+  expect(pagesRequested).toEqual(['1', '2']);
+  expect(balanceRequests).toEqual([]);
   await page.getByRole('button', { name: 'Search parties', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search parties by name or mobile' }).fill('Party 02');
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toBeVisible();
@@ -84,10 +111,13 @@ test('party server search, pagination, archive and restore', async ({ page, requ
   await page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Archive Party?',exact:true})}).getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'Include archived' }).check();
+  const archived = page.getByRole('checkbox', { name: 'Include archived' });
+  await archived.click();
+  await expect(archived).toBeChecked();
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Actions for Party 02', exact: true }).click(); await page.getByRole('button', { name: 'Restore', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Include archived' }).uncheck();
+  await archived.click();
+  await expect(archived).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toBeVisible();
 });
 
@@ -165,6 +195,13 @@ test('non-owner reads party profile without bank fetch or write controls',async(
   const invitation=await request.post(api+'/businesses/current/user-invitations',{headers,data:{id:inviteId,membershipId:crypto.randomUUID(),mutationId:crypto.randomUUID(),phone:member.phone,displayName:'Manager fixture',role:'manager'}});expect(invitation.status()).toBe(201);
   const accepted=await request.post(api+'/account/user-invitations/'+inviteId+'/accept',{headers:{authorization:'Bearer '+member.session.accessToken},data:{mutationId:crypto.randomUUID(),token:(await invitation.json()).delivery.token}});expect(accepted.status()).toBe(200);
   await logout(page);await login(page,member.phone);
+  const switcher = page.getByRole('button', { name: /^Switch business:/ });
+  if (await switcher.getAttribute('aria-label') !== 'Switch business: Parties integration') {
+    await switcher.click();
+    await page.getByRole('group', { name: 'Switch Business', exact: true })
+      .getByRole('button', { name: 'Parties integration', exact: true }).click();
+  }
+  await expect(switcher).toHaveAccessibleName('Switch business: Parties integration');
   let banks=0;page.on('request',request=>{if(request.url().includes('/api/parties/')&&request.url().endsWith('/bank-details'))banks++});
   await page.goto(path);await expect(page.getByRole('button',{name:'Create Party',exact:true})).toBeDisabled();await page.goto(path+'/'+partyId);
   await expect(page.getByRole('heading',{name:'Member visible',exact:true})).toBeVisible();await expect(page.getByText('Bank details are visible to the business owner only.')).toBeVisible();expect(banks).toBe(0);
