@@ -83,3 +83,5 @@ export { createOnlineOrdersPreview } from './workspace/online-orders/preview.ts'
 export { OnlineOrderQuotationView } from './workspace/online-orders/OnlineOrderQuotation.tsx';
 export { GodownManagementView, type GodownStockRow } from './workspace/inventory/GodownManagement.tsx';
 export { StaffAttendanceView } from './workspace/staff/StaffAttendance.tsx';
+export { ExpensesView } from './workspace/expenses/Expenses.tsx';
+export { CashBankView } from './workspace/cash-bank/CashBank.tsx';

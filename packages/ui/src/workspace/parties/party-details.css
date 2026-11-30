@@ -95,3 +95,8 @@
   .party-ledger-summary > div { padding: 10px; }
 }
 @media (max-height: 550px) and (max-width: 700px) { .party-create-invoice { width: auto; } .party-create-invoice .pos-pending-label > span { display: none; } .party-detail-sidebar { padding-block: 6px; } .party-detail-header { flex-wrap: nowrap; } .party-detail-header-actions { width: auto; } }
+/* A single split action: the secondary trigger must not inherit the full label width. */
+.party-invoice-split { display: inline-flex; min-width: 0; }
+.party-invoice-split-live > .party-create-invoice { width: auto; border-radius: 4px 0 0 4px; }
+.party-invoice-split-live .party-create-chevron { width: 36px; min-width: 36px; padding: 8px; border-left: 0; border-radius: 0 4px 4px 0; justify-content: center; }
+.party-create-chevron .pos-pending-label { display: flex; justify-content: center; }

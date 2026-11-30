@@ -1,0 +1,666 @@
+.cash-bank-page {
+  display: flex;
+  flex-direction: column;
+  height: var(--workspace-height, 100dvh);
+  min-height: 0;
+  min-width: 0;
+  background: var(--color-surface);
+  color: var(--color-ink-body);
+  font-size: 12px;
+  border: 1px solid var(--color-primary-border);
+  overflow: hidden;
+}
+.cash-bank-page *,
+.cash-bank-dialog * {
+  box-sizing: border-box;
+}
+.cash-bank-page > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-primary-tint);
+  border-bottom: 1px solid var(--color-primary-border);
+  flex-shrink: 0;
+}
+.cash-bank-heading,
+.cash-bank-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cash-bank-heading h1 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 0;
+}
+.cash-bank-heading > span {
+  font-size: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-primary-border);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.cash-bank-page button,
+.cash-bank-dialog button {
+  cursor: pointer;
+}
+.cash-bank-actions > button,
+.cash-bank-detail-actions button,
+.cash-bank-dialog footer button,
+.cash-bank-kind button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 5px;
+  background: var(--color-surface);
+}
+.cash-bank-page .cash-bank-primary,
+.cash-bank-dialog .cash-bank-primary,
+.cash-bank-dialog .expense-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: white;
+  font-weight: 600;
+}
+.cash-bank-page :is(button, input, select):focus-visible,
+.cash-bank-dialog :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.cash-bank-page button:disabled,
+.cash-bank-dialog :disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cash-bank-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 29%) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.cash-bank-accounts {
+  border-right: 1px solid var(--color-border-strong);
+  overflow: auto;
+  min-height: 0;
+}
+.cash-bank-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 12px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.cash-bank-total strong,
+.cash-bank-account strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.cash-bank-accounts h2 {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--color-surface-muted);
+}
+.cash-bank-account-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border-strong);
+  background: var(--color-surface-muted);
+}
+.cash-bank-account-heading button {
+  font-size: 11px;
+  color: var(--color-primary-deep);
+  padding: 8px;
+}
+.cash-bank-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--color-border-strong);
+  min-height: 64px;
+}
+.cash-bank-account[aria-pressed="true"] {
+  background: var(--color-primary-tint);
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.cash-bank-account > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cash-bank-account small {
+  display: block;
+  color: var(--color-ink-muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.cash-bank-account > svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.cash-bank-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cash-bank-tab {
+  border-bottom: 1px solid var(--color-border-strong);
+  padding: 12px;
+  font-weight: 600;
+  color: var(--color-primary-deep);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.cash-bank-tab span {
+  font-weight: 400;
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+.cash-bank-account-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 12px;
+  border-bottom: 1px solid var(--color-border-strong);
+  max-height: 42%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.cash-bank-facts {
+  margin: 0;
+  min-width: 0;
+}
+.cash-bank-facts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 0;
+}
+.cash-bank-facts dt {
+  color: var(--color-ink-muted);
+}
+.cash-bank-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  white-space: pre-wrap;
+}
+.cash-bank-facts dd button {
+  color: var(--color-primary-deep);
+  padding: 3px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  font-size: 11px;
+}
+.cash-bank-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+.cash-bank-detail-actions button {
+  font-size: 11px;
+}
+.cash-bank-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+.cash-bank-filters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cash-bank-filters :is(select, input) {
+  border: 1px solid var(--color-border-strong);
+  min-height: 32px;
+  border-radius: 4px;
+  padding: 5px 8px;
+  background: var(--color-surface);
+  max-width: 100%;
+}
+.cash-bank-filters > button {
+  margin-left: auto;
+  border: 1px solid var(--color-border-strong);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+}
+.cash-bank-table-wrap {
+  overflow: auto;
+  flex: 1;
+  min-height: 80px;
+  margin: 0 12px;
+}
+.cash-bank-table-wrap table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 650px;
+  font-size: 11px;
+}
+.cash-bank-table-wrap :is(th, td) {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--color-border-strong);
+  border-right: 1px solid var(--color-border-strong);
+  text-align: left;
+  white-space: nowrap;
+}
+.cash-bank-table-wrap thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-primary-tint);
+  z-index: 1;
+  font-weight: 500;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.cash-bank-table-wrap tfoot :is(th, td) {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-surface);
+  font-weight: 600;
+}
+.cash-bank-table-wrap :is(td, th):nth-last-child(-n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cash-bank-link {
+  color: var(--color-primary-deep);
+  text-align: left;
+}
+.cash-bank-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  color: var(--color-ink-muted);
+  text-align: center;
+  padding: 12px;
+}
+.cash-bank-empty h2 {
+  font-size: 14px;
+  color: var(--color-ink);
+  margin: 0;
+  font-weight: 500;
+}
+.cash-bank-empty p {
+  margin: 0;
+}
+.cash-bank-hint,
+.cash-bank-session-note {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+.cash-bank-accounts > .cash-bank-hint {
+  padding: 12px;
+}
+.cash-bank-session-note {
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border-strong);
+  flex-shrink: 0;
+}
+.cash-bank-error,
+.cash-bank-notice {
+  margin: 0;
+  padding: 5px 12px;
+  font-size: 11px;
+}
+.cash-bank-error,
+.cash-bank-danger {
+  color: var(--color-danger, #b42318);
+}
+.cash-bank-archived-toggle {
+  padding: 12px;
+}
+.cash-bank-archived {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 12px;
+  gap: 8px;
+}
+.cash-bank-archived button {
+  color: var(--color-primary-deep);
+}
+.cash-bank-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  background: var(--color-surface);
+  color: var(--color-ink-body);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.cash-bank-dialog::backdrop {
+  background: #0006;
+}
+.cash-bank-dialog .modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.cash-bank-dialog .modal-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.cash-bank-dialog .modal-header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.cash-bank-dialog fieldset,
+.cash-bank-modal-body,
+.cash-bank-dialog .invoice-payment-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.cash-bank-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border-strong);
+}
+.cash-bank-dialog .preview-field,
+.cash-bank-dialog .invoice-payment-dialog-body label:not(.invoice-bank-toggle) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: relative;
+  min-width: 0;
+}
+.cash-bank-dialog
+  :is(.preview-field, .invoice-payment-dialog-body label)
+  > :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 9px 10px 7px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  border-radius: 5px;
+  color: var(--color-ink);
+  font-size: 12px;
+}
+.cash-bank-dialog .outlined-field-caption {
+  position: absolute;
+  top: -7px;
+  left: 9px;
+  padding: 0 4px;
+  background: var(--color-surface);
+  font-size: 10px;
+  z-index: 1;
+  line-height: 14px;
+  color: var(--color-ink-muted);
+}
+.cash-bank-dialog [aria-invalid="true"] {
+  border-color: var(--color-danger, #b42318) !important;
+}
+.cash-bank-dialog :is(small, .invoice-error) {
+  font-size: 11px;
+  color: var(--color-danger, #b42318);
+}
+.cash-bank-two,
+.cash-bank-dialog .invoice-control-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 12px;
+}
+.cash-bank-dialog .invoice-bank-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cash-bank-dialog input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
+.cash-bank-kind {
+  display: flex;
+  gap: 8px;
+}
+.cash-bank-kind button[aria-pressed="true"] {
+  color: var(--color-primary-deep);
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+.cash-bank-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cash-bank-balance span,
+.cash-bank-dialog .invoice-help {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.cash-bank-balance strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 760px) {
+  .cash-bank-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .cash-bank-accounts {
+    max-height: 150px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+  .cash-bank-total {
+    padding: 10px 12px;
+    min-height: 38px;
+  }
+  .cash-bank-account {
+    min-height: 46px;
+    padding: 10px 12px;
+  }
+  .cash-bank-account-details {
+    gap: 8px;
+    max-height: 180px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cash-bank-detail-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .cash-bank-actions {
+    gap: 5px;
+  }
+  .cash-bank-actions > button {
+    font-size: 10px;
+    padding: 5px 7px;
+  }
+  .cash-bank-heading h1 {
+    font-size: 15px;
+  }
+  .cash-bank-facts > div {
+    grid-template-columns: minmax(100px, 40%) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .cash-bank-dialog .invoice-control-grid {
+    grid-template-columns: 1fr;
+  }
+  .cash-bank-filters {
+    gap: 6px;
+    padding: 8px;
+  }
+}
+
+.cash-bank-facts-toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .cash-bank-accounts {
+    max-height: 120px;
+  }
+  .cash-bank-facts-toggle {
+    display: block;
+    text-align: left;
+  }
+  .cash-bank-account-details > .cash-bank-facts {
+    display: none;
+  }
+  .cash-bank-facts-open > .cash-bank-facts {
+    display: block;
+  }
+  .cash-bank-account-details {
+    max-height: 200px;
+  }
+}
+
+@media (max-width: 760px) {
+  .cash-bank-actions > button {
+    min-height: 28px;
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+  .cash-bank-actions > button svg {
+    width: 12px;
+    height: 12px;
+  }
+  .cash-bank-accounts {
+    max-height: 100px;
+  }
+  .cash-bank-detail-actions {
+    gap: 4px;
+  }
+  .cash-bank-detail-actions button {
+    font-size: 10px;
+    min-height: 28px;
+    padding: 4px 6px;
+  }
+}
+
+:root .cash-bank-dialog .preview-field select:has(option[value=""]:checked):not(:focus) {
+  color: var(--color-ink-muted);
+}
+
+.cash-bank-dialog .invoice-bank-toggle > span {
+  flex: 1;
+  white-space: nowrap;
+}
+.cash-bank-dialog .invoice-bank-toggle > .pos-switch {
+  width: 42px;
+  min-width: 42px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0;
+}
+
+.cash-bank-transaction-row {
+  cursor: pointer;
+}
+.cash-bank-transaction-row:hover,
+.cash-bank-transaction-row:focus-within {
+  background: var(--color-primary-tint);
+}
+.cash-adjustment-detail {
+  width: min(440px, calc(100vw - 24px));
+}
+.cash-adjustment-detail .cash-bank-modal-body {
+  gap: 24px;
+  padding: 22px 16px;
+}
+.cash-adjustment-detail :disabled {
+  opacity: 1;
+  cursor: default;
+}
+.cash-adjustment-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cash-adjustment-choice > span,
+.cash-adjustment-amount > label {
+  color: var(--color-ink-muted);
+  font-size: 11px;
+}
+.cash-adjustment-detail .cash-bank-kind button {
+  border-radius: 999px;
+  min-width: 110px;
+  font-size: 11px;
+}
+.cash-adjustment-amount > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.cash-adjustment-amount input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  outline-offset: 3px;
+}
+.cash-adjustment-plus {
+  color: var(--color-primary);
+  font-size: 20px;
+}

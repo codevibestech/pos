@@ -24,6 +24,8 @@ const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'
 const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
 const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
 const ManageUsers = lazy(() => import('./pages/settings/ManageUsers'))
+const CashBank = lazy(() => import('./pages/CashBank'))
+const Expenses = lazy(() => import('./pages/Expenses'))
 const StaffAttendance = lazy(() => import('./pages/StaffAttendance'))
 const AuditVoucher = lazy(() => import('./pages/reports/AuditVoucher'))
 const PartyReport = lazy(() => import('./pages/reports/PartyReport'))
@@ -93,6 +95,11 @@ function App() {
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />
           <Route path="manage-users" element={<ManageUsers />} />
+          <Route path="cash-bank/*" element={<CashBank />} />
+          <Route path="home/cash-bank/*" element={<CashBank />} />
+          <Route path="expenses/*" element={<Expenses />} />
+          <Route path="home/vouchers/expense" element={<Navigate to="/app/expenses" replace />} />
+          <Route path="home/vouchers/expense/create" element={<Navigate to="/app/expenses/new" replace />} />
           <Route path="staff-attendance-payroll" element={<StaffAttendance />} />
           <Route path="staff-management" element={<Navigate to="/app/staff-attendance-payroll" replace />} />
           <Route path="settings/users" element={<ManageUsers />} />

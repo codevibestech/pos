@@ -1,3 +1,4 @@
+@import "../../components/switch.css";
 .oo-panel,
 .store-app {
   --oo-accent: var(--color-primary);
@@ -526,40 +527,7 @@
   height: 20px;
   accent-color: var(--color-primary);
 }
-.oo-toggle input[role="switch"] {
-  appearance: none;
-  position: relative;
-  width: 42px;
-  height: 24px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-border-heavy);
-  flex-shrink: 0;
-  cursor: pointer;
-}
-.oo-toggle input[role="switch"]::before {
-  content: "";
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  left: 2px;
-  top: 2px;
-  border-radius: 50%;
-  background: var(--color-surface);
-  box-shadow: 0 1px 3px #0002;
-  transition: transform 0.15s ease;
-}
-.oo-toggle input[role="switch"]:checked {
-  background: var(--color-primary);
-}
-.oo-toggle input[role="switch"]:checked::before {
-  transform: translateX(18px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .oo-toggle input[role="switch"]::before {
-    transition: none;
-  }
-}
+
 .oo-toggle small {
   display: block;
   color: var(--color-ink-muted);

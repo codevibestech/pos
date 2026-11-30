@@ -58,10 +58,12 @@ export default function PartyDetailsView({ basePath = '/app/parties' }: { basePa
     <div className="party-detail-main">
       <header className="party-detail-header"><div><Link to={listPath} className="parties-icon" aria-label="Back to parties"><ArrowLeft size={22} /></Link><h1>{party?.name ?? 'Party Details'}</h1>{live?.selectedRefreshing && <RefreshIndicator />}{preview && !live && <span className="party-detail-preview">Preview</span>}</div>
         {party && <div className="party-detail-header-actions">
+          <div className={`party-invoice-split${live?.createSalesInvoice ? " party-invoice-split-live" : ""}`}>
           {live?.createSalesInvoice && <button type="button" className="party-detail-button party-create-invoice" onClick={() => live.createSalesInvoice?.(party.id)}><FileText size={16} /><span>Create Sales Invoice</span></button>}
-          <ActionMenu label={live?.createSalesInvoice ? 'More create actions for party' : 'Create Sales Invoice'} triggerClassName="party-detail-button party-create-invoice" menuWidth={252} menuHeight={300} menuClassName="party-create-options"
+          <ActionMenu label={live?.createSalesInvoice ? 'More create actions for party' : 'Create Sales Invoice'} triggerClassName={`party-detail-button ${live?.createSalesInvoice ? "party-create-chevron" : "party-create-invoice"}`} menuWidth={252} menuHeight={300} menuClassName="party-create-options"
             trigger={live?.createSalesInvoice ? <ChevronDown size={17} /> : <><FileText size={16} /><span>Create Sales Invoice</span><ChevronDown size={17} /></>}
             actions={CREATE_OPTIONS.map(({ label, icon: Icon }) => ({ label, icon: <Icon size={18} />, onClick: label === 'Sales Invoice' && live?.createSalesInvoice ? () => live.createSalesInvoice?.(party.id) : unavailable }))} />
+          </div>
           {(!live || live.canWrite) && <ActionMenu label={`Actions for ${party.name}`} actions={[{ label: 'Edit', onClick: () => { if (!live || live.canWrite) setEditSection('basic'); else unavailable() } }, { label: live ? 'Archive' : 'Delete', danger: true, onClick: () => { if (!live || live.canWrite) setDeleting(true); else unavailable() } }]} />}
           <button type="button" className="parties-icon" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></button>
         </div>}

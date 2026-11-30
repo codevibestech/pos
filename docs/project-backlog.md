@@ -1103,3 +1103,79 @@ DB cases skipped without an explicitly configured disposable database; this is
 not deployed-RLS or live financial acceptance. No shared database writes,
 commit or push were performed. Task-generated browser screenshots and last-run
 output were removed after consolidation; original user-supplied images remain.
+
+- [x] PARTY-UI-01 (2026-11-30): Fixed Party detail Create Sales Invoice split-action layout. The chevron used the 252px full-label class and rendered as a blank second button; it now uses a 36px trigger joined to the main action. Existing menu, keyboard opening/Escape and selected-party invoice navigation preserved. Vite build, shared checks and focused browser regression passed, including trigger-width assertion. No API changes.
+## Expenses UI — 2026-11-30
+
+See [Expenses UI preview](expenses.md) for routes, read-only reference provenance
+and the current session boundary. Existing BANK-01 still owns real expense/ledger
+accounting; this UI work does not complete it.
+
+- [x] EXP-UI-01: Shared list/empty state, search/date/category/sort controls,
+  create/edit/detail, item catalog/picker/create/edit, category management,
+  quick settings, keyboard hint and transaction/category report presentation.
+  Existing green theme, compact fields/table, local soft-delete confirmation,
+  shared validation and duplicate-submit guard reused. No reference mutations.
+- [ ] EXP-UI-02: Backend expense/item/category/numbering/settings contracts and
+  durable scoped expense adapters. Existing Parties and bank metadata selectors
+  are now connected for reads (EXP-UI-07); expense posting remains a preview.
+  Current records/settings/items are React-memory preview only. Number uniqueness,
+  financial-year sequences, permission/replay/concurrency and restoration need
+  reviewed contracts. No stock or accounting events are written.
+- [ ] EXP-UI-03: Verify GST/jurisdiction, inclusive price, discount ordering,
+  charge taxation, ITC, product/service and staff payroll interactions before
+  posting integration. Current shared POS calculator preview uses same-state
+  tax, after-tax discount and no automatic round-off; it is not reference parity.
+- [ ] EXP-UI-04: Remaining reference conditional branches, populated report
+  export/print, destructive-action restrictions, optional/required fields,
+  date presets across fiscal/calendar boundaries, role/plan/device behavior,
+  production data scale and packaged desktop route wiring remain unverified.
+  Unknown Delete controls were not clicked under the user's no-submit/post rule.
+
+Expenses UI verification: all 18 workspace typecheck/test tasks passed; affected
+UI typecheck, shared-boundary and formatting checks passed after final changes.
+Web and desktop consumer builds passed. Twenty-two browser regression scenarios
+passed across Expenses, Staff, Inventory and the API/navigation audit. All three
+Expenses scenarios passed again after reusing the existing shared item GST-rate
+preset catalog. The shared preview calculation test verifies exact ₹240 output
+for two ₹100 items at 18% GST, a ₹10 untaxed charge and ₹6 after-tax discount;
+invalid dates, quantity precision and overdiscounting are rejected. Rapid triple
+Save Preview creates one record; edit/report/filter/delete, settings/category
+validation, dirty discard and 390px layout are covered. The save/discard navigation
+guard was corrected before the final pass. Desktop/mobile screenshots were
+visually reviewed and deleted, along with task diagnostics and last-run output.
+Reference observations remain in docs/expenses.md; no raw captures were saved.
+API DB cases skipped without a disposable test database. No reference mutation,
+API/schema/migration change, shared database write, commit or push was performed.
+
+- [x] EXP-UI-05 (2026-11-30): Fixed Expenses Reports header overlap. Its text trigger now has an explicit full-label button class instead of ActionMenu's default square icon-button width; icon/text spacing and adjacent settings actions remain separate.
+Reports spacing follow-up: production assets built and all three Expenses browser scenarios passed. Task screenshots and last-run output were removed.
+
+- [x] EXP-UI-06 (2026-11-30): Removed the two user-specified Expenses list/save preview messages. Empty status markup no longer adds a gap. Session data behavior is unchanged.
+
+- [x] EXP-UI-07 Completed 2026-11-30: user requested field/dependency recheck. Replace free party text with a scoped/paged searchable selector backed by existing Parties API and retain selected party ID/name snapshot; remove the invented Optional caption. Add Payment Made From backed by active bank metadata for UPI/Card/Netbanking/Bank Transfer/Cheque, preserve leading-zero IDs, clear stale selection on payment-mode changes. No expense posting or accounting integration.
+
+- [x] EXP-UI-08 Completed 2026-11-30: add missing Raw Material/Rent Expense preview categories; restore Select payment-mode placeholder and custom prefix/sequence toggle from reference. Fresh read-only GST/non-GST/party/payment/settings inspection 2026-11-30; no reference Save was submitted. Required-party enforcement, bank requirements, successful writes, jurisdiction/ITC rules and complete hidden-field parity remain EXP-UI-03/04.
+
+Expense field follow-up verification: all four expense browser scenarios passed, including active API party pagination/phone search, error/Retry, party ID/name and bank selection retained through save/detail/edit, cash-mode clearing, missing category options and numbering settings. Existing shared schema/client and scoped read coordination are reused. No expense/reference write or database migration. UI screenshots were reviewed and removed.
+
+## Cash & Bank UI — 2026-11-30
+
+- [x] CASH-UI-01 Completed 2026-11-30: shared split account list, cash/unlinked/bank selection, balances, transaction table/detail and empty state, all observed date presets/custom range and statement export. Reference URL: https://mybillbook.in/app/home/cash-bank/; selected-business read-only UI inspection on 2026-11-30. Account/transaction writes were not submitted.
+- [x] CASH-UI-02 Completed 2026-11-30: reusable account create/view/edit with optional bank details, confirmation number, opening/date, UPI; copy/share details; delete confirmation. Reference Delete Account was not clicked because deletion eligibility/recovery is unknown. POS uses recoverable preview removal and immutable opening facts; reference edit exposed opening fields.
+- [x] CASH-UI-03 Completed 2026-11-30: Add/Reduce Money and Transfer Money, account selectors/date/amount/remarks, exact preview balances, duplicate-save and unsaved-draft guards. Session-only synthetic data; no financial execution or ledger writes.
+- [ ] CASH-UI-04 Live integration remains separate: existing bank metadata APIs can be reused, but bank running statements/cash adjustments/transfers/opening correction/reconciliation need reviewed contracts (BANK-01). Do not infer bank balances from party balances or count opening entries twice.
+- [ ] CASH-UI-05 Exhaustive parity remains unverified: successful create/edit/delete/adjust/transfer read-back, validations/server limits, final Share delivery/recipient controls, statement file contents, custom date calendar, other roles/plans/devices, conditional transaction actions and packaged desktop. Reference statement download triggered a Chrome download; file contents not inspected. No reference financial mutation authorized by screen-inspection request.
+
+
+Cash & Bank verification: all 29 synthetic browser regressions passed across Cash & Bank, Expenses, Staff, Inventory, storefront and the API/navigation audit. All 18 workspace typecheck/test tasks, shared-boundary checks and web/desktop builds passed; the final bank-form compatibility adjustment passed UI typecheck. Three Cash & Bank scenarios cover empty/create/view/edit/copy/delete/restore/reset, exact transfer/reduction totals, amount validation, CSV export, date ranges and narrow/short unsaved-save behavior. Desktop/narrow screenshots were visually reviewed; temporary test screenshots and last-run output removed. API database cases skipped without a configured disposable database. No API implementation/database schema/migration, shared database write, commit or push. Cash & Bank itself remains session-only; no financial/reference parity claim.
+
+- [ ] CASH-UI-06 Cleanup blocked: one reference statement PDF downloaded during this inspection remains in Chrome Downloads. Chrome identified it as a cash/bank PDF; its contents were not read. Explorer access was not approved, so file cleanup could not proceed. No other Downloads were touched. The temporary Downloads tab was closed and the Cash & Bank reference tab restored. Do not confuse this download with user-supplied original materials.
+
+- [x] CASH-UI-07 (2026-11-30): Fixed user-reported oversized Add Bank Details checkbox and wrapped label. Cash/Bank text-field selectors now exclude checkboxes; the existing shared compact switch styling is extracted and reused by Cash/Bank and Online Orders. The label stays on one line and the switch stays compact. Web build/shared checks passed; the desktop modal screenshot was visually reviewed. No data or accounting changes.
+
+Switch follow-up verification: all three Cash & Bank browser scenarios passed, including a regression bound on switch dimensions, and the screenshot showed the compact off state with a single-line label. Temporary screenshot/last-run cleanup was attempted but rejected by execution policy; those files remain under apps/web/test-results. Original user screenshots were preserved.
+
+- [x] CASH-UI-08 Completed 2026-11-30: user clarified that the supplied Adjust Balance screenshot is the table-row detail. Make the entire row clickable while preserving keyboard activation through its Type button; show a reference-shaped Adjust Balance detail for opening/Add/Reduce entries, with selected account, selected Add/Reduce pills, current balance, recorded date/amount, balance after the entry and remarks. Keep recorded facts read-only and transfers on their existing source/destination detail. Use the stored row balance without adding the opening a second time.
+
+Row-detail verification: web production build, shared checks and all 18 workspace typecheck/test tasks passed. All three Cash & Bank browser scenarios passed; opening detail is opened through the date cell, account/amount/remarks and selected Add Money state are checked, input is read-only and no Save is exposed. Transfer details remain covered. The generated desktop detail screenshot was visually reviewed. Test screenshots/last-run output remain under the previously recorded execution-policy cleanup block; no alternative deletion mechanism was used. No API/database writes or financial rule changes.

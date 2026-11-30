@@ -32,3 +32,5 @@ export * from "./invoice-pricing.ts";
 export * from "./invoice-draft.ts";
 export * from "./item-pricing.ts";
 export * from "./staff-preview.ts";
+export * from './expense-preview.ts';
+export * from './cash-bank-preview.ts';
