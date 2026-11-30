@@ -25,6 +25,8 @@ export const partyShippingAddressSchema = z.object({
   city: text.nullable(), pincode: pincodeSchema.nullable(),
 }).strict();
 
+export type PartyShippingAddress = z.infer<typeof partyShippingAddressSchema>;
+
 export const partyShippingSchema = z.object({
   addresses: z.array(partyShippingAddressSchema).max(MAX_PARTY_SHIPPING_ADDRESSES),
   defaultAddressId: id.nullable(),

@@ -1,3 +1,4 @@
+import { registerOnlineOrderPaths } from "./online-orders-openapi.ts";
 import {
   itemSerialQuerySchema,
   itemSerialOpeningSchema,
@@ -81,6 +82,13 @@ import {
   businessCatalogsResponseSchema,
   businessProfileResponseSchema,
   patchBusinessSchema,
+  emptyQuerySchema,
+  defaultOnlineStoreValues,
+  onlineStoreSettingsResponseSchema,
+  patchOnlineStoreSchema,
+  storefrontCatalogQuerySchema,
+  storefrontCatalogResponseSchema,
+  storefrontParamsSchema,
   invoiceSettingsResponseSchema,
   invoiceSettingsCatalogsSchema,
   patchInvoiceSettingsSchema,
@@ -999,6 +1007,249 @@ registry.registerPath({
   },
 });
 
+registerOnlineOrderPaths(registry, invoiceExample, invoiceExampleResponses.intraState!.value);
+
+const unsavedStoreExample = {
+  onlineStore: {
+    businessId: "01990000-0000-7000-8000-000000000001",
+    slug: null,
+    published: false,
+    version: 0,
+    updatedAt: null,
+    updatedByUserId: null,
+    values: defaultOnlineStoreValues,
+  },
+};
+const publishStoreExample = {
+  mutationId: "01990000-0000-7000-8000-000000000002",
+  baseVersion: 0,
+  changes: {
+    slug: "balaji-demo",
+    published: true,
+    tagline: "Your neighbourhood shop",
+    minOrderPaise: 5000,
+    deliveryChargePaise: 1000,
+    freeDeliveryFromPaise: 50000,
+  },
+};
+const publishedStoreExample = {
+  onlineStore: {
+    ...unsavedStoreExample.onlineStore,
+    slug: "balaji-demo",
+    published: true,
+    version: 1,
+    updatedAt: "2026-11-30T10:00:00.000Z",
+    updatedByUserId: "01990000-0000-7000-8000-000000000003",
+    values: {
+      ...defaultOnlineStoreValues,
+      tagline: "Your neighbourhood shop",
+      minOrderPaise: 5000,
+      deliveryChargePaise: 1000,
+      freeDeliveryFromPaise: 50000,
+    },
+  },
+};
+const publicStoreExample = {
+  slug: "balaji-demo",
+  name: "Balaji Demo",
+  phone: null,
+  tagline: "Your neighbourhood shop",
+  orderPolicy: null,
+  minOrderPaise: 5000,
+  deliveryChargePaise: 1000,
+  freeDeliveryFromPaise: 50000,
+  limitOrdersToStock: true,
+  deliveryGstRateBp: 0,
+  paymentMethods: ["cod"],
+};
+
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.businesses, "onlineStore"),
+  tags: ["online-store"],
+  summary: "Read the selected business's online store settings",
+  description:
+    "Any active business member can read these settings using the selected-business Bearer token. Call before editing and use the returned version as baseVersion. A new business gets unpublished defaults at version 0. The read creates no settings row.",
+  security: secured,
+  request: { query: emptyQuerySchema },
+  responses: {
+    200: {
+      description: "Current settings, or unpublished defaults before the first save",
+      content: {
+        "application/json": {
+          schema: onlineStoreSettingsResponseSchema,
+          examples: {
+            unsaved: { value: unsavedStoreExample },
+            published: { value: publishedStoreExample },
+          },
+        },
+      },
+    },
+    ...failures,
+    403: {
+      description:
+        "business_required, membership_revoked or forbidden. Select a business with an active membership.",
+      content: json(errorResponse),
+    },
+    404: {
+      description: "not_found. The selected business is unavailable.",
+      content: json(errorResponse),
+    },
+    500: {
+      description: "internal_error. Retry later if the failure was transient.",
+      content: json(errorResponse),
+    },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: openApiPath(apiRoutes.businesses, "onlineStore"),
+  tags: ["online-store"],
+  summary: "Save and publish or unpublish an online store",
+  description:
+    "Current owner only. Send the version from GET or PATCH and only the settings you want to change. A non-null slug is reserved even when unpublished. Set published false to disable the catalogue and slug null to release the URL. The settings, replay record and a small sync event commit together. Reuse the original request and mutationId after a lost response. A published store needs COD or an active UPI account. Collections are recorded separately through Payment In.",
+  security: secured,
+  request: {
+    query: emptyQuerySchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: patchOnlineStoreSchema,
+          examples: {
+            publish: { value: publishStoreExample },
+            unpublish: {
+              value: {
+                mutationId: "01990000-0000-7000-8000-000000000004",
+                baseVersion: 1,
+                changes: { published: false },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "Saved settings with the next version, or the original response on an identical authorized retry",
+      content: {
+        "application/json": {
+          schema: onlineStoreSettingsResponseSchema,
+          examples: {
+            published: { value: publishedStoreExample },
+            unpublished: {
+              value: {
+                onlineStore: {
+                  ...publishedStoreExample.onlineStore,
+                  published: false,
+                  version: 2,
+                  updatedAt: "2026-11-30T10:10:00.000Z",
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    ...failures,
+    400: {
+      description:
+        "validation_failed for invalid fields or bad_request when a published store lacks a slug or payment mode, or the selected UPI account is ineligible. Correct the input and retry.",
+      content: json(errorResponse),
+    },
+    403: {
+      description:
+        "business_required, membership_revoked or forbidden. Select the business and use its current owner session.",
+      content: json(errorResponse),
+    },
+    404: {
+      description: "not_found. The selected business is unavailable.",
+      content: json(errorResponse),
+    },
+    409: {
+      description:
+        "conflict. Reload settings on a stale version, pick another slug if taken, or use a fresh mutation ID for a changed request.",
+      content: json(errorResponse),
+    },
+    500: {
+      description: "internal_error. If retrying, keep the same mutation ID and request.",
+      content: json(errorResponse),
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.storefronts, "catalog"),
+  tags: ["online-store"],
+  summary: "Browse a published store's public catalogue",
+  description:
+    "No Bearer token required. Use the slug from the store URL. The catalogue returns only active online-visible items and their public fields, with availability from recorded Main Godown movements. Products can be hidden when out of stock. Services have null stock. An eligible store with no matching items returns an empty page. Pass nextOffset with the same filter and page size to continue. For example, GET /storefronts/balaji-demo/catalog?q=rice&limit=30.",
+  request: { params: storefrontParamsSchema, query: storefrontCatalogQuerySchema },
+  responses: {
+    200: {
+      description: "Store metadata and one page of matching public items",
+      content: {
+        "application/json": {
+          schema: storefrontCatalogResponseSchema,
+          examples: {
+            matchingItems: {
+              value: {
+                store: publicStoreExample,
+                categories: [{ id: "01990000-0000-7000-8000-000000000006", name: "Groceries" }],
+                items: [
+                  {
+                    id: "01990000-0000-7000-8000-000000000005",
+                    name: "Brown Rice",
+                    description: null,
+                    category: { id: "01990000-0000-7000-8000-000000000006", name: "Groceries" },
+                    unit: "KG",
+                    salePricePaise: 9000,
+                  wholesale: null,
+                    gstRateBp: 500,
+                    cessRateBp: 0,
+                    priceIsInclusive: true,
+                    inStock: true,
+                  },
+                ],
+                nextOffset: null,
+              },
+            },
+            emptySearch: {
+              value: {
+                store: publicStoreExample,
+                categories: [{ id: "01990000-0000-7000-8000-000000000006", name: "Groceries" }],
+                items: [],
+                nextOffset: null,
+              },
+            },
+          },
+        },
+      },
+    },
+    400: {
+      description: "validation_failed. Correct the slug or query fields and retry.",
+      content: json(errorResponse),
+    },
+    404: {
+      description:
+        "not_found. The slug is unrecognized or the storefront is unavailable. Show the unavailable page.",
+      content: json(errorResponse),
+    },
+    500: {
+      description: "internal_error. Retry later if the failure was transient.",
+      content: json(errorResponse),
+    },
+    503: {
+      description: "database_unavailable. Retry the catalogue read later.",
+      content: json(errorResponse),
+    },
+  },
+});
+
 /* ---------------------------------------------------------------- */
 /* Auth                                                              */
 /* ---------------------------------------------------------------- */
@@ -1897,7 +2148,7 @@ registry.registerPath({
   security: secured,
   summary: "Revise an unpaid sales invoice without overwriting its original facts",
   description:
-    "Owner and registered device required. Keeps party, issue date and number. Requires baseVersion and no initial payments, active allocations or return history. Appends revision, stock corrections, ledger delta and sync atomically.",
+    "Owner and registered device required. Keeps party, issue date and number. Online order invoices keep their original checkout shipping address. Omit shippingAddressId or send null on those invoices. Requires baseVersion and no initial payments, active allocations or return history. Appends revision, stock corrections, ledger delta and sync atomically.",
   request: { ...transactionParams, body: body(reviseInvoiceSchema) },
   responses: {
     201: { description: "Updated invoice snapshot", content: json(transactionResponseSchema) },
