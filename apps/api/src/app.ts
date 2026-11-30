@@ -12,6 +12,8 @@ import { itemSettingsRouter } from "./modules/items/item-settings.routes.ts";
 import { itemsRouter } from "./modules/items/items.routes.ts";
 import { syncRouter } from "./modules/sync/sync.routes.ts";
 import { businessesRouter } from "./modules/businesses/businesses.routes.ts";
+import { merchantOrdersRouter, shopperRouter } from "./modules/online-store/online-orders.routes.ts";
+import { onlineStoreRouter, storefrontRouter } from "./modules/online-store/online-store.routes.ts";
 import { invoiceSettingsRouter } from "./modules/invoice-settings/invoice-settings.routes.ts";
 import { bankAccountsRouter } from "./modules/bank-accounts/bank-accounts.routes.ts";
 import { manageUsersRouter, accountInvitationsRouter } from "./modules/manage-users/manage-users.routes.ts";
@@ -55,17 +57,21 @@ export function createApp(): Express {
 
   // Unauthenticated: signing in is how you get a token in the first place.
   app.use(apiRoutes.auth.base, authRouter);
+  app.use(apiRoutes.storefronts.base, storefrontRouter);
+  app.use(apiRoutes.storefronts.base, shopperRouter);
 
   // Authenticated but not tenant-scoped: a new user has no business yet.
   app.use(apiRoutes.account.base, accountRouter);
   app.use(apiRoutes.businesses.base, businessesRouter);
   app.use(apiRoutes.businesses.base, itemSettingsRouter);
   app.use(apiRoutes.businesses.base, invoiceSettingsRouter);
+  app.use(apiRoutes.businesses.base, onlineStoreRouter);
   app.use(apiRoutes.bankAccounts.base, bankAccountsRouter);
   app.use(apiRoutes.partyCategories.base, partyCategoriesRouter);
   app.use(apiRoutes.partyCustomFields.base, partyCustomFieldsRouter);
   app.use(apiRoutes.parties.base, partiesRouter);
   app.use(apiRoutes.transactions.base, transactionsRouter);
+  app.use(apiRoutes.onlineOrders.base, merchantOrdersRouter);
   app.use(apiRoutes.reports.base, reportsRouter);
   app.use(apiRoutes.manageUsers.base, manageUsersRouter);
   app.use(apiRoutes.accountInvitations.base, accountInvitationsRouter);

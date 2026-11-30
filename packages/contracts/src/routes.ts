@@ -1,3 +1,4 @@
+import { onlineStoreSlugSchema } from "./online-store.ts";
 import { uuidSchema } from "./primitives.ts";
 
 /** Relative router paths and base paths used by Express, docs and clients. */
@@ -21,6 +22,7 @@ export const apiRoutes = {
     current: "/current",
     catalogs: "/catalogs",
     itemSettings: "/current/item-settings",
+    onlineStore: "/current/online-store",
     invoiceSettings: "/current/invoice-settings",
     invoiceSettingsCatalogs: "/invoice-settings/catalogs",
   },
@@ -106,6 +108,23 @@ export const apiRoutes = {
     allocations: "/:id/allocations",
     revisions: "/:id/revisions",
   },
+  storefronts: {
+    base: "/storefronts",
+    catalog: "/:slug/catalog",
+    register: "/:slug/auth/register",
+    login: "/:slug/auth/login",
+    quote: "/:slug/checkout/quote",
+    orders: "/:slug/orders",
+    order: "/:slug/orders/:id",
+  },
+  onlineOrders: {
+    base: "/online-orders",
+    collection: "/",
+    byId: "/:id",
+    cancel: "/:id/cancel",
+    invoicePreview: "/:id/invoice-preview",
+    invoice: "/:id/invoice",
+  },
   sync: { base: "/sync", pull: "/pull" },
 } as const;
 
@@ -121,6 +140,24 @@ export function openApiPath<T extends { base: string }>(
   key: Exclude<keyof T, "base">,
 ): string {
   return apiPath(routes, key).replace(/:([a-zA-Z][a-zA-Z0-9_]*)/g, "{$1}");
+}
+
+export function storefrontPath(
+  operation: Exclude<keyof typeof apiRoutes.storefronts, "base">,
+  slug: string,
+  orderId?: string,
+): string {
+  const path = apiPath(apiRoutes.storefronts, operation)
+    .replace(":slug", encodeURIComponent(onlineStoreSlugSchema.parse(slug)));
+  return operation === "order" ? path.replace(":id", encodeURIComponent(uuidSchema.parse(orderId))) : path;
+}
+
+export function storefrontCatalogPath(slug: string): string {
+  return storefrontPath("catalog", slug);
+}
+
+export function onlineOrderPath(operation: "byId" | "cancel" | "invoicePreview" | "invoice", id: string): string {
+  return apiPath(apiRoutes.onlineOrders, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
 
 export function itemPath(id: string): string {

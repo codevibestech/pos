@@ -26,6 +26,7 @@ import {
   type CreateTransactionPaymentInput,
   type CreateTransactionReturnInput,
   type PartyBalanceQuery,
+  type PartyShippingAddress,
   type PostedTransaction,
   type PostedTransactionLine,
   type TransactionsQuery,
@@ -476,14 +477,22 @@ export async function prepareInvoice(
   ctx: RequestContext,
   request: ReturnType<typeof createTransactionSchema.parse>,
   creditBalanceAdjustment = 0,
+  shippingOverride?: PartyShippingAddress,
 ) {
   checkDate(request.date);
   const contact = await party(tx, ctx, request.partyId);
   const [business] = await tx.select().from(businesses).where(eq(businesses.id, ctx.businessId));
   if (
-    business?.stateCode &&
+    shippingOverride?.stateCode &&
     contact.stateCode &&
-    request.supplyType !== (business.stateCode === contact.stateCode ? "intra" : "inter")
+    shippingOverride.stateCode !== contact.stateCode
+  )
+    throw badRequest("Choose a party in the online order delivery state");
+  const destinationState = shippingOverride?.stateCode ?? contact.stateCode;
+  if (
+    business?.stateCode &&
+    destinationState &&
+    request.supplyType !== (business.stateCode === destinationState ? "intra" : "inter")
   )
     throw badRequest("Supply type conflicts with business and party states");
   await checkPayments(tx, ctx, request.payments);
@@ -623,8 +632,9 @@ export async function prepareInvoice(
     manualRoundOffPaise: _manualRoundOffPaise,
     ...documentInput
   } = request;
-  const shippingId =
-    request.shippingAddressId === undefined
+  const shippingId = shippingOverride
+    ? null
+    : request.shippingAddressId === undefined
       ? contact.shipping.defaultAddressId
       : request.shippingAddressId;
   const shipping = contact.shipping.addresses.find((address) => address.id === shippingId);
@@ -632,7 +642,7 @@ export async function prepareInvoice(
   const value = postedTransactionSchema.parse({
     ...documentInput,
     shippingAddressId: shippingId ?? null,
-    shippingAddressSnapshot: shipping ?? null,
+    shippingAddressSnapshot: shippingOverride ?? shipping ?? null,
     businessId: ctx.businessId,
     createdByUserId: ctx.userId,
     deviceId: ctx.deviceId,
@@ -661,12 +671,20 @@ export function createTransaction(ctx: RequestContext, input: CreateTransactionI
     request.id,
     request,
     transactionResponseSchema,
-    async (tx) => {
-      const value = await prepareInvoice(tx, ctx, request);
-      await persist(tx, ctx, value);
-      return { response: await response(tx, ctx, value), events: [event(value.id, value)] };
-    },
+    (tx) => postInvoiceInTransaction(tx, ctx, request),
   );
+}
+
+/** The caller owns the tenant transaction and business write lock. */
+export async function postInvoiceInTransaction(
+  tx: Tx,
+  ctx: RequestContext,
+  request: ReturnType<typeof createTransactionSchema.parse>,
+  shippingOverride?: PartyShippingAddress,
+) {
+  const value = await prepareInvoice(tx, ctx, request, 0, shippingOverride);
+  await persist(tx, ctx, value);
+  return { response: await response(tx, ctx, value), events: [event(value.id, value)] };
 }
 
 async function allocate(
@@ -1111,7 +1129,20 @@ export function reviseInvoice(ctx: RequestContext, id: string, input: ReviseInvo
         kind: "sale",
         payments: [],
       });
-      const prepared = await prepareInvoice(tx, ctx, normalized, -source.balanceEffectPaise);
+      // Online orders carry a shipping snapshot independent of the party address book.
+      const externalShipping =
+        source.shippingAddressId === null
+          ? (source.shippingAddressSnapshot ?? undefined)
+          : undefined;
+      if (externalShipping && request.invoice.shippingAddressId)
+        throw badRequest("This invoice uses the original online order delivery address");
+      const prepared = await prepareInvoice(
+        tx,
+        ctx,
+        normalized,
+        -source.balanceEffectPaise,
+        externalShipping,
+      );
       const value = postedTransactionSchema.parse({
         ...prepared,
         lines: prepared.lines.map((line) =>

@@ -12,6 +12,8 @@ export * from "./http.ts";
 export * from "./routes.ts";
 export * from "./party-preview.ts";
 export * from "./invoice-settings.ts";
+export * from "./online-store.ts";
+export * from "./online-orders.ts";
 export * from "./bank-accounts.ts";
 export * from "./manage-users.ts";
 export * from "./invoice-designer-settings.ts";
