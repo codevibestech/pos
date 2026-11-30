@@ -29,7 +29,7 @@ export const notFoundHandler: RequestHandler = (_req, _res, next) => next(notFou
  * Express 5 forwards rejected promises from async handlers here automatically,
  * so route code needs no try/catch.
  */
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof ZodError) {
     res.status(400).json({
       error: { code: "validation_failed", issues: err.issues },
@@ -57,6 +57,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   }
 
   // Never leak an internal message or stack to a client.
-  console.error("unhandled error:", err);
+  // Database errors can include SQL parameters. Storefront and order requests\n  // carry credentials or customer details, so log a fixed diagnostic here.\n  if (/^\/(storefronts|online-orders)(\/|$)/i.test(req.path))\n    console.error("Unhandled Online Orders request error.");\n  else console.error("unhandled error:", err);
   res.status(500).json({ error: { code: "internal_error", message: "Something went wrong" } });
 };

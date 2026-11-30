@@ -124,6 +124,38 @@ import {
   updateItemSchema,
   deleteItemSchema,
   type DeleteItemRequest,
+  onlineStoreSettingsResponseSchema,
+  onlineCheckoutSchema,
+  onlineInvoicePreviewResponseSchema,
+  onlineInvoicePreviewSchema,
+  onlineInvoiceResponseSchema,
+  onlineInvoiceSubmitSchema,
+  onlineOrderCancelSchema,
+  onlineOrderDetailResponseSchema,
+  onlineOrderPath,
+  merchantOnlineOrdersQuerySchema,
+  merchantOnlineOrdersResponseSchema,
+  onlineOrderSubmitResponseSchema,
+  onlineOrderSubmitSchema,
+  onlineQuoteResponseSchema,
+  shopperLoginSchema,
+  shopperRegisterSchema,
+  shopperSessionSchema,
+  storefrontPath,
+  type OnlineCheckoutInput,
+  type OnlineInvoicePreviewInput,
+  type OnlineInvoiceSubmitInput,
+  type OnlineOrderCancelInput,
+  type OnlineOrderSubmitInput,
+  type MerchantOnlineOrdersQuery,
+  type ShopperLoginInput,
+  type ShopperRegisterInput,
+  patchOnlineStoreSchema,
+  storefrontCatalogPath,
+  storefrontCatalogQuerySchema,
+  storefrontCatalogResponseSchema,
+  type PatchOnlineStoreInput,
+  type StorefrontCatalogQuery,
   invoiceSettingsResponseSchema,
   invoiceSettingsCatalogsSchema,
   patchInvoiceSettingsSchema,
@@ -304,6 +336,17 @@ export function createApiClient(options: {
     responseSchema: ResponseParser<T>,
     auth = true,
   ) => api(path, { method, body: JSON.stringify(input), responseSchema, auth });
+  const shopperHeaders = (shopperToken: string) => ({ authorization: `Bearer ${shopperToken}` });
+  const shopperPost = <T>(
+    path: string,
+    shopperToken: string,
+    input: unknown,
+    responseSchema: ResponseParser<T>,
+  ) => api(path, {
+    method: "POST", auth: false, headers: shopperHeaders(shopperToken),
+    body: JSON.stringify(input), responseSchema,
+  });
+
   function partyDefinitionClient(
     paths: typeof apiRoutes.partyCategories | typeof apiRoutes.partyCustomFields,
   ) {
@@ -465,6 +508,52 @@ export function createApiClient(options: {
           patchItemSettingsSchema.parse(input),
           itemSettingsResponseSchema,
         ),
+    },
+    onlineStore: {
+      current: () =>
+        api(apiPath(apiRoutes.businesses, "onlineStore"), {
+          responseSchema: onlineStoreSettingsResponseSchema,
+        }),
+      patch: (input: PatchOnlineStoreInput) =>
+        jsonRequest(
+          apiPath(apiRoutes.businesses, "onlineStore"),
+          "PATCH",
+          patchOnlineStoreSchema.parse(input),
+          onlineStoreSettingsResponseSchema,
+        ),
+      catalog: (slug: string, input: StorefrontCatalogQuery = {}) =>
+        api(storefrontCatalogPath(slug) + queryString(storefrontCatalogQuerySchema.parse(input)), {
+          auth: false,
+          responseSchema: storefrontCatalogResponseSchema,
+        }),
+    },
+    storefront: {
+      register: (slug: string, input: ShopperRegisterInput) =>
+        jsonRequest(storefrontPath("register", slug), "POST", shopperRegisterSchema.parse(input), shopperSessionSchema, false),
+      login: (slug: string, input: ShopperLoginInput) =>
+        jsonRequest(storefrontPath("login", slug), "POST", shopperLoginSchema.parse(input), shopperSessionSchema, false),
+      quote: (slug: string, shopperToken: string, input: OnlineCheckoutInput) =>
+        shopperPost(storefrontPath("quote", slug), shopperToken, onlineCheckoutSchema.parse(input), onlineQuoteResponseSchema),
+      submit: (slug: string, shopperToken: string, input: OnlineOrderSubmitInput) =>
+        shopperPost(storefrontPath("orders", slug), shopperToken, onlineOrderSubmitSchema.parse(input), onlineOrderSubmitResponseSchema),
+      order: (slug: string, shopperToken: string, id: string) =>
+        api(storefrontPath("order", slug, id), {
+          auth: false, headers: shopperHeaders(shopperToken), responseSchema: onlineOrderSubmitResponseSchema,
+        }),
+    },
+    onlineOrders: {
+      list: (input: MerchantOnlineOrdersQuery = {}) =>
+        api(apiPath(apiRoutes.onlineOrders, "collection") + queryString(merchantOnlineOrdersQuerySchema.parse(input)), {
+          responseSchema: merchantOnlineOrdersResponseSchema,
+        }),
+      detail: (id: string) =>
+        api(onlineOrderPath("byId", id), { responseSchema: onlineOrderDetailResponseSchema }),
+      cancel: (id: string, input: OnlineOrderCancelInput) =>
+        jsonRequest(onlineOrderPath("cancel", id), "POST", onlineOrderCancelSchema.parse(input), onlineOrderDetailResponseSchema),
+      invoicePreview: (id: string, input: OnlineInvoicePreviewInput) =>
+        jsonRequest(onlineOrderPath("invoicePreview", id), "POST", onlineInvoicePreviewSchema.parse(input), onlineInvoicePreviewResponseSchema),
+      invoice: (id: string, input: OnlineInvoiceSubmitInput) =>
+        jsonRequest(onlineOrderPath("invoice", id), "POST", onlineInvoiceSubmitSchema.parse(input), onlineInvoiceResponseSchema),
     },
     invoiceSettings: {
       current: () =>

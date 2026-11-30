@@ -36,7 +36,7 @@ try {
   await admin.end(); admin = undefined;
   console.log("Testing against disposable PostgreSQL with a non-superuser, non-bypass-RLS application role.");
   const status = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--test", "src/modules/auth/auth.integration.test.ts", "src/modules/auth/otp.integration.test.ts", "src/modules/businesses/businesses.integration.test.ts", "src/modules/invoice-settings/invoice-settings.integration.test.ts", "src/modules/bank-accounts/bank-accounts.integration.test.ts", "src/modules/manage-users/manage-users.integration.test.ts", "src/modules/parties/parties.integration.test.ts", "src/modules/transactions/transactions.integration.test.ts", "src/db/tenant.test.ts"], {
+    const child = spawn(process.execPath, ["--test", "src/modules/auth/auth.integration.test.ts", "src/modules/auth/otp.integration.test.ts", "src/modules/businesses/businesses.integration.test.ts", "src/modules/invoice-settings/invoice-settings.integration.test.ts", "src/modules/online-store/online-store.integration.test.ts", "src/modules/online-store/online-orders.integration.test.ts", "src/modules/bank-accounts/bank-accounts.integration.test.ts", "src/modules/manage-users/manage-users.integration.test.ts", "src/modules/parties/parties.integration.test.ts", "src/modules/transactions/transactions.integration.test.ts", "src/db/tenant.test.ts"], {
       cwd, stdio: "inherit", env: { ...process.env, NODE_ENV: "test", AUTH_METHOD: "password",
         DATABASE_URL: databaseUrl, AUTH_TEST_DATABASE_URL: databaseUrl, JWT_SECRET: randomBytes(32).toString("hex") },
     });

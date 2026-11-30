@@ -40,6 +40,10 @@ try {
     "sync_counters",
     "applied_mutations",
     "business_invoice_settings",
+    "business_online_stores",
+    "online_orders",
+    "online_shoppers",
+    "online_shopper_attempts",
     "bank_accounts",
     "bank_opening_entries",
     "user_invitations",
@@ -70,6 +74,22 @@ try {
   );
   assert.equal((await client.query("SELECT count(*)::int n FROM item_pricing")).rows[0].n, 0);
   assert.equal((await client.query("SELECT count(*)::int n FROM invoice_revisions")).rows[0].n, 0);
+  const {
+    rows: [orderScope],
+  } = await client.query(`SELECT
+    (SELECT count(*)::int FROM business_online_stores) AS stores,
+    (SELECT count(*)::int FROM online_orders) AS orders,
+    (SELECT count(*)::int FROM online_shoppers) AS shoppers,
+    (SELECT count(*)::int FROM online_shopper_attempts) AS attempts,
+    EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.online_orders'::regclass
+      AND tgname = 'online_orders_history_guard' AND tgenabled = 'O') AS history_guard`);
+  assert.deepEqual(orderScope, {
+    stores: 0,
+    orders: 0,
+    shoppers: 0,
+    attempts: 0,
+    history_guard: true,
+  });
   console.log(
     JSON.stringify({
       database: "Neon",
