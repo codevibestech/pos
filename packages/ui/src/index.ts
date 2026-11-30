@@ -70,6 +70,7 @@ export { LiveInventoryView } from './workspace/inventory/LiveInventory.tsx';
 export type { InventoryIntegration, InventoryRead } from './workspace/inventory/InventoryIntegration.ts';
 export { SalesInvoicesView } from './workspace/sales/SalesInvoices.tsx';
 export { CreateSalesInvoiceView } from './workspace/sales/CreateSalesInvoice.tsx';
+export { SalesReturnEditor } from './workspace/sales/SalesReturnEditor.tsx';
 export { CREATE_SALES_INVOICE_PATH, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH } from './workspace/sales/routes.ts';
 export { SalesInvoiceDetailView } from './workspace/sales/SalesInvoiceDetail.tsx';
 export { useBarcodeScanner } from './hooks/useBarcodeScanner.ts';
@@ -81,3 +82,4 @@ export type { StorefrontIntegration } from './workspace/online-orders/integratio
 export { createOnlineOrdersPreview } from './workspace/online-orders/preview.ts';
 export { OnlineOrderQuotationView } from './workspace/online-orders/OnlineOrderQuotation.tsx';
 export { GodownManagementView, type GodownStockRow } from './workspace/inventory/GodownManagement.tsx';
+export { StaffAttendanceView } from './workspace/staff/StaffAttendance.tsx';

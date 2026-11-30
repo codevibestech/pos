@@ -15,7 +15,7 @@ Updated: 27 November 2026. Is report mein current web ke API calls aur create/ed
 | Party archive/restore | Current detail/bank aur page balances ko blindly refresh karta tha | List/count refresh rehte hain; blind detail/bank refresh hata. Page ke party IDs badalne par required balance reads ab bhi ho sakti hain. |
 | Invoice mein item picker | Inventory mein already loaded items/categories dobara download hote the | Fresh cache reuse: warm Inventory se picker kholne par **0 extra HTTP calls**. |
 | Create Item khol kar cancel karna | Cancel par bhi invoice catalogue refresh hota tha | Cancel se koi reload nahi. Successful item save ki required refresh alag hai. |
-| Bank picker ke baad QR picker | Same bank list dobara aa sakti thi | Dono ek fresh read share karte hain. |
+| Payment account selection | Same bank list dobara aa sakti thi | Fresh scoped bank cache reuse hota hai. Live invoice ke Bank/QR display overrides API mein supported nahi hain; visible controls limitation explain karte hain. |
 | Party detail kholna | Profile ke baad bank details load hoti thi | Dono parallel; version mismatch ho to safety reread rehta hai. |
 | Sales invoice cancel | Har cached module invalidate hota tha | Sirf current business ke affected financial/stock data refresh hote hain. |
 | Barcode/Print Settings | Same item/settings data alag cache names se dobara aata tha | Common cache keys. Item Settings ka versioned editor kholne par fresh read jaan-boojh kar rakha hai. |
@@ -50,7 +50,7 @@ Paths mein local `/api` prefix chhoda gaya hai; browser mein `/api/parties/...` 
 
 Party detail ka main **Create Sales Invoice** button ready invoice screen kholta hai, usi party ko selected rakhta hai. Dropdown ka Sales Invoice action bhi linked hai. Link reload karne par party dobara correctly load hoti hai. Existing global header button ka route bhi preserve hai.
 
-Ye UI navigation hai. Is change se invoice posting, payment ya printing integration complete hone ka claim nahi hai.
+Original audit mein ye sirf UI navigation tha. 2026-11-28 integration mein Sales list filters/summary, create/duplicate preview + posting, initial split payments, Record Payment In aur linked credit notes wire hue. Details, recovery behavior aur backend gaps `docs/transactions.md` mein hain. Printing/export aur full settlement history ab bhi separate hain.
 
 ## Backend ko bhejne wali list
 
@@ -74,7 +74,7 @@ Read paths ke saath Party create/edit/bank/opening/archive/restore/definitions, 
 
 Browser tests synthetic responses use karte hain; production/shared Neon ko touch nahi karte. Bank/opening retry/version behavior ke shared unit tests bhi hain. Full live backend/load, all screen readers aur packaged Windows acceptance abhi separate checks hain.
 
-Workspace ka full typecheck existing OnlineOrderQuotation `selectedId` aur SalesInvoices `toSorted` errors par fail hota hai. Database integration cases test DB ke bina skip hote hain. Passed checks ko full production acceptance nahi kaha gaya.
+Original audit ke OnlineOrderQuotation `selectedId` aur SalesInvoices `toSorted` typecheck blockers main merge/integration mein resolve ho chuke hain. Database integration cases test DB ke bina skip hote hain. Synthetic browser checks ko live database ya full production acceptance nahi kaha gaya.
 
 Final result: **15 API/navigation browser scenarios + 3 storefront UI scenarios passed**.
 API-client ke 35, contracts ke 46 aur UI ke 17 unit tests passed. Web build,

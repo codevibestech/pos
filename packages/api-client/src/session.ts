@@ -121,6 +121,13 @@ export function createSessionController(options: {
       if (!refreshToken) throw new ApiError(401, "unauthorized", "Sign in again.");
       return rotate(() => client.auth.switchBusiness({ refreshToken, businessId, ...(options.platform ? { platform: options.platform } : {}) }));
     }),
+    registerBusinessDevice: (userId: string, businessId: string, device: DeviceInput & { deviceId: string }) => checked(async () => {
+      const current = options.read();
+      if (!current || current.businessId !== businessId) throw new ApiError(409, 'conflict', 'Business changed. Reopen this screen.');
+      const identity = await client.account.me();
+      if (identity.userId !== userId || identity.businessId !== businessId) throw new ApiError(409, 'conflict', 'Account or business changed. Reopen this screen.');
+      return rotate(() => client.auth.switchBusiness({ ...device, refreshToken: options.read()!.refreshToken, businessId, ...(options.platform ? { platform: options.platform } : {}) }));
+    }),
     createBusiness: (input: CreateBusinessInput) => checked(async () => {
       const result = await client.account.createBusiness(input);
       const current = options.read();

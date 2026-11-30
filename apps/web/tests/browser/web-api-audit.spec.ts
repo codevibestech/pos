@@ -22,21 +22,20 @@ test('invoice item picker reuses fresh inventory reads and supports keyboard ope
   await expect(picker).toHaveCount(0);
 });
 
-test('bank and QR pickers share a lazy read and do not refetch on reopen', async ({ page }) => {
+test('unsupported Bank/QR overrides remain visible and payment account reads stay lazy and cached', async ({ page }) => {
   const requests = await mockWorkspaceRequests(page);
   await page.goto('/app/home/vouchers/sales_invoice/create');
   await expect(page.getByRole('heading', { name: 'Create Sales Invoice', exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(requests.map(request => request.path).sort()).toEqual(['/api/account/me', '/api/auth/config']);
   expect(requests.some(request => request.path === '/api/bank-accounts')).toBe(false);
-  await page.getByRole('button', { name: 'Add Bank Account', exact: true }).click();
-  const bank = page.getByRole('dialog', { name: 'Select Bank Account', exact: true });
-  await expect(bank).toBeVisible();
-  await expect(bank.getByText('No active accounts with bank details.', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(bank).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add Payment QR', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Select Payment QR Code', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Bank Account', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add Payment QR', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '+ Add / Split Payment', exact: true }).click();
+  await page.getByLabel('Payment method', { exact: true }).selectOption('bank');
+  await expect.poll(() => requests.filter(request => request.path === '/api/bank-accounts').length).toBe(1);
+  await page.getByLabel('Payment method', { exact: true }).selectOption('cash');
+  await page.getByLabel('Payment method', { exact: true }).selectOption('upi');
   expect(requests.filter(request => request.path === '/api/bank-accounts')).toHaveLength(1);
 });
 

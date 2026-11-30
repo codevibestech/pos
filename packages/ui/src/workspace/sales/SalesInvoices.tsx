@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChevronDown, CircleX, Copy, Download, FileChartColumn, FileMinus, History, Keyboard, Layers, Pencil, Printer, Search, Settings, Trash2, X } from 'lucide-react'
 import { generatePath, Link, useNavigate } from 'react-router-dom'
-import type { TransactionsResponse } from '@pos/contracts'
+import type { TransactionsQuery, TransactionsResponse } from '@pos/contracts'
 import { formatINR } from '@pos/domain'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { Drawer } from '../../components/Drawer.tsx'
@@ -16,7 +16,7 @@ type DateRange = { startDate: string; endDate: string }
 const calendarDate = (date: Date) => date.toISOString().slice(0, 10)
 
 function datePresets() {
-  const today = new Date()
+  const today = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()) + 'T00:00:00Z')
   today.setUTCHours(0, 0, 0, 0)
   const offset = (days: number) => new Date(today.getTime() + days * 86_400_000)
   const monday = (today.getUTCDay() + 6) % 7
@@ -48,12 +48,6 @@ const invoiceActions = [
   { label: 'Cancel Invoice', icon: CircleX },
   { label: 'Delete', icon: Trash2, danger: true },
 ]
-export const sampleInvoices = [
-  { number: '30', party: 'Sample Retail', totalPaise: 100000, settledPaise: 0, status: 'unpaid' },
-  { number: '29', party: 'Sample Traders', totalPaise: 250000, settledPaise: 100000, status: 'partial' },
-  { number: '28', party: 'Sample Supplies', totalPaise: 85000, settledPaise: 85000, status: 'paid' },
-  { number: '27', party: 'Sample Wholesale', totalPaise: 575000, settledPaise: 0, status: 'cancelled' },
-] as const
 const dateLabel = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const button = workspaceButton + ' bg-white hover:bg-bg'
 const primary = workspaceButton + ' border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'
@@ -64,7 +58,8 @@ const previewOptions = [
   ['Price History', 'Show the last five prices for the selected party and item'],
 ]
 
-export function SalesInvoicesView({ data, page, onPage, range, onRange, status, onCancelInvoice }: {
+export function SalesInvoicesView({ data, page, onPage, range, onRange, status, onCancelInvoice, onQueryChange }: {
+  onQueryChange?: ((query: Pick<TransactionsQuery, 'search' | 'status' | 'overdue' | 'sortBy' | 'sortDirection'>) => void) | undefined
   onCancelInvoice?: CancelInvoice | undefined
   data: TransactionsResponse | undefined
   page: number
@@ -79,36 +74,35 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState<'date' | 'amount'>('date')
   const [descending, setDescending] = useState(true)
+  const [overdueOnly, setOverdueOnly] = useState(false)
+  useEffect(() => {
+    if (!onQueryChange) return
+    const timer = setTimeout(() => onQueryChange({ ...(search.trim() ? { search: search.trim() } : {}),
+      ...(filter !== 'all' ? { status: filter as 'paid' | 'partial' | 'unpaid' | 'cancelled' } : {}),
+      ...(overdueOnly ? { overdue: 'true' as const } : {}),
+      sortBy: sort === 'amount' ? 'totalPaise' : 'date', sortDirection: descending ? 'desc' : 'asc' }), 300)
+    return () => clearTimeout(timer)
+  }, [search, filter, sort, descending, overdueOnly, onQueryChange])
   const [panel, setPanel] = useState('')
   const [lifecycle, setLifecycle] = useState<{ mode: 'cancel' | 'delete'; id: string; canCancel: boolean } | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  const [sampleOverride, setSampleOverride] = useState<boolean>()
   const presets = datePresets()
   const activePreset = presets.find(option => option.startDate === range.startDate && option.endDate === range.endDate)
-  const showSamples = sampleOverride ?? (data?.totalCount === 0)
-  const invoices = showSamples ? sampleInvoices.map(sample => ({
-    transaction: {
-      id: 'sample-' + sample.number,
-      number: sample.number,
-      partyNameSnapshot: sample.party,
-      date: range.endDate,
-      dueDate: null,
-      totals: { totalPaise: sample.totalPaise },
-    },
-    status: sample.status,
-    cancellation: sample.status === 'cancelled',
-    settledPaise: sample.settledPaise,
-    remainingPaise: sample.status === 'cancelled' ? 0 : sample.totalPaise - sample.settledPaise,
-  })) : data?.transactions ?? []
-  const matching = invoices.filter(({ transaction, status }) =>
+  const invoices = data?.transactions ?? []
+  const matching = onQueryChange ? invoices : invoices.filter(({ transaction, status }) =>
     (filter === 'all' || filter === status || (filter === 'unpaid' && status === 'partial')) &&
     [transaction.number, transaction.partyNameSnapshot].some(value => value.toLowerCase().includes(search.trim().toLowerCase())))
-  const rows = matching.toSorted((left, right) => (descending ? -1 : 1) * (sort === 'date'
+  const rows = onQueryChange ? matching : [...matching].sort((left, right) => (descending ? -1 : 1) * (sort === 'date'
     ? left.transaction.date.localeCompare(right.transaction.date)
     : left.transaction.totals.totalPaise - right.transaction.totals.totalPaise))
-  const cards = [
+  const cards = onQueryChange ? [
+    { id: 'all', label: 'Total Sales', amount: data?.summary.totalPaise ?? 0 },
+    { id: 'paid', label: 'Settled (payments + returns)', amount: data?.summary.settledPaise ?? 0 },
+    { id: 'unpaid', label: 'Unpaid', amount: data?.summary.remainingPaise ?? 0 },
+    { id: 'cancelled', label: 'Cancelled', amount: data?.summary.cancelledTotalPaise ?? 0 },
+  ] : [
     { id: 'all', label: 'Total Sales', amount: invoices.reduce((sum, row) => sum + (row.cancellation ? 0 : row.transaction.totals.totalPaise), 0) },
     { id: 'paid', label: 'Paid', amount: invoices.reduce((sum, row) => sum + (row.cancellation ? 0 : row.settledPaise), 0) },
     { id: 'unpaid', label: 'Unpaid', amount: invoices.reduce((sum, row) => sum + (row.cancellation ? 0 : row.remainingPaise), 0) },
@@ -130,14 +124,15 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
         <button className={button} type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={16} /></button>
       </div>
     </header>
-    <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Invoice totals for the current page">
+    <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label={onQueryChange ? 'Invoice totals across all matching invoices' : 'Invoice totals for the current page'}>
       {cards.map(card => <button key={card.id} type="button" aria-pressed={filter === card.id} onClick={() => { setFilter(card.id); setSelected([]) }}
         className="parties-stat cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">
         <span>{card.label}</span>
-        <strong>{data || showSamples ? formatINR(card.amount) : '—'}</strong>
+        <strong>{data ? formatINR(card.amount) : '—'}</strong>
       </button>)}
     </div>
     <div className="flex flex-wrap items-center gap-2">
+      {onQueryChange && <><label className="text-sm">Status <select className={input} value={filter} onChange={event => { setFilter(event.target.value); setSelected([]) }}><option value="all">All</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label><label className="text-sm"><input type="checkbox" checked={overdueOnly} onChange={event => { setOverdueOnly(event.target.checked); setSelected([]) }} /> Overdue only</label></>}
       {!searchOpen ? <button className={button} type="button" aria-label="Search sales invoices" aria-expanded={false} onClick={() => setSearchOpen(true)}><Search size={16} /></button>
         : <div className="group relative w-full max-w-[380px]">
           <div className="flex min-h-9 items-stretch rounded-md border border-border bg-white text-sm focus-within:border-primary">
@@ -145,7 +140,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
               <Search size={16} className="shrink-0 text-ink-muted" aria-hidden="true" />
               <input className="min-w-0 flex-1 bg-transparent outline-none" aria-label="Search by invoice number or party name"
                 aria-describedby="sales-invoice-search-hint" placeholder="Search Sales Invoice" value={search}
-                onChange={event => { setSearch(event.target.value); setSelected([]) }}
+                maxLength={120} onChange={event => { setSearch(event.target.value); setSelected([]) }}
                 onKeyDown={event => { if (event.key === 'Escape') { setSearchOpen(false); setSearch(''); setSelected([]) } }} />
             </div>
             <div className="relative flex w-[36%] min-w-28 items-stretch rounded-r-md border-l border-border bg-bg">
@@ -206,7 +201,6 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       <label className="grid gap-1 text-sm">To<input className={input} name="endDate" type="date" required defaultValue={range.endDate} onInput={event => event.currentTarget.setCustomValidity('')} /></label>
       <button className={button} type="submit">Apply</button>
     </form>}
-    {showSamples && <p className="text-sm text-ink-muted">Sample invoices · Preview data</p>}
     <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
       <table className="w-full min-w-[740px] border-collapse text-left [&_td]:border-t [&_td]:border-border-strong [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5">
         <thead className="sticky top-0 z-[1] bg-surface-sunken">
@@ -219,7 +213,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
           </tr>
         </thead>
         <tbody>
-          {status && !showSamples ? <tr><td colSpan={8}>{status}</td></tr> : !rows.length ? <tr><td colSpan={8} className="text-center">No sales invoices found.</td></tr> : rows.map(row => {
+          {status ? <tr><td colSpan={8}>{status}</td></tr> : !rows.length ? <tr><td colSpan={8} className="text-center">No sales invoices found.</td></tr> : rows.map(row => {
             const invoice = row.transaction
             const checked = selected.includes(invoice.id)
             const href = generatePath(SALES_INVOICE_DETAIL_PATH, { invoiceId: invoice.id })
@@ -242,7 +236,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
                     else if (label === 'Issue Credit Note') void navigate(CREATE_CREDIT_NOTE_PATH + '?' + new URLSearchParams({ convertible_id: invoice.id }))
                     else if (label === 'Cancel Invoice' || label === 'Delete') setLifecycle({
                       mode: label === 'Delete' ? 'delete' : 'cancel', id: invoice.id,
-                      canCancel: !showSamples && !row.cancellation && !!onCancelInvoice,
+                      canCancel: !row.cancellation && !!onCancelInvoice,
                     })
                     else if (label === 'Edit History') void navigate('/app/reports/audit-voucher/' + encodeURIComponent(invoice.id), { state: { salesInvoice: true } })
                     else setPanel(label)
@@ -254,13 +248,10 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       </table>
     </div>
     <footer className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-      <button className={button} type="button" onClick={() => { setSampleOverride(!showSamples); setSelected([]) }}>{showSamples ? 'Show live invoices' : 'Show sample invoices'}</button>
-      {showSamples ? <span>{sampleInvoices.length} sample invoices</span> : <>
-      <span>{data ? `${data.totalCount} invoices in date range · totals and filters apply to this page` : 'Sales invoices'}</span>
+      <span>{data ? `${data.totalCount} matching invoices · ${onQueryChange ? 'totals cover all matches' : 'totals and filters apply to this page'}` : 'Sales invoices'}</span>
       <button className={button} type="button" disabled={page === 1} onClick={() => changePage(page - 1)}>Previous</button>
       <span>Page {page}</span>
       <button className={button} type="button" disabled={!data || page * data.perPage >= data.totalCount} onClick={() => changePage(page + 1)}>Next</button>
-      </>}
     </footer>
     {panel === 'Quick Invoice Settings'
       ? <QuickInvoiceSettings onClose={() => setPanel('')} />

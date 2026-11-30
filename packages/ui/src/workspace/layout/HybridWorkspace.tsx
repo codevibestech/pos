@@ -39,7 +39,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
   const goTo = (item: NavItem) => navigate(item.children?.[0]?.path ?? item.path)
   const renderItem = (item: NavItem) => {
     const Icon = item.icon
-    const active = matchesRoute(props.pathname, item.path)
+    const active = matchesRoute(props.pathname, item.path) || item.children?.some(child => matchesRoute(props.pathname, child.path)) === true
     return <div className="hybrid-nav-item" key={item.path}>
       <button type="button" aria-label={item.label} title={item.label}
         aria-current={active ? 'page' : undefined} onClick={() => goTo(item)}>

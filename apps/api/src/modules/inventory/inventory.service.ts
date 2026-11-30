@@ -254,6 +254,7 @@ function serializeMovement(row: typeof stockMovements.$inferSelect, date: string
     reason: row.reason,
     refId: row.refId,
     ...(row.batchId ? { batchId: row.batchId } : {}),
+    ...(row.serialId ? { serialId: row.serialId } : {}),
     note: row.note,
     date,
     createdAt: row.createdAt.toISOString(),
@@ -528,6 +529,19 @@ export function mutateBatch(ctx: RequestContext, input: ItemBatchMutation) {
             movement(request.toGodownId, request.qtyMilli),
           ]);
         } else {
+          const [voucherMovement] = await tx
+            .select({ id: stockMovements.id })
+            .from(stockMovements)
+            .where(
+              and(
+                eq(stockMovements.itemId, item.id),
+                eq(stockMovements.batchId, batchId),
+                inArray(stockMovements.reason, ["sale", "purchase"]),
+              ),
+            )
+            .limit(1);
+          if (voucherMovement)
+            throw conflict("Batches with posted invoice history cannot be archived yet");
           const remaining = [...balances].filter(([, qty]) => qty !== 0n);
           if (remaining.length && !request.writeOffStock)
             throw conflict("Reconcile batch stock or confirm a stock write-off");

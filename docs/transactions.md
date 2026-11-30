@@ -10,18 +10,18 @@ transaction facts, payment allocations and cancellation records.
 All routes require a business-scoped access token. Current owners can write.
 Active business members can read. Granular permissions remain deferred.
 
-| Method and path | Shared client method |
-| --- | --- |
-| POST `/transactions` | `transactions.create(input)` |
-| GET `/transactions` | `transactions.list(query)` |
-| GET `/transactions/{id}` | `transactions.get(id)` |
-| POST `/transactions/returns` | `transactions.createReturn(input)` |
-| POST `/transactions/payments` | `transactions.createPayment(input)` |
+| Method and path                       | Shared client method                      |
+| ------------------------------------- | ----------------------------------------- |
+| POST `/transactions`                  | `transactions.create(input)`              |
+| GET `/transactions`                   | `transactions.list(query)`                |
+| GET `/transactions/{id}`              | `transactions.get(id)`                    |
+| POST `/transactions/returns`          | `transactions.createReturn(input)`        |
+| POST `/transactions/payments`         | `transactions.createPayment(input)`       |
 | POST `/transactions/{id}/allocations` | `transactions.allocatePayment(id, input)` |
-| POST `/transactions/{id}/cancel` | `transactions.cancel(id, input)` |
-| GET `/parties/{id}/balance` | `parties.balance(id, query)` |
-| GET `/parties/{id}/ledger` | `parties.ledger(id, query)` |
-| POST `/parties/{id}/opening-entry` | `parties.createOpeningEntry(id, input)` |
+| POST `/transactions/{id}/cancel`      | `transactions.cancel(id, input)`          |
+| GET `/parties/{id}/balance`           | `parties.balance(id, query)`              |
+| GET `/parties/{id}/ledger`            | `parties.ledger(id, query)`               |
+| POST `/parties/{id}/opening-entry`    | `parties.createOpeningEntry(id, input)`   |
 
 Shared schemas/types are in `@pos/contracts`, calculations in `@pos/domain`,
 and transport in `@pos/api-client`. Swagger `/docs` and `/openapi.json` expose
@@ -67,6 +67,293 @@ Later allocations can consume advances. Allocating changes settlement but does
 not post the money to the party ledger a second time. Cancelling the payment
 makes its allocations inactive and reopens the affected invoices.
 
+## Resolve and preview an invoice
+
+`POST /transactions/preview` / `client.transactions.preview(input)` resolves a
+complete sales or purchase draft without saving it, allocating a number, emitting
+sync events or reserving stock. It is current-owner only and uses the same invoice
+preparation, tax calculations, payment and credit-limit checks as posting.
+
+Supply client-generated invoice `id`, `partyId`, `kind`, `date` and line `id`,
+`itemId`, `qtyMilli`. Unlike posting, omit `number` and `mutationId`. Line prices,
+GST/cess, tax-inclusivity and discounts may be omitted for catalogue defaults.
+Explicit overrides, including zero prices and zero discounts, are retained.
+
+```ts
+const preview = await client.transactions.preview({
+  id: invoiceId,
+  partyId,
+  kind: "sale",
+  date: "2026-11-26",
+  lines: [{ id: lineId, itemId, qtyMilli: 1000 }],
+});
+// Show preview.invoice.totals, preview.issues and preview.warnings.
+// After resolving blockers, assign the real device series number and mutation:
+await client.transactions.create({ ...preview.input, number, mutationId });
+```
+
+The response contains normalized `input` for posting, an `invoice` candidate with
+snapshots/totals, party billing/shipping data, balance as of the draft date, credit
+limit, suggested due date, invoice settings/version, resolved document terms,
+bank selectors, and item/batch/serial balances by godown. Existing item, godown,
+batch and serial endpoints supply picker data before calling preview. Complete
+tracked-item selections are required; this endpoint is not a persisted draft or
+an empty-form bootstrap endpoint.
+
+Regular prices are the fallback. Selected batches supply their own default rate
+and tax-inclusivity; ambiguous mixed-batch defaults need explicit overrides.
+Alternative-unit rates convert the primary-unit catalogue price using integer
+arithmetic. Sale presets apply percentage discounts to the line gross, or a flat
+fixed amount per line (POS policy); purchases do not inherit sales discounts.
+Before-tax invoice discounts suppress preset item discounts. Explicit conflicting
+item discounts still fail shared validation. Default selection rules are portable
+in `@pos/domain`, so offline adapters can reuse them without calling the API.
+
+Unknown supply states require explicit `supplyType`; known states select intra or
+inter automatically and conflicting overrides fail. Due date remains opt-in:
+`suggestedDueDate` uses the party's credit period, while input `dueDate` defaults
+to null. Pass the suggested date explicitly to use it. The selected shipping
+address defaults to the party's saved default, or send `shippingAddressId: null`
+to use billing details. An explicit ID must belong to the party. Posting saves
+`shippingAddressSnapshot`; later party changes do not alter that document.
+
+`canPost` is false for stock overdraw, archived godowns, backdated allocations,
+duplicate serials, receipt serials already in stock, a missing device or an
+unconfirmed supply type. Demand is combined across repeated item lines. Schema,
+selection, payment and credit-limit errors use normal HTTP 400/409 responses.
+Preview cannot guarantee a later post: the real series number, permissions,
+prices, master data and available stock may change; posting revalidates them.
+Preview's normalized plain-product lines explicitly allocate Main Godown, so
+its stock checks also apply when that input is posted.
+
+Wholesale and party-specific rates are now stored by the versioned Items pricing
+APIs; see `docs/inventory.md`. Their Item Settings toggles control automatic
+selection for non-batched sales. Explicit line rates take priority; otherwise
+POS chooses the matching party rate, eligible wholesale rate, then regular price.
+Party precedence over wholesale was UI-verified in subham for primary units
+without GST; wider tax/override parity remains in the backlog.
+Wholesale thresholds compare each line's primary-unit quantity and include the
+minimum itself. Batched items retain their batch defaults. `priceSources` in the
+preview response lists the chosen source and price-book version per line.
+
+UI preferences are returned for presentation, not treated as new tax or stock
+rules. Rendering, frontend wiring, saved drafts and offline integration remain
+separate work. Preview and shipping snapshots need no schema migration; the
+pricing records require migration `0022_item_pricing`.
+
+## Web Sales Invoices integration — 2026-11-28
+
+The web list now passes search, payment status, overdue, date range, amount/date
+sorting and page controls to `GET /transactions?kind=sale`. Cards use the server's
+full-match summary. Settlement includes returns as well as payments, so it is
+labelled **Settled**, not cash received. Sample invoices, their toggle and
+detail/editor fallbacks have been removed. Empty lists show no invoices.
+
+Create/duplicate uses the existing shared editor and typed client. Services,
+plain products, batch/godown splits, serial selections and alternative selling
+units are supported. Stock allocation quantities remain in the primary unit;
+alternative-unit quantities must convert exactly to those allocations before
+preview. Catalogue price/tax/discount defaults remain omitted unless the user
+overrides them, so preview can resolve party/wholesale/batch pricing correctly.
+Zero overrides survive. Duplicate copies saved item inputs; invoice-level
+discounts, charges and payments start empty and must be reviewed.
+
+Preview is an explicit action, not a request on every keystroke. An unchanged
+successful preview is reused by Save. Changing party, date, shipping, line
+inputs, notes, payment or pricing adjustments invalidates it. Stock/device
+blockers prevent posting; posting still performs the final backend checks.
+The preview displays server line amounts and tax totals. The editable table's
+catalogue estimate is explicitly labelled and is not the payable total.
+The preview is not a print/PDF or a persisted draft.
+
+Save and Save & New share duplicate-submission protection, as does F7. Success
+navigates to the confirmed invoice; Save & New starts a fresh identity. Owner
+checks and current actor/business checks remain at the command boundary.
+Money/quantity input uses shared exact scaling; extra decimal places are rejected
+rather than silently rounded. Invalid drafts, future dates, conflicting rounding,
+discounts, missing accounts and failed requests remain editable/retryable.
+Backend validation issues are displayed with their field paths.
+
+The browser registers a separate persistent device only after an explicit action,
+through the existing auth switch operation. Invoice numbers use that device's
+backend-issued counter and the document's financial year. **Sequence entry is
+manual:** there is no trusted next-sequence/recovery API. The UI does not guess
+from the current list page or introduce central numbering. Concurrent number
+conflicts are rejected by the backend and remain correctable in the draft.
+
+The detail's Record Payment In creates a new payment with an allocation to this
+invoice. Positive amount, remaining balance, date, mode and account are validated.
+This records bookkeeping, not a transfer. It does not consume an existing advance.
+The linked Credit Note action posts original source-line IDs, selected return
+quantities, split original allocations and original serials. Final return amounts
+and remaining returnable quantities are checked by the backend. The source read
+contains original quantities, so the return editor explicitly warns that earlier
+returns can reduce availability; it does not present those quantities as a fresh
+remaining balance or invent a refund estimate.
+
+Unconfirmed online create/payment/return attempts are persisted **before** POST
+in actor/business-scoped browser storage and serialized with Web Locks. They are
+manual recovery records, not offline drafts or an automatic upload queue. A lost
+response locks editing; retry and reopen use the exact original IDs, mutation and
+payload. Confirmed success clears the record. A definite rejection of the first
+attempt permits correction; a later permission/error response cannot disprove a
+previous ambiguous commit, so that recovery record is retained. Storage failure
+prevents sending a new write. Clearing browser data loses this recovery aid.
+
+Catalogue/categories/godowns and payment accounts reuse scoped query caches.
+Financial writes invalidate sales, balances and affected stock caches, including
+batch/serial pickers, without refreshing unrelated settings/categories. Detail
+uses the confirmed create/cancel response. Payment/return needs one source detail
+refresh because its mutation response describes the new document. Locations and
+availability start together under one scope check when their catalogue is warm.
+No focus-based reload or background financial POST retry loop was introduced.
+Existing auth refresh retries retain the original request identity.
+
+The subsequent layout follow-up aligns invoice number/date controls at 40px,
+keeps the prefix inline, stacks footer captions and groups split payments in
+responsive cards. A single payment is labelled Amount received / Payment method;
+only multiple splits show numbered section headings. Desktop/mobile geometry,
+label behavior and lazy payment-account reads passed targeted browser checks;
+financial payloads and API behavior are unchanged.
+
+The linked Credit Note UI also reuses the original invoice-style view instead
+of a separate simplified screen. Bill To/Ship To, original item columns, invoice
+link, edit/preview toolbar and footer remain. The return controller supplies
+notes, quantity/allocation/serial controls and guarded save/recovery callbacks.
+Original invoice amounts are labelled; final return totals still require the
+backend contract below. Desktop/mobile partial-save and UI checks passed with
+the regular invoice regressions (five targeted browser cases), all 18 workspace
+checks, shared boundaries and web build. Temporary visual captures were removed.
+
+### Backend handoff: missing contracts and reasons
+
+These are proposals, **not existing endpoints**. Keep append-only accounting and
+device numbering when designing them; frontend integration did not change API code.
+
+| Current endpoint / gap | Needed contract and reason |
+| --- | --- |
+| `POST /transactions`, device session has counter but no sequence metadata | A device/financial-year sequence high-water/recovery read. Manual sequence entry is currently necessary; the last visible sales page cannot identify numbers used by purchases/returns or another browser tab. This must not renumber issued documents centrally. |
+| `GET /transactions/{id}` + `POST /transactions/returns` | A returnable-lines read and return preview, e.g. proposed `GET /transactions/{id}/returnable` and `POST /transactions/returns/preview`. Return editor needs remaining quantities, allocations/serials and exact original-price refund after earlier returns, discounts and rounding without paging through all party history. |
+| `GET /transactions/{id}` | A linked settlements/history read with payment IDs, allocation dates, returns and cancellations. Current detail exposes initial payment components and aggregate settlement, not the complete later payment history. |
+| `POST /transactions` / `POST /transactions/preview` | Approved per-document terms, display bank/QR and signature/line-text snapshot contract if these existing UI controls should be saved. Current payload has no such override fields; controls remain visible with explanations. Saved Invoice Settings and master-data HSN are not per-document overrides. |
+| Posted invoice Edit / Edit History | A reviewed append-only correction/reissue and history contract. There is no invoice update API; never solve this by mutating ledger/invoice rows or pretending Save succeeded. |
+| PDF, thermal, sharing, bulk export, e-invoice/e-way actions | Document-generation/export and applicable fiscal workflows are separate. No matching Sales Invoice API was found; these actions remain unavailable. A screen preview is not an exported legal document. |
+| Ambiguous mutation recovery | An actor-bound mutation-result/status read would allow recovery/status confirmation without resending POST and help resolve a revoked-role/rejected replay. Current frontend conservatively retains the original attempt until confirmed. |
+
+### Frontend work that is not a backend gap
+
+Existing-advance selection/allocation UI (`POST /transactions/{id}/allocations`),
+complete linked payment history presentation, quick-settings persistence,
+standalone credit notes, local Online Store preview conversion and document printing/export remain separate work. The
+backend already supports advance allocation; it must not be requested as a new
+API. Desktop/mobile adapters and live database/physical print verification are
+also separate. Web tests use synthetic contract-valid HTTP responses; no shared
+Neon invoice, payment or return was created for this integration.
+Run the matching backend migrations (including item pricing `0022`) through the
+backend team's normal rollout before using its pricing paths. This frontend pass
+did not apply database migrations or verify production financial writes.
+
+Verification: the full 36-scenario browser suite passed, covering the API audit,
+invoice create/preview/retry/recovery, fresh Save & New identities, linked payment
+and partial return, all tracking modes, alternative units, non-owner actions and
+1280px/390px layouts. After the final stock-read grouping change, all four affected
+product/tracking/unit tests passed with the one-scope-check budget. All 18
+workspace typecheck/test tasks, the web production build and shared-code checks
+passed. Database integration cases still skip without an explicit disposable
+database. Temporary browser screenshots were inspected and removed with the
+last-run diagnostics; original user screenshots were preserved. No live latency,
+screen-reader completeness or deployed accounting-write claim is made.
+
+## Invoice discounts, charges and rounding
+
+Sales and purchases accept optional `invoiceDiscount`, `additionalCharges` and
+`manualRoundOffPaise` on the existing POST `/transactions`. The typed client
+`transactions.create` uses the same shared validation as Swagger and the API.
+Clients can preview using `calcInvoiceWithPricing` from `@pos/domain`; supply the
+same integer values sent to the server. Existing `calcInvoice` behavior and
+historical documents without pricing metadata remain supported.
+
+```ts
+await client.transactions.create({
+  ...invoiceInput,
+  invoiceDiscount: {
+    timing: "after-tax", // or "before-tax"
+    type: "percentage",
+    rateBp: 1000, // 10%; alternatively type: "amount", amountPaise: 2466
+  },
+  additionalCharges: [
+    {
+      id: chargeId, // client-generated UUID, unique within this invoice
+      name: "Delivery",
+      amountPaise: 2000,
+      gstRateBp: 1800,
+      cessRateBp: 0,
+    },
+  ],
+  roundOff: true,
+});
+```
+
+- Before-tax discounts use the sum of item taxable values, excluding charges.
+  They reduce each line's taxable value and recalculate GST/cess at its saved
+  rates. Send zero item `discountPaise` with this mode. myBillBook disables item
+  discounts in this mode; POS rejects overlapping explicit discounts rather than
+  silently replacing them. Tax-inclusive item rates are backed out before applying
+  this invoice discount.
+- After-tax discounts use item totals plus charges and their taxes, after item
+  discounts. They leave taxable amounts and GST/cess unchanged. Fixed discounts
+  cannot exceed their applicable base; percentages range from 0 to 10000 bp.
+- Up to 20 named, tax-exclusive charges carry independent GST/cess rates. Omitted
+  charge tax rates mean zero. These are bookkeeping charges, not payment execution.
+  Largest remainder allocation distributes discounts and charge tax components
+  deterministically, retaining every paise. Charge return shares use item amounts
+  after any before-tax discount; all-zero item amounts use quantities instead.
+- `roundOff: true` rounds the final net amount to the nearest rupee. Alternatively,
+  send signed `manualRoundOffPaise` between -99 and 99, with automatic rounding
+  off. These modes cannot be combined. Rounding cannot make the payable negative.
+  The manual bound is an explicit POS rule; wider reference limits are unverified.
+
+For two ₹100 taxable items at 5% and 18%, a ₹20 charge at 18% and a 10%
+after-tax discount, the response includes:
+
+```json
+{
+  "totals": {
+    "taxablePaise": 22000,
+    "cgstPaise": 1330,
+    "sgstPaise": 1330,
+    "igstPaise": 0,
+    "cessPaise": 0,
+    "subTotalPaise": 22194,
+    "roundOffPaise": 6,
+    "totalPaise": 22200
+  }
+}
+```
+
+The posted document also has `pricing.version: 1`, the original discount
+configuration, applied `invoiceDiscountPaise`, calculated `additionalCharges`
+and `roundOffMode`. Each line's optional `pricing` stores its before/after-tax
+discount, charge component shares and signed rounding share. Item `totalPaise`
+remains that item's taxable value plus tax; invoice `subTotalPaise` includes
+charges and deducts the after-tax discount. Document tax totals include charges.
+Use the posted document for the complete financial snapshot; summing just the
+item rows in `invoice_lines` omits invoice adjustments.
+
+Linked returns proportionally refund original charge/tax/discount shares along
+with the selected quantities. They do not use current item prices or recalculate
+current taxes. Returned `pricing.invoiceDiscount` retains the source configuration;
+`invoiceDiscountPaise` and charge amounts describe the returned portion. Rounding
+is returned from saved allocations, not applied afresh on each credit/debit note.
+Repeated partial returns, including cancelled-return replacement, conserve the
+original total. This automatic charge refund policy is a POS design decision;
+reference return-charge choices remain unverified.
+
+Payments, party balances, credit limits and outstanding/ageing use the final
+invoice total. All writes still commit with stock movements, ledger, replay and
+sync as one transaction. This adds JSON snapshot fields to existing immutable
+records and requires no database migration. Frontend/mobile wiring is separate.
+
 ## Returns and cancellations
 
 A return supplies `sourceId`, a new `id`, `mutationId`, `number`, `date`, and
@@ -90,6 +377,55 @@ bookkeeping record. Corrections use cancellation followed by a new transaction.
 and `perPage` (maximum 100), ordered by date descending then ID. Responses expose
 source facts, cancellation, settled/remaining/unallocated paise, status and
 `isOverdue`. Returns count toward settlement. These are current settlement values.
+
+### Search, filters, sorting and list totals
+
+`GET /transactions` and `client.transactions.list(query)` accept:
+
+| Parameter                                 | Values / behavior                                                                                                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`, `partyId`, `startDate`, `endDate` | Existing filters; dates include both boundaries.                                                                                                                      |
+| `search`                                  | 1–120 characters after trimming; literal case-insensitive substring of the document number or **saved party name**. `%`, `_` and backslashes are ordinary characters. |
+| `status`                                  | `unpaid`, `partial`, `paid`, `cancelled`, `posted`; partial includes partly paid invoices. Non-invoice documents use posted/cancelled.                                |
+| `overdue`                                 | String `"true"` or `"false"`; due date before today in India, active invoice and remaining amount greater than zero. Undated invoices are not overdue.                |
+| `sortBy`                                  | `date` (default), `number`, `partyName`, `totalPaise`, `remainingPaise`, `dueDate`. Text sorting is case-insensitive.                                                 |
+| `sortDirection`                           | `asc` or `desc` (default). Null due dates sort last in either direction. UUID ascending breaks ties for stable pages.                                                 |
+| `page`, `perPage`                         | Page 1–10000, size 1–100; defaults 1 and 25.                                                                                                                          |
+
+Search/filter/sort run on the server before pagination. The response adds
+`summary`, calculated across **all matches of those exact filters**, alongside
+`totalCount` and the current page's `transactions`. An empty page beyond the last
+page still returns the full matching count and summary.
+
+Summary fields are `activeCount`, `cancelledCount`, `totalPaise`, `settledPaise`,
+`remainingPaise`, `overduePaise` and `cancelledTotalPaise`. Active totals exclude
+cancelled documents; their original amounts appear only in the cancelled total.
+Use `kind: "sale"` for sales-only cards. Without a kind, totals combine all
+matching document types and are **not net sales or a profit report**. Settlement
+includes initial payments, active later allocations and active linked returns;
+it does not mean cash received. Date filters select original documents and do
+not discard subsequent settlement. These are current values, not an as-of report.
+Names come from immutable posted snapshots, so renaming a party does not rewrite
+historical search/sort behavior. Counts, rows and summary share the existing
+business lock and tenant checks. No derived totals are stored or synced.
+
+```ts
+const result = await client.transactions.list({
+  kind: "sale",
+  search: "INV/C1",
+  status: "partial",
+  overdue: "true",
+  sortBy: "remainingPaise",
+  sortDirection: "desc",
+  page: 1,
+  perPage: 25,
+});
+// result.transactions: this page; result.summary: all matching invoices.
+```
+
+The shared schemas and typed client expose the same parameters as Swagger.
+No migration is needed. Frontend screens must pass their controls to this API
+and use its summary instead of calculating totals from a page.
 
 `parties.balance` accepts optional `asOfDate` (default today in India). Positive
 `balancePaise` means receivable, negative means payable, independently of the
@@ -143,13 +479,12 @@ historical settlement, ageing boundaries and concurrent credit checks.
 Shared-code checks and all 22 workspace typecheck/test/build tasks passed.
 The isolated Neon branch passed all 16 financial HTTP tests and was removed.
 
-
 ## Outstanding, ageing and sales credit limits
 
-| Method and path | Shared client method |
-| --- | --- |
+| Method and path            | Shared client method         |
+| -------------------------- | ---------------------------- |
 | GET `/reports/outstanding` | `reports.outstanding(query)` |
-| GET `/reports/ageing` | `reports.ageing(query)` |
+| GET `/reports/ageing`      | `reports.ageing(query)`      |
 
 Both reports accept `asOfDate` (defaults to today in India), `direction`
 (`receivable` or `payable`), `partyId`, `categoryId`, `page` and `perPage`.
@@ -171,3 +506,85 @@ A null limit is unlimited and zero permits no positive exposure from a new
 unpaid sale. A fully paid sale can proceed even if earlier debt exceeds the
 limit. Exceeding a configured limit returns HTTP 409 with
 `credit_limit_exceeded` before posting any effects.
+
+### Sales and purchase stock allocations
+
+On `POST /transactions`, a product sale or purchase line can include `stockAllocations`,
+an array of `{godownId, batchId, qtyMilli}`. Use `main` for Main Godown and
+`null` for an unbatched product. A batched product requires active batches
+from that item. Allocation quantities use the primary unit, must add up
+to the invoice line quantity, and must be unique by godown and batch.
+Deductions against explicit allocations reject insufficient stock. Dated stock operations reject dates earlier than
+the latest movement for the selected stock. Existing plain sales that omit
+allocations retain their legacy Main Godown behavior.
+
+Linked returns can specify the same allocation pairs with returned quantities.
+A single remaining allocation can be inferred. For a split allocation,
+supply the locations on a partial return, or omit the array to return all
+remaining quantities on the line. Cancellation reverses the stored
+allocations and retains existing payment and return dependency checks.
+Batch archival is blocked once a batch has posted invoice history so those
+allocations stay available for reversal.
+
+Alternate-unit and serial invoices are described below.
+
+### Alternate-unit sales and purchases
+
+A sales or purchase line may supply `sellingUnit` matching the item's configured
+alternative unit. `qtyMilli` and `ratePaise` describe that selling unit.
+Stock allocation quantities use the item's primary unit. For an item with
+`alternativeUnit: {unit: "UNT", primaryQtyMilli: 500}`, selling `1000`
+quantity at `1000` paise records 1 UNT for ₹10 and deducts 500 primary
+quantity thousandths. Supply explicit stock allocations for alternate-unit invoices.
+
+The posted line saves `unitSnapshot`, `primaryUnitSnapshot`,
+`primaryQtyPerUnitMilli`, and `stockQtyMilli`. Returns specify quantity
+in the original selling unit and reuse the saved conversion. Partial
+returns must convert exactly to primary-unit thousandths. The API returns
+400 if a conversion needs finer precision or exceeds safe integers.
+Cancellation reverses the stored primary quantities. Legacy invoices
+without these new snapshots use their existing primary-unit quantities.
+
+### Serialised product invoices
+
+A serialised sale line supplies `serialSelections` with one
+`{serialId, godownId}` for each whole primary unit. Use the IDs from the
+serial availability API. Each serial must belong to that item and have
+opening stock or a returned unit available at the selected godown.
+The response retains `serialNumbersSnapshot` with the IDs and numbers.
+The business transaction lock serializes posting so concurrent requests
+cannot consume the same serial twice.
+
+Linked returns may select remaining original serials at their original
+godowns. A full remaining return can infer the serials. Partial returns
+specify the serials being returned. Cancellation reverses those exact
+movements. Reversing a return fails if its serial has since been sold
+again, until the later sale is reversed. Dates must respect the serial's
+latest stock movement. These reversal and availability rules are POS
+implementation choices. Linked serial return and cancellation behavior
+still require reference verification in myBillBook.
+
+### Purchase receipts and supplier returns
+
+Use `kind: "purchase"` on the existing transaction endpoint. Product receipts
+can supply stock allocations to one or more active godowns and configured
+batches. Serialised receipts supply selected serial IDs and godowns. Configure
+new batch or serial identities through the Items API before posting. Receipt
+serials must be out of stock at posting, and the same mutation ID replays
+the original result.
+
+Batch snapshots preserve numbers, manufacture/expiry dates, default sales
+and purchase prices, and tax-inclusive flags. Invoice amounts use the supplied
+line rate, tax and discount. Updating the batch later does not alter the
+posted document. An unset batch default price remains null in the snapshot.
+
+Linked purchase returns remove selected remaining original allocations
+from the receipt. Cancellation restores a supplier return or removes
+receipt stock, subject to existing linked-document and stock-availability
+checks. Available quantities are checked within the original batch and godown.
+Serials must be physically available there. All financial entries, stock
+movements, snapshots and transaction sync events commit atomically.
+
+POS requires stock movement dates to follow the latest movement for the
+selected allocation or serial. These purchase validation and reversal rules
+require separate comparison against myBillBook's remaining reference cases.

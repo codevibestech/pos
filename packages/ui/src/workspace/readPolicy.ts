@@ -16,6 +16,7 @@ export function financialInvalidationKeys(userId: string, businessId: string) {
     ['sales-invoices', userId, businessId], ['parties', scope, 'balances'],
     ['inventory', userId, businessId, 'catalog'], ['inventory', userId, businessId, 'balances'],
     ['inventory', userId, businessId, 'history'], ['godown-stock', scope],
+    ['inventory', userId, businessId, 'invoice-batches'], ['inventory', userId, businessId, 'invoice-serials'],
     ['invoice-items', scope], ['invoice-godowns', scope],
   ]
 }

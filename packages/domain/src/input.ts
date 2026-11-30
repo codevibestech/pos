@@ -18,6 +18,13 @@ export function parseScaledDecimal(input: string, decimalPlaces: number): number
   return value > max || value < -max ? null : Number(value);
 }
 
+/** Editable financial inputs that must never silently round user-entered precision. */
+export function parseExactScaledDecimal(input: string, decimalPlaces: number): number | null {
+  const value = parseScaledDecimal(input, decimalPlaces);
+  const fraction = input.trim().split('.')[1] ?? '';
+  return fraction.length > decimalPlaces ? null : value;
+}
+
 /** Exact editable text for a scaled integer, including the safe-integer boundary. */
 export function formatScaledInteger(value: number, decimalPlaces: number): string {
   if (!Number.isSafeInteger(value)) throw new RangeError('value must be a safe integer');

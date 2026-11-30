@@ -173,6 +173,26 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
         archivedAt: null,
       }));
     }
+    if (rest.tracking?.mode === "serial" && current.tracking.mode === "serial") {
+      const incoming = rest.tracking.serials;
+      const [changedPostedSerial] = await tx
+        .select({ id: stockMovements.id })
+        .from(stockMovements)
+        .where(and(eq(stockMovements.itemId, itemId), sql`${stockMovements.serialId} is not null`))
+        .limit(1);
+      if (
+        changedPostedSerial &&
+        current.tracking.serials.some((serial) => {
+          const next = incoming.find((row) => row.id === serial.id);
+          return (
+            !next ||
+            next.number !== serial.number ||
+            next.openingGodownId !== serial.openingGodownId
+          );
+        })
+      )
+        throw conflict("Retain existing serial identities and opening locations after posting");
+    }
     if (rest.tracking !== undefined) await checkTracking(tx, current.type, rest.tracking);
 
     const [row] = await tx

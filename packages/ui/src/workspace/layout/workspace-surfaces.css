@@ -12,7 +12,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings, .manage-users, .parties-page, .workspace-list-panel,
   .barcode-settings, .invoice-settings, .oo-panel, .business-settings,
-  .barcode-job, .tally-export, .audit-voucher, .inventory-page, .godown-page
+  .barcode-job, .tally-export, .audit-voucher, .inventory-page, .godown-page, .staff-page
 ) {
   box-sizing: border-box;
   width: 100%;
@@ -23,7 +23,7 @@
 
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings, .manage-users, .parties-page, .workspace-list-panel,
-  .barcode-settings, .invoice-settings, .oo-panel, .inventory-page, .godown-page
+  .barcode-settings, .invoice-settings, .oo-panel, .inventory-page, .godown-page, .staff-page
 ) {
   box-sizing: border-box;
   top: 0;
@@ -41,7 +41,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings-header, .manage-users-header, .barcode-settings-header,
   .invoice-settings-header, .parties-header, .inventory-header,
-  .workspace-list-panel > header
+  .workspace-list-panel > header, .staff-header
 ) {
   flex-shrink: 0;
   gap: 8px;
@@ -53,7 +53,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings-header, .manage-users-header, .barcode-settings-header,
   .invoice-settings-header, .parties-header, .inventory-header,
-  .workspace-list-panel > header
+  .workspace-list-panel > header, .staff-header
 ) h1 {
   margin: 0;
   font-size: 18px;
@@ -108,7 +108,7 @@
   width: min(100%, 260px);
 }
 
-.hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table) :is(th, td) {
+.hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table, .staff-table) :is(th, td) {
   padding: 8px 12px;
 }
 

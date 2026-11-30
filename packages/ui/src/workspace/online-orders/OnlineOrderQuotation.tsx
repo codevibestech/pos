@@ -305,7 +305,7 @@ export function OnlineOrderQuotationView({
         {historyPage && (
           <VoucherVersionHistory
             entries={entries}
-            selectedId={selectedVersion}
+            {...(selectedVersion === undefined ? {} : { selectedId: selectedVersion })}
             onSelect={setSelectedVersion}
           />
         )}

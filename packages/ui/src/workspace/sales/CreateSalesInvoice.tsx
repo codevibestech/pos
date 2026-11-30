@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import './invoice-editor.css'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { uuidv7 } from 'uuidv7'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown, CircleX, Eye, FilePenLine, Keyboard, ScanBarcode, Settings } from 'lucide-react'
 import { formatShopperDeliveryAddress, type BankAccount, type PartyProfile, type PostedTransaction, type OnlineOrder } from '@pos/contracts'
-import { sampleInvoices } from './SalesInvoices.tsx'
 import { Link } from 'react-router-dom'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
@@ -13,8 +14,11 @@ import { InvoiceFooterFields } from './InvoiceFooterFields.tsx'
 import { InvoiceQuickSettings, type InvoiceQuickSettingsSection } from './InvoiceQuickSettings.tsx'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { InvoiceItemPicker, type InvoiceItemCatalog, type InvoiceItemSelection, type InvoiceGodown } from './InvoiceItemPicker.tsx'
-import { formatINR, formatQty, formatScaledInteger, mulDiv, QTY_SCALE, calculateStorefrontQuote } from '@pos/domain'
+import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE, calculateStorefrontQuote } from '@pos/domain'
 import { workspaceReadPolicy } from '../readPolicy.ts'
+import { useLiveInvoice, type LiveInvoiceActions } from './useLiveInvoice.tsx'
+import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
+import { invoiceUnitIssue } from './invoiceDraft.ts'
 
 const button = workspaceButton
 const add = 'rounded border border-dashed border-current text-sm text-primary-deep'
@@ -27,8 +31,18 @@ function SettingsButton({ label, onClick }: { label: string; onClick?: () => voi
 }
 
 type InvoiceParty = { id: string; name: string; phone: string | null }
+export type CreditNoteEditor = {
+  serial: string; prefix: string | undefined; date: string; note: string; error: string
+  busy: boolean; uncertain: boolean; canWrite: boolean
+  setSerial: (value: string) => void; setDate: (value: string) => void; setNote: (value: string) => void
+  save: () => void; register: () => void
+  quantities: Record<string, string>; setQuantity: (id: string, value: string) => void
+  lineDetails: (id: string) => ReactNode
+}
 
-export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH }: {
+export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor }: {
+  creditEditor?: CreditNoteEditor | undefined
+  liveActions?: LiveInvoiceActions | undefined
   initialParty?: PartyProfile | undefined
   initialOrder?: OnlineOrder
   backHref?: string
@@ -46,9 +60,8 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   showPurchasePrice: boolean
   renderCreateItem?: ((onClose: () => void) => ReactNode) | undefined
 }) {
-  const sample = sampleInvoices.find(row => 'sample-' + row.number === invoiceId)
   const isEdit = !!invoiceId && !duplicate && !creditNote
-  const invoiceNumber = isEdit ? posted?.number ?? sample?.number ?? '' : ''
+  const invoiceNumber = isEdit ? posted?.number ?? '' : ''
   const title = creditNote ? 'Create Credit Note' : isEdit ? 'Update Sales Invoice' : 'Create Sales Invoice'
   const documentLabel = creditNote ? 'Credit Note' : 'Sales Invoice'
   const [removed, setRemoved] = useState<string[]>([])
@@ -58,17 +71,20 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     id: line.id, name: line.nameSnapshot, hsn: line.hsnSnapshot, unit: line.unitSnapshot, quantity: line.qtyMilli,
     price: line.ratePaise, discount: line.discountPaise, rate: line.gstRateBp, total: line.totalPaise,
     tax: line.cgstPaise + line.sgstPaise + line.igstPaise + line.cessPaise,
-  })) ?? initialOrder?.quote.lines.map(line => ({ id: line.itemId, name: line.name, hsn: null, unit: line.unit, quantity: line.qtyMilli, price: line.ratePaise, discount: 0, rate: line.gstRateBp, tax: line.taxPaise, total: line.totalPaise })) ?? (sample ? [{ id: invoiceId!, name: 'Sample Item', hsn: null, unit: 'PCS', quantity: QTY_SCALE, price: sample.totalPaise, discount: 0, rate: 0, tax: 0, total: sample.totalPaise }] : []))
+  })) ?? initialOrder?.quote.lines.map(line => ({ id: line.itemId, name: line.name, hsn: null, unit: line.unit, quantity: line.qtyMilli, price: line.ratePaise, discount: 0, rate: line.gstRateBp, tax: line.taxPaise, total: line.totalPaise })) ?? [])
     .filter(line => !removed.includes(line.id))
   const { createParty, partyIntegration } = useWorkspaceUI()
   const [creatingParty, setCreatingParty] = useState(false)
   const [itemPickerOpen, setItemPickerOpen] = useState(false)
   const [scanMode, setScanMode] = useState(false)
   const [lines, setLines] = useState<InvoiceItemSelection[]>([])
+  const [overrides, setOverrides] = useState<Record<string, { rate?: string; discount?: string; gst?: string; inclusive?: boolean; unit?: string; quantity?: string }>>({})
   const [lineDetails, setLineDetails] = useState<Record<string, { description?: string; hsn?: string }>>({})
-  const subtotal = lines.reduce((sum, line) => sum + mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE), savedLines.reduce((sum, line) => sum + line.total, 0))
+  const subtotal = (() => { try { return sumPaise([...lines.map(line => mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE)), ...savedLines.map(line => line.total)]) } catch { return null } })()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [invoiceDate, setInvoiceDate] = useState(() => (isEdit ? posted?.date : undefined) ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))
+  const [localDate, setLocalDate] = useState(() => (isEdit ? posted?.date : undefined) ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))
+  const invoiceDate = creditEditor?.date ?? localDate
+  const setInvoiceDate = creditEditor?.setDate ?? setLocalDate
   const [paymentTerms, setPaymentTerms] = useState<string | null>(() => isEdit && posted?.dueDate
     ? String((Date.parse(posted.dueDate) - Date.parse(posted.date)) / 86_400_000) : null)
   const dueDate = invoiceDate && paymentTerms ? (() => {
@@ -80,18 +96,18 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   const [party, setParty] = useState<InvoiceParty | null>(() => posted
     ? { id: posted.partyId, name: posted.partyNameSnapshot, phone: null }
     : initialParty ? { id: initialParty.id, name: initialParty.name, phone: initialParty.phone }
-    : initialOrder ? { id: initialOrder.id, name: initialOrder.recipient.name, phone: initialOrder.phone } : sample ? { id: invoiceId!, name: sample.party, phone: null } : null)
+    : initialOrder ? { id: initialOrder.id, name: initialOrder.recipient.name, phone: initialOrder.phone } : null)
   const [shippingChoice, setShippingChoice] = useState<string>()
   const [changingShipping, setChangingShipping] = useState(false)
   const partyProfile = useQuery({
     ...workspaceReadPolicy,
     ...(initialParty && party?.id === initialParty.id ? { initialData: initialParty } : {}),
     queryKey: ['invoice-party-profile', partyScope, party?.id],
-    enabled: !!party && party.id !== invoiceId && party.id !== initialOrder?.id && !isEdit,
+    enabled: !!party && party.id !== invoiceId && party.id !== initialOrder?.id && !isEdit && !creditEditor,
     queryFn: () => loadParty(party!.id),
   })
   const shipping = partyProfile.data?.shipping
-  const address = shipping?.addresses.find(row => row.id === (shippingChoice ?? shipping.defaultAddressId))
+  const address = creditEditor ? posted?.shippingAddressSnapshot ?? undefined : shipping?.addresses.find(row => row.id === (shippingChoice ?? shipping.defaultAddressId))
   const openPartyPicker = () => { setSearch(''); setPickerOpen(true) }
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -105,7 +121,51 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     enabled: pickerOpen,
     queryFn: () => loadParties(query),
   })
-  return <section className="flex h-dvh flex-col gap-2 p-2 text-ink-body" aria-labelledby="create-sales-invoice-title">
+  const [draftId] = useState(() => uuidv7())
+  const lineIds = useRef(new Map<string, string>())
+  const lineId = (key: string) => {
+    if (!lineIds.current.has(key)) lineIds.current.set(key, uuidv7())
+    return lineIds.current.get(key)!
+  }
+  const live = useLiveInvoice(liveActions, {
+    id: draftId, partyId: party?.id ?? '', date: invoiceDate, dueDate: dueDate || null,
+    ...(shippingChoice !== undefined ? { shippingAddressId: shippingChoice || null } : {}),
+    lines: [
+      ...(duplicate ? (posted?.lines ?? []).filter(line => !removed.includes(line.id)).map(line => ({
+        id: lineId(line.id), itemId: line.itemId, qtyMilli: line.qtyMilli, ratePaise: line.ratePaise,
+        gstRateBp: line.gstRateBp, cessRateBp: line.cessRateBp, discountPaise: line.discountPaise,
+        rateIsInclusive: line.rateIsInclusive, sellingUnit: line.unitSnapshot,
+        ...(line.stockAllocations?.length ? { stockAllocations: line.stockAllocations.map(allocation => ({ godownId: allocation.godownId, batchId: allocation.batchId, qtyMilli: allocation.qtyMilli })) } : {}),
+        ...(line.serialSelections?.length ? { serialSelections: line.serialSelections } : {}),
+      })) : []),
+      ...lines.map(line => ({ id: lineId(line.item.id), itemId: line.item.id, qtyMilli: overrides[line.item.id]?.unit ? invoiceInputValue(overrides[line.item.id]?.quantity ?? '', 3) : line.quantity,
+        ...(overrides[line.item.id]?.unit ? { sellingUnit: overrides[line.item.id]!.unit! } : {}),
+        ...(overrides[line.item.id]?.rate !== undefined ? { ratePaise: invoiceInputValue(overrides[line.item.id]!.rate!, 2) } : {}),
+        ...(overrides[line.item.id]?.discount !== undefined ? { discountPaise: invoiceInputValue(overrides[line.item.id]!.discount!, 2) } : {}),
+        ...(overrides[line.item.id]?.gst !== undefined ? { gstRateBp: invoiceInputValue(overrides[line.item.id]!.gst!, 2) } : {}),
+        ...(overrides[line.item.id]?.inclusive !== undefined ? { rateIsInclusive: overrides[line.item.id]!.inclusive! } : {}),
+        ...(line.serialSelections ? { serialSelections: line.serialSelections } : line.item.type === 'product' ? { stockAllocations: line.stockAllocations ?? Object.entries(line.quantities).filter(([, quantity]) => quantity > 0).map(([godownId, qtyMilli]) => ({ godownId, qtyMilli, batchId: null })) } : {}),
+      })),
+    ],
+  }, partyScope, loadBankAccounts, lines.map(line => overrides[line.item.id]?.unit && line.item.alternativeUnit
+    ? invoiceUnitIssue(overrides[line.item.id]?.quantity ?? '', line.item.alternativeUnit.primaryQtyMilli, line.quantity, line.item.name) : undefined).find(Boolean))
+  const liveEnabled = !!liveActions && !isEdit && !creditNote
+  const [discarded, setDiscarded] = useState(false)
+  const formRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (live.error) { setPreview(false); requestAnimationFrame(() => (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"]'))?.focus()) }
+  }, [live.error])
+  const prefix = liveActions?.numberPrefix(invoiceDate)
+  const taxInvoice = liveEnabled ? live.current?.invoice : posted
+  const previewSavedLines = creditEditor ? savedLines.map(line => ({ ...line, quantity: parseExactScaledDecimal(creditEditor.quantities[line.id] ?? '', 3) ?? 0 })).filter(line => line.quantity > 0) : savedLines
+  useEffect(() => {
+    if ((!liveEnabled && !creditEditor) || creatingParty || itemPickerOpen || quickSettingsSection) return
+    const keydown = (event: KeyboardEvent) => { if (event.key === 'F7') { event.preventDefault(); if (creditEditor) { if (!creditEditor.busy) creditEditor.save() } else if (!live.busy) void live.save() } }
+    document.addEventListener('keydown', keydown)
+    return () => document.removeEventListener('keydown', keydown)
+  }, [liveEnabled, creatingParty, itemPickerOpen, quickSettingsSection, live, creditEditor])
+  return <UnsavedDraftScope dirty={liveEnabled && live.dirty && !discarded} savingDisabled={live.busy || live.uncertain}
+    onSave={() => live.save(false, false)} onDiscard={() => setDiscarded(true)}><section ref={formRef} className="sales-invoice-editor flex h-dvh flex-col gap-2 p-2 text-ink-body" aria-labelledby="create-sales-invoice-title">
     <header className="grid shrink-0 items-center gap-3 rounded-lg border border-border bg-white p-3 shadow-sm xl:grid-cols-[1fr_auto_1fr]">
       <div className="flex items-center gap-4">
         <Link className={button} to={backHref}><ArrowLeft size={16} /> Exit</Link>
@@ -113,16 +173,23 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
       </div>
       <div className="flex w-fit rounded-lg bg-bg p-0.5 text-sm">
         <button type="button" aria-pressed={!preview} className={'inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ' + (!preview ? 'bg-white font-medium text-primary-deep' : 'text-ink-muted')} onClick={() => setPreview(false)}><FilePenLine size={16} /> Edit Mode</button>
-        <button type="button" aria-pressed={preview} className={'inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ' + (preview ? 'bg-white font-medium text-primary-deep' : 'text-ink-muted')} onClick={() => setPreview(true)}><Eye size={16} /> Preview Mode</button>
+        <button type="button" disabled={live.busy || live.uncertain} aria-pressed={preview} className={'inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ' + (preview ? 'bg-white font-medium text-primary-deep' : 'text-ink-muted')} onClick={() => { if (liveEnabled) void live.showPreview().then(ok => { if (ok) setPreview(true) }); else setPreview(true) }}><Eye size={16} /> Preview Mode</button>
       </div>
       <div className="flex flex-wrap items-center gap-2 xl:justify-end">
         <SettingsButton label="Quick Settings" onClick={() => setQuickSettingsSection('invoice')} />
-        {!isEdit && <button type="button" disabled className={button + ' bg-bg'}>Save &amp; New</button>}
-        <button type="button" disabled className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{isEdit ? title : 'Save'}</button>
+        {!isEdit && <button type="button" disabled={!liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</button>}
+        <button type="button" disabled={creditEditor ? !creditEditor.canWrite || creditEditor.busy : !liveEnabled || !liveActions?.canWrite || live.busy} onClick={() => { if (creditEditor) creditEditor.save(); else void live.save() }} className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{(creditEditor?.busy ?? live.busy) ? 'Saving…' : (creditEditor?.uncertain ?? live.uncertain) ? 'Retry same save' : isEdit ? title : 'Save'}</button>
         <button type="button" className={button} aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
       </div>
     </header>
-    <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-white shadow-sm" hidden={preview}>
+    {creditEditor?.error && <p role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{creditEditor.error}</p>}
+    {creditEditor && <p className="px-2 text-xs text-ink-muted">Original invoice amounts are shown. Earlier returns may reduce availability. Final credit amount is confirmed on save.{creditEditor.uncertain && ' Save is unconfirmed; retry the same request before editing.'}</p>}
+    {creditEditor && !creditEditor.prefix && <button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</button>}
+    {liveEnabled && live.error && <div role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{live.error}{live.uncertain && <p>Save result is unconfirmed. Editing is locked. Retry the same save to recover the original result safely.</p>}</div>}
+    {liveEnabled && !prefix && <div className="text-sm">This browser needs a registered device for invoice numbering. <button type="button" className={button} disabled={live.busy} onClick={() => { void live.register() }}>Register browser</button></div>}
+    {isEdit && <p className="text-sm">Posted invoices cannot be edited through the current API. Use cancellation and a new invoice for corrections.</p>}
+    {liveEnabled && duplicate && <p className="text-sm">Duplicate copies the saved item quantities and rates. Invoice-level discounts, charges and payments start empty; review pricing and stock before saving.</p>}
+    <div inert={(liveEnabled && (live.busy || live.uncertain)) || !!(creditEditor && (creditEditor.busy || creditEditor.uncertain))} className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-white shadow-sm" hidden={preview}>
       <div className={'grid border-b border-border ' + (party || isEdit ? 'md:grid-cols-[3fr_3fr_4fr]' : 'md:grid-cols-[3fr_2fr]')}>
         <section className="border-b border-border md:border-r md:border-b-0">
           <header className={sectionHeader}>Bill To <div className="flex flex-wrap items-center gap-2">
@@ -161,9 +228,13 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               </div>
             </> : party ? <div className="min-h-32 space-y-2">
               <h3 className="text-base font-semibold text-ink">{party.name}</h3>
+              {creditEditor && posted?.partyAddressSnapshot && <p className="whitespace-pre-line text-sm">{posted.partyAddressSnapshot}</p>}
+              {partyProfile.data?.address && <p className="whitespace-pre-line text-sm">{partyProfile.data.address}</p>}
+              {partyProfile.data?.archivedAt && <p role="alert" className="text-sm text-danger">This party is archived. Choose an active party.</p>}
+              {(partyProfile.isError || partyProfile.isPaused) && <p role="alert">Could not load billing and shipping details. <button type="button" onClick={() => { void partyProfile.refetch() }}>Retry</button></p>}
               {initialOrder && party.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
               {party.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
-            </div> : <button type="button" className={add + ' h-36 w-52 max-w-full cursor-pointer'} onClick={openPartyPicker}>+ Add Party</button>}
+            </div> : <><button type="button" aria-invalid={liveEnabled && live.attempted && !party} className={add + ' h-36 w-52 max-w-full cursor-pointer'} onClick={openPartyPicker}>+ Add Party</button>{liveEnabled && live.attempted && !party && <p className="text-sm text-danger">Choose a party.</p>}</>}
           </div>
         </section>
         {(party || isEdit) && <section className="border-b border-border md:border-r md:border-b-0">
@@ -177,7 +248,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
             {changingShipping && <select className={field} aria-label="Shipping address" value={address?.id ?? ''} onChange={event => {
               setShippingChoice(event.target.value)
               setChangingShipping(false)
-            }}>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</select>}
+            }}><option value="">Use billing address</option>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</select>}
           </div>
         </section>}
         <section>
@@ -188,11 +259,11 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               <SettingsButton label="Invoice detail settings" onClick={() => setQuickSettingsSection('invoice')} />
             </div>
           </header>
-          <div className="grid grid-cols-2 gap-3 p-3">
-            <label className="grid gap-1 text-sm">{documentLabel} No.<input className={field} readOnly placeholder="—" value={invoiceNumber} /></label>
-            <label className="grid gap-1 text-sm">{documentLabel} Date<input className={field} type="date" value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
+          <div className="invoice-details-grid grid grid-cols-2 gap-3 p-3">
+            <label className="grid gap-1 text-sm">{documentLabel} No.{creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><input className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><input className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <input className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
+            <label className="grid gap-1 text-sm">{documentLabel} Date<input className={field} type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} aria-invalid={liveEnabled && live.attempted && !invoiceDate} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
             {creditNote ? <label className="col-span-2 grid gap-1 text-sm">Link to Invoice
-              <input className={field} readOnly value={posted?.number ?? sample?.number ?? ''} /></label> : paymentTerms === null
+              <input className={field} readOnly value={posted?.number ?? ''} /></label> : paymentTerms === null
               ? <button type="button" className={add + ' col-span-2 min-h-10 cursor-pointer'} onClick={() => setPaymentTerms('30')}>+ Add Due Date</button>
               : <div className="relative col-span-2 grid grid-cols-2 gap-3 rounded border border-dashed border-border p-2">
                 <button type="button" aria-label="Remove due date" className="absolute -top-2 -right-2 cursor-pointer rounded-full bg-white text-ink-muted" onClick={() => setPaymentTerms(null)}><CircleX size={17} /></button>
@@ -224,40 +295,40 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           </thead>
           <tbody>{savedLines.map((line, index) => <tr key={line.id} className="border-b border-border text-sm [&>td]:border-r [&>td]:border-border [&>td]:p-2 [&>td]:align-top">
             <td className="text-center">{index + 1}</td>
-            <td>{line.name}<textarea rows={2} className={field + ' mt-2 py-2'} aria-label={'Description for ' + line.name} placeholder="Enter Description (optional)"
-              value={lineDetails[line.id]?.description ?? ''} onChange={event => {
+            <td>{line.name}{creditEditor?.lineDetails(line.id)}<textarea rows={2} className={field + ' mt-2 py-2'} aria-label={'Description for ' + line.name} placeholder="Enter Description (optional)"
+              disabled={liveEnabled || !!creditEditor} title={liveEnabled || creditEditor ? 'Line descriptions are not supported by the posting API' : undefined} value={lineDetails[line.id]?.description ?? ''} onChange={event => {
                 const description = event.target.value
                 setLineDetails(details => ({ ...details, [line.id]: { ...details[line.id], description } }))
               }} /></td>
-            <td><input className={field} aria-label={'HSN for ' + line.name} value={lineDetails[line.id]?.hsn ?? line.hsn ?? ''} onChange={event => {
+            <td><input className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + line.name} value={lineDetails[line.id]?.hsn ?? line.hsn ?? ''} onChange={event => {
               const hsn = event.target.value
               setLineDetails(details => ({ ...details, [line.id]: { ...details[line.id], hsn } }))
             }} /></td>
             <td /><td /><td />
-            <td><LineValue label="Quantity" value={formatQty(line.quantity)} suffix={line.unit} /></td>
+            <td>{creditEditor ? <label className="grid gap-1"><input aria-label={'Return quantity for ' + line.name} className={field} inputMode="decimal" value={creditEditor.quantities[line.id] ?? ''} onChange={event => creditEditor.setQuantity(line.id, event.target.value)} /><small>{line.unit} · Original: {formatQty(line.quantity)}</small></label> : <LineValue label="Quantity" value={formatQty(line.quantity)} suffix={line.unit} />}</td>
             <td><LineValue label="Price per item" prefix="₹" value={formatScaledInteger(line.price, 2)} /></td>
             <td><LineValue label="Discount amount" prefix="₹" value={formatScaledInteger(line.discount, 2)} /></td>
             <td><LineValue label="GST rate" value={line.rate ? `GST ${line.rate / 100}%` : 'None'} /></td>
             <td><LineValue label="Line amount" prefix="₹" value={formatScaledInteger(line.total, 2)} /></td>
-            <td><button type="button" className="cursor-pointer text-danger" aria-label={'Remove ' + line.name} onClick={() => setRemoved(ids => [...ids, line.id])}><CircleX size={16} /></button></td>
+            <td><button type="button" className="cursor-pointer text-danger" aria-label={'Remove ' + line.name} onClick={() => { if (creditEditor) creditEditor.setQuantity(line.id, '0'); setRemoved(ids => [...ids, line.id]) }}><CircleX size={16} /></button></td>
           </tr>)}{lines.map(({ item, quantity }, index) => <tr key={item.id} className="border-b border-border text-sm [&>td]:border-r [&>td]:border-border [&>td]:p-2 [&>td]:align-top">
             <td className="text-center">{savedLines.length + index + 1}</td>
             <td><div className="mb-2">{item.name}</div>
               <textarea rows={2} className={field + ' py-2'} aria-label={'Description for ' + item.name} placeholder="Enter Description (optional)"
-                value={lineDetails[item.id]?.description ?? ''} onChange={event => {
+                disabled={liveEnabled || !!creditEditor} title={liveEnabled || creditEditor ? 'Line descriptions are not supported by the posting API' : undefined} value={lineDetails[item.id]?.description ?? ''} onChange={event => {
                   const description = event.target.value
                   setLineDetails(details => ({ ...details, [item.id]: { ...details[item.id], description } }))
                 }} /></td>
-            <td><input className={field} aria-label={'HSN for ' + item.name} value={lineDetails[item.id]?.hsn ?? item.hsn ?? ''} onChange={event => {
+            <td><input className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + item.name} value={lineDetails[item.id]?.hsn ?? item.hsn ?? ''} onChange={event => {
               const hsn = event.target.value
               setLineDetails(details => ({ ...details, [item.id]: { ...details[item.id], hsn } }))
             }} /></td>
             <td /><td /><td />
-            <td><LineValue label="Quantity" value={formatQty(quantity)} suffix={item.unit} /></td>
-            <td><LineValue label="Price per item" prefix="₹" value={formatScaledInteger(item.salePricePaise, 2)} /></td>
-            <td><div className="grid gap-1"><LineValue label="Discount amount" prefix="₹" value="0" /><LineValue label="Discount percentage" value="0" suffix="%" /></div></td>
-            <td><LineValue label="GST rate" value={item.gstRateBp ? `GST ${item.gstRateBp / 100}%` : 'None'} /></td>
-            <td><LineValue label="Line amount" prefix="₹" value={formatScaledInteger(mulDiv(item.salePricePaise, quantity, QTY_SCALE), 2)} /></td>
+            <td><LineValue label="Allocated primary quantity" value={formatQty(quantity)} suffix={item.unit} />{liveEnabled && item.alternativeUnit && <><label className="grid gap-1 text-xs">Selling unit<select className={field} aria-label={'Selling unit for ' + item.name} value={overrides[item.id]?.unit ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], unit: event.target.value, quantity: '' } }))}><option value="">{item.unit} (primary)</option><option value={item.alternativeUnit.unit}>{item.alternativeUnit.unit}</option></select></label>{overrides[item.id]?.unit && <label className="grid gap-1 text-xs">Selling quantity<input className={field} aria-label={'Selling quantity for ' + item.name} inputMode="decimal" value={overrides[item.id]?.quantity ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], quantity: event.target.value } }))} aria-invalid={live.attempted && !!invoiceUnitIssue(overrides[item.id]?.quantity ?? '', item.alternativeUnit.primaryQtyMilli, quantity, item.name)} /><small>Must match the allocated primary stock. Automatic prices convert on preview.</small></label>}</>}</td>
+            <td><LineValue validate={live.attempted} label={'Price per item for ' + item.name} prefix="₹" value={overrides[item.id]?.rate ?? formatScaledInteger(item.salePricePaise, 2)} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], rate: value } })) : undefined} />{liveEnabled && <><label className="text-xs">Price tax mode<select aria-label={'Price tax mode for ' + item.name} className={field} value={overrides[item.id]?.inclusive === undefined ? 'auto' : String(overrides[item.id]?.inclusive)} onChange={event => setOverrides(rows => { const { inclusive, ...rest } = rows[item.id] ?? {}; return { ...rows, [item.id]: event.target.value === 'auto' ? rest : { ...rest, inclusive: event.target.value === 'true' } } })}><option value="auto">Auto</option><option value="true">Tax inclusive</option><option value="false">Tax exclusive</option></select></label><button type="button" className="text-xs underline" onClick={() => setOverrides(rows => { const { rate, discount, gst, inclusive, ...selection } = rows[item.id] ?? {}; return { ...rows, [item.id]: selection } })}>Use automatic price</button></>}</td>
+            <td><LineValue validate={live.attempted} label={'Discount amount for ' + item.name} prefix="₹" value={overrides[item.id]?.discount ?? '0'} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], discount: value } })) : undefined} /></td>
+            <td><LineValue validate={live.attempted} label={'GST rate for ' + item.name} suffix="%" value={overrides[item.id]?.gst ?? formatScaledInteger(item.gstRateBp, 2)} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], gst: value } })) : undefined} /></td>
+            <td><LineValue label="Line amount" prefix="₹" value={safeLineEstimate(item.salePricePaise, quantity) === null ? 'Unavailable' : formatScaledInteger(safeLineEstimate(item.salePricePaise, quantity)!, 2)} /></td>
             <td className="text-center"><button type="button" className="cursor-pointer text-danger" aria-label={'Remove ' + item.name} onClick={() => {
               setLines(rows => rows.filter(row => row.item.id !== item.id))
               setLineDetails(details => {
@@ -271,45 +342,47 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               <button type="button" className={button + ' cursor-pointer'} onClick={() => { setScanMode(true); setItemPickerOpen(true) }}><ScanBarcode size={16} /> Scan Barcode</button></div>
           </td></tr>}</tbody>
           <tfoot className="border-y border-border bg-surface-sunken text-right">
-            <tr><th colSpan={6} className="px-3 py-3">Subtotal</th><td className="px-3">{formatQty(lines.reduce((sum, line) => sum + line.quantity, savedLines.reduce((sum, line) => sum + line.quantity, 0)))}</td><td /><td className="px-3">{formatINR(savedLines.reduce((sum, line) => sum + line.discount, 0))}</td><td className="px-3">{formatINR(savedLines.reduce((sum, line) => sum + line.tax, 0))}</td><td colSpan={2} className="px-3">{formatINR(subtotal)}</td></tr>
+            <tr><th colSpan={6} className="px-3 py-3">{liveEnabled ? 'Catalogue estimate (preview for final taxes and pricing)' : creditEditor ? 'Original subtotal' : 'Subtotal'}</th><td className="px-3">{formatQty(lines.reduce((sum, line) => sum + line.quantity, savedLines.reduce((sum, line) => sum + line.quantity, 0)))}</td><td /><td className="px-3">{formatINR(savedLines.reduce((sum, line) => sum + line.discount, 0))}</td><td className="px-3">{formatINR(savedLines.reduce((sum, line) => sum + line.tax, 0))}</td><td colSpan={2} className="px-3">{(subtotal === null ? 'Estimate exceeds supported range' : formatINR(subtotal))}</td></tr>
           </tfoot>
         </table>
+        {liveEnabled && live.current && <div className="mt-3 grid gap-2 border border-border p-3"><p>Taxable amount: {formatINR(live.current.invoice.totals.taxablePaise)}</p><p>CGST: {formatINR(live.current.invoice.totals.cgstPaise)} · SGST: {formatINR(live.current.invoice.totals.sgstPaise)} · IGST: {formatINR(live.current.invoice.totals.igstPaise)} · Cess: {formatINR(live.current.invoice.totals.cessPaise)}</p><p>Round off: {formatINR(live.current.invoice.totals.roundOffPaise)}</p>{live.current.invoice.note && <p className="whitespace-pre-line">{live.current.invoice.note}</p>}{live.current.settings.terms && <p className="whitespace-pre-line">Terms: {live.current.settings.terms}</p>}{live.current.warnings.map((warning, index) => <p key={index}>{warning}</p>)}{live.current.issues.map((issue, index) => <p role="alert" key={index}>{issue.message}</p>)}</div>}
       </div>
-      <InvoiceFooterFields scope={partyScope} loadBankAccounts={loadBankAccounts} posted={isEdit ? posted : undefined} previewQuote={initialOrder ? calculateStorefrontQuote(initialOrder.quote.lines.filter(line => !removed.includes(line.itemId)), { minimumOrderPaise: 0, deliveryChargePaise: initialOrder.quote.deliveryPaise, freeDeliveryEnabled: false, freeDeliveryMinimumPaise: 0 }) : undefined} creditTotals={creditNote ? {
-        taxablePaise: savedLines.reduce((sum, line) => sum + line.total - line.tax, 0), totalPaise: subtotal,
-      } : undefined} />
+      {liveEnabled ? live.footer : <InvoiceFooterFields creditNoteInput={creditEditor ? { note: creditEditor.note, onNote: creditEditor.setNote } : undefined} scope={partyScope} loadBankAccounts={loadBankAccounts} posted={isEdit ? posted : undefined} previewQuote={initialOrder ? calculateStorefrontQuote(initialOrder.quote.lines.filter(line => !removed.includes(line.itemId)), { minimumOrderPaise: 0, deliveryChargePaise: initialOrder.quote.deliveryPaise, freeDeliveryEnabled: false, freeDeliveryMinimumPaise: 0 }) : undefined} creditTotals={creditEditor && posted ? posted.totals : creditNote ? {
+        taxablePaise: savedLines.reduce((sum, line) => sum + line.total - line.tax, 0), totalPaise: subtotal ?? 0,
+      } : undefined} />}
     </div>
     {preview && <div tabIndex={0} aria-label="Invoice preview" className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface-sunken">
       <article className="mx-auto min-w-[660px] max-w-4xl bg-white p-6 text-sm text-ink md:p-9">
         <p className="mb-4">{documentLabel.toUpperCase()} <span className="ml-2 rounded border border-border px-1 text-xs text-ink-muted">PREVIEW</span></p>
         <div className="grid grid-cols-2 border border-ink">
-          <strong className="border-r border-ink p-4">{sample ? 'Sample Business' : businessName}</strong>
+          <strong className="border-r border-ink p-4">{businessName}</strong>
           <dl className="grid grid-cols-2 gap-2 p-4 text-center text-xs">
-            <div><dt className="font-semibold">{documentLabel} No.</dt><dd>{invoiceNumber || '—'}</dd></div>
+            <div><dt className="font-semibold">{documentLabel} No.</dt><dd>{creditEditor?.prefix && creditEditor.serial ? creditEditor.prefix + creditEditor.serial.padStart(4, '0') : liveEnabled && prefix && live.serial ? prefix + live.serial.padStart(4, '0') : invoiceNumber || '—'}</dd></div>
             <div><dt className="font-semibold">{documentLabel} Date</dt><dd>{invoiceDate ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(invoiceDate)) : '—'}</dd></div>
             {dueDate && <div className="col-span-2"><dt className="font-semibold">Due Date</dt><dd>{new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(dueDate))}</dd></div>}
           </dl>
           <div className="col-span-2 border-t border-ink p-3"><div className="text-xs">BILL TO</div><strong>{party?.name ?? '—'}</strong>
-            {party?.id === posted?.partyId && posted?.partyAddressSnapshot && <p className="whitespace-pre-line">{posted.partyAddressSnapshot}</p>}
+            {(live.current?.invoice.partyAddressSnapshot ?? (party?.id === posted?.partyId ? posted?.partyAddressSnapshot : null)) && <p className="whitespace-pre-line">{live.current?.invoice.partyAddressSnapshot ?? posted?.partyAddressSnapshot}</p>}
           </div>
         </div>
         <table className="w-full border-collapse text-left [&_td]:border [&_td]:border-ink [&_td]:p-2 [&_td]:align-top [&_th]:border [&_th]:border-ink [&_th]:p-2">
           <thead className="bg-amber-50"><tr>{['No.', 'Items', 'HSN', 'Quantity', 'Price/Item', 'Discount', 'Total', 'Batch No.', 'Exp. Date', 'Mfg Date'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{[...savedLines, ...lines.map(({ item, quantity }) => ({
+          <tbody>{(liveEnabled && live.current ? live.current.invoice.lines.map(line => ({ id: line.id, name: line.nameSnapshot, hsn: line.hsnSnapshot, quantity: line.qtyMilli, unit: line.unitSnapshot, price: line.ratePaise, discount: line.discountPaise, total: line.totalPaise })) : [...previewSavedLines, ...lines.map(({ item, quantity }) => ({
             id: item.id, name: item.name, hsn: item.hsn, quantity, unit: item.unit, price: item.salePricePaise,
-            discount: 0, total: mulDiv(item.salePricePaise, quantity, QTY_SCALE),
-          }))].map((line, index) => <tr key={line.id}>
+            discount: 0, total: safeLineEstimate(item.salePricePaise, quantity),
+          }))]).map((line, index) => <tr key={line.id}>
             <td>{index + 1}</td><td>{line.name}{lineDetails[line.id]?.description && <small className="block whitespace-pre-line">{lineDetails[line.id]?.description}</small>}</td>
             <td>{(lineDetails[line.id]?.hsn ?? line.hsn) || '—'}</td><td>{formatQty(line.quantity)} {line.unit}</td>
-            <td>{formatINR(line.price)}</td><td>{formatINR(line.discount)}</td><td>{formatINR(line.total)}</td><td /><td /><td />
+            <td>{formatINR(line.price)}</td><td>{formatINR(line.discount)}</td><td>{(line.total === null ? 'Unavailable' : formatINR(line.total))}</td><td>{live.current?.invoice.lines[index]?.batchSnapshots?.map(batch => batch.number).join(', ')}</td><td>{live.current?.invoice.lines[index]?.batchSnapshots?.map(batch => batch.expiresOn).filter(Boolean).join(', ')}</td><td>{live.current?.invoice.lines[index]?.batchSnapshots?.map(batch => batch.manufacturedOn).filter(Boolean).join(', ')}</td>
           </tr>)}
             <tr aria-hidden="true" className="h-64">{columns.slice(0, 10).map(column => <td key={column} />)}</tr>
           </tbody>
-          <tfoot className="bg-amber-50"><tr><th colSpan={6}>Total</th><td>{formatINR(subtotal)}</td><td colSpan={3} /></tr></tfoot>
+          <tfoot className="bg-amber-50"><tr><th colSpan={6}>{creditEditor ? 'Original total' : 'Total'}</th><td>{formatINR(liveEnabled ? live.current?.invoice.totals.totalPaise ?? 0 : subtotal ?? 0)}</td><td colSpan={3} /></tr></tfoot>
         </table>
-        {posted && <table className="mt-3 w-full border-collapse text-center [&_td]:border [&_td]:border-ink [&_td]:p-2 [&_th]:border [&_th]:border-ink [&_th]:p-2">
+        {liveEnabled && live.current && <div className="mt-3 grid gap-2 border border-border p-3"><p>Taxable: {formatINR(live.current.invoice.totals.taxablePaise)} · Round off: {formatINR(live.current.invoice.totals.roundOffPaise)}</p>{live.current.invoice.note && <p className="whitespace-pre-line">{live.current.invoice.note}</p>}{live.current.settings.terms && <p className="whitespace-pre-line">Terms: {live.current.settings.terms}</p>}</div>}
+        {taxInvoice && <table className="mt-3 w-full border-collapse text-center [&_td]:border [&_td]:border-ink [&_td]:p-2 [&_th]:border [&_th]:border-ink [&_th]:p-2">
           <thead className="bg-amber-50"><tr><th>HSN/SAC</th><th>Taxable Value</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Cess</th><th>Total Tax Amount</th></tr></thead>
-          <tbody>{posted.lines.filter(line => !removed.includes(line.id)).map(line => <tr key={line.id}>
+          <tbody>{taxInvoice.lines.filter(line => !removed.includes(line.id)).map(line => <tr key={line.id}>
             <td>{(lineDetails[line.id]?.hsn ?? line.hsnSnapshot) || '—'}</td><td>{formatINR(line.taxablePaise)}</td>
             <td>{formatINR(line.cgstPaise)}</td><td>{formatINR(line.sgstPaise)}</td><td>{formatINR(line.igstPaise)}</td><td>{formatINR(line.cessPaise)}</td>
             <td>{formatINR(line.cgstPaise + line.sgstPaise + line.igstPaise + line.cessPaise)}</td>
@@ -322,13 +395,25 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
       onClose={() => setItemPickerOpen(false)} onConfirm={selection => { setLines(selection); setItemPickerOpen(false) }} />}
     {quickSettingsSection && <InvoiceQuickSettings initialSection={quickSettingsSection} onClose={() => setQuickSettingsSection(null)} />}
     <KeyboardShortcuts enabled={!creatingParty && !itemPickerOpen && !quickSettingsSection} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />
-  </section>
+  </section></UnsavedDraftScope>
 }
 
-function LineValue({ label, value, prefix, suffix }: { label: string; value: string; prefix?: string; suffix?: string }) {
-  return <div className="flex min-h-9 min-w-0 items-stretch overflow-hidden rounded border border-border">
+function LineValue({ label, value, prefix, suffix, onChange, validate = false }: { label: string; value: string; prefix?: string; suffix?: string; onChange?: ((value: string) => void) | undefined; validate?: boolean }) {
+  const errorId = useId()
+  const numeric = parseExactScaledDecimal(value, 2)
+  const invalid = !!onChange && validate && (numeric === null || numeric < 0 || (suffix === '%' && numeric > 10000))
+  return <><div className="flex min-h-9 min-w-0 items-stretch overflow-hidden rounded border border-border">
     {prefix && <span className="grid place-items-center bg-bg px-1.5">{prefix}</span>}
-    <input aria-label={label} className="min-w-0 flex-1 px-1.5" readOnly value={value} />
+    <input aria-label={label} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined} className="min-w-0 flex-1 px-1.5" inputMode="decimal" readOnly={!onChange} value={value} onChange={event => onChange?.(event.target.value)} />
     {suffix && <span className="grid place-items-center bg-bg px-1.5">{suffix}</span>}
-  </div>
+  </div>{invalid && <small id={errorId} className="text-danger">Enter a non-negative value with at most 2 decimal places{suffix === '%' ? ' (maximum 100%)' : ''}.</small>}</>
+}
+
+function invoiceInputValue(text: string, places: number) {
+  // Keep incomplete/invalid text in the UI; shared transport validation rejects it on submit.
+  return parseExactScaledDecimal(text, places) ?? Number.NaN
+}
+
+function safeLineEstimate(ratePaise: number, qtyMilli: number): number | null {
+  try { return mulDiv(ratePaise, qtyMilli, QTY_SCALE) } catch { return null }
 }

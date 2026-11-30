@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ScanBarcode, Search } from 'lucide-react'
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner.ts'
-import { formatINR, formatQty, mulDiv, QTY_SCALE } from '@pos/domain'
+import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE } from '@pos/domain'
+import type { PreviewInvoiceInput } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
 import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
 import { workspaceButton } from '../workspaceControls.ts'
@@ -10,8 +11,8 @@ import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
 
 export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[] }
-export type InvoiceGodown = { id: string; name: string; stock: number }
-export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number> }
+export type InvoiceGodown = { id: string; name: string; stock: number; godownId?: string; batchId?: string; serialId?: string }
+export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number>; stockAllocations?: PreviewInvoiceInput['lines'][number]['stockAllocations']; serialSelections?: PreviewInvoiceInput['lines'][number]['serialSelections'] }
 
 const action = workspaceButton + ' enabled:cursor-pointer'
 const primary = action + ' bg-primary font-semibold text-white'
@@ -43,9 +44,9 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
       (!selectedOnly || selected.some(entry => entry.item.id === item.id)) &&
       [item.name, item.sku, item.hsn, categoryName].some(value => value?.toLowerCase().includes(search.trim().toLowerCase()))
   })
-  const total = selected.reduce((sum, line) => sum + mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE), 0)
+  const total = (() => { try { return sumPaise(selected.map(line => mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE))) } catch { return null } })()
   const ready = !catalog.isError && !catalog.isPaused && !catalog.isPending
-  const canConfirm = ready && (selected.length > 0 || initial.length > 0)
+  const canConfirm = ready && total !== null && (selected.length > 0 || initial.length > 0)
   const scan = (value: string) => {
     const code = value.trim().toLowerCase()
     if (!scanMode || editing || !ready || !code) return
@@ -107,7 +108,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
       </div>
       <div className="mx-3 flex items-center justify-between gap-2 border border-t-0 border-border bg-bg px-3 py-2">
         <button type="button" className="cursor-pointer text-primary-deep" aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>{selectedOnly ? 'Show all items' : `Show ${selected.length} item(s) selected`}</button>
-        <span>{formatINR(total)}</span><span>{formatQty(selected.reduce((sum, line) => sum + line.quantity, 0))}</span>
+        <span>{total === null ? 'Amount exceeds supported range; reduce quantity.' : formatINR(total)}</span><span>{formatQty(selected.reduce((sum, line) => sum + line.quantity, 0))}</span>
       </div>
       <footer className="invoice-picker-footer">
         <span className="mr-auto text-xs text-ink-muted">Tab to choose an item · F7 to add to bill</span>
@@ -120,10 +121,15 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
       // Confirmed item writes invalidate this query through the integration.
       // Closing/cancelling the editor alone must not reload the catalogue.
     })}
-    {editing && <GodownPicker scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
-      onClose={() => setEditing(null)} onSave={quantities => {
+    {editing?.type === 'service' ? <ServiceQuantity item={editing} initial={selected.find(line => line.item.id === editing.id)?.quantity ?? 1000} onClose={() => setEditing(null)} onSave={quantity => {
+      setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities: {} }] : [])]); setEditing(null)
+    }} /> : editing && <GodownPicker scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
+      onClose={() => setEditing(null)} onSave={(quantities, locations) => {
         const quantity = Object.values(quantities).reduce((sum, value) => sum + value, 0)
-        setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities }] : [])])
+        const chosen = locations.filter(row => (quantities[row.id] ?? 0) > 0)
+        setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities,
+          ...(editing.tracking.mode === 'serial' ? { serialSelections: chosen.map(row => ({ serialId: row.serialId!, godownId: row.godownId! })) } : { stockAllocations: chosen.map(row => ({ godownId: row.godownId ?? row.id, batchId: row.batchId ?? null, qtyMilli: quantities[row.id]! })) }),
+        }] : [])])
         setEditing(null)
       }} />}
   </>
@@ -131,14 +137,16 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
 
 function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
   scope: string; item: InventoryItem; loadGodowns: (id: string) => Promise<InvoiceGodown[]>
-  initial: Record<string, number> | undefined; onClose: () => void; onSave: (quantities: Record<string, number>) => void
+  initial: Record<string, number> | undefined; onClose: () => void; onSave: (quantities: Record<string, number>, locations: InvoiceGodown[]) => void
 }) {
   const [showAll, setShowAll] = useState(false)
   const [quantities, setQuantities] = useState(initial ?? {})
+  const [quantityText, setQuantityText] = useState<Record<string, string>>({})
   const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id), retry: false })
   const rows = godowns.data ?? []
-  const update = (id: string, quantity: number) => setQuantities(current => ({ ...current, [id]: quantity }))
-  const canSave = godowns.isSuccess && Object.entries(quantities).every(([id, quantity]) => quantity === 0 || rows.some(row => row.id === id && quantity <= row.stock))
+  const update = (id: string, quantity: number) => { setQuantities(current => ({ ...current, [id]: quantity })); setQuantityText(current => ({ ...current, [id]: formatScaledInteger(quantity, 3) })) }
+  const validText = Object.entries(quantityText).every(([id, text]) => { const quantity = parseExactScaledDecimal(text, 3); return quantity !== null && quantity >= 0 && rows.some(row => row.id === id && quantity <= row.stock && (!row.serialId || quantity === 0 || quantity === 1000)) })
+  const canSave = godowns.isSuccess && validText && Number.isSafeInteger(Object.values(quantities).reduce((sum, value) => sum + value, 0)) && Object.entries(quantities).every(([id, quantity]) => Number.isSafeInteger(quantity) && quantity >= 0 && (quantity === 0 || rows.some(row => row.id === id && quantity <= row.stock && (!row.serialId || quantity === 1000))))
 
   return <Modal title="Add Item by Godown" className="invoice-picker" onClose={onClose}>
     <div className="p-3"><span className="text-ink-muted">Item Name</span><p className="mt-1">{item.name}</p></div>
@@ -151,9 +159,9 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
         const quantity = quantities[row.id] ?? 0
         return <div key={row.id} className="flex items-center justify-between gap-3 border-b border-border p-3">
           <div>{row.name}<small className="mt-1 block text-ink-muted">Stock: {formatQty(row.stock)} {item.unit}</small></div>
-          {quantity > 0 ? <div className="flex items-center gap-2 rounded border border-border p-1">
+          {quantity > 0 || Object.hasOwn(quantityText, row.id) ? <div className="flex items-center gap-2 rounded border border-border p-1">
             <button type="button" className={add} aria-label={'Decrease quantity in ' + row.name} onClick={() => update(row.id, Math.max(0, quantity - QTY_SCALE))}>−</button>
-            <span>{formatQty(quantity)}</span>
+            <input className="w-20 rounded border border-border px-2 py-1" aria-label={'Quantity in ' + row.name} inputMode="decimal" value={quantityText[row.id] ?? formatScaledInteger(quantity, 3)} aria-invalid={!validText} onChange={event => { const text = event.target.value; setQuantityText(current => ({ ...current, [row.id]: text })); const parsed = parseExactScaledDecimal(text, 3); if (parsed !== null && parsed >= 0) setQuantities(current => ({ ...current, [row.id]: parsed })) }} />
             <button type="button" className={add} disabled={quantity >= row.stock} aria-label={'Increase quantity in ' + row.name} onClick={() => update(row.id, Math.min(row.stock, quantity + QTY_SCALE))}>+</button>
             <span className="bg-bg px-2">{item.unit}</span>
           </div> : <button type="button" className={add + ' min-w-24'} disabled={row.stock <= 0} onClick={() => update(row.id, Math.min(row.stock, QTY_SCALE))}>+ Add</button>}
@@ -161,6 +169,12 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
       })}
     </div>
     {godowns.isSuccess && <button type="button" className="cursor-pointer p-3 text-left text-primary-deep" onClick={() => setShowAll(value => !value)}>{showAll ? 'Hide Godowns With No Stock' : 'View All Godowns'}</button>}
-    <footer className="invoice-picker-footer"><button type="button" className={action} onClick={onClose}>Cancel</button><button type="button" className={primary} disabled={!canSave} onClick={() => onSave(quantities)}>Save</button></footer>
+    <footer className="invoice-picker-footer"><button type="button" className={action} onClick={onClose}>Cancel</button><button type="button" className={primary} disabled={!canSave} onClick={() => onSave(quantities, rows)}>Save</button></footer>
   </Modal>
+}
+
+function ServiceQuantity({ item, initial, onSave, onClose }: { item: InventoryItem; initial: number; onSave: (quantity: number) => void; onClose: () => void }) {
+  const [text, setText] = useState(() => formatScaledInteger(initial, 3))
+  const quantity = parseExactScaledDecimal(text, 3)
+  return <Modal title={'Quantity: ' + item.name} onClose={onClose} className="invoice-picker"><label className="grid gap-2 p-3">Service quantity<input autoFocus className="rounded border border-border p-2" inputMode="decimal" value={text} aria-invalid={quantity === null || quantity < 0} onChange={event => setText(event.target.value)} /></label><footer className="invoice-picker-footer"><button type="button" onClick={onClose}>Cancel</button><button type="button" disabled={quantity === null || quantity < 0} onClick={() => { if (quantity !== null && quantity >= 0) onSave(quantity) }}>Save</button></footer></Modal>
 }

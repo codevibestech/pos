@@ -1,4 +1,8 @@
 import {
+  itemSerialQuerySchema,
+  itemSerialOpeningSchema,
+  itemSerialListResponseSchema,
+  itemSerialOpeningResponseSchema,
   itemSettingsResponseSchema,
   patchItemSettingsSchema,
   itemBatchListQuerySchema,
@@ -38,6 +42,8 @@ import {
   partyBalanceResponseSchema,
   paymentAllocationResponseSchema,
   transactionResponseSchema,
+  previewInvoiceSchema,
+  previewInvoiceResponseSchema,
   transactionsQuerySchema,
   transactionsResponseSchema,
   healthResponseSchema,
@@ -50,6 +56,10 @@ import {
   businessCreatedResponseSchema,
   accountContextResponseSchema,
   itemResponseSchema,
+  itemPricingResponseSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
   itemsResponseSchema,
   pullQuerySchema,
   pullResponseSchema,
@@ -433,7 +443,7 @@ for (const route of [
   {
     key: "collection",
     method: "get",
-    summary: "List posted sales, purchases, payments and returns",
+    summary: "Search, filter and sort posted transactions with totals across all matches",
     request: { query: transactionsQuerySchema },
     response: transactionsResponseSchema,
   },
@@ -447,14 +457,23 @@ for (const route of [
   {
     key: "collection",
     method: "post",
-    summary: "Post a sales or purchase invoice with optional split initial payments",
+    summary: "Post an invoice with optional split payments and sales stock allocations",
     request: { body: body(createTransactionSchema) },
     response: transactionResponseSchema,
   },
   {
+    key: "preview",
+    method: "post",
+    summary:
+      "Preview resolved invoice defaults, prices, stock availability and totals without posting",
+    request: { body: body(previewInvoiceSchema) },
+    response: previewInvoiceResponseSchema,
+  },
+  {
     key: "returns",
     method: "post",
-    summary: "Return original invoice quantities with historical tax snapshots",
+    summary:
+      "Return original invoice quantities and stock allocations with historical tax snapshots",
     request: { body: body(createTransactionReturnSchema) },
     response: transactionResponseSchema,
   },
@@ -491,7 +510,18 @@ for (const route of [
       route.method === "get"
         ? "Active business members only. Settlement is derived from immutable payments, returns and cancellations."
         : partyWriteDescription +
-          " Financial documents require a registered device and its client-assigned series number. Cancellation preserves original snapshots.",
+          " Financial documents require a registered device and its client-assigned series number. " +
+          "Product sales and purchases support stockAllocations with primary-unit qtyMilli, godownId and optional batchId. " +
+          "Allocations must sum to the converted line stock quantity and stock deductions require sufficient available stock. " +
+          "sellingUnit may select the configured alternative unit; quantity and rate use that selling unit. " +
+          "Posted lines retain primaryUnitSnapshot, primaryQtyPerUnitMilli and stockQtyMilli. " +
+          "Serialised product invoices use serialSelections with serialId and godownId and snapshot serial numbers. " +
+          "Sales returns restore original serials; purchase returns remove selected original serials. " +
+          "Linked returns use original invoice-unit quantities, conversions and stock allocations. " +
+          "Specify allocations for partial returns across multiple locations. Cancellation reverses saved stock allocations. " +
+          "Invoices accept invoiceDiscount (before-tax or after-tax, percentage basis points or amount paise), additionalCharges (named tax-exclusive charges), and signed manualRoundOffPaise from -99 to 99. " +
+          "Before-tax invoice discounts require zero item discounts. After-tax discounts include charges and leave tax unchanged. " +
+          "Manual rounding and automatic roundOff are mutually exclusive. Posted pricing and line shares are immutable; linked returns refund original charge and discount shares.",
     responses: {
       ...partyFailures,
       [route.method === "post" && ["collection", "returns", "payments"].includes(route.key)
@@ -1117,6 +1147,12 @@ registry.registerPath({
 
 const inventoryReads = [
   [
+    "serials",
+    "Read serial stock availability and location",
+    itemSerialQuerySchema,
+    itemSerialListResponseSchema,
+  ],
+  [
     "batches",
     "Search item batches and read stock by godown",
     itemBatchListQuerySchema,
@@ -1145,6 +1181,13 @@ for (const [key, summary, query, response] of inventoryReads) {
 }
 
 const inventoryWrites = [
+  [
+    "serials",
+    "post",
+    "Post opening stock for selected serials",
+    itemSerialOpeningSchema,
+    itemSerialOpeningResponseSchema,
+  ],
   [
     "batches",
     "post",
@@ -1320,3 +1363,50 @@ export function buildOpenApiDocument() {
     ],
   });
 }
+
+for (const route of [
+  {
+    method: "get",
+    key: "pricing",
+    schema: undefined,
+    summary: "Read wholesale and party-specific item prices",
+  },
+  {
+    method: "patch",
+    key: "pricing",
+    schema: patchItemPricingSchema,
+    summary: "Set or clear wholesale pricing",
+  },
+  {
+    method: "put",
+    key: "partyPrice",
+    schema: putItemPartyPriceSchema,
+    summary: "Create or replace a party-specific item price",
+  },
+  {
+    method: "delete",
+    key: "partyPrice",
+    schema: deleteItemPartyPriceSchema,
+    summary: "Remove a party-specific item price",
+  },
+] as const)
+  registry.registerPath({
+    method: route.method,
+    path: openApiPath(apiRoutes.items, route.key),
+    tags: ["items"],
+    security: secured,
+    summary: route.summary,
+    description:
+      "Tenant-scoped price metadata. Current members can read; current owners can write. Writes require mutationId and the whole pricing resource baseVersion, return the new resource, and publish one atomic item-pricing sync event. Wholesale quantities use primary-unit thousandths, with an inclusive minimum boundary. Prices are primary-unit paise, with independent tax-inclusivity. Set wholesale to null to clear. Party prices need an active party from the same business. Automatic advanced pricing for batched items remains unsupported. Preview applies enabled pricing settings; explicit invoice rates are preserved. Party-over-wholesale precedence is a POS policy pending reference verification.",
+    request: {
+      params:
+        route.key === "partyPrice"
+          ? z.object({ id: uuidSchema, partyId: uuidSchema })
+          : itemIdParam,
+      ...(route.schema ? { body: body(route.schema) } : {}),
+    },
+    responses: {
+      200: { description: "Versioned item pricing", content: json(itemPricingResponseSchema) },
+      ...partyFailures,
+    },
+  });

@@ -24,6 +24,7 @@ const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'
 const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
 const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
 const ManageUsers = lazy(() => import('./pages/settings/ManageUsers'))
+const StaffAttendance = lazy(() => import('./pages/StaffAttendance'))
 const AuditVoucher = lazy(() => import('./pages/reports/AuditVoucher'))
 const PartyReport = lazy(() => import('./pages/reports/PartyReport'))
 const SalesReportPending = lazy(() => import('./pages/reports/PartyReport').then(module => ({ default: module.SalesReportPending })))
@@ -31,7 +32,7 @@ const AgeingReport = lazy(() => import('./pages/reports/AgeingReport'))
 
 function ManageUsersRedirect() {
   const location = useLocation()
-  return <Navigate to={'/app/settings/users' + location.search} replace />
+  return <Navigate to={'/app/settings/users' + location.search + location.hash} replace />
 }
 
 function LegacyPartiesRedirect() {
@@ -91,7 +92,9 @@ function App() {
           <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace />} />
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />
-          <Route path="manage-users" element={<ManageUsersRedirect />} />
+          <Route path="manage-users" element={<ManageUsers />} />
+          <Route path="staff-attendance-payroll" element={<StaffAttendance />} />
+          <Route path="staff-management" element={<Navigate to="/app/staff-attendance-payroll" replace />} />
           <Route path="settings/users" element={<ManageUsers />} />
           <Route path="settings/user-management" element={<ManageUsersRedirect />} />
           <Route path="*" element={<div className="p-6">This page is not connected yet.</div>} />

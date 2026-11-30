@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Info, Trash2 } from 'lucide-react'
 import { uuidv7 } from 'uuidv7'
 import { cancelTransactionSchema, type CancelTransactionInput } from '@pos/contracts'
@@ -19,11 +19,15 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
   const [reason, setReason] = useState('')
   const [other, setOther] = useState('')
   const [error, setError] = useState('')
+  const [uncertain, setUncertain] = useState(false)
+  const submitted = useRef<CancelTransactionInput | null>(null)
   const [intent] = useState(() => ({
     id: uuidv7(), mutationId: uuidv7(),
     date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
   }))
   const close = () => { if (!action.pending) onClose() }
+  const details = reason === 'Other' ? other.trim() : reason
+  const revision = useMemo(() => ({}), [details])
   if (mode === 'delete') return <Modal title="Delete this sales invoice?" className="invoice-picker" onClose={close}>
     <div className="grid justify-items-center gap-3 p-5 text-center">
       <Trash2 size={36} className="text-danger" aria-hidden="true" />
@@ -34,30 +38,35 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
       <button className={button + ' bg-primary/10 text-primary-deep'} type="button" disabled={!canCancel} onClick={onChooseCancel}>Cancel Invoice</button>
     </footer>
   </Modal>
-  const details = reason === 'Other' ? other.trim() : reason
   return <Modal title="Are you sure you want to cancel this?" className="invoice-picker" onClose={close}>
     <form onSubmit={event => {
       event.preventDefault()
-      if (!canCancel || !onCancelInvoice || !details) return
+      if (!canCancel || !onCancelInvoice || (!details && !submitted.current)) return
       void action.run(async () => {
         setError('')
         try {
-          await onCancelInvoice(id, cancelTransactionSchema.parse({ ...intent, reason: details }))
+          submitted.current ??= cancelTransactionSchema.parse({ ...intent, reason: details })
+          await onCancelInvoice(id, submitted.current)
           onClose()
+          return true
         } catch (error) {
+          const definite = error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)
+          if (definite) { submitted.current = null; setUncertain(false) } else setUncertain(true)
           setError(error instanceof Error ? error.message : 'Could not cancel the invoice.')
+          return false
         }
-      })
+      }, revision)
     }}>
       <div className="grid gap-4 p-4">
         <p className="text-ink-muted">Cancellation is irreversible.</p>
-        <label className="grid gap-1">Reason for cancellation <select className={workspaceField} required disabled={action.pending} value={reason} onChange={event => setReason(event.target.value)}>
+        <label className="grid gap-1">Reason for cancellation <select className={workspaceField} required disabled={action.pending || uncertain} value={reason} onChange={event => setReason(event.target.value)}>
           <option value="">Select</option>{reasons.map(value => <option key={value}>{value}</option>)}
         </select></label>
-        {reason === 'Other' && <label className="grid gap-1">Describe the reason<textarea className="rounded border border-border p-2" required maxLength={1000} disabled={action.pending} value={other} onChange={event => setOther(event.target.value)} /></label>}
+        {reason === 'Other' && <label className="grid gap-1">Describe the reason<textarea className="rounded border border-border p-2" required maxLength={1000} disabled={action.pending || uncertain} value={other} onChange={event => setOther(event.target.value)} /></label>}
         <p className="flex items-start gap-2 rounded bg-amber-50 p-3"><Info size={17} className="shrink-0" />Cancel any linked returns and allocated payments first. Cancelling the invoice may change the party balance.</p>
         {!canCancel && <p className="text-ink-muted">Cancellation is unavailable for this invoice.</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
+        {uncertain && <p>Result unconfirmed. Retry cancellation with the original reason, or reload to check the invoice status.</p>}
       </div>
       <footer className="invoice-picker-footer">
         <button className={button} type="button" disabled={action.pending} onClick={close}>Close</button>

@@ -1,6 +1,7 @@
 export {
   BP,
   QTY_SCALE,
+  primaryStockQuantity,
   RUPEE,
   mulDiv,
   applyRate,
@@ -13,8 +14,31 @@ export {
 
 export { calcLine, calcInvoice } from "./gst.ts";
 export type { SupplyType, InvoiceLine, LineTax, InvoiceTotals } from "./gst.ts";
-export { parseScaledDecimal, formatScaledInteger } from "./input.ts";
+export { parseScaledDecimal, parseExactScaledDecimal, formatScaledInteger } from "./input.ts";
 export { financialYearTag, formatInvoiceNumber } from "./series.ts";
-export { transactionDirections, transactionBalanceEffect, returnedAmount } from './transactions.ts';
-export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from './credit.ts';
-export { calculateStorefrontQuote } from './storefront.ts';
+export { transactionDirections, transactionBalanceEffect, returnedAmount } from "./transactions.ts";
+export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from "./credit.ts";
+export {
+  allocateInvoicePaise,
+  calcInvoiceWithPricing,
+  prorateInvoiceLine,
+  summarizeInvoicePricing,
+  type InvoiceDiscount,
+  type InvoiceCharge,
+  type InvoiceChargeAmounts,
+  type InvoiceChargeShare,
+  type InvoiceLinePricing,
+  type InvoicePricing,
+  type InvoicePricingOptions,
+  type PricedLineTax,
+  type PricedInvoiceTotals,
+} from "./invoice-pricing.ts";
+export {
+  selectInvoiceSalePrice,
+  type InvoiceSalePricePolicy,
+  resolveInvoiceCatalogueDefaults,
+  invoiceUnitRate,
+  defaultInvoiceLineDiscount,
+  invoiceDueDate,
+} from "./invoice-defaults.ts";
+export { calculateStorefrontQuote } from "./storefront.ts";

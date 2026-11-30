@@ -5,16 +5,16 @@ Only the current owner can write. All IDs, inputs and responses are defined
 in `@pos/contracts`. The corresponding calls are under `client.inventory`
 in `@pos/api-client` and are listed in development Swagger.
 
-| Method and path | Behavior |
-| --- | --- |
-| GET /inventory/godowns | List Main Godown and the business's active and archived godowns. |
-| POST /inventory/godowns | Create a godown with a name and optional address. |
-| PATCH /inventory/godowns/{id} | Rename, change address, archive or restore. Include the current `baseVersion`. |
-| GET /inventory/balances | Read an item's balances with `itemId` and optional `godownId`. |
-| GET /inventory/movements | Read movement history with `itemId`, optional `godownId`, `limit` and `offset`. |
+| Method and path               | Behavior                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| GET /inventory/godowns        | List Main Godown and the business's active and archived godowns.                        |
+| POST /inventory/godowns       | Create a godown with a name and optional address.                                       |
+| PATCH /inventory/godowns/{id} | Rename, change address, archive or restore. Include the current `baseVersion`.          |
+| GET /inventory/balances       | Read an item's balances with `itemId` and optional `godownId`.                          |
+| GET /inventory/movements      | Read movement history with `itemId`, optional `godownId`, `limit` and `offset`.         |
 | POST /inventory/opening-stock | Record a positive opening quantity at a location with no prior movements for that item. |
-| POST /inventory/adjustments | Add or reduce stock using a signed quantity. |
-| POST /inventory/transfers | Move one or more items between two active godowns using explicit quantities. |
+| POST /inventory/adjustments   | Add or reduce stock using a signed quantity.                                            |
+| POST /inventory/transfers     | Move one or more items between two active godowns using explicit quantities.            |
 
 Main Godown has the permanent API ID `main`. Other godown IDs are UUIDs.
 Main's label and lifecycle are fixed. A warehouse can be archived only when
@@ -98,13 +98,13 @@ The existing item create, update, and list APIs and `GET /inventory/items`
 support the following fields. Use the shared item contracts and
 `client.items.create` or `client.items.update`.
 
-| Field | Behavior |
-| --- | --- |
-| `type` | `product` or `service`. Existing items and requests that omit it default to `product`. Select the type when creating an item. |
-| `categoryId` | Active category in the current business, or `null` to unassign. |
-| `sku` | Optional user-facing item code. Trimmed and unique among active items in the business, ignoring case. Send `null` to clear. |
-| `description` | Optional text up to 2,000 characters. Send `null` to clear. |
-| `showInOnlineStore` | Saved visibility preference, defaulting to false. Store publishing remains a separate integration. |
+| Field               | Behavior                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `type`              | `product` or `service`. Existing items and requests that omit it default to `product`. Select the type when creating an item. |
+| `categoryId`        | Active category in the current business, or `null` to unassign.                                                               |
+| `sku`               | Optional user-facing item code. Trimmed and unique among active items in the business, ignoring case. Send `null` to clear.   |
+| `description`       | Optional text up to 2,000 characters. Send `null` to clear.                                                                   |
+| `showInOnlineStore` | Saved visibility preference, defaulting to false. Store publishing remains a separate integration.                            |
 
 Services can appear on sales, purchases, and linked returns, and the normal
 party ledger rules apply. They have no warehouse movements, including on
@@ -123,10 +123,10 @@ Item create and update accept these fields. Item list and inventory reads
 return both fields. On PATCH, omit a field to preserve it or pass `null` to
 clear it. Existing items default to `null`.
 
-| Field | Example | Rules |
-| --- | --- | --- |
-| `alternativeUnit` | `{"unit":"BOX","primaryQtyMilli":12000}` | One BOX contains 12 primary units. Products only. The unit must differ from the primary unit. |
-| `salesDiscount` | `{"kind":"percent","basisPoints":1500}` or `{"kind":"fixed","amountPaise":500}` | Stores a 15% or ₹5 default. A percentage must be between 0 and 100%. |
+| Field             | Example                                                                         | Rules                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `alternativeUnit` | `{"unit":"BOX","primaryQtyMilli":12000}`                                        | One BOX contains 12 primary units. Products only. The unit must differ from the primary unit. |
+| `salesDiscount`   | `{"kind":"percent","basisPoints":1500}` or `{"kind":"fixed","amountPaise":500}` | Stores a 15% or ₹5 default. A percentage must be between 0 and 100%.                          |
 
 These catalogue values are available to billing clients when composing
 drafts. The current transaction API still expects primary-unit quantities
@@ -138,13 +138,13 @@ discount defaults are tracked in the shared backlog.
 Item create and update accept the following fields. Item list and inventory
 reads return them. PATCH uses the current item `baseVersion`.
 
-| Field | Payload |
-| --- | --- |
-| `tracking` | `{"mode":"none"}`, `{"mode":"batch","batches":[...]}`, or `{"mode":"serial","serials":[...]}`. |
-| Batch | `id` (client UUID), `number`, optional `manufacturedOn` and `expiresOn` (calendar dates), and `openingAllocations` containing `godownId` and positive `qtyMilli`. |
-| Serial/IMEI | `id` (client UUID), `number` (up to 25 characters), and `openingGodownId`. Use `main` for Main Godown. |
-| `customFields` | Array of `{id, name, value}` records with client UUIDs and text values. Keep the UUID when renaming a field. |
-| `image` | `{"kind":"placeholder"}` to display the client placeholder or `null` to clear it. |
+| Field          | Payload                                                                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracking`     | `{"mode":"none"}`, `{"mode":"batch","batches":[...]}`, or `{"mode":"serial","serials":[...]}`.                                                                    |
+| Batch          | `id` (client UUID), `number`, optional `manufacturedOn` and `expiresOn` (calendar dates), and `openingAllocations` containing `godownId` and positive `qtyMilli`. |
+| Serial/IMEI    | `id` (client UUID), `number` (up to 25 characters), and `openingGodownId`. Use `main` for Main Godown.                                                            |
+| `customFields` | Array of `{id, name, value}` records with client UUIDs and text values. Keep the UUID when renaming a field.                                                      |
+| `image`        | `{"kind":"placeholder"}` to display the client placeholder or `null` to clear it.                                                                                 |
 
 Omit a field on PATCH to preserve it. Sending tracking or custom fields
 replaces that field in full. Batch and serial numbers are case-insensitively
@@ -153,7 +153,7 @@ business. Tracking applies to products. A saved tracked item keeps its mode,
 and an untracked product can enable tracking before its first stock movement.
 
 Item-level opening allocations are draft setup data. Use the batch API below
-to post them. General stock endpoints and vouchers reject tracked items.
+to post them. General stock endpoints reject tracked items. Sales vouchers use explicit batch allocations or serial selections.
 Custom fields are scoped to the item. The image marker requires no upload or
 external storage.
 
@@ -167,11 +167,11 @@ or `all`. Expiry starts the day after the expiry date in India time.
 `POST /inventory/batches` accepts owner-only commands with `itemId`,
 `mutationId` and one of these actions:
 
-| Action | Request fields |
-| --- | --- |
-| `save` | `baseVersion` and the full `batch` setup including its UUID, number, optional dates, sales/purchase prices in paise, independent tax-inclusive flags, opening allocations and their `openingDate`. Reuse the batch UUID to edit it. |
-| `transfer` | `batchId`, `date`, `fromGodownId`, `toGodownId`, `qtyMilli`, and optional `note`. |
-| `archive` | `batchId`, `baseVersion`, `date`, optional `note`, and `writeOffStock: true` if stock remains. |
+| Action     | Request fields                                                                                                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `save`     | `baseVersion` and the full `batch` setup including its UUID, number, optional dates, sales/purchase prices in paise, independent tax-inclusive flags, opening allocations and their `openingDate`. Reuse the batch UUID to edit it. |
+| `transfer` | `batchId`, `date`, `fromGodownId`, `toGodownId`, `qtyMilli`, and optional `note`.                                                                                                                                                   |
+| `archive`  | `batchId`, `baseVersion`, `date`, optional `note`, and `writeOffStock: true` if stock remains.                                                                                                                                      |
 
 A save posts opening allocations once. After posting, preserve the opening date
 and allocations in edits. The server sets the creation timestamp. Older
@@ -193,13 +193,13 @@ without a saved row gets version `0` and defaults without a write.
 the same request with the same mutation ID to receive the original response.
 The save and its `item-settings` sync event commit together.
 
-| Setting | API fields |
-| --- | --- |
-| Stock Value Calculation | `stockValuationMethod`: `purchase-with-tax`, `purchase-without-tax`, `sales-with-tax`, or `sales-without-tax`. |
-| Batching and expiry | `batchingEnabled`, `expiryAlertEnabled`, and `expiryAlertDays`. The UI presets are 30, 60, and 90. The POS API accepts 1–365 days. |
-| Serial Number/IMEI | `serialTrackingEnabled` and `serialFieldLabel`. |
-| Pricing | `mrpEnabled`, `showDiscountOnMrp`, `wholesalePriceEnabled`, and `partyWisePriceEnabled`. |
-| Custom Field tab | `customFields` contains `{id, name, archived}` definitions. Send only definitions to add or edit. Keep the UUID when renaming and set `archived: true` to retire a field. |
+| Setting                 | API fields                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stock Value Calculation | `stockValuationMethod`: `purchase-with-tax`, `purchase-without-tax`, `sales-with-tax`, or `sales-without-tax`.                                                            |
+| Batching and expiry     | `batchingEnabled`, `expiryAlertEnabled`, and `expiryAlertDays`. The UI presets are 30, 60, and 90. The POS API accepts 1–365 days.                                        |
+| Serial Number/IMEI      | `serialTrackingEnabled` and `serialFieldLabel`.                                                                                                                           |
+| Pricing                 | `mrpEnabled`, `showDiscountOnMrp`, `wholesalePriceEnabled`, and `partyWisePriceEnabled`.                                                                                  |
+| Custom Field tab        | `customFields` contains `{id, name, archived}` definitions. Send only definitions to add or edit. Keep the UUID when renaming and set `archived: true` to retire a field. |
 
 Custom field names are unique among active definitions and cannot duplicate
 the reserved labels for Batch No., Exp. Date, and Mfg Date. The shared
@@ -244,3 +244,118 @@ Verification: a browser test with synthetic intercepted responses checked initia
 request counts, a tab return after 31 seconds and category creation from the item
 editor (two save requests, updated selected category, no follow-up reads). This
 does not verify a live backend or shared Neon.
+
+### Serial opening stock and availability
+
+`GET /inventory/serials?itemId=<uuid>` lists a serialised item's saved
+serials with `unposted`, `available`, or `out` status and the current
+godown when available. Status is derived from the stock movements.
+
+`POST /inventory/serials` accepts
+`{itemId, mutationId, date, serialIds}` from an owner. Each selected saved
+serial posts one primary unit to its configured opening godown. Repeat the
+same request and mutation ID to replay the result. A new opening request
+for a serial with movement history is rejected. Posted serial identities
+and opening locations are retained when updating the item setup. New
+serials can be added to setup and then posted separately.
+
+Stock movement history includes `serialId`. Each serial has at most one
+available unit, in one godown. Serial transfers and general stock
+adjustments remain tracked in the shared backlog.
+
+## Wholesale and party-specific price records
+
+Migration `0022_item_pricing` adds a versioned price book per item, protected by
+FORCE RLS and a composite tenant/item foreign key. Existing items logically have
+version 0, no wholesale rate and no party prices; GET does not write defaults.
+Use the normal migration runner before deploying this API. The migration creates
+its required item composite unique key before the pricing foreign key. Existing
+item prices and posted invoices are preserved.
+
+| Method and path                                | Typed client method                          | Behavior                                                                   |
+| ---------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------- |
+| GET `/items/{id}/pricing`                      | `items.pricing(id)`                          | Read the price book.                                                       |
+| PATCH `/items/{id}/pricing`                    | `items.patchPricing(id, input)`              | Set wholesale fields or clear with `wholesale: null`.                      |
+| PUT `/items/{id}/pricing/parties/{partyId}`    | `items.putPartyPrice(id, partyId, input)`    | Create or replace that party's rate.                                       |
+| DELETE `/items/{id}/pricing/parties/{partyId}` | `items.deletePartyPrice(id, partyId, input)` | Remove that party's rate; retains the versioned resource and sync history. |
+
+Current business members can read; current owners can write. Detailed item/user
+permissions remain deferred. Every write includes `mutationId` and the price
+book's `baseVersion`, starting at 0. The returned `pricing.version` applies to
+all entries in that item's book. Reusing a mutation with the same actor/request
+replays the result; changed requests or stale versions return 409. Metadata,
+replay and one complete `item-pricing` sync event commit atomically. The event
+uses the item ID as `entityId` and does not alter the item's separate version.
+
+```ts
+const saved = await client.items.patchPricing(itemId, {
+  mutationId,
+  baseVersion: 0,
+  wholesale: {
+    pricePaise: 1600,
+    priceIncludesTax: true,
+    minQtyMilli: 3000,
+  },
+});
+await client.items.putPartyPrice(itemId, partyId, {
+  mutationId: nextMutationId,
+  baseVersion: saved.pricing.version,
+  pricePaise: 1400,
+  priceIncludesTax: false,
+});
+```
+
+Prices are nonnegative safe integer paise **per primary unit**, including zero.
+The positive wholesale minimum is primary-unit thousandths. Each price has its
+own tax-inclusivity flag. A book supports up to 500 distinct party entries;
+parties must be active and belong to the same tenant when adding/replacing a
+price. Removal also works after the party is archived. Configure prices while
+feature toggles are off if desired; saving does not enable automatic selection.
+
+Invoice preview applies the enabled Item Settings toggles. For non-batched sales,
+POS precedence is explicit line override, matching party price, qualifying
+wholesale price, then the regular catalogue price. A wholesale threshold is met
+at equality and compares the **individual line's converted primary quantity**.
+With 1 PCS = 2 UNT and a minimum of 3 PCS, 3 UNT does not qualify and 6 UNT does;
+a ₹16/PCS wholesale rate becomes ₹8/UNT. Repeated invoice lines are evaluated
+individually for wholesale eligibility. Sale presets apply after price selection;
+before-tax invoice discounts suppress preset item discounts. Purchases keep
+purchase/batch purchase rates. `preview.priceSources` identifies each line's
+source (`regular`, `batch`, `wholesale`, `party`, `override`) and price-book
+version. This is preview provenance; actual posted line rates and taxes remain
+the authoritative immutable financial snapshot.
+
+Party-over-wholesale precedence was verified in subham for primary units without
+GST (see the example below). In the earlier business, myBillBook blocked
+party-price enabling because batching was on, and refused disabling batching
+while batched items existed. POS supports price books on plain/serial items alongside other
+batched inventory, rather than copying that business-wide restriction. Batched
+items continue using batch prices: advanced automatic pricing on them is
+unsupported. Creating/changing those advanced rates on batched items returns
+409; dormant prices from a prior tracking mode can still be removed. Existing
+records are preserved when tracking/settings change. Batch/advanced-price
+precedence and wider reference parity remain in `docs/settings-backlog.md`.
+
+Preview returns concrete rates for posting through the existing transaction API.
+Keep raw draft choices separate from `preview.input`: the returned input contains
+concrete rates and discounts for posting. When party, quantity, unit or settings
+change, omit previously calculated rate/discount/tax-inclusivity fields to ask
+preview to select defaults again. Retaining them means an explicit override.
+
+Post, return and cancellation retain the original financial amounts after price
+book edits. Updating a book neither reprices old invoices nor reserves a price
+for a future preview. Frontend/offline adapters must consume the new sync entity
+and call the shared resolver; they are not implemented by these endpoints.
+
+Reference check on 27 Nov 2026 in the authorized subham test business verified
+party pricing above wholesale: regular ₹100, wholesale ₹80 at 3 PCS, party ₹90
+and a 10% preset discount produced ₹243 for 3 PCS and ₹324 for 4 PCS. The
+party price survived reopening the editor. Test invoice drafts were discarded.
+This covers primary units with no GST; tax modes and manual-rate repricing
+remain separate reference checks. See the single backlog for retained fixtures.
+
+Migration 0022 was applied and safely rerun on an isolated Neon clone and shared
+Neon on 27 Nov 2026. All 134 database integration tests passed on the clone
+with zero skips. Shared checks passed with restricted `pos_app`, verified TLS,
+25 FORCE-RLS tables and tenantless zero-row reads. Pricing GET and invoice
+preview returned HTTP 200; unauthenticated pricing GET returned 401.

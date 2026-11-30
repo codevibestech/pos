@@ -40,6 +40,8 @@ export const apiRoutes = {
   },
   accountInvitations: { base: "/account/user-invitations", accept: "/:id/accept" },
   items: {
+    pricing: "/:id/pricing",
+    partyPrice: "/:id/pricing/parties/:partyId",
     base: "/items",
     collection: "/",
     byId: "/:id",
@@ -51,6 +53,7 @@ export const apiRoutes = {
     catalog: "/items",
     godowns: "/godowns",
     godown: "/godowns/:id",
+    serials: "/serials",
     batches: "/batches",
     balances: "/balances",
     history: "/movements",
@@ -93,6 +96,7 @@ export const apiRoutes = {
   },
   reports: { base: "/reports", outstanding: "/outstanding", ageing: "/ageing" },
   transactions: {
+    preview: "/preview",
     base: "/transactions",
     collection: "/",
     byId: "/:id",

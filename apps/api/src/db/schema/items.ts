@@ -78,6 +78,7 @@ export const items = pgTable(
     deletedAt: deletedAt(),
   },
   (t) => [
+    unique("items_business_id_id_key").on(t.businessId, t.id),
     index("items_business_idx").on(t.businessId),
     index("items_category_idx").on(t.businessId, t.categoryId),
     foreignKey({

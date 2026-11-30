@@ -1,7 +1,16 @@
 import { z } from "zod";
-import { itemTypeSchema } from "./items.ts";
+import { serialSelectionsSchema } from "./item-serials.ts";
+import { godownIdSchema } from "./inventory.ts";
+import { itemBatchSchema, itemTypeSchema } from "./items.ts";
 import { calendarDaySchema } from "./payment-preview.ts";
+import { partyShippingAddressSchema } from "./parties.ts";
 import { uuidSchema } from "./primitives.ts";
+import {
+  transactionInvoiceDiscountSchema,
+  transactionInvoiceChargeSchema,
+  transactionLinePricingSchema,
+  transactionPricingSchema,
+} from "./invoice-pricing.ts";
 
 const id = uuidSchema.transform((value) => value.toLowerCase());
 const paise = z.number().int().nonnegative().safe();
@@ -40,11 +49,31 @@ export const transactionPaymentSchema = z
         message: "Cash has no bank account; other modes require an active business bank account",
       });
   });
+export const transactionStockAllocationSchema = z
+  .object({
+    godownId: godownIdSchema,
+    batchId: id.nullable().default(null),
+    qtyMilli: qty,
+  })
+  .strict();
+const stockAllocations = z.array(transactionStockAllocationSchema).min(1).max(50).optional();
+
 export const transactionLineInputSchema = z
   .object({
     id,
     itemId: id,
     qtyMilli: qty,
+    stockAllocations,
+    serialSelections: serialSelectionsSchema.optional(),
+    sellingUnit: z
+      .string()
+      .trim()
+      .min(1)
+      .max(16)
+      .optional()
+      .describe(
+        "Unit for quantity and rate. Omit for the primary unit. Stock allocations always use primary-unit thousandths.",
+      ),
     ratePaise: paise,
     gstRateBp: z.number().int().min(0).max(10000),
     cessRateBp: z.number().int().min(0).max(10000).default(0),
@@ -57,7 +86,27 @@ export const createTransactionSchema = base
     kind: z.enum(["sale", "purchase"]),
     supplyType: z.enum(["intra", "inter"]),
     dueDate: calendarDaySchema.nullable().default(null),
+    shippingAddressId: id.nullable().optional(),
     roundOff: z.boolean().default(false),
+    invoiceDiscount: transactionInvoiceDiscountSchema
+      .optional()
+      .describe(
+        "Before-tax discounts apply to item taxable values and require zero item discounts. After-tax discounts include charges and leave GST unchanged.",
+      ),
+    additionalCharges: z
+      .array(transactionInvoiceChargeSchema)
+      .max(20)
+      .optional()
+      .describe(
+        "Named, tax-exclusive invoice charges. Stored charge shares are proportionally refunded with linked returns.",
+      ),
+    manualRoundOffPaise: z
+      .number()
+      .int()
+      .min(-99)
+      .max(99)
+      .optional()
+      .describe("Signed paise adjustment; mutually exclusive with automatic roundOff."),
     lines: z.array(transactionLineInputSchema).min(1).max(500),
     payments: z.array(transactionPaymentSchema).max(10).default([]),
   })
@@ -65,6 +114,30 @@ export const createTransactionSchema = base
   .superRefine((value, ctx) => {
     if (new Set(value.lines.map((line) => line.id)).size !== value.lines.length)
       ctx.addIssue({ code: "custom", path: ["lines"], message: "Line IDs must be unique" });
+    if (value.roundOff && value.manualRoundOffPaise !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        path: ["manualRoundOffPaise"],
+        message: "Choose automatic or manual round off",
+      });
+    if (
+      value.additionalCharges &&
+      new Set(value.additionalCharges.map((row) => row.id)).size !== value.additionalCharges.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["additionalCharges"],
+        message: "Charge IDs must be unique",
+      });
+    if (
+      value.invoiceDiscount?.timing === "before-tax" &&
+      value.lines.some((line) => line.discountPaise !== 0)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["invoiceDiscount"],
+        message: "Before-tax invoice discount requires zero item discounts",
+      });
     if (value.dueDate && value.dueDate < value.date)
       ctx.addIssue({
         code: "custom",
@@ -77,7 +150,17 @@ export const createTransactionReturnSchema = base
   .extend({
     sourceId: id,
     lines: z
-      .array(z.object({ id, sourceLineId: id, qtyMilli: qty }).strict())
+      .array(
+        z
+          .object({
+            id,
+            sourceLineId: id,
+            qtyMilli: qty,
+            stockAllocations,
+            serialSelections: serialSelectionsSchema.optional(),
+          })
+          .strict(),
+      )
       .min(1)
       .max(500),
   })
@@ -138,10 +221,32 @@ const taxFields = {
 };
 export const postedTransactionLineSchema = transactionLineInputSchema
   .extend({
+    serialNumbersSnapshot: z
+      .array(z.object({ serialId: id, number: z.string() }).strict())
+      .optional(),
+    batchSnapshots: z
+      .array(
+        itemBatchSchema
+          .pick({
+            number: true,
+            manufacturedOn: true,
+            expiresOn: true,
+            salePricePaise: true,
+            purchasePricePaise: true,
+            salePriceIncludesTax: true,
+            purchasePriceIncludesTax: true,
+          })
+          .extend({ batchId: id }),
+      )
+      .optional(),
+    pricing: transactionLinePricingSchema.optional(),
     itemTypeSnapshot: itemTypeSchema.optional(),
     nameSnapshot: z.string(),
     hsnSnapshot: z.string().nullable(),
     unitSnapshot: z.string(),
+    primaryUnitSnapshot: z.string().optional(),
+    primaryQtyPerUnitMilli: qty.optional(),
+    stockQtyMilli: qty.optional(),
     sourceLineId: id.nullable(),
     ...taxFields,
   })
@@ -159,12 +264,15 @@ export const postedTransactionSchema = z
     partyNameSnapshot: z.string(),
     partyGstinSnapshot: z.string().nullable(),
     partyAddressSnapshot: z.string().nullable(),
+    shippingAddressId: id.nullable().optional(),
+    shippingAddressSnapshot: partyShippingAddressSchema.nullable().optional(),
     dueDate: calendarDaySchema.nullable(),
     supplyType: z.enum(["intra", "inter"]).nullable(),
     sourceId: id.nullable(),
     note: z.string(),
     lines: z.array(postedTransactionLineSchema),
     payments: z.array(transactionPaymentSchema),
+    pricing: transactionPricingSchema.optional(),
     totals: z
       .object({
         taxablePaise: paise,
@@ -184,6 +292,7 @@ export const postedTransactionSchema = z
 export const transactionCancellationSchema = z
   .object({ id, date: calendarDaySchema, reason: z.string() })
   .strict();
+export const transactionStatusSchema = z.enum(["unpaid", "partial", "paid", "cancelled", "posted"]);
 export const transactionResponseSchema = z
   .object({
     transaction: postedTransactionSchema,
@@ -192,13 +301,29 @@ export const transactionResponseSchema = z
     remainingPaise: paise,
     unallocatedPaise: paise,
     isOverdue: z.boolean(),
-    status: z.enum(["unpaid", "partial", "paid", "cancelled", "posted"]),
+    status: transactionStatusSchema,
   })
   .strict();
 export const transactionsQuerySchema = z
   .object({
     partyId: id.optional(),
     kind: transactionKindSchema.optional(),
+    search: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .optional()
+      .describe("Literal case-insensitive substring of document number or saved party name."),
+    status: transactionStatusSchema.optional(),
+    overdue: z
+      .enum(["true", "false"])
+      .optional()
+      .describe("Current overdue state; uses the server's India calendar date."),
+    sortBy: z
+      .enum(["date", "number", "partyName", "totalPaise", "remainingPaise", "dueDate"])
+      .default("date"),
+    sortDirection: z.enum(["asc", "desc"]).default("desc"),
     startDate: calendarDaySchema.optional(),
     endDate: calendarDaySchema.optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -209,9 +334,25 @@ export const transactionsQuerySchema = z
     (value) => !value.startDate || !value.endDate || value.startDate <= value.endDate,
     "Invalid date range",
   );
+export const transactionListSummarySchema = z
+  .object({
+    activeCount: z.number().int().nonnegative(),
+    cancelledCount: z.number().int().nonnegative(),
+    totalPaise: paise.describe(
+      "Total of active matching documents, before pagination. Use kind=sale for sales totals.",
+    ),
+    settledPaise: paise.describe(
+      "Invoice settlement including initial payments, active allocations and linked returns; not cash receipts.",
+    ),
+    remainingPaise: paise,
+    overduePaise: paise,
+    cancelledTotalPaise: paise,
+  })
+  .strict();
 export const transactionsResponseSchema = z
   .object({
     transactions: z.array(transactionResponseSchema),
+    summary: transactionListSummarySchema,
     totalCount: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     perPage: z.number().int().positive(),

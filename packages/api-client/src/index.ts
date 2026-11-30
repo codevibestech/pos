@@ -1,4 +1,10 @@
 import {
+  itemSerialQuerySchema,
+  itemSerialOpeningSchema,
+  itemSerialListResponseSchema,
+  itemSerialOpeningResponseSchema,
+  type ItemSerialQuery,
+  type ItemSerialOpening,
   itemSettingsResponseSchema,
   patchItemSettingsSchema,
   type PatchItemSettingsInput,
@@ -56,11 +62,14 @@ import {
   paymentAllocationResponseSchema,
   transactionPath,
   transactionResponseSchema,
+  previewInvoiceSchema,
+  previewInvoiceResponseSchema,
   transactionsQuerySchema,
   transactionsResponseSchema,
   type AllocatePaymentInput,
   type CancelTransactionInput,
   type CreateTransactionInput,
+  type PreviewInvoiceInput,
   type CreateTransactionPaymentInput,
   type CreateTransactionReturnInput,
   type PartyBalanceQuery,
@@ -79,6 +88,14 @@ import {
   createItemSchema,
   errorResponseSchema,
   itemResponseSchema,
+  uuidSchema,
+  itemPricingResponseSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
+  type PatchItemPricingInput,
+  type PutItemPartyPriceInput,
+  type DeleteItemPartyPriceInput,
   itemsResponseSchema,
   loginSchema,
   patchBusinessSchema,
@@ -211,10 +228,15 @@ export function createApiClient(options: {
 
   async function responseError(response: Response): Promise<ApiError> {
     const parsed = errorResponseSchema.safeParse(await response.json().catch(() => null));
+    const validationDetails = parsed.success ? parsed.data.error.issues?.flatMap(issue => {
+      if (!issue || typeof issue !== 'object' || !('message' in issue) || typeof issue.message !== 'string') return [];
+      const path = 'path' in issue && Array.isArray(issue.path) && issue.path.every(part => typeof part === 'string' || typeof part === 'number') ? issue.path.join('.') : '';
+      return [(path ? path + ': ' : '') + issue.message];
+    }).slice(0, 20).join('\n') : undefined;
     return new ApiError(
       response.status,
       parsed.success ? parsed.data.error.code : "error",
-      parsed.success ? (parsed.data.error.message ?? response.statusText) : response.statusText,
+      parsed.success ? (parsed.data.error.message ?? (validationDetails || response.statusText || 'Request failed')) : (response.statusText || 'Request failed'),
     );
   }
   async function refreshSession(): Promise<string | null> {
@@ -512,6 +534,13 @@ export function createApiClient(options: {
         ),
     },
     transactions: {
+      preview: (input: PreviewInvoiceInput) =>
+        jsonRequest(
+          apiPath(apiRoutes.transactions, "preview"),
+          "POST",
+          previewInvoiceSchema.parse(input),
+          previewInvoiceResponseSchema,
+        ),
       list: (input: TransactionsQuery = {}) =>
         api(
           apiPath(apiRoutes.transactions, "collection") +
@@ -681,6 +710,20 @@ export function createApiClient(options: {
         ),
     },
     inventory: {
+      listSerials: (input: ItemSerialQuery) =>
+        api(
+          apiPath(apiRoutes.inventory, "serials") + queryString(itemSerialQuerySchema.parse(input)),
+          {
+            responseSchema: itemSerialListResponseSchema,
+          },
+        ),
+      postSerialOpening: (input: ItemSerialOpening) =>
+        jsonRequest(
+          apiPath(apiRoutes.inventory, "serials"),
+          "POST",
+          itemSerialOpeningSchema.parse(input),
+          itemSerialOpeningResponseSchema,
+        ),
       listBatches: (input: ItemBatchListQuery) =>
         api(
           apiPath(apiRoutes.inventory, "batches") +
@@ -746,6 +789,29 @@ export function createApiClient(options: {
         ),
     },
     items: {
+      pricing: (id: string) =>
+        api(itemPath(id) + "/pricing", { responseSchema: itemPricingResponseSchema }),
+      patchPricing: (id: string, input: PatchItemPricingInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing",
+          "PATCH",
+          patchItemPricingSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
+      putPartyPrice: (id: string, partyId: string, input: PutItemPartyPriceInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing/parties/" + encodeURIComponent(uuidSchema.parse(partyId)),
+          "PUT",
+          putItemPartyPriceSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
+      deletePartyPrice: (id: string, partyId: string, input: DeleteItemPartyPriceInput) =>
+        jsonRequest(
+          itemPath(id) + "/pricing/parties/" + encodeURIComponent(uuidSchema.parse(partyId)),
+          "DELETE",
+          deleteItemPartyPriceSchema.parse(input),
+          itemPricingResponseSchema,
+        ),
       categories: () =>
         api(apiPath(apiRoutes.items, "categories"), {
           responseSchema: itemCategoriesResponseSchema,
@@ -799,7 +865,11 @@ export { createSessionController } from "./session.ts";
 export { createBusinessReadBatch } from "./business-read-batch.ts";
 export { createSessionPersistence, SessionStorageError } from "./session-persistence.ts";
 export { createRotationJournal } from "./rotation-journal.ts";
-export { BusinessCreationError, createBusinessCreationPersistence, type BusinessCreationStore } from "./business-creation.ts";
+export {
+  BusinessCreationError,
+  createBusinessCreationPersistence,
+  type BusinessCreationStore,
+} from "./business-creation.ts";
 export { createPartySave } from "./party-save.ts";
 export {
   createPartyWorkspaceClient,
