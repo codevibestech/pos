@@ -13,6 +13,7 @@ API gets the business and actor from the verified session.
 | Method and path                    | Shared client method                | Result                                                                          |
 | ---------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------- |
 | GET `/parties`                     | `parties.list(query)`               | Lightweight profiles, optional balances, filtered count, page and per-page size |
+| GET `/parties/summary`             | `parties.summary({asOfDate?})`      | Whole-business active-party count, collect/pay totals and overdue invoices      |
 | POST `/parties`                    | `parties.create(input)`             | Created profile and optional original opening entry                             |
 | GET `/parties/{id}`                | `parties.get(id)`                   | Full profile, including archived state and original opening entry               |
 | PATCH `/parties/{id}`              | `parties.patch(id, input)`          | Updated profile                                                                 |
@@ -33,6 +34,148 @@ for `/parties/custom-fields`.
 | POST `/{id}/archive`                         | `archive(id, { mutationId, baseVersion })`      | Archived definition                                                             |
 | POST `/{id}/restore`                         | `restore(id, { mutationId, baseVersion })`      | Restored definition                                                             |
 
+## Business-wide summary and balance filters (PLAN-018)
+
+Call **GET `/parties/summary`** to populate the three cards. It is read-only and
+requires `Authorization: Bearer <business-access-token>`. Active members,
+including staff under the existing policy, may read. The business comes from the
+verified token, never a header/body/query override. No schema migration is needed.
+The response uses `Cache-Control: no-store`.
+
+The only query is optional `asOfDate`: a valid positive-year calendar date in
+`YYYY-MM-DD`, inclusive. Omit it for today in Asia/Kolkata. No path parameters or
+body are used. Search, category, type, archive flags, sort and pagination are
+rejected here, so table controls cannot silently change the cards.
+
+| Response field           | Meaning                                                                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scope`                  | Always `"active-parties"`: all currently active profiles in this business.                                                                                                              |
+| `asOfDate`               | Resolved inclusive financial cut-off date.                                                                                                                                              |
+| `totalParties`           | Count of all active profiles, including settled parties and profiles with only future-dated financial facts. Current profile/archive state is used even for historical financial dates. |
+| `toCollectPaise`         | Sum of positive net party balances, nonnegative safe integer paise.                                                                                                                     |
+| `toPayPaise`             | Absolute sum of negative net party balances, nonnegative safe integer paise. Never subtract this from `toCollectPaise`.                                                                 |
+| `overdueReceivablePaise` | Unpaid sales-invoice amounts with due dates strictly before the cut-off, for active parties.                                                                                            |
+| `overduePayablePaise`    | Unpaid purchase-invoice amounts with due dates strictly before the cut-off, for active parties.                                                                                         |
+
+All fields are required, non-null and calculated by the server. Balances include
+opening entries and signed financial movements from sales, purchases, payments,
+returns, revisions and reversals exactly once. A customer can have a payable
+balance and a supplier can have a receivable balance.
+
+Overdue amounts are **invoice outstanding**, not net party balances. They reuse
+`GET /reports/outstanding` settlement rules: dated initial payments, allocations,
+returns, effective revisions and cancellations. Openings have no due date here;
+undated invoices and unallocated advances are not applied as overdue settlements.
+Due today is not overdue. The overdue amount can therefore differ from the
+collect/pay balance; these figures must not be added together. The existing
+outstanding report also includes archived profiles, whereas these cards exclude
+them. For reconciliation, compare invoices belonging to the same active parties.
+
+Example:
+
+```http
+GET /parties/summary?asOfDate=2026-11-30
+Authorization: Bearer <business-access-token>
+```
+
+Complete HTTP 200 response for five active parties:
+
+```json
+{
+  "scope": "active-parties",
+  "asOfDate": "2026-11-30",
+  "totalParties": 5,
+  "toCollectPaise": 100000,
+  "toPayPaise": 500000,
+  "overdueReceivablePaise": 25000,
+  "overduePayablePaise": 0
+}
+```
+
+These card amounts mean ₹1,000 to collect and ₹5,000 to pay. An empty business
+returns the same shape with all five numeric values zero and its resolved date.
+Swagger includes both complete responses.
+
+Call **GET `/parties`** separately for the table. Existing optional parameters
+remain compatible: `page` (1–10000, default 1), `perPage` (1–100, default 25),
+`includeArchived` and `includeBalance` (string `true`/`false`, default omitted),
+`search` (trimmed literal name/phone substring, 1–200 characters), `type`
+(`customer`/`supplier`), `categoryId` (UUID), `sortBy` and `sortOrder`.
+New optional `asOfDate` uses the same date/default rule, and
+`balanceDirection=collect|pay|settled` filters before pagination. `sortBy` is
+`name` (default), `createdAt` or `balance`; `sortOrder` is `asc` (default) or `desc`.
+Balance sort compares signed numbers, with negative payables first ascending.
+UUID ascending breaks ties. Omit a filter for all directions; unknown values are
+invalid. Filtering/sorting works even when `includeBalance` is omitted.
+
+For example, after reading the cards, use:
+
+```http
+GET /parties?asOfDate=2026-11-30&balanceDirection=collect&sortBy=balance&sortOrder=desc&includeBalance=true&page=1&perPage=1
+Authorization: Bearer <business-access-token>
+```
+
+Complete HTTP 200 table response:
+
+```json
+{
+  "parties": [
+    {
+      "id": "01900000-0000-7000-8000-000000000001",
+      "businessId": "01900000-0000-7000-8000-000000000002",
+      "name": "Sample customer",
+      "type": "customer",
+      "phone": null,
+      "categoryId": null,
+      "version": 1,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:00.000Z",
+      "archivedAt": null,
+      "balancePaise": 100000
+    }
+  ],
+  "totalCount": 1,
+  "page": 1,
+  "perPage": 1
+}
+```
+
+`parties` is only this page; `totalCount` counts all matches before paging.
+Out-of-range pages return an empty array but retain that count. The list field
+schemas in Swagger describe every row field: `id` opens profile/financial APIs,
+`version` is the profile edit base version, `categoryId` resolves through category
+reads, `archivedAt` is null for active, and all timestamps come from the server.
+`balancePaise` is omitted unless requested; positive means collect, negative pay,
+zero settled. Other row fields remain current profile values at the financial
+cut-off. With `includeArchived=true`, table counts/balances may include rows that
+the global cards deliberately exclude. Never substitute table `totalCount` for
+the global `totalParties` after filtering.
+
+In the shared web/Windows adapter, load summary independently of table filters;
+pass the same `asOfDate` when using historical views. Card clicks filter the table
+and reset page 1; Balance header sorts on the server. Loading/failure shows a
+placeholder rather than a fake zero. Summary failure has its own Retry, leaving
+table reads usable. Refresh summary and list after party lifecycle/opening or
+financial writes. Financial invalidation is scoped to the same user/business;
+other clients' writes still require reload/reconnect or future sync integration.
+
+| Status / code              | Trigger and action                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 200                        | Summary/table result, including empty results.                                                                                 |
+| 400 `validation_failed`    | Invalid date or filter, or an unknown query key. Correct `error.issues`; summary does not accept table filters.                |
+| 401 `unauthorized`         | Missing/expired/invalid token. Sign in or refresh.                                                                             |
+| 403 `forbidden`            | No selected business or membership revoked. Select an accessible business.                                                     |
+| 404 `not_found`            | Selected business unavailable. Refresh business selection.                                                                     |
+| 500 `internal_error`       | Unexpected failure or aggregate exceeds safe integer paise; no rounded/partial amount is returned. Report persistent failures. |
+| 503 `database_unavailable` | Connection failure; retry this read.                                                                                           |
+
+Application errors use `{ "error": { "code": "forbidden", "message": "..." } }`.
+Validation errors use `{ "error": { "code": "validation_failed", "issues": [...] } }`;
+each issue has a field `path`, string `code`, readable `message` and type-specific
+details (for example `keys` for unknown fields). These are existing shared error
+contracts. No SQL or credentials are returned. There are no mutation IDs, version
+checks or sync writes on either GET operation.
+
 ## Integration behavior
 
 - Generate UUIDs on the client for new records and mutations. Send the last read
@@ -41,8 +184,7 @@ for `/parties/custom-fields`.
   request returns 409. Keep the same ID for a network retry and use a new one for
   a changed edit.
 - Party list filters include `search` on name/phone, `type` and `categoryId`.
-  Search treats percent and underscore as literal characters. Sort by `name`
-  or `createdAt` with `sortOrder=asc|desc`. An ID tie breaker keeps ordering
+  Search treats percent and underscore as literal characters. Sort by `name`, `createdAt` or signed `balance` with `sortOrder=asc|desc`. An ID tie breaker keeps ordering
   deterministic within a dataset. `page` defaults to 1 and `perPage` defaults
   to 25 with a maximum of 100. `includeArchived=true` includes archived rows.
   Concurrent edits can shift offset pages. Names and phone numbers can repeat.
@@ -50,9 +192,10 @@ for `/parties/custom-fields`.
   `parties.list({ includeBalance: "true" })` to include signed `balancePaise`
   on each returned row. Positive amounts are receivable, negative amounts are
   payable, and zero means no current balance. The API computes balances for
-  the requested page in one grouped query as of today's India date. The field
-  is omitted by default. Use `parties.balance(id, { asOfDate })` for historical
-  lookups.
+  all matching parties before filtering/sorting/paging, using the ledger through
+  `asOfDate` (default today in Asia/Kolkata). The field is omitted by default.
+  `balanceDirection=collect|pay|settled` filters by signed balance, not profile type.
+  Use `parties.summary()` for global cards, never page-row sums.
 - Profile PATCH merges fields. Omit a field to keep it or pass `null` for a
   nullable field to clear it. Billing uses `address`, `stateCode`, `city` and
   `pincode`. `shipping` replaces the collection and its default together.
@@ -130,7 +273,7 @@ the existing backend routes, services and migrations.
 - List search, category/type filters, name sorting, pagination, filtered counts
   and include-archived are server-backed. Search is debounced. Profile routes
   load by ID independently of the current list page. The list and detail sidebar
-  use `includeBalance=true` for current row balances. All Parties counts active
+  use `includeBalance=true` for row balances and `GET /parties/summary` for cards. All Parties counts active
   parties. Business-wide collect/pay totals are unavailable.
 - Owners can create/edit profiles, manage categories and custom-field definitions,
   edit values, billing/shipping addresses and the default shipping address, save
@@ -155,8 +298,7 @@ the existing backend routes, services and migrations.
   Stale version failures preserve the local draft; explicit discard/reopen loads
   fresh state. Invalid legacy contact values may require explicit correction before
   this full-form editor can save; they are never silently normalized on load.
-- Greetings, SharedLedger, financial transactions/ledger/item reports, running
-  balances, balance filters/sorting, import/export, reminders and invoice/payment
+- Greetings, SharedLedger, financial transaction, ledger and item report screens, import/export, reminders and invoice/payment
   creation remain unavailable. No fake financial rows or successful sends/exports
   are substituted. Category/custom-definition restore endpoints exist, but their
   archived-definition management UI is deferred; category archive never auto-clears
@@ -180,22 +322,18 @@ opening entries. The web Parties screens still need adapters for these financial
 and ageing cover posted invoices. Import, provider lookups and messaging
 remain in [the shared backlog](project-backlog.md).
 
-Parties request policy (2026-11-27): the shared live adapter disables window-focus
-refetch for list, count, categories, fields, detail and page balances, and uses a
-30-second stale window. Staleness does not poll; stale route mounts/reconnects and
-explicit invalidation still fetch. Plain profile saves apply their confirmed
-response to the detail/editor cache and revalidate the list (normally four calls:
-scope check, PATCH, scope check, list GET). They do not refetch bank metadata or
-balances. Bank changes still reload the final versioned detail; opening changes
-refresh financial reads. Category/custom-field responses update loaded definition
-caches directly; a multi-field save uses one scope check and retains per-field
-replay commands. Lifecycle writes revalidate list/count without blindly reloading
-detail/bank; a changed visible ID set may still need balance reads. Changes from other clients
-are not automatically discovered by returning to the tab; reload to request fresh
-data. Each page still needs one balance request per party, in batches of five.
-Balance query keys use a sorted ID set so reordering the same fresh page reuses
-balances. Web reads started together share one live `/account/me` check; mutations
-keep their existing coordinated scope check. Definition changes no longer use
+Parties request policy (updated 2026-11-30): the shared live adapter disables
+window-focus refetch and uses a 30-second stale window. Staleness does not poll;
+stale route mounts/reconnects, explicit invalidation and Retry fetch again. Each
+list request includes its row balances; no per-party balance fan-out or separate
+count probe is needed. Cards have one independent whole-business summary query.
+Profile/lifecycle/opening changes invalidate list/summary; financial writes
+invalidate list/summary and existing financial/inventory reads in the same scope.
+Bank changes still reload versioned detail. Category/custom-field responses update
+loaded definition caches, and multi-field saves retain their per-field retry
+commands. Other-client changes are not automatically discovered on tab focus.
+Web reads started together share the existing live scope check; writes retain
+coordinated scope checks. Definition changes no longer use
 timestamps to recreate profile/bank query keys. Embedded invoice Party definitions
 load when Create Party opens, and saves invalidate invoice party queries.
 See [the web API audit](web-api-performance.md). Identical

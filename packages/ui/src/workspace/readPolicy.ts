@@ -14,6 +14,7 @@ export function financialInvalidationKeys(userId: string, businessId: string) {
   const scope = userId + ':' + businessId
   return [
     ['sales-invoices', userId, businessId], ['parties', scope, 'balances'],
+    ['parties', scope, 'list'], ['parties', scope, 'summary'],
     ['inventory', userId, businessId, 'catalog'], ['inventory', userId, businessId, 'balances'],
     ['inventory', userId, businessId, 'history'], ['godown-stock', scope],
     ['inventory', userId, businessId, 'invoice-batches'], ['inventory', userId, businessId, 'invoice-serials'],

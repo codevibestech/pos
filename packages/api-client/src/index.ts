@@ -203,6 +203,7 @@ import {
   partyPath,
   partyDefinitionPath,
   partiesQuerySchema,
+  partySummaryQuerySchema, partySummaryResponseSchema, type PartySummaryQuery,
   partiesResponseSchema,
   partyResponseSchema,
   createPartyOpeningEntrySchema,
@@ -693,6 +694,10 @@ export function createApiClient(options: {
         ),
     },
     parties: {
+      summary: (input: PartySummaryQuery = {}) =>
+        api(apiPath(apiRoutes.parties, "summary") + queryString(partySummaryQuerySchema.parse(input)), {
+          responseSchema: partySummaryResponseSchema,
+        }),
       ledger: (id: string, input: PartyLedgerQuery = {}) =>
         api(partyPath(id, "ledger") + queryString(partyLedgerQuerySchema.parse(input)), {
           responseSchema: partyLedgerResponseSchema,

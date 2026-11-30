@@ -55,7 +55,7 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
     (filter === 'all' || party.direction === filter),
   ).sort((a, b) => a.name.localeCompare(b.name) * (descending ? -1 : 1)), [parties, query, activeCategory, filter, descending])
   const rows = live ? parties : previewRows
-  const emptyBusiness = live && live.total === 0 && !live.query.search && !live.query.type && !live.query.categoryId && Number(live.query.page) === 1
+  const emptyBusiness = live && live.total === 0 && !live.query.search && !live.query.type && !live.query.categoryId && !live.query.balanceDirection && Number(live.query.page) === 1
   const closeEditorRequest = () => { editorAttempt.current++; setEditorRequest(null) }
   const editParty = async (party: PartyRow) => {
     if (!live) { setEditing(party); return }
@@ -89,15 +89,16 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
           <button type="button" className="parties-icon" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></button>
         </div>
       </header>
-      <div className="parties-stats" aria-label="Party summary">
+      <div className="parties-stats" aria-label="Party summary" aria-busy={live?.summaryLoading || live?.summaryRefreshing || undefined}>
         {[
           { key: 'all', label: 'All Parties', value: partySummary.count, icon: Users },
           { key: 'collect', label: 'To Collect', value: partySummary.collect, icon: ArrowDownLeft },
           { key: 'pay', label: 'To Pay', value: partySummary.pay, icon: ArrowUpRight },
-        ].map(({ key, label, value, icon: Icon }) => <button key={key} type="button" className={`parties-stat parties-stat-${key}`} disabled={!!live && key !== 'all'} onClick={() => setFilter(key)} aria-pressed={filter === key}>
+        ].map(({ key, label, value, icon: Icon }) => <button key={key} type="button" className={`parties-stat parties-stat-${key}`} title={live ? 'Totals cover all active parties. Click to filter the table; totals stay unchanged.' : undefined} onClick={() => { setFilter(key); live?.setQuery({ balanceDirection: key === 'collect' ? 'collect' : key === 'pay' ? 'pay' : undefined }) }} aria-pressed={live ? (live.query.balanceDirection ?? 'all') === key : filter === key}>
           <span><Icon size={16} />{label}</span><strong>{value}</strong>
         </button>)}
       </div>
+      {live?.summaryError && <AsyncError title={live.summaryError} onRetry={live.retrySummary ?? live.retry} />}
       {!firstVisit && <div className="parties-filters">
         <div className="parties-search">
           <button type="button" className="parties-icon" aria-label="Search parties" aria-expanded={searchOpen} onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()) }}><Search size={18} /></button>
@@ -125,8 +126,9 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
       <div className="parties-table-scroll" role="region" aria-label="Parties table, scroll for more rows and columns" tabIndex={0}>
         <table className="parties-table"><caption className="sr-only">Business parties</caption>
           <thead><tr>
-            <th scope="col" aria-sort={descending ? 'descending' : 'ascending'}><button type="button" onClick={() => { setDescending(!descending); live?.setQuery({sortOrder: live.query.sortOrder === 'asc' ? 'desc' : 'asc'}) }}>Party Name<ArrowUpDown size={15} /></button></th>
-            {['Category', 'Mobile Number', 'Party type', 'Balance'].map((label) => <th scope="col" key={label}>{label}</th>)}
+            <th scope="col" aria-sort={live ? live.query.sortBy === 'name' ? live.query.sortOrder === 'desc' ? 'descending' : 'ascending' : 'none' : descending ? 'descending' : 'ascending'}><button type="button" onClick={() => { setDescending(!descending); live?.setQuery({sortBy: 'name', sortOrder: live.query.sortBy === 'name' && live.query.sortOrder === 'asc' ? 'desc' : 'asc'}) }}>Party Name<ArrowUpDown size={15} /></button></th>
+            {['Category', 'Mobile Number', 'Party type'].map((label) => <th scope="col" key={label}>{label}</th>)}
+            <th scope="col" aria-sort={live?.query.sortBy === 'balance' ? live.query.sortOrder === 'desc' ? 'descending' : 'ascending' : 'none'}>{live ? <button type="button" title="Sort by signed balance: payables first in ascending order, receivables first in descending order." onClick={() => live.setQuery({sortBy:'balance',sortOrder:live.query.sortBy === 'balance' && live.query.sortOrder === 'asc' ? 'desc' : 'asc'})}>Balance<ArrowUpDown size={15} /></button> : 'Balance'}</th>
             <th scope="col"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody aria-busy={live?.loading || undefined}>{live?.loading ? Array.from({ length: 6 }, (_, row) => <tr key={row} aria-hidden="true">{Array.from({ length: 6 }, (_, cell) => <td key={cell}><SkeletonBlock /></td>)}</tr>) : rows.map((party) => <tr key={party.id} className={onOpenParty ? 'parties-clickable-row' : undefined} tabIndex={onOpenParty ? 0 : undefined} aria-label={onOpenParty ? `Open ${party.name}` : undefined} onClick={(event) => { if (onOpenParty && !(event.target instanceof Element && event.target.closest('button,a,input,select'))) openParty(party) }} onKeyDown={(event) => { if (onOpenParty && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openParty(party) } }}>
@@ -140,7 +142,7 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
           </tr>)}</tbody>
         </table>
         {live?.error && !live.loading && <AsyncError title={live.error} onRetry={live.retry} />}
-        {!live?.loading && !live?.error && rows.length === 0 && (emptyBusiness ? <div className="parties-no-results" role="status"><Users size={26} /><h2>No parties yet</h2>{live?.canWrite && <button type="button" onClick={createParty}>Add Party</button>}</div> : <div className="parties-no-results" role="status"><Search size={26} /><h2>No matching parties</h2><p>Try a different search or filter.</p><button type="button" onClick={() => { setQuery(''); setCategory('all'); setFilter('all'); live?.setQuery({search:undefined,categoryId:undefined,type:undefined}) }}>Clear filters</button></div>)}
+        {!live?.loading && !live?.error && rows.length === 0 && (emptyBusiness ? <div className="parties-no-results" role="status"><Users size={26} /><h2>No parties yet</h2>{live?.canWrite && <button type="button" onClick={createParty}>Add Party</button>}</div> : <div className="parties-no-results" role="status"><Search size={26} /><h2>No matching parties</h2><p>Try a different search or filter.</p><button type="button" onClick={() => { setQuery(''); setCategory('all'); setFilter('all'); live?.setQuery({search:undefined,categoryId:undefined,type:undefined,balanceDirection:undefined}) }}>Clear filters</button></div>)}
       </div>
       <footer className={`parties-footer ${live ? 'parties-footer-live' : ''}`}>{live?.loading ? <span className="sr-only" role="status">Loading parties</span> : !live?.error && <>Showing {rows.length} of {live?.total ?? parties.length} parties</>}{live && <><button type="button" disabled={Number(live.query.page) <= 1} onClick={() => live.setQuery({page: Number(live.query.page)-1})}>Previous</button><span> Page {live.query.page} </span><button type="button" disabled={Number(live.query.page)*live.query.perPage >= live.total} onClick={() => live.setQuery({page: Number(live.query.page)+1})}>Next</button><label><input type="checkbox" checked={live.query.includeArchived === 'true'} onChange={event => live.setQuery({includeArchived: event.target.checked ? 'true' : 'false'})} />Include archived</label></>}</footer>
     </>}

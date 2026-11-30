@@ -123,6 +123,7 @@ import {
   createPartySchema,
   patchPartySchema,
   partiesQuerySchema,
+  partySummaryQuerySchema, partySummaryResponseSchema,
   partyResponseSchema,
   partiesResponseSchema,
   partyMutationSchema,
@@ -345,6 +346,39 @@ const partyFailures = {
 const partyWriteDescription =
   "Current owner only. Send a client-generated mutationId and the last baseVersion for edits. Identical retries return the original response. Data, replay result and sync commit together.";
 const partyParams = { params: partyIdParamsSchema };
+const partyListExample = {
+  parties: [{
+    id: "01900000-0000-7000-8000-000000000001", businessId: "01900000-0000-7000-8000-000000000002",
+    name: "Sample customer", type: "customer", phone: null, categoryId: null, version: 1,
+    createdAt: "2026-11-30T00:00:00.000Z", updatedAt: "2026-11-30T00:00:00.000Z", archivedAt: null,
+    balancePaise: 100000,
+  }], totalCount: 3, page: 1, perPage: 1,
+};
+const partySummaryExample = {
+  scope: "active-parties", asOfDate: "2026-11-30", totalParties: 5,
+  toCollectPaise: 100000, toPayPaise: 500000,
+  overdueReceivablePaise: 25000, overduePayablePaise: 0,
+};
+const partyListDescription = "Current members of the selected business can read. Authorization: Bearer business access token; no tenant headers/body. All query parameters are optional; their defaults and bounds appear below. Name/phone, category, type, archive and balance-direction filters apply before sorting and pagination. sortBy=balance compares signed net balances, not absolute values; ties use UUID ascending. includeBalance=true returns server-calculated row balances through asOfDate (default today in Asia/Kolkata). The ledger combines openings, sales, purchases, payments, returns and reversals once. Current profile/archive state is used even for a past financial cut-off. totalCount counts every matching row, not this page or the whole business. Call GET /parties/summary separately for cards; never sum page balances. An empty/out-of-range page returns parties=[] while retaining the matching totalCount. Row IDs open GET /parties/{id}; version is the profile edit baseVersion. balancePaise and financial summaries are calculated values, never client input.";
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.parties, "summary"), tags: ["parties"], security: secured,
+  summary: "Read whole-business party totals independently of table pages and filters",
+  description: "Call on the Parties page to populate All Parties, To Collect and To Pay cards. Current business members may read, including staff under the existing policy; granular permissions remain deferred. Send Authorization: Bearer business-access-token. Only optional asOfDate is accepted: YYYY-MM-DD inclusive, default today in Asia/Kolkata. No body, party ID, search, category, type, archive, sort or page parameter is accepted. The selected business comes only from the verified token. scope=active-parties means all currently active profiles; totalParties includes settled parties. Financial facts are cut off at asOfDate, but profile/archive status is current. Positive net party balances are summed into toCollectPaise and negative balances as positive toPayPaise; amounts across different parties are never netted together and direction is independent of customer/supplier type. Overdue amounts instead use the existing outstanding report rules for unpaid sales/purchase invoices whose due date is strictly earlier than asOfDate, after dated payments/allocations/returns/revisions/cancellations. They exclude opening balances, undated invoices and unapplied advances and can differ from net balances. Every amount is integer paise, calculated by the server. Read only, Cache-Control: no-store, no financial/sync writes. Keep the same summary when table filters/pages change; refresh after party lifecycle/opening or financial changes. For filtered rows call GET /parties; for supporting invoices use GET /reports/outstanding with direction=receivable or payable and the same asOfDate (that report also includes archived profiles, so compare active-party records only).",
+  request: { query: partySummaryQuerySchema },
+  responses: {
+    200: { description: "Whole-business active-party totals, including zero totals for an empty business", content: { "application/json": {
+      schema: partySummaryResponseSchema,
+      examples: { balances: { value: partySummaryExample }, empty: { value: { ...partySummaryExample, totalParties: 0, toCollectPaise: 0, toPayPaise: 0, overdueReceivablePaise: 0, overduePayablePaise: 0 } } },
+    } } },
+    400: { description: "validation_failed: invalid date/unknown query such as page or categoryId. Correct the fields in error.issues (path, code, message and type-specific details).", content: json(errorResponse) },
+    401: { description: "unauthorized: missing/invalid/expired bearer token; refresh/sign in.", content: json(errorResponse) },
+    403: { description: "forbidden: no selected business or membership revoked; select an accessible business/sign in.", content: json(errorResponse) },
+    404: { description: "not_found: selected business no longer exists; reload business selection.", content: json(errorResponse) },
+    500: { description: "internal_error: unexpected failure or a total exceeds safe integer paise. No partial/rounded totals returned; retry/report persistent failure.", content: json(errorResponse) },
+    503: { description: "database_unavailable: temporary database failure; retry the read. Errors use {error:{code,message?,issues?}}; no SQL/credentials are returned.", content: json(errorResponse) },
+  },
+});
+
 for (const route of [
   {
     key: "collection",
@@ -418,13 +452,21 @@ for (const route of [
     summary: route.summary,
     request: route.request,
     description:
-      route.method === "get"
+      route.method === "get" && route.key === "collection"
+        ? partyListDescription
+        : route.method === "get"
         ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
         : partyWriteDescription,
     responses: {
       [route.method === "post" && route.key === "collection" ? 201 : 200]: {
         description: "Result",
-        content: json(route.response),
+        content: route.method === "get" && route.key === "collection"
+          ? { "application/json": { schema: route.response, examples: {
+            balances: { summary: "GET /parties?includeBalance=true&perPage=1&sortBy=balance&sortOrder=desc", value: partyListExample },
+            empty: { summary: "No matches or page beyond final match", value: { parties: [], totalCount: 0, page: 1, perPage: 25 } },
+            legacy: { summary: "Without includeBalance, balancePaise is omitted", value: { ...partyListExample, parties: partyListExample.parties.map(({ balancePaise: _balance, ...party }) => party) } },
+          } } }
+          : json(route.response),
       },
       ...partyFailures,
     },

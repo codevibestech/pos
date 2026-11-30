@@ -2273,6 +2273,35 @@ test(
         await assert.rejects(client().reports.ageing(), status(401));
       },
     );
+    await t.test("party summary reconciles with every ledger and overdue report across dated settlement and reversals", async () => {
+      const p=await contact(700);
+      const sale=await owner.transactions.create(invoiceInput(p.id,{dueDate:"2026-05-02"}));
+      const purchase=await owner.transactions.create(invoiceInput(p.id,{kind:"purchase",dueDate:"2026-05-04"}));
+      const payment=await owner.transactions.createPayment(paymentInput(p.id,5000));
+      await owner.transactions.allocatePayment(payment.transaction.id,{mutationId:uuidv7(),date:"2026-05-05",allocations:[{transactionId:sale.transaction.id,amountPaise:4000}]});
+      await owner.transactions.createReturn({id:uuidv7(),mutationId:uuidv7(),number:number(),date:"2026-05-06",sourceId:sale.transaction.id,lines:[{id:uuidv7(),sourceLineId:sale.transaction.lines[0]!.id,qtyMilli:500}]});
+      await cancel(payment.transaction.id);
+      await cancel(purchase.transaction.id);
+      for(const asOfDate of ["2026-04-30","2026-05-02","2026-05-03","2026-05-05","2026-05-06","2026-05-09","2026-05-10"]) {
+        const summary=await owner.parties.summary({asOfDate});
+        let collect=0,pay=0,receivable=0,payable=0;
+        for(let page=1;;page++) {
+          const result=await owner.parties.list({asOfDate,page,perPage:7,includeBalance:"true"});
+          for(const party of result.parties) {
+            const ledger=await owner.parties.balance(party.id,{asOfDate});
+            assert.equal(party.balancePaise,ledger.balancePaise);
+            collect+=Math.max(0,ledger.balancePaise); pay+=Math.max(0,-ledger.balancePaise);
+            receivable+=(await owner.reports.outstanding({partyId:party.id,asOfDate})).summary.overduePaise;
+            payable+=(await owner.reports.outstanding({partyId:party.id,asOfDate,direction:"payable"})).summary.overduePaise;
+          }
+          if(page*result.perPage>=result.totalCount) break;
+        }
+        assert.equal(summary.toCollectPaise,collect); assert.equal(summary.toPayPaise,pay);
+        assert.equal(summary.overdueReceivablePaise,receivable); assert.equal(summary.overduePayablePaise,payable);
+        assert.equal(summary.overdueReceivablePaise,(await owner.reports.outstanding({asOfDate})).summary.overduePaise);
+        assert.equal(summary.overduePayablePaise,(await owner.reports.outstanding({asOfDate,direction:"payable"})).summary.overduePaise);
+      }
+    });
     await t.test(
       "backdated allocations cannot overlap an already cancelled historical settlement",
       async () => {

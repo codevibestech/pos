@@ -12,6 +12,10 @@ export interface PartyIntegration {
   definitionsLoading: boolean
   definitionsError: string
   retryDefinitions: () => void
+  summaryLoading?: boolean
+  summaryRefreshing?: boolean
+  summaryError?: string
+  retrySummary?: () => void
   total: number
   query: ResolvedPartiesQuery
   setQuery: (changes: Partial<PartiesQuery>) => void
