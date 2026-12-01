@@ -135,6 +135,7 @@ Live UI acceptance is tracked separately above.
 | `GET /storefronts/{slug}/catalog` | Public catalogue. Use returned item IDs, primary units and available payment methods for checkout. Keep search and category filters when following `nextOffset`. |
 | `POST /storefronts/{slug}/auth/register`, `POST /storefronts/{slug}/auth/login` | Send the shopper phone and password. Use the resulting shop-specific access token as `Authorization: Bearer <token>` on checkout and tracking. Sign in again after expiry. |
 | `POST /storefronts/{slug}/checkout/quote`, `POST /storefronts/{slug}/orders` | Quote the basket, delivery address and payment method. Show the calculated terms. Submit the identical checkout fields, quote token and new mutation UUID. Follow a stale quote error by requesting fresh terms. |
+| `GET /storefronts/{slug}/orders?page=1&perPage=25` | Load Past Orders with the shopper token. Render `orders`, then use `page`, `perPage` and `total` for pagination. Use `itemCount` for the line count and `paymentMethod` for the payment label. Send the row’s `id` to the order detail endpoint. |
 | `GET /storefronts/{slug}/orders/{id}` | Track a shopper's own order using the ID from submission and the shopper token. Access is scoped to the published store. |
 | `GET /online-orders`, `GET /online-orders/{id}` | Use the selected-business token of an owner or manager. Search or filter the inbox, then load the order's checkout snapshot and version by ID. |
 | `POST /online-orders/{id}/cancel` | The current owner sends the current version, a mutation UUID and a reason. The order must be open. |
@@ -151,8 +152,10 @@ an uncertain write. A changed request needs a new mutation UUID.
 ## Release boundaries
 
 - The web redesign merged into main includes the merchant and storefront UI.
-  Both still use local preview data, and the storefront preview uses OTP. Live
-  UI wiring and acceptance remain open for the password-based backend.
+  Both still use local preview data, and the storefront preview uses OTP. The
+  password-based API includes `client.storefront.orders(slug, shopperToken,
+  { page, perPage })` for live Past Orders. Live UI wiring and acceptance remain
+  open.
 - Phone verification and account recovery are future work. Current checkout
   follows the requested password flow.
 - Automatic UPI settlement and refunds require a payment provider or a verified

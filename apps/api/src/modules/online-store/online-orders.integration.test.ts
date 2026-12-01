@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { ApiError, createApiClient } from "@pos/api-client";
+import { errorResponseSchema } from "@pos/contracts";
 import { formatInvoiceNumber, financialYearTag } from "@pos/domain";
 import { eq, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
@@ -151,6 +152,26 @@ test(
       pincode: "560001",
     };
     const checkout = { shipping, lines: [{ itemId, qtyMilli: 2000 }] };
+    assert.deepEqual(await buyer.storefront.orders(slug, different), {
+      orders: [],
+      total: 0,
+      page: 1,
+      perPage: 25,
+    });
+    await assert.rejects(() => buyer.storefront.orders(otherSlug, shopper), apiError(401));
+    await assert.rejects(() => buyer.storefront.orders(slug, ownerToken), apiError(401));
+    const historyPath = `${baseUrl}/storefronts/${slug}/orders`;
+    assert.equal((await fetch(historyPath)).status, 401);
+    const invalidPage = await fetch(historyPath + "?perPage=0", {
+      headers: { authorization: `Bearer ${shopper}` },
+    });
+    assert.equal(invalidPage.status, 400);
+    assert.equal(errorResponseSchema.parse(await invalidPage.json()).error.code, "validation_failed");
+    const unfiltered = await fetch(historyPath, {
+      headers: { authorization: `Bearer ${shopper}` },
+    });
+    assert.equal(unfiltered.status, 200);
+    assert.equal(unfiltered.headers.get("cache-control"), "no-store");
     await assert.rejects(() => buyer.storefront.quote(otherSlug, shopper, checkout), apiError(401));
     await assert.rejects(() => buyer.storefront.quote(slug, ownerToken, checkout), apiError(401));
     await assert.rejects(
@@ -221,6 +242,39 @@ test(
     });
     assert.equal(cancelled.order.status, "cancelled");
     assert.equal((await buyer.storefront.order(slug, shopper, upi.order.id)).order.upi, null);
+    const pageOne = await buyer.storefront.orders(slug, shopper, { page: 1, perPage: 1 });
+    assert.deepEqual(pageOne, {
+      orders: [
+        {
+          id: upi.order.id,
+          quotationNumber: upi.order.quotationNumber,
+          date: upi.order.date,
+          expiresOn: upi.order.expiresOn,
+          createdAt: upi.order.createdAt,
+          status: "cancelled",
+          paymentMethod: "upi",
+          totalPaise: upi.order.totalPaise,
+          version: 2,
+          itemCount: 1,
+        },
+      ],
+      total: 2,
+      page: 1,
+      perPage: 1,
+    });
+    const pageTwo = await buyer.storefront.orders(slug, reentered, { page: 2, perPage: 1 });
+    assert.deepEqual(
+      pageTwo.orders.map((order) => [order.id, order.status, order.paymentMethod]),
+      [[orderId, "open", "cod"]],
+    );
+    assert.equal(pageTwo.total, 2);
+    assert.deepEqual(await buyer.storefront.orders(slug, shopper, { page: 3, perPage: 1 }), {
+      orders: [],
+      total: 2,
+      page: 3,
+      perPage: 1,
+    });
+    assert.equal((await buyer.storefront.orders(slug, different)).total, 0);
 
     await db.transaction(async (tx) => {
       const noTenant = await tx.execute(sql`select id from online_orders`);
@@ -391,5 +445,27 @@ test(
     );
     assert.equal(sync.rows.length, 4);
     assert.ok(!JSON.stringify(sync.rows).includes(shipping.name));
+
+    const differentQuote = await buyer.storefront.quote(slug, different, checkout);
+    const differentOrder = await buyer.storefront.submit(slug, different, {
+      ...checkout,
+      mutationId: uuidv7(),
+      quoteToken: differentQuote.quoteToken,
+    });
+    const originalHistory = await buyer.storefront.orders(slug, shopper);
+    assert.equal(originalHistory.total, 2);
+    assert.deepEqual(
+      originalHistory.orders.map((order) => [order.id, order.status]),
+      [
+        [upi.order.id, "cancelled"],
+        [orderId, "invoiced"],
+      ],
+    );
+    const differentHistory = await buyer.storefront.orders(slug, different);
+    assert.equal(differentHistory.total, 1);
+    assert.deepEqual(
+      differentHistory.orders.map((order) => order.id),
+      [differentOrder.order.id],
+    );
   },
 );
