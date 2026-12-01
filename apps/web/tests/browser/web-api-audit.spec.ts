@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { partySchema } from '@pos/contracts';
 import { auditBusinessId, auditUserId, mockEditableParty, mockWorkspaceRequests } from './api-request-fixture';
 
-test('invoice item picker reuses fresh inventory reads and supports keyboard opening and closing', async ({ page }) => {
+test('invoice item picker caches its server page and supports keyboard opening and closing', async ({ page }) => {
   const requests = await mockWorkspaceRequests(page);
   await page.goto('/app/home/items');
   await expect(page.getByText('No items match your filters.', { exact: true })).toBeVisible();
@@ -17,9 +17,16 @@ test('invoice item picker reuses fresh inventory reads and supports keyboard ope
   await expect(picker).toBeVisible();
   await expect(picker.getByText('No items found.', { exact: true })).toBeVisible();
   await page.waitForTimeout(300);
-  expect(requests.slice(before)).toEqual([]);
+  expect(requests.slice(before)).toEqual([
+    { method: 'GET', path: '/api/account/me' },
+    { method: 'GET', path: '/api/inventory/items/search' },
+  ]);
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
+  const afterFirstOpen = requests.length;
+  await add.click();
+  await expect(picker.getByText('No items found.', { exact: true })).toBeVisible();
+  expect(requests).toHaveLength(afterFirstOpen);
 });
 
 test('unsupported Bank/QR overrides remain visible and payment account reads stay lazy and cached', async ({ page }) => {
@@ -47,6 +54,7 @@ test('Parties uses list balances without fan-out and preserves grouped reads and
   }));
   const requests = await mockWorkspaceRequests(page, {
     '/api/parties': { parties, totalCount: 5, page: 1, perPage: 25 },
+    '/api/parties/summary': { scope: 'active-parties', asOfDate: '2026-11-27', totalParties: 5, toCollectPaise: 12345, toPayPaise: 0, overdueReceivablePaise: 0, overduePayablePaise: 0 },
   });
   await page.route('**/api/parties?*', async route => {
     requests.push({ method: 'GET', path: '/api/parties' });
@@ -214,11 +222,11 @@ test('plain Party edits reuse the save response and the next edit uses its new v
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(email, { exact: true })).toBeVisible();
-    expect(fixture.requests.slice(before)).toEqual([
-      { method: 'GET', path: '/api/account/me' },
-      { method: 'PATCH', path: '/api/parties/' + fixture.id },
-      { method: 'GET', path: '/api/account/me' },
-      { method: 'GET', path: '/api/parties' },
+    const refresh = fixture.requests.slice(before).filter(request => request.path !== '/api/account/me');
+    expect(refresh.map(({method, path}) => method + ' ' + path).sort()).toEqual([
+      'GET /api/parties',
+      'GET /api/parties/summary',
+      'PATCH /api/parties/' + fixture.id,
     ]);
   }
   expect(fixture.versions).toEqual([1, 2]);

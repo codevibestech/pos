@@ -1,4 +1,4 @@
-import type { AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
+import type { InventorySearchPage, InventorySearchQuery, AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
 
 export type InventoryCatalog = ReturnType<typeof inventoryListResponseSchema.parse>
 export type InventoryItem = InventoryCatalog['items'][number]
@@ -19,6 +19,11 @@ export type InventoryRead<T> = { data: T | undefined; pending: boolean; refreshi
 export interface InventoryIntegration {
   canWrite: boolean
   catalog: InventoryRead<InventoryCatalog>
+  pagedCatalog?: {
+    key: readonly string[]
+    load: (query: InventorySearchQuery) => Promise<InventorySearchPage>
+  }
+  selectedItem?: InventoryRead<InventoryItem | null>
   godowns: InventoryRead<Godown[]>
   balances: InventoryRead<InventoryBalance>
   history: InventoryRead<InventoryHistory>
@@ -39,7 +44,7 @@ export interface InventoryIntegration {
   updateCategory?: (id: string, input: UpdateItemCategoryInput) => Promise<InventoryCategory>
   createItem: (input: CreateItemRequest, batch?: Extract<ItemBatchMutation, { action: 'save' }>, opening?: readonly OpeningStockRequest[]) => Promise<void>
   updateItem: (id: string, input: UpdateItemRequest) => Promise<void>
-  removeItem: (id: string) => Promise<void>
+  removeItem: (id: string, baseVersion?: number) => Promise<void>
   createGodown: (input: CreateGodownRequest) => Promise<void>
   patchGodown: (id: string, input: PatchGodownRequest) => Promise<void>
   openingStock: (input: OpeningStockRequest) => Promise<void>

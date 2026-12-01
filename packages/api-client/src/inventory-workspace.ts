@@ -41,7 +41,7 @@ async function createItem(
   }
   // This is a recoverable multi-request setup, not one server transaction.
   // Compare stored catalogue values without retry-only request metadata.
-  const { items } = await api.inventory.listItems();
+  const { items } = await api.inventory.searchItems({ itemId: input.id, perPage: 1 });
   const existing = items.find((item) => item.id === input.id);
   if (!existing) await api.items.create(input);
   else {
@@ -119,6 +119,7 @@ async function loadGodownStock(api: Api, godownId: string, items: readonly Stock
 function readOperations(api: Api) {
   return {
     listItems: api.inventory.listItems,
+    searchItems: api.inventory.searchItems,
     listCategories: api.items.categories,
     listGodowns: api.inventory.listGodowns,
     balances: api.inventory.balances,
@@ -185,6 +186,7 @@ export function createBatchedInventoryTransport(
   // Explicit read-only allowlist. Mutations keep their own live check and lock.
   const reads = new Set<InventoryWorkspaceOperation>([
     "listItems",
+    "searchItems",
     "listCategories",
     "listGodowns",
     "balances",

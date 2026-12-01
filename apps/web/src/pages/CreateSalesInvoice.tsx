@@ -106,11 +106,8 @@ function ScopedCreateSalesInvoice({ creditNote }: { creditNote: boolean }) {
     renderCreateItem={context.role === 'owner' ? onClose => <CreateInvoiceItem userId={userId} businessId={businessId}
       businessName={session?.businesses.find(business => business.id === businessId)?.name ?? 'My Business'} onClose={onClose} /> : undefined}
     showPurchasePrice={context.role === 'owner'}
-    loadGodowns={async itemId => {
-      // The picker has already loaded this catalogue. Resolve tracking from its
-      // shared cache, then start locations and availability together under one scope check.
-      const catalog = await cache.fetchQuery({ ...workspaceReadPolicy, queryKey: keys.catalog, queryFn: () => readBusiness(scope, api => api.inventory.listItems()) })
-      const item = catalog.items.find(row => row.id === itemId)
+    pagedItems
+    loadGodowns={async (itemId, item) => {
       const availability = item?.tracking.mode === 'batch'
         ? cache.fetchQuery({ ...workspaceReadPolicy, queryKey: [...keys.prefix, 'invoice-batches', itemId], queryFn: () => readBusiness(scope, api => api.inventory.listBatches({ itemId, status: 'active' })) }).then(data => ({ kind: 'batch' as const, data }))
         : item?.tracking.mode === 'serial'
@@ -135,12 +132,12 @@ function ScopedCreateSalesInvoice({ creditNote }: { creditNote: boolean }) {
         stock: stock.data.balances.filter(balance => balance.godownId === location.id).reduce((sum, balance) => sum + balance.qtyMilli, 0),
       }))
     }}
-    loadItems={async () => {
+    loadItems={async (query) => {
       const [catalog, categories] = await Promise.all([
-        cache.fetchQuery({ ...workspaceReadPolicy, queryKey: keys.catalog, queryFn: () => readBusiness(scope, api => api.inventory.listItems()) }),
+        readBusiness(scope, api => api.inventory.searchItems(query)),
         cache.fetchQuery({ ...workspaceReadPolicy, queryKey: keys.categories, queryFn: () => readBusiness(scope, async api => (await api.items.categories()).categories) }),
       ])
-      return { items: catalog.items, categories }
+      return { items: catalog.items, totalCount: catalog.totalCount, categories }
     }}
     loadBankAccounts={() => readBusiness(scope, async api =>
       (await api.bankAccounts.list()).bankAccounts)}
@@ -152,7 +149,7 @@ function ScopedCreateSalesInvoice({ creditNote }: { creditNote: boolean }) {
 function CreateInvoiceItem({ userId, businessId, businessName, onClose }: {
   userId: string; businessId: string; businessName: string; onClose: () => void
 }) {
-  const { inventory } = useInventoryIntegration({ userId, businessId, canWrite: true, invoiceSettingsHref: '/app/settings/invoice' }, runWebInventoryWorkspace)
+  const { inventory } = useInventoryIntegration({ userId, businessId, canWrite: true, pagedCatalogue: true, invoiceSettingsHref: '/app/settings/invoice' }, runWebInventoryWorkspace)
   const [category, setCategory] = useState('')
   return <CreateItemPreview inventory={inventory} businessName={businessName}
     categories={inventory.categories?.data?.map(entry => entry.name) ?? []}

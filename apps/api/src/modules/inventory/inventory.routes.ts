@@ -7,6 +7,7 @@ import {
   apiRoutes,
   createGodownSchema,
   emptyQuerySchema,
+  inventorySearchQuerySchema,
   openingStockSchema,
   patchGodownSchema,
   stockBalanceQuerySchema,
@@ -26,6 +27,10 @@ const owner = requireRole("owner");
 
 inventoryRouter.get(routes.catalog, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await service.listItems(requireContext(req)));
+});
+inventoryRouter.get(routes.search, validateQuery(inventorySearchQuerySchema), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(await service.searchItems(requireContext(req), req.query));
 });
 inventoryRouter.get(routes.godowns, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await service.listGodowns(requireContext(req)));

@@ -490,14 +490,117 @@ export const itemResponseSchema = z.object({ item: itemSchema });
 export const itemsResponseSchema = z.object({ items: z.array(itemSchema) });
 export type Item = z.infer<typeof itemSchema>;
 
+export const inventoryItemSchema = itemSchema.extend({
+  stockQtyMilli: z
+    .number()
+    .int()
+    .safe()
+    .describe(
+      "Current stock across godowns in primary-unit thousandths, including negative stock where recorded.",
+    ),
+  lowStock: z
+    .boolean()
+    .describe("True when the saved low-stock threshold is set and stock is at or below it."),
+});
 export const inventoryListResponseSchema = z.object({
-  items: z.array(
-    itemSchema.extend({
-      stockQtyMilli: z.number().int().safe(),
-      lowStock: z.boolean(),
-    }),
-  ),
+  items: z.array(inventoryItemSchema),
   lowStockCount: z.number().int().nonnegative(),
 });
+
+const inventoryPageNumber = z
+  .union([z.number(), z.string().regex(/^\d+$/)])
+  .pipe(z.coerce.number().int());
+const catalogSearchText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .regex(/^[^\u0000\uD800-\uDFFF]*$/u);
+export const inventorySearchQuerySchema = z
+  .object({
+    page: inventoryPageNumber
+      .pipe(z.number().min(1).max(10000))
+      .default(1)
+      .describe("Page number starting at 1. Maximum 10000. Default 1."),
+    perPage: inventoryPageNumber
+      .pipe(z.number().min(1).max(100))
+      .default(25)
+      .describe("Rows per page, 1–100. Default 25."),
+    search: catalogSearchText
+      .optional()
+      .describe(
+        "Literal case-insensitive substring of name, SKU, HSN/SAC, category name, active batch number, serial number or stored custom field value. Trimmed, up to 200 characters.",
+      ),
+    itemId: godownUuidSchema
+      .transform((value) => value.toLowerCase())
+      .optional()
+      .describe("Exact item UUID for reopening an item from a link."),
+    sku: catalogSearchText
+      .max(100)
+      .optional()
+      .describe(
+        "Exact case-insensitive SKU lookup for current scanner workflows. Separate barcode identities are not assigned by this API.",
+      ),
+    categoryId: godownUuidSchema
+      .transform((value) => value.toLowerCase())
+      .optional()
+      .describe("Exact item category UUID from GET /items/categories."),
+    type: itemTypeSchema.optional().describe("product for goods or service for non-stock items."),
+    lowStock: z
+      .enum(["true", "false"])
+      .optional()
+      .describe(
+        "true shows low-stock items; false shows items that are not low stock. Omit for both.",
+      ),
+    sortBy: z
+      .enum(["name", "stock", "createdAt"])
+      .default("name")
+      .describe("Sort by case-insensitive name, numeric stock or creation time."),
+    sortOrder: z
+      .enum(["asc", "desc"])
+      .default("asc")
+      .describe("Ascending or descending. Item UUID ascending breaks ties."),
+    includeSummary: z
+      .enum(["true", "false"])
+      .optional()
+      .describe(
+        "Set true for whole-business counts used by Inventory. Omit or false for a lighter picker response.",
+      ),
+  })
+  .strict();
+export type InventorySearchQuery = z.input<typeof inventorySearchQuerySchema>;
+
+const inventoryCount = z.number().int().nonnegative().safe();
+export const inventorySearchResponseSchema = z
+  .object({
+    items: z
+      .array(inventoryItemSchema)
+      .describe("Active item and stock data for the requested page."),
+    page: z.number().int().positive().describe("Resolved page number."),
+    perPage: z.number().int().positive().describe("Resolved maximum rows per page."),
+    totalCount: inventoryCount.describe("Number of items matching all filters before paging."),
+    summary: z
+      .object({
+        lowStockCount: inventoryCount.describe(
+          "Count of active items at or below their saved low-stock threshold, independent of filters and page.",
+        ),
+        categoryCounts: z
+          .array(
+            z.object({
+              categoryId: godownUuidSchema.describe("Assigned category UUID."),
+              itemCount: inventoryCount.describe(
+                "Active items assigned to this category. Absent categories have zero items.",
+              ),
+            }),
+          )
+          .describe("Counts grouped by assigned category across the business."),
+      })
+      .optional()
+      .describe(
+        "Included only if includeSummary=true. Covers all active items in the selected business.",
+      ),
+  })
+  .strict();
+export type InventorySearchPage = z.output<typeof inventorySearchResponseSchema>;
 
 export type CreateItemRequest = z.input<typeof createItemSchema>;

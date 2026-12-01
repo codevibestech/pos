@@ -25,6 +25,9 @@ import {
   patchAccountProfileSchema,
   type PatchAccountProfileInput,
   inventoryListResponseSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
+  type InventorySearchQuery,
   adjustStockSchema,
   createGodownSchema,
   godownPath,
@@ -851,6 +854,12 @@ export function createApiClient(options: {
           "POST",
           itemBatchMutationSchema.parse(input),
           itemBatchMutationResponseSchema,
+        ),
+      searchItems: (input: InventorySearchQuery = {}) =>
+        api(
+          apiPath(apiRoutes.inventory, "search") +
+            queryString(inventorySearchQuerySchema.parse(input)),
+          { responseSchema: inventorySearchResponseSchema },
         ),
       listItems: () =>
         api(apiPath(apiRoutes.inventory, "catalog"), {

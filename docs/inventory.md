@@ -60,6 +60,119 @@ includes `lowStockCount`. Items without movements have zero stock.
 An item is low on stock when it has a configured threshold and its stock
 is at or below that threshold. The typed call is `client.inventory.listItems()`.
 
+### Paged catalogue search
+
+Call **GET `/inventory/items/search`** with a business bearer token. Any
+current member can read the active items in that business. The API derives
+the business from the token and returns `Cache-Control: no-store`. There is
+no request body or path parameter. The existing `GET /inventory/items`
+full list remains available for workflows that need every item at once.
+
+| Query            | What to send                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`         | Optional literal, case-insensitive substring. Send 1–200 characters after trimming. Matches item name, SKU, HSN/SAC, category name, active batch numbers, stored serial numbers and custom field values. |
+| `itemId`         | Optional exact item UUID. Use it to reopen a selected item directly.                                                                                                                                     |
+| `sku`            | Optional exact case-insensitive SKU, up to 100 trimmed characters. Use for the existing scanner flow. SKU remains separate from future barcode mappings.                                                 |
+| `categoryId`     | Optional UUID from `GET /items/categories`.                                                                                                                                                              |
+| `type`           | Optional `product` for stock goods or `service` for services.                                                                                                                                            |
+| `lowStock`       | Optional string `true` to keep low-stock rows or `false` to keep other rows. Omit for both.                                                                                                              |
+| `sortBy`         | `name` (case-insensitive default), `stock` (numeric) or `createdAt`.                                                                                                                                     |
+| `sortOrder`      | `asc` (default) or `desc`. Ties use ascending item UUID.                                                                                                                                                 |
+| `page`           | Page number from 1 to 10000, default 1.                                                                                                                                                                  |
+| `perPage`        | Page size from 1 to 100, default 25.                                                                                                                                                                     |
+| `includeSummary` | Optional string `true` for Inventory counts. Omit or send `false` for a smaller picker response.                                                                                                         |
+
+All supplied filters combine. Start at page 1, then use `page` and `perPage`
+to request another page. Reset to page 1 after changing filters or sorting.
+The server returns `totalCount` for all matching items before paging.
+An unavailable item UUID, no matches or a page past the end gives an empty
+`items` list. A page past the end still returns the matching count.
+
+`items` contains the existing item fields described in Swagger, plus
+`stockQtyMilli` (current stock in primary-unit thousandths across locations)
+and `lowStock` (true if a threshold is set and stock is at or below it).
+The server supplies stock, timestamps, item versions and counts. Use item ID
+to load details or to request availability for the selected godown, batch or
+serial. A serial search identifies the item even if the serial is already sold.
+Check availability before posting an invoice. When requested, `summary` has
+`lowStockCount` and `categoryCounts` with `categoryId` and `itemCount`.
+These are whole-business active item counts, independent of search and page.
+Treat categories missing from the count list as zero.
+
+```http
+GET /inventory/items/search?search=sample&includeSummary=true
+Authorization: Bearer <business-access-token>
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "01900000-0000-7000-8000-000000000001",
+      "businessId": "01900000-0000-7000-8000-000000000003",
+      "name": "Sample product",
+      "type": "product",
+      "categoryId": null,
+      "sku": "SKU-001",
+      "description": null,
+      "showInOnlineStore": false,
+      "hsn": "1234",
+      "unit": "PCS",
+      "salePricePaise": 10000,
+      "purchasePricePaise": 6000,
+      "gstRateBp": 1800,
+      "cessRateBp": 0,
+      "priceIsInclusive": 0,
+      "lowStockAtMilli": null,
+      "alternativeUnit": null,
+      "salesDiscount": null,
+      "tracking": { "mode": "none" },
+      "customFields": [],
+      "image": null,
+      "version": 1,
+      "createdAt": "2026-11-30T00:00:00.000Z",
+      "updatedAt": "2026-11-30T00:00:00.000Z",
+      "deletedAt": null,
+      "stockQtyMilli": 2000,
+      "lowStock": false
+    }
+  ],
+  "page": 1,
+  "perPage": 25,
+  "totalCount": 1,
+  "summary": { "lowStockCount": 0, "categoryCounts": [] }
+}
+```
+
+Exact scanner lookup with no match returns HTTP 200:
+
+```http
+GET /inventory/items/search?sku=UNKNOWN&perPage=2
+Authorization: Bearer <business-access-token>
+```
+
+```json
+{ "items": [], "page": 1, "perPage": 2, "totalCount": 0 }
+```
+
+Use `api.inventory.searchItems(query)` in the shared client. Web and Windows
+Inventory use server paging for the table and item sidebar. The web Sales
+Invoice picker retains selected lines across pages and uses the selected
+item's tracking mode to choose the right availability API.
+
+| Status                     | Cause and client action                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 400 `validation_failed`    | Unknown, repeated or invalid query field. Read `error.issues` and correct the request. Each issue includes `path`, `code` and `message`. |
+| 401 `unauthorized`         | Missing, invalid or expired token. Refresh or sign in.                                                                                   |
+| 403 `forbidden`            | No selected business or current membership. Select an accessible business.                                                               |
+| 404 `not_found`            | Selected business unavailable. Reload business selection.                                                                                |
+| 409 `conflict`             | Stock exceeds the supported integer quantity range. Inspect stock movements.                                                             |
+| 500 `internal_error`       | Unexpected server error. Retry or report a persistent failure.                                                                           |
+| 503 `database_unavailable` | Temporary database failure. Retry the read.                                                                                              |
+
+Application errors return `error.code` and a readable `error.message`.
+Validation errors use `error.issues`. The endpoint only reads data.
+
 ### Web and desktop Inventory integration
 
 The shared Inventory view uses the live catalog, signed stock, API low-stock flags,
@@ -86,11 +199,10 @@ disable unsupported writes with an explanation. Track contract gaps in the share
 backlog so the API can catch up with the UI.
 
 Stock and godown retries retain the original mutation ID and payload. Item
-creation retains its client ID and checks the catalog on retry. Item edits
-use `baseVersion`. If the edit response is lost and retry reports a conflict,
-reload the item to confirm the result. The item endpoints have no mutation
-replay contract and the item write routes lack the owner check used by inventory
-writes. See the shared backlog for unsupported preview controls.
+creation retains its client ID and checks that exact ID through the paged search
+endpoint before retrying the setup. Item edits and deletes use `baseVersion`.
+The server requires current owner access for item writes and handles identical
+retries as described below. See the shared backlog for unavailable actions.
 
 ## Safe item master writes
 
@@ -205,6 +317,14 @@ Errors use `{error:{code,message? ,issues?}}`. No internal SQL/credentials are
 returned. `message` describes application errors; validation uses `issues`.
 
 ## Item catalogue fields
+
+The shared item editor can save and clear the image placeholder in **Stock
+Details**. The marker uses the existing item API and stores no image file.
+Item details show the saved type, description, online-store preference,
+custom values, alternate unit and default sales discount. The HSN finder
+searches codes already saved on items in the current business through the
+paged catalogue. GST provider lookups are a separate workflow.
+
 
 The existing item create, update, and list APIs and `GET /inventory/items`
 support the following fields. Use the shared item contracts and

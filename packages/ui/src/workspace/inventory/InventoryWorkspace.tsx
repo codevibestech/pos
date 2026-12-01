@@ -24,7 +24,7 @@ export function InventoryWorkspaceView({ userId, businessId, businessName, canWr
   invoiceSettingsHref?: string
   barcodePrint?: { settings: BarcodePrintSettings; href: (id: string) => string; open: (id: string) => void }
 }) {
-  const { inventory, ...godowns } = useInventoryIntegration({ userId, businessId, canWrite, showGodowns, invoiceSettingsHref }, request)
+  const { inventory, ...godowns } = useInventoryIntegration({ userId, businessId, canWrite, showGodowns, pagedCatalogue: !showGodowns, invoiceSettingsHref }, request)
   return <div className="workspace-list-panel">{showGodowns
     ? <GodownManagementView inventory={inventory} {...godowns} />
     : <InventoryView inventory={inventory} businessName={businessName} barcodePrintSettings={barcodePrint?.settings}

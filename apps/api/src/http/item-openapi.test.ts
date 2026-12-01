@@ -5,6 +5,8 @@ import {
   updateItemSchema,
   deleteItemSchema,
   itemResponseSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
 } from "@pos/contracts";
 import { buildOpenApiDocument } from "./openapi.ts";
 
@@ -50,4 +52,21 @@ test("item Swagger examples match shared inputs and advertise safe versioned wri
   assert.ok(media.schema.required?.includes("baseVersion"));
   assert.ok(item.delete.responses?.["204"]);
   assert.match(item.delete.description ?? "", /bodyless DELETE/);
+});
+
+test("inventory search Swagger parameters and examples match the shared contract", () => {
+  const route = buildOpenApiDocument().paths?.["/inventory/items/search"]?.get;
+  assert.ok(route);
+  const params = (route.parameters ?? []).flatMap((parameter) =>
+    "name" in parameter ? [parameter.name] : [],
+  );
+  assert.deepEqual(params.sort(), Object.keys(inventorySearchQuerySchema.shape).sort());
+  const response = route.responses?.[200];
+  assert.ok(response && "content" in response);
+  const media = response.content?.["application/json"];
+  assert.ok(media?.examples);
+  for (const example of Object.values(media.examples)) {
+    assert.ok(example && typeof example === "object" && "value" in example);
+    inventorySearchResponseSchema.parse(example.value);
+  }
 });

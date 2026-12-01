@@ -53,6 +53,7 @@ export const apiRoutes = {
   inventory: {
     base: "/inventory",
     catalog: "/items",
+    search: "/items/search",
     godowns: "/godowns",
     godown: "/godowns/:id",
     serials: "/serials",

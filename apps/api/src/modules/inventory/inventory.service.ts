@@ -1,5 +1,8 @@
 import {
   adjustStockSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
+  type InventorySearchQuery,
   createGodownSchema,
   godownResponseSchema,
   MAIN_GODOWN,
@@ -30,6 +33,7 @@ import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/mana
 import { writeTenantResource } from "../../db/resource-mutations.ts";
 import { godowns } from "../../db/schema/godowns.ts";
 import { items } from "../../db/schema/items.ts";
+import { readInventorySearch } from "../../db/queries/inventory-search.ts";
 import { selectInventoryItems } from "../../db/queries/inventory.ts";
 import { stockMovements } from "../../db/schema/ledger.ts";
 import type { SyncEntry } from "../../db/sync.ts";
@@ -214,6 +218,36 @@ export function listItems(ctx: RequestContext) {
     });
     return { items, lowStockCount: items.filter((item) => item.lowStock).length };
   });
+}
+
+export function searchItems(ctx: RequestContext, input: InventorySearchQuery) {
+  const query = inventorySearchQuerySchema.parse(input);
+  return withTenant(
+    ctx.businessId,
+    async (tx) => {
+      await lockManagedBusiness(tx, ctx.businessId, false);
+      await requireCurrentMember(tx, ctx);
+      const { rows, totalCount, summary } = await readInventorySearch(tx, ctx.businessId, query);
+      return inventorySearchResponseSchema.parse({
+        items: rows.map(({ item, quantity }) => {
+          const stockQtyMilli = safeQuantity(BigInt(quantity));
+          return {
+            ...item,
+            createdAt: item.createdAt.toISOString(),
+            updatedAt: item.updatedAt.toISOString(),
+            deletedAt: null,
+            stockQtyMilli,
+            lowStock: item.lowStockAtMilli !== null && stockQtyMilli <= item.lowStockAtMilli,
+          };
+        }),
+        page: query.page,
+        perPage: query.perPage,
+        totalCount,
+        summary,
+      });
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }
 
 function safeQuantity(value: bigint) {

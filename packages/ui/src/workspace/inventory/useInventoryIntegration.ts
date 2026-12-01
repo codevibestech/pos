@@ -13,7 +13,7 @@ import {
 import { workspaceReadPolicy } from "../readPolicy.ts";
 import { inventoryInvalidationKeys, type InventoryChange } from "./invalidation.ts";
 
-function readState<T>(query: UseQueryResult<T>): InventoryRead<T> {
+function readState<T>(query: UseQueryResult<T, unknown>): InventoryRead<T> {
   return {
     data: query.data,
     pending: !query.data && query.isFetching,
@@ -31,12 +31,14 @@ export function useInventoryIntegration(
     businessId,
     canWrite,
     showGodowns = false,
+    pagedCatalogue = false,
     invoiceSettingsHref,
   }: {
     userId: string;
     businessId: string;
     canWrite: boolean;
     showGodowns?: boolean;
+    pagedCatalogue?: boolean;
     invoiceSettingsHref?: string | undefined;
   },
   request: InventoryWorkspaceTransport,
@@ -60,8 +62,16 @@ export function useInventoryIntegration(
   const catalog = useQuery({
     ...workspaceReadPolicy,
     queryKey: keys.catalog,
+    enabled: !pagedCatalogue,
     queryFn: () => call("listItems"),
     retry: false,
+  });
+  const selectedItem = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: [...keys.catalog, "detail", itemId],
+    enabled: pagedCatalogue && !!itemId,
+    queryFn: async () =>
+      (await call("searchItems", { itemId: itemId!, perPage: 1 })).items[0] ?? null,
   });
   const categories = useQuery({
     ...workspaceReadPolicy,
@@ -131,6 +141,8 @@ export function useInventoryIntegration(
     if (!cache.getQueryData(keys.categories))
       void cache.invalidateQueries({ queryKey: keys.categories });
     void cache.invalidateQueries({ queryKey: ["invoice-items", userId + ":" + businessId] });
+    if (pagedCatalogue && category.version > 1)
+      void cache.invalidateQueries({ queryKey: keys.catalog });
     // The response contains the complete category. Catalogue items reference its
     // stable ID; neither stock nor item records changed, so no follow-up reads.
     return category;
@@ -155,6 +167,10 @@ export function useInventoryIntegration(
   const integration: InventoryIntegration = {
     canWrite,
     catalog: readState(catalog),
+    ...(pagedCatalogue && {
+      pagedCatalog: { key: keys.catalog, load: (query) => call("searchItems", query) },
+      selectedItem: readState(selectedItem),
+    }),
     categories: readState(categories),
     godowns: readState(godowns),
     balances: readState(balances),
@@ -194,11 +210,11 @@ export function useInventoryIntegration(
       }
     },
     updateItem: (id, input) => write(() => call("updateItem", id, input), "items"),
-    removeItem: (id) =>
+    removeItem: (id, baseVersion) =>
       write(() => {
-        const item = catalog.data?.items.find((item) => item.id === id);
-        if (!item) throw new Error("Reload inventory before deleting this item.");
-        return call("removeItem", id, { baseVersion: item.version });
+        const version = baseVersion ?? catalog.data?.items.find((item) => item.id === id)?.version;
+        if (version === undefined) throw new Error("Reload inventory before deleting this item.");
+        return call("removeItem", id, { baseVersion: version });
       }, "items"),
     createGodown: (input) => godownWrite(() => call("createGodown", input)),
     patchGodown: (id, input) => godownWrite(() => call("patchGodown", id, input)),

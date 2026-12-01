@@ -17,6 +17,8 @@ import {
   accountProfileResponseSchema,
   patchAccountProfileSchema,
   inventoryListResponseSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
   adjustStockSchema,
   createGodownSchema,
   godownResponseSchema,
@@ -1870,6 +1872,65 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.inventory, "search"),
+  tags: ["inventory"],
+  security: secured,
+  summary: "Search and page through active inventory items",
+  description:
+    "Send a business access token in the Authorization Bearer header. Any current member of that business can read. There is no body or path parameter. All query parameters are optional. Filters combine before sorting and paging. Search treats wildcard characters as literal text. Category name and stored custom values are included; archived batches are excluded and serial matches identify the item regardless of availability. Query /inventory/serials or /inventory/batches for current availability before selling. For scan mode send exact sku; this is the existing SKU-based workflow. The server assigns stock, low-stock status, totalCount and optional business-wide summary. Use page and perPage to fetch subsequent pages. Reload from page 1 after changing a filter. An out-of-range page is empty and retains totalCount. Use itemId for a direct link; an unavailable UUID gives an empty result. Reads use Cache-Control: no-store. Existing GET /inventory/items retains its full list response.",
+  request: { query: inventorySearchQuerySchema },
+  responses: {
+    ...failures,
+    400: {
+      description:
+        "validation_failed: unknown, repeated or invalid query values. Correct the fields listed in error.issues.",
+      content: json(errorResponse),
+    },
+    404: {
+      description: "not_found: the selected business is unavailable. Reload business selection.",
+      content: json(errorResponse),
+    },
+    409: {
+      description:
+        "conflict: an item's stock exceeds the supported integer quantity range. Inspect its stock movements.",
+      content: json(errorResponse),
+    },
+    200: {
+      description: "Paged items and count. summary is present only if requested.",
+      content: {
+        "application/json": {
+          schema: inventorySearchResponseSchema,
+          examples: {
+            inventory: {
+              summary: "GET /inventory/items/search?search=sample&includeSummary=true",
+              value: {
+                items: [
+                  { ...sampleItem, name: "Sample product", stockQtyMilli: 2000, lowStock: false },
+                ],
+                totalCount: 1,
+                page: 1,
+                perPage: 25,
+                summary: { lowStockCount: 0, categoryCounts: [] },
+              },
+            },
+            emptyPage: {
+              summary: "GET /inventory/items/search?sku=UNKNOWN&perPage=2",
+              value: {
+                items: [],
+                totalCount: 0,
+                page: 1,
+                perPage: 2,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
 const inventoryReads = [
   [
     "serials",
@@ -1888,7 +1949,7 @@ const inventoryReads = [
   [
     "catalog",
     "List inventory items with current stock",
-    "Load products and their current balances for the selected business. Use this for the inventory list.",
+    "Load all active items with balances for workflows that need the full set. Use GET /inventory/items/search for paged item lists and pickers.",
     undefined,
     inventoryListResponseSchema,
   ],
