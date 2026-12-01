@@ -127,6 +127,9 @@ import {
   updateItemSchema,
   deleteItemSchema,
   type DeleteItemRequest,
+  restoreItemSchema,
+  itemActivityResponseSchema,
+  type RestoreItemRequest,
   onlineStoreSettingsResponseSchema,
   onlineCheckoutSchema,
   onlineInvoicePreviewResponseSchema,
@@ -963,6 +966,15 @@ export function createApiClient(options: {
         ),
       update: (id: string, input: UpdateItemRequest) =>
         jsonRequest(itemPath(id), "PATCH", updateItemSchema.parse(input), itemResponseSchema),
+      activity: (id: string) =>
+        api(itemPath(id, "activity"), { responseSchema: itemActivityResponseSchema }),
+      restore: (id: string, input: RestoreItemRequest) =>
+        jsonRequest(
+          itemPath(id, "restore"),
+          "POST",
+          restoreItemSchema.parse(input),
+          itemResponseSchema,
+        ),
       remove: (id: string, input: DeleteItemRequest) =>
         api<void>(itemPath(id), {
           method: "DELETE",

@@ -1999,10 +1999,6 @@ test(
         }),
         status(409),
       );
-      await assert.rejects(
-        owner.items.update(item.id, { baseVersion: item.version, type: "product" }),
-        status(409),
-      );
 
       const updated = await owner.items.update(item.id, {
         baseVersion: item.version,
@@ -2060,6 +2056,10 @@ test(
         }),
       );
       assert.equal(sale.transaction.lines[0]?.itemTypeSnapshot, "service");
+      await assert.rejects(
+        owner.items.update(item.id, { baseVersion: cleared.version, type: "product" }),
+        status(409),
+      );
       assert.equal((await owner.parties.balance(party.id)).balancePaise, 10000);
       await cancel(sale.transaction.id);
       assert.equal((await owner.parties.balance(party.id)).balancePaise, 0);
@@ -2073,6 +2073,228 @@ test(
       assert.ok(spec.paths["/items/categories"]?.post);
       assert.ok(spec.paths["/items/categories/{id}"]?.patch);
     });
+    await t.test("stock-to-batch conversion preserves each godown and routes older invoice movements", async () => {
+      const { item } = await owner.items.create({ id: uuidv7(), name: "Batch conversion fixture" });
+      const { godown } = await owner.inventory.createGodown({
+        name: "Batch conversion godown",
+        mutationId: uuidv7(),
+      });
+      for (const [godownId, qtyMilli] of [["main", 10000], [godown.id, 5000]] as const) {
+        await owner.inventory.openingStock({
+          itemId: item.id, godownId, qtyMilli, date: "2026-05-01", mutationId: uuidv7(),
+        });
+      }
+      assert.deepEqual(await owner.items.activity(item.id), { hasStockActivity: true, hasInvoiceActivity: false });
+      await assert.rejects(outsider.items.activity(item.id), status(404));
+      const party = await contact();
+      async function sale(qtyMilli: number) {
+        const line = { id: uuidv7(), itemId: item.id, qtyMilli, ratePaise: 5000, gstRateBp: 0 };
+        const invoice = await owner.transactions.create(invoiceInput(party.id, { date: "2026-05-02", lines: [line] }));
+        return { line, invoice: invoice.transaction };
+      }
+      const original = await sale(2000);
+      const editable = await sale(3000);
+      const batchId = uuidv7();
+      const request = {
+        action: "convert" as const, itemId: item.id, baseVersion: item.version,
+        batch: { id: batchId, number: "Converted stock" }, date: "2026-05-03", mutationId: uuidv7(),
+      };
+      await assert.rejects(outsider.inventory.mutateBatch(request), status(404));
+      const priced = await owner.items.patchPricing(item.id, {
+        baseVersion: 0, mutationId: uuidv7(),
+        wholesale: { pricePaise: 4000, minQtyMilli: 2000, priceIncludesTax: false },
+      });
+      await assert.rejects(owner.inventory.mutateBatch(request), status(409));
+      await owner.items.patchPricing(item.id, {
+        baseVersion: priced.pricing.version, mutationId: uuidv7(), wholesale: null,
+      });
+      await assert.rejects(owner.inventory.mutateBatch({ ...request, date: "2026-05-01" }), status(409));
+      const converted = await owner.inventory.mutateBatch(request);
+      assert.deepEqual(await owner.inventory.mutateBatch(request), converted);
+      assert.equal(converted.itemVersion, item.version + 1);
+      assert.equal(converted.movements.length, 4);
+      assert.ok(converted.movements.every((row) => row.reason === "batch_conversion"));
+      assert.equal(converted.batch.totalQtyMilli, 10000);
+      assert.deepEqual(converted.batch.balances, [
+        { godownId: "main", qtyMilli: 5000 },
+        { godownId: godown.id, qtyMilli: 5000 },
+      ]);
+      assert.deepEqual((await owner.transactions.get(original.invoice.id)).transaction.lines, original.invoice.lines);
+      const cancelRequest = { id: uuidv7(), mutationId: uuidv7(), date: "2026-05-02", reason: "Batch conversion test" };
+      await assert.rejects(owner.transactions.cancel(original.invoice.id, cancelRequest), status(409));
+      assert.deepEqual((await owner.transactions.get(original.invoice.id)).transaction, original.invoice);
+      const returned = await owner.transactions.createReturn({
+        id: uuidv7(), mutationId: uuidv7(), sourceId: original.invoice.id, date: "2026-05-04",
+        number: number(), lines: [{ id: uuidv7(), sourceLineId: original.line.id, qtyMilli: 1000 }],
+      });
+      const quantity = async () => (await owner.inventory.listBatches({ itemId: item.id })).batches[0]?.totalQtyMilli;
+      assert.equal(await quantity(), 11000);
+      await owner.transactions.cancel(returned.transaction.id, { ...cancelRequest, date: "2026-05-05" });
+      await cancel(original.invoice.id);
+      assert.equal(await quantity(), 12000);
+
+      const revision = await owner.transactions.revise(editable.invoice.id, {
+        id: uuidv7(), mutationId: uuidv7(), effectiveDate: "2026-05-10", baseVersion: 1, reason: "Convert then revise",
+        invoice: { supplyType: "intra", lines: [{ ...editable.line, qtyMilli: 4000 }] },
+      });
+      assert.equal(revision.transaction.lines[0]?.stockAllocations?.[0]?.batchId, batchId);
+      assert.equal(await quantity(), 11000);
+      await cancel(editable.invoice.id);
+      assert.equal(await quantity(), 15000);
+      assert.equal((await owner.inventory.balances({ itemId: item.id })).totalQtyMilli, 15000);
+      await assert.rejects(owner.inventory.mutateBatch({
+        action: "archive", itemId: item.id, batchId, date: "2026-05-10",
+        baseVersion: converted.itemVersion, mutationId: uuidv7(), writeOffStock: true,
+      }), status(409));
+    });
+
+    await t.test("unused item type and unit are editable, then invoice and stock history lock them", async () => {
+      const { item } = await owner.items.create({
+        id: uuidv7(),
+        name: "Lifecycle conversion fixture",
+        unit: "PCS",
+        alternativeUnit: { unit: "BOX", primaryQtyMilli: 12000 },
+        lowStockAtMilli: 1000,
+      });
+      const convert = { baseVersion: item.version, type: "service" as const };
+      await assert.rejects(owner.items.update(item.id, convert), status(400));
+      await assert.rejects(
+        owner.items.update(item.id, { ...convert, lowStockAtMilli: null }),
+        status(400),
+      );
+      const request = {
+        ...convert,
+        mutationId: uuidv7(),
+        unit: "KGS",
+        alternativeUnit: null,
+        lowStockAtMilli: null,
+      };
+      const { item: service } = await owner.items.update(item.id, request);
+      assert.equal(service.type, "service");
+      assert.equal(service.unit, "KGS");
+      assert.equal(service.alternativeUnit, null);
+      assert.equal(service.lowStockAtMilli, null);
+      assert.deepEqual(await owner.items.update(item.id, request), { item: service });
+
+      const party = await contact();
+      const { transaction } = await owner.transactions.create(
+        invoiceInput(party.id, {
+          lines: [{ id: uuidv7(), itemId: service.id, qtyMilli: 1000, ratePaise: 5000, gstRateBp: 0 }],
+        }),
+      );
+      assert.equal(transaction.lines[0]?.unitSnapshot, "KGS");
+      assert.equal(transaction.lines[0]?.itemTypeSnapshot, "service");
+      assert.deepEqual((await owner.inventory.history({ itemId: service.id })).movements, []);
+      const version = { baseVersion: service.version };
+      await assert.rejects(owner.items.update(service.id, { ...version, unit: "PCS" }), status(409));
+      await assert.rejects(owner.items.update(service.id, { ...version, type: "product" }), status(409));
+      await cancel(transaction.id);
+      await assert.rejects(owner.items.update(service.id, { ...version, unit: "PCS" }), status(409));
+      const edited = await owner.items.update(service.id, {
+        ...version, name: "Updated lifecycle fixture", unit: "KGS", type: "service",
+      });
+      assert.equal(edited.item.name, "Updated lifecycle fixture");
+      const historical = (await owner.transactions.get(transaction.id)).transaction;
+      assert.deepEqual(historical.lines, transaction.lines);
+
+      const { item: stocked } = await owner.items.create({ id: uuidv7(), name: "Stock activity fixture" });
+      const adjustment = {
+        itemId: stocked.id, godownId: "main" as const, date: "2026-05-01", qtyMilli: 2000,
+      };
+      await owner.inventory.adjustStock({ ...adjustment, mutationId: uuidv7() });
+      await owner.inventory.adjustStock({ ...adjustment, qtyMilli: -2000, mutationId: uuidv7() });
+      assert.equal((await owner.inventory.balances({ itemId: stocked.id })).totalQtyMilli, 0);
+      await assert.rejects(
+        owner.items.update(stocked.id, { baseVersion: stocked.version, unit: "KGS" }),
+        status(409),
+      );
+      await assert.rejects(
+        owner.items.update(stocked.id, { baseVersion: stocked.version, type: "service" }),
+        status(409),
+      );
+    });
+
+    await t.test("archived items can be found and restored without changing invoice history", async () => {
+      let cursor = await owner.sync.pull();
+      while (cursor.hasMore) cursor = await owner.sync.pull(cursor.nextSeq);
+      const { category } = await owner.items.createCategory({
+        name: "Restore fixture category",
+        mutationId: uuidv7(),
+      });
+      const { item } = await owner.items.create({
+        id: uuidv7(),
+        name: "Restore fixture service",
+        sku: "RESTORE-QA",
+        type: "service",
+        categoryId: category.id,
+      });
+      const party = await contact();
+      const { transaction } = await owner.transactions.create(
+        invoiceInput(party.id, {
+          lines: [{ id: uuidv7(), itemId: item.id, qtyMilli: 1000, ratePaise: 5000, gstRateBp: 0 }],
+        }),
+      );
+      await owner.items.remove(item.id, { baseVersion: item.version });
+      assert.deepEqual((await owner.transactions.get(transaction.id)).transaction, transaction);
+      assert.equal((await owner.inventory.searchItems({ itemId: item.id })).totalCount, 0);
+      const archived = await owner.inventory.searchItems({
+        itemId: item.id,
+        status: "archived",
+        includeSummary: "true",
+      });
+      assert.equal(archived.totalCount, 1);
+      assert.equal(archived.items[0]?.version, item.version + 1);
+      assert.ok(archived.items[0]?.deletedAt);
+      assert.ok(!archived.summary?.categoryCounts.some(({ categoryId }) => categoryId === category.id));
+      assert.equal((await owner.inventory.searchItems({ itemId: item.id, status: "all" })).totalCount, 1);
+      assert.equal((await outsider.inventory.searchItems({ itemId: item.id, status: "all" })).totalCount, 0);
+      const restore = { baseVersion: archived.items[0]!.version, mutationId: uuidv7() };
+      await assert.rejects(outsider.items.restore(item.id, restore), status(404));
+      await assert.rejects(
+        owner.items.restore(item.id, { ...restore, baseVersion: item.version }),
+        status(409),
+      );
+      const archivedCategory = await owner.items.updateCategory(category.id, {
+        baseVersion: category.version,
+        mutationId: uuidv7(),
+        archived: true,
+      });
+      await assert.rejects(owner.items.restore(item.id, restore), status(400));
+      await owner.items.updateCategory(category.id, {
+        baseVersion: archivedCategory.category.version,
+        mutationId: uuidv7(),
+        archived: false,
+      });
+      const replacement = await owner.items.create({
+        id: uuidv7(), name: "Replacement SKU fixture", sku: "restore-qa",
+      });
+      await assert.rejects(owner.items.restore(item.id, restore), status(409));
+      await owner.items.remove(replacement.item.id, { baseVersion: replacement.item.version });
+
+      const restored = await owner.items.restore(item.id, restore);
+      assert.equal(restored.item.id, item.id);
+      assert.equal(restored.item.deletedAt, null);
+      assert.equal(restored.item.version, restore.baseVersion + 1);
+      assert.deepEqual(await owner.items.restore(item.id, restore), restored);
+      await assert.rejects(
+        owner.items.restore(item.id, { ...restore, mutationId: uuidv7() }),
+        status(409),
+      );
+      assert.equal((await owner.inventory.searchItems({ itemId: item.id, status: "archived" })).totalCount, 0);
+      assert.equal((await owner.inventory.searchItems({ itemId: item.id })).totalCount, 1);
+      const events = (await owner.sync.pull(cursor.nextSeq)).changes.filter(({ entityId }) => entityId === item.id);
+      assert.deepEqual(events.map(({ op, version }) => [op, version]), [
+        ["create", item.version],
+        ["delete", restore.baseVersion],
+        ["update", restored.item.version],
+      ]);
+      assert.deepEqual(events[2]?.payload, restored.item);
+      assert.deepEqual((await owner.transactions.get(transaction.id)).transaction, transaction);
+      assert.equal((await owner.parties.balance(party.id)).balancePaise, 5000);
+      assert.deepEqual((await owner.inventory.history({ itemId: item.id })).movements, []);
+      await cancel(transaction.id);
+    });
+
     await t.test(
       "opening facts count once, including dates and later addition to legacy parties",
       async () => {

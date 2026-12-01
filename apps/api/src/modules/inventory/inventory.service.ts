@@ -33,7 +33,9 @@ import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/mana
 import { writeTenantResource } from "../../db/resource-mutations.ts";
 import { godowns } from "../../db/schema/godowns.ts";
 import { items } from "../../db/schema/items.ts";
+import { itemPricing } from "../../db/schema/item-pricing.ts";
 import { readInventorySearch } from "../../db/queries/inventory-search.ts";
+import { batchConversionReason } from "../../db/queries/batch-conversion.ts";
 import { selectInventoryItems } from "../../db/queries/inventory.ts";
 import { stockMovements } from "../../db/schema/ledger.ts";
 import type { SyncEntry } from "../../db/sync.ts";
@@ -235,7 +237,7 @@ export function searchItems(ctx: RequestContext, input: InventorySearchQuery) {
             ...item,
             createdAt: item.createdAt.toISOString(),
             updatedAt: item.updatedAt.toISOString(),
-            deletedAt: null,
+            deletedAt: item.deletedAt?.toISOString() ?? null,
             stockQtyMilli,
             lowStock: item.lowStockAtMilli !== null && stockQtyMilli <= item.lowStockAtMilli,
           };
@@ -319,7 +321,7 @@ async function appendMovements(
   tx: Tx,
   ctx: RequestContext,
   request: { mutationId: string; date: string; note: string },
-  reason: "opening" | "adjustment" | "transfer" | "batch_write_off",
+  reason: "opening" | "adjustment" | "transfer" | "batch_write_off" | typeof batchConversionReason,
   lines: MovementLine[],
 ) {
   if (!lines.length) return { response: { movements: [] }, events: [] };
@@ -482,6 +484,60 @@ export function listBatches(ctx: RequestContext, input: ItemBatchListQuery) {
   });
 }
 
+async function convertStockToBatch(
+  tx: Tx,
+  ctx: RequestContext,
+  request: Extract<ReturnType<typeof itemBatchMutationSchema.parse>, { action: "convert" }>,
+) {
+  checkDate(request.date);
+  const [item] = await tx.select().from(items).where(and(eq(items.id, request.itemId), isNull(items.deletedAt)));
+  if (!item) throw notFound("Item not found");
+  if (item.version !== request.baseVersion) throw conflict("Item version has changed");
+  if (item.type !== "product" || item.tracking.mode !== "none")
+    throw conflict("Only an untracked product can be converted to batches");
+  const [pricing] = await tx.select({ values: itemPricing.values }).from(itemPricing)
+    .where(and(eq(itemPricing.businessId, ctx.businessId), eq(itemPricing.itemId, item.id)));
+  if (pricing?.values.wholesale || pricing?.values.partyPrices.length)
+    throw conflict("Clear wholesale and party prices before converting stock to a batch");
+
+  const stock = await tx
+    .select({ godownId: stockMovements.godownId, quantity: sum, latestDate: sql<string>`max(${movementDate})` })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.itemId, item.id), isNull(stockMovements.batchId), isNull(stockMovements.serialId)))
+    .groupBy(stockMovements.godownId);
+  if (stock.some((row) => row.latestDate > request.date))
+    throw conflict("Conversion date cannot precede existing stock movements");
+  if (stock.some((row) => BigInt(row.quantity) < 0n))
+    throw conflict("Reconcile negative stock at each godown before conversion");
+  const occupied = stock.filter((row) => BigInt(row.quantity) > 0n);
+  if (!occupied.length) throw conflict("Conversion requires positive stock in at least one godown");
+
+  const allocations = occupied.map((row) => ({
+    godownId: row.godownId ?? MAIN_GODOWN,
+    qtyMilli: safeQuantity(BigInt(row.quantity)),
+  }));
+  for (const allocation of allocations) await checkLocation(tx, allocation.godownId, true);
+  const now = new Date();
+  const tracking = itemTrackingSchema.safeParse({
+    mode: "batch",
+    batches: [{ ...request.batch, createdAt: now.toISOString(), archivedAt: null, openingDate: request.date, openingAllocations: allocations }],
+  });
+  if (!tracking.success || tracking.data.mode !== "batch")
+    throw badRequest("Check the batch metadata and supported number of godowns");
+  const batch = tracking.data.batches[0]!;
+  const writes = await appendMovements(tx, ctx, request, batchConversionReason, allocations.flatMap(({ godownId, qtyMilli }) => [
+    { itemId: item.id, godownId, qtyMilli: -qtyMilli },
+    { itemId: item.id, godownId, qtyMilli, batchId: batch.id },
+  ]));
+  const [updated] = await tx.update(items)
+    .set({ tracking: tracking.data, version: sql`${items.version} + 1`, updatedAt: now })
+    .where(eq(items.id, item.id)).returning();
+  return {
+    response: { ...writes.response, itemVersion: updated!.version, batch: batchWithStock(batch, await batchStockRows(tx, item.id, [batch.id])) },
+    events: [...writes.events, { entity: "item", entityId: item.id, op: "update" as const, version: updated!.version, payload: updated }],
+  };
+}
+
 export function mutateBatch(ctx: RequestContext, input: ItemBatchMutation) {
   const request = itemBatchMutationSchema.parse(input);
   return writeTenantResource(
@@ -491,6 +547,7 @@ export function mutateBatch(ctx: RequestContext, input: ItemBatchMutation) {
     request,
     itemBatchMutationResponseSchema,
     async (tx) => {
+      if (request.action === "convert") return convertStockToBatch(tx, ctx, request);
       const { item, tracking } = await getBatchedItem(tx, request.itemId);
       if ("baseVersion" in request && item.version !== request.baseVersion)
         throw conflict("Item version has changed");
@@ -570,12 +627,12 @@ export function mutateBatch(ctx: RequestContext, input: ItemBatchMutation) {
               and(
                 eq(stockMovements.itemId, item.id),
                 eq(stockMovements.batchId, batchId),
-                inArray(stockMovements.reason, ["sale", "purchase"]),
+                inArray(stockMovements.reason, ["sale", "purchase", batchConversionReason]),
               ),
             )
             .limit(1);
           if (voucherMovement)
-            throw conflict("Batches with posted invoice history cannot be archived yet");
+            throw conflict("Batches with invoice or conversion history cannot be archived");
           const remaining = [...balances].filter(([, qty]) => qty !== 0n);
           if (remaining.length && !request.writeOffStock)
             throw conflict("Reconcile batch stock or confirm a stock write-off");

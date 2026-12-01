@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { inventorySearchQuerySchema } from "@pos/contracts";
 import type { z } from "zod";
 import type { Tx } from "../client.ts";
@@ -31,9 +31,16 @@ function matchesText(search: string) {
 }
 
 export async function readInventorySearch(tx: Tx, businessId: string, query: Query) {
-  const active = and(eq(items.businessId, businessId), isNull(items.deletedAt));
+  const tenant = eq(items.businessId, businessId);
+  const active = and(tenant, isNull(items.deletedAt));
+  const statusFilter = {
+    active: isNull(items.deletedAt),
+    archived: isNotNull(items.deletedAt),
+    all: undefined,
+  }[query.status ?? "active"];
   const where = and(
-    active,
+    tenant,
+    statusFilter,
     query.search ? matchesText(query.search) : undefined,
     query.itemId ? eq(items.id, query.itemId) : undefined,
     query.sku ? sql`lower(${items.sku}) = lower(${query.sku})` : undefined,

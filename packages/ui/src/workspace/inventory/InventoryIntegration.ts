@@ -1,4 +1,4 @@
-import type { InventorySearchPage, InventorySearchQuery, AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
+import type { InventorySearchPage, InventorySearchQuery, AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, RestoreItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
 
 export type InventoryCatalog = ReturnType<typeof inventoryListResponseSchema.parse>
 export type InventoryItem = InventoryCatalog['items'][number]
@@ -45,6 +45,8 @@ export interface InventoryIntegration {
   createItem: (input: CreateItemRequest, batch?: Extract<ItemBatchMutation, { action: 'save' }>, opening?: readonly OpeningStockRequest[]) => Promise<void>
   updateItem: (id: string, input: UpdateItemRequest) => Promise<void>
   removeItem: (id: string, baseVersion?: number) => Promise<void>
+  convertToBatch?: (input: Extract<ItemBatchMutation, { action: 'convert' }>) => Promise<void>
+  restoreItem?: (id: string, input: RestoreItemRequest) => Promise<void>
   createGodown: (input: CreateGodownRequest) => Promise<void>
   patchGodown: (id: string, input: PatchGodownRequest) => Promise<void>
   openingStock: (input: OpeningStockRequest) => Promise<void>

@@ -246,10 +246,8 @@ test('service fields reopen correctly and the invoice picker reads the saved ite
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(editor.getByRole('radio', { name: 'Service', exact: true })).toBeChecked();
-  await expect(editor.getByRole('radio', { name: 'Product', exact: true })).toBeDisabled();
-  const savedUnit = editor.getByRole('textbox', { name: 'Measuring Unit', exact: true });
-  await expect(savedUnit).toBeDisabled();
-  await expect(savedUnit).toHaveValue('Units (UNT)');
+  await expect(editor.getByRole('radio', { name: 'Product', exact: true })).toBeEnabled();
+  await expect(editor.getByRole('combobox', { name: 'Measuring Unit', exact: true })).toHaveValue('Units (UNT)');
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   await page.goto('/app/home/vouchers/sales_invoice/create');
@@ -259,4 +257,52 @@ test('service fields reopen correctly and the invoice picker reads the saved ite
   await expect(picker.getByRole('row', { name: /Fixture repair service.*REPAIR-01.*250\.00/ })).toBeVisible();
   await picker.getByRole('button', { name: 'Set quantity for ' + name, exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Quantity: ' + name, exact: true })).toBeVisible();
+});
+
+test('Inventory restores archived items, changes unused types and converts stocked products', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await createShop(page, 'Item lifecycle fixture');
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);
+  const headers = { authorization: 'Bearer ' + session.accessToken };
+  const id = crypto.randomUUID();
+  const name = 'Lifecycle UI fixture';
+  const created = await request.post(api + '/items', { headers, data: { id, name } });
+  expect(created.status()).toBe(201);
+  const { item } = await created.json();
+  expect((await request.delete(api + '/items/' + id, { headers, data: { baseVersion: item.version } })).status()).toBe(204);
+
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Show Archived Items', exact: true }).click();
+  const row = page.getByRole('row', { name: new RegExp(name) });
+  await row.getByRole('button', { name: 'Restore', exact: true }).click();
+  const restore = page.getByRole('dialog', { name: 'Restore ' + name + '?' });
+  await restore.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(restore).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Active Items', exact: true }).click();
+  await row.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.locator('dialog[open]').filter({ has: page.getByRole('button', { name: 'Save Item', exact: true }) });
+  await editor.getByRole('radio', { name: 'Service', exact: true }).check();
+  await editor.getByRole('button', { name: 'Save Item', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  const stockedId = crypto.randomUUID();
+  const stockedName = 'Batch conversion UI fixture';
+  expect((await request.post(api + '/items', { headers, data: { id: stockedId, name: stockedName } })).status()).toBe(201);
+  expect((await request.post(api + '/inventory/opening-stock', { headers, data: {
+    mutationId: crypto.randomUUID(), date: '2026-05-01', itemId: stockedId, godownId: 'main', qtyMilli: 2000,
+  }})).status()).toBe(201);
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Actions for ' + stockedName, exact: true }).click();
+  await page.getByRole('button', { name: 'Convert Stock to Batch', exact: true }).click();
+  const conversion = page.locator('dialog[open]').filter({ has: page.getByRole('heading', { name: 'Convert Stock to Batch', exact: true }) });
+  await conversion.getByRole('textbox', { name: 'Batch Number', exact: true }).fill('FIRST-BATCH', { timeout: 5000 });
+  await conversion.getByRole('button', { name: 'Convert', exact: true }).click();
+  await expect(conversion).toHaveCount(0);
+  const response = await request.get(api + '/inventory/batches', { headers, params: { itemId: stockedId } });
+  expect(response.status()).toBe(200);
+  const { batches } = await response.json();
+  expect(batches).toMatchObject([{ number: 'FIRST-BATCH', totalQtyMilli: 2000 }]);
 });

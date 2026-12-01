@@ -101,16 +101,16 @@ export function useInventoryIntegration(
     retry: false,
   });
   const readItemActivity = useCallback(
-    async (id: string) =>
-      (
-        await cache.fetchQuery({
+    async (id: string) => {
+      const activity = await cache.fetchQuery({
           queryKey: ["inventory", userId, businessId, "activity", id],
           staleTime: 0,
           gcTime: 0,
           retry: false,
-          queryFn: () => call("history", { itemId: id, limit: 1 }),
-        })
-      ).movements.length > 0,
+          queryFn: () => call("itemActivity", id),
+        });
+      return activity.hasStockActivity || activity.hasInvoiceActivity;
+    },
     [call, cache, userId, businessId],
   );
   const invalidate = (change: InventoryChange) =>
@@ -210,6 +210,8 @@ export function useInventoryIntegration(
       }
     },
     updateItem: (id, input) => write(() => call("updateItem", id, input), "items"),
+    convertToBatch: (input) => write(() => call("convertToBatch", input), "stock"),
+    restoreItem: (id, input) => write(() => call("restoreItem", id, input), "items"),
     removeItem: (id, baseVersion) =>
       write(() => {
         const version = baseVersion ?? catalog.data?.items.find((item) => item.id === id)?.version;

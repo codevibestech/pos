@@ -284,7 +284,7 @@ const itemMetadata = {
     ),
   type: itemTypeSchema
     .default("product")
-    .describe("product tracks goods; service never moves stock. Fixed after creation."),
+    .describe("product tracks goods; service never moves stock. On PATCH, type can change only before stock or invoice activity and while the item has no batch or serial tracking."),
   categoryId: z
     .string()
     .uuid()
@@ -425,7 +425,7 @@ export const updateItemSchema = createItemSchema
       ),
   });
 
-export const deleteItemSchema = z
+const itemLifecycleSchema = z
   .object({
     baseVersion: z
       .number()
@@ -433,7 +433,7 @@ export const deleteItemSchema = z
       .positive()
       .max(2147483646)
       .describe(
-        "Required version from the item being deleted. Every godown balance must be zero. Reuse the original version on retry.",
+        "Required version from the item being changed. Reuse the original version on retry.",
       ),
     mutationId: z
       .string()
@@ -444,7 +444,10 @@ export const deleteItemSchema = z
       ),
   })
   .strict();
+export const deleteItemSchema = itemLifecycleSchema;
+export const restoreItemSchema = itemLifecycleSchema;
 export type DeleteItemRequest = z.input<typeof deleteItemSchema>;
+export type RestoreItemRequest = z.input<typeof restoreItemSchema>;
 
 export type CreateItemInput = z.infer<typeof createItemSchema>;
 export type UpdateItemInput = z.infer<typeof updateItemSchema>;
@@ -486,6 +489,11 @@ export const itemSchema = z.object({
     .nullable()
     .describe("Server soft-deletion ISO timestamp, or null for active."),
 });
+export const itemActivityResponseSchema = z.object({
+  hasStockActivity: z.boolean().describe("True if the item has any stock movement, even if the current balance is zero."),
+  hasInvoiceActivity: z.boolean().describe("True if the item appears on a posted invoice, including a later cancelled invoice."),
+});
+
 export const itemResponseSchema = z.object({ item: itemSchema });
 export const itemsResponseSchema = z.object({ items: z.array(itemSchema) });
 export type Item = z.infer<typeof itemSchema>;
@@ -546,6 +554,10 @@ export const inventorySearchQuerySchema = z
       .optional()
       .describe("Exact item category UUID from GET /items/categories."),
     type: itemTypeSchema.optional().describe("product for goods or service for non-stock items."),
+    status: z
+      .enum(["active", "archived", "all"])
+      .optional()
+      .describe("Active items by default, archived items only, or both. Summary counts always cover active items."),
     lowStock: z
       .enum(["true", "false"])
       .optional()

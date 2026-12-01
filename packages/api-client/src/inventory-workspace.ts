@@ -124,6 +124,7 @@ function readOperations(api: Api) {
     listGodowns: api.inventory.listGodowns,
     balances: api.inventory.balances,
     history: api.inventory.history,
+    itemActivity: api.items.activity,
     itemSettings: api.itemSettings.current,
     loadGodownStock: (godownId: string, items: readonly StockItem[]) =>
       loadGodownStock(api, godownId, items),
@@ -139,6 +140,7 @@ function writeOperations(api: Api) {
     ) => createItem(api, input, batch, opening),
     updateItem: api.items.update,
     removeItem: api.items.remove,
+    restoreItem: api.items.restore,
     createCategory: api.items.createCategory,
     updateCategory: api.items.updateCategory,
     saveItemSettings: api.itemSettings.patch,
@@ -147,6 +149,11 @@ function writeOperations(api: Api) {
     openingStock: api.inventory.openingStock,
     adjustStock: api.inventory.adjustStock,
     transfer: api.inventory.transfer,
+    convertToBatch: (input: Extract<ItemBatchMutation, { action: "convert" }>) => {
+      if (input?.action !== "convert")
+        throw new ApiError(400, "invalid_batch_conversion", "Choose a batch conversion.");
+      return api.inventory.mutateBatch(input);
+    },
     transferBatch: async (input: BatchTransfer) => {
       if (input?.action !== "transfer")
         throw new ApiError(400, "invalid_batch_transfer", "Choose a batch transfer.");
@@ -191,6 +198,7 @@ export function createBatchedInventoryTransport(
     "listGodowns",
     "balances",
     "history",
+    "itemActivity",
     "itemSettings",
     "loadGodownStock",
   ]);

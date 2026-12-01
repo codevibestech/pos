@@ -67,6 +67,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const [threshold, setThreshold] = useState(() => liveItem?.lowStockAtMilli == null ? '' : formatQty(liveItem.lowStockAtMilli))
   const [unit, setUnit] = useState(item?.unit ?? 'PCS')
   const unitLocked = useItemUnitLock(liveItem, inventory?.readItemActivity)
+  const typeLocked = !!item && (!liveItem || unitLocked || liveItem.tracking.mode !== "none")
   const units = unit && !ITEM_MEASURING_UNITS.some(option => option.id === unit) ? [...ITEM_MEASURING_UNITS, { id: unit, label: unit }] : ITEM_MEASURING_UNITS
   const measuringUnit = inventory && !unitLocked
     ? <div className="party-form-field"><SearchSelect label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div>
@@ -274,8 +275,8 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           <div hidden={section !== 'Basic Details'} className="party-form-card">
             <div className="party-form-grid">
               <PartyField label="Item Type" required><div className="party-type-options" role="radiogroup" aria-label="Item Type">
-                <label>Product <input type="radio" name="item-type" disabled={!!item} checked={!service} onChange={() => setService(false)} /></label>
-                <label>Service <input type="radio" name="item-type" disabled={!!item} checked={service} onChange={() => { setService(true); setBatch(null); setSerialised(false) }} /></label>
+                <label>Product <input type="radio" name="item-type" disabled={typeLocked} checked={!service} onChange={() => setService(false)} /></label>
+                <label>Service <input type="radio" name="item-type" disabled={typeLocked} checked={service} onChange={() => { setService(true); setBatch(null); setSerialised(false) }} /></label>
               </div></PartyField>
               <CategorySelect label="Category" itemCategories
                 disabled={Boolean(inventory && !inventory.categories?.data)}

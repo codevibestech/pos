@@ -25,7 +25,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { AsyncError, RefreshIndicator, SkeletonBlock } from "../../components/AsyncState.tsx";
-import { StockEditor, type StockAction } from "./InventoryEditors.tsx";
+import { BatchConversionEditor, InventoryForm, StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import type {
   InventoryCategory,
@@ -164,9 +164,13 @@ export default function InventoryView({
   const [lowOnly, setLowOnly] = useState(false);
   const [sort, setSort] = useState({ field: "name", direction: 1 });
   const [page, setPage] = useState(1);
+  const [showArchived, setShowArchived] = useState(false);
+  const [restoreItem, setRestoreItem] = useState<InventoryItem>();
+  const [batchConversion, setBatchConversion] = useState<InventoryItem>();
   const searchTerm = useDebouncedItemSearch(search);
   const pageQuery = {
     page,
+    status: showArchived ? "archived" : undefined,
     search: searchTerm,
     categoryId: category || undefined,
     lowStock: lowOnly ? "true" : undefined,
@@ -586,6 +590,16 @@ export default function InventoryView({
                 }}
               />
             </label>
+            {paged && (
+              <button type="button" aria-pressed={showArchived} onClick={() => {
+                setShowArchived(value => !value);
+                setSelected([]);
+                setLowOnly(false);
+                setPage(1);
+              }}>
+                {showArchived ? "Show Active Items" : "Show Archived Items"}
+              </button>
+            )}
             <CategorySelect
               label="Item category"
               itemCategories
@@ -808,7 +822,19 @@ export default function InventoryView({
                       ))}
                     </tr>
                   ))}
-                {visible.map((item) => (
+                {visible.map((item) => item.live?.deletedAt ? (
+                  <tr key={item.code}>
+                    <td />
+                    <td>{item.name}</td>
+                    <td>{item.live.sku ?? "—"}</td>
+                    <td>{formatQty(item.quantity)} {item.unit}</td>
+                    <td>{formatINR(item.sale)}</td>
+                    <td>{formatINR(item.purchase)}</td>
+                    <td>{inventory?.canWrite && inventory.restoreItem && (
+                      <button type="button" onClick={() => setRestoreItem(item.live)}>Restore</button>
+                    )}</td>
+                  </tr>
+                ) : (
                   <tr
                     key={item.code}
                     className="inventory-item-row"
@@ -894,6 +920,13 @@ export default function InventoryView({
                         >
                           Adjust Stock
                         </button>
+                        {inventory?.canWrite && inventory.convertToBatch && item.live?.type === "product" &&
+                          item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
+                          <button type="button" onClick={(event) => {
+                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                            setBatchConversion(item.live);
+                          }}>Convert Stock to Batch</button>
+                        )}
                         {!item.serials && (
                           <button
                             type="button"
@@ -1062,6 +1095,18 @@ export default function InventoryView({
           }}
           onClose={() => setBarcodeCode(undefined)}
         />
+      )}
+      {restoreItem && inventory?.restoreItem && (
+        <InventoryForm title={"Restore " + restoreItem.name + "?"} submitLabel="Restore"
+          onClose={() => setRestoreItem(undefined)} onSave={async (_, mutationId) => {
+            await inventory.restoreItem!(restoreItem.id, { mutationId, baseVersion: restoreItem.version });
+          }}>
+          <p className="col-span-full">Return this item to the active catalogue. Existing invoices keep their original details.</p>
+        </InventoryForm>
+      )}
+      {batchConversion && inventory?.convertToBatch && (
+        <BatchConversionEditor item={batchConversion} inventory={inventory}
+          onClose={() => setBatchConversion(undefined)} />
       )}
       {deletedItem && (
         <ConfirmationDialog
