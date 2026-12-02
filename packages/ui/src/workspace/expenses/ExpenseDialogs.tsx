@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import {
   PreviewDraftDialog as ExpenseDraftDialog,
   PreviewField as ExpenseField,
@@ -16,6 +17,7 @@ import {
 } from "@pos/contracts";
 import { formatINR } from "@pos/domain";
 import { Modal } from "../../components/Modal.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { expensePaise } from "./expensePreview.ts";
 
 export function ExpenseCategoryEditor({
@@ -265,11 +267,11 @@ export function ExpenseItemPicker({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <button type="button" className="expense-link" onClick={onCreate}>
+        <Button type="button" className="expense-link" onClick={onCreate}>
           + Create New Item
-        </button>
+        </Button>
       </div>
-      <div className="expense-table-wrap">
+      <TableRegion className="expense-table-wrap">
         <table>
           <thead>
             <tr>
@@ -304,9 +306,9 @@ export function ExpenseItemPicker({
                   <td>{item.hsn || "—"}</td>
                   <td>{formatINR(expensePaise(item.price))}</td>
                   <td>
-                    <button type="button" onClick={() => onEdit(item)}>
+                    <Button type="button" onClick={() => onEdit(item)}>
                       Edit
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -317,12 +319,12 @@ export function ExpenseItemPicker({
             No expense items yet. Create an expense item to add it here.
           </p>
         )}
-      </div>
+      </TableRegion>
       <footer>
-        <button type="button" onClick={onClose}>
+        <Button type="button" onClick={onClose}>
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           className="expense-primary"
           disabled={!selected.length}
@@ -332,7 +334,7 @@ export function ExpenseItemPicker({
           }}
         >
           Add selected
-        </button>
+        </Button>
       </footer>
     </Modal>
   );

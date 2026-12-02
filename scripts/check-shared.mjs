@@ -49,6 +49,55 @@ const failures = [];
 const legacyTypeNames = new Map([
   ["apps/web/src/utils/taxCalculator.ts", new Set(["SupplyType", "InvoiceTotals"])],
 ]);
+const nativeDialog = "packages/ui/src/components/DialogSurface.tsx";
+const manualPopoverOwners = new Set([
+  "packages/ui/src/components/PopoverPanel.tsx",
+  "packages/ui/src/components/Toaster.tsx", // Notifications use their own top-layer lifecycle.
+  "packages/ui/src/workspace/settings/invoice/InvoiceAssetSelect.tsx", // Existing settings-owned consumer.
+]);
+const migratedTableClasses = new Set([
+  "cash-bank-table-wrap",
+  "expense-table-wrap",
+  "staff-table-region",
+]);
+
+function jsxString(node, name) {
+  const attribute = node.attributes.properties.find(
+    (prop) => ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === name,
+  );
+  const value = attribute?.initializer;
+  if (value && ts.isStringLiteral(value)) return value.text;
+  if (
+    value &&
+    ts.isJsxExpression(value) &&
+    value.expression &&
+    ts.isStringLiteralLike(value.expression)
+  )
+    return value.expression.text;
+  return undefined;
+}
+
+function sharedUIIssue(node, relative) {
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+  const tag = node.tagName.getText();
+  if (relative !== nativeDialog && tag === "dialog")
+    return "Use the shared Modal or Drawer instead of a native dialog.";
+  if (!manualPopoverOwners.has(relative) && jsxString(node, "popover") === "manual")
+    return "Use the shared PopoverPanel for manual workspace popovers.";
+  if (
+    tag === "button" &&
+    /^packages\/ui\/src\/workspace\/(cash-bank|expenses|staff)\//.test(relative)
+  )
+    return "Use the shared Button or IconButton in this migrated workspace.";
+  if (
+    tag === "div" &&
+    jsxString(node, "className")
+      ?.split(/\s+/)
+      .some((name) => migratedTableClasses.has(name))
+  )
+    return "Use the shared TableRegion for this workspace table container.";
+}
+
 const sourceDirectories = ["apps", "packages", "scripts"];
 const sourceFiles = (
   await Promise.all(sourceDirectories.map((dir) => files(path.join(root, dir))))
@@ -82,6 +131,8 @@ for (const file of sourceFiles) {
       `${relative}: transport schemas belong in @pos/contracts (server storage/environment schemas must use explicit local names).`,
     );
   const portable = relative.startsWith(`packages${path.sep}`);
+  const uiPath = relative.split(path.sep).join("/");
+  const webUI = /^(packages\/ui|apps\/(web|desktop))\/src\//.test(uiPath);
   for (const statement of source.statements) {
     if (app)
       for (const name of declarations(statement)) {
@@ -123,6 +174,13 @@ for (const file of sourceFiles) {
     }
   }
   function visit(node) {
+    if (webUI) {
+      const issue = sharedUIIssue(node, uiPath);
+      if (issue) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        failures.push(`${relative}:${line}: ${issue}`);
+      }
+    }
     if (
       portable &&
       ts.isPropertyAccessExpression(node) &&

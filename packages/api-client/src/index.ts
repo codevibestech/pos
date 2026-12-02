@@ -992,3 +992,5 @@ export {
   type PartyWorkspaceScope,
 } from "./party-workspace.ts";
 export * from "./inventory-workspace.ts";
+
+export { definitiveWriteRejection } from "./write-recovery.ts";

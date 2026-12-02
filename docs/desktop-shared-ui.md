@@ -73,3 +73,5 @@ suppression, and independent app callbacks. Browser checks cover the desktop
 production renderer with hash navigation, settings save-before-navigation,
 user dialogs and activity/voucher views. A packaged Windows runtime still needs
 its platform release smoke test.
+
+Shared focus presentation uses one thin green boundary in packages/ui/src/theme.css. Avoid stacking module outlines, Tailwind rings or inset shadows on field borders; grouped fields display focus at their existing outer border. Keyboard controls retain a single inset indicator and forced-colors uses the system highlight.

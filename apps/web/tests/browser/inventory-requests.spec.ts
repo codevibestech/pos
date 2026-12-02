@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { auditBusinessId, mockWorkspaceRequests } from "./api-request-fixture";
 
 test('Items shares one scope check across initial reads and does not reload on tab return', async ({ page, context }) => {
   const userId = '01900000-0000-7000-8000-000000000001';
@@ -59,3 +60,43 @@ test('Items shares one scope check across initial reads and does not reload on t
   expect(requests.slice(beforeSave)).toEqual(['/api/account/me', '/api/items/categories']);
 });
 
+test("stock history advances and goes back using the server offset", async ({ page }) => {
+  const id = "01900000-0000-7000-8000-000000000044";
+  const createdAt = "2026-11-30T12:00:00.000Z";
+  await mockWorkspaceRequests(page, {
+    "/api/inventory/items": {
+      lowStockCount: 0,
+      items: [{
+        id, businessId: auditBusinessId, name: "Pagination fixture item", hsn: null, unit: "PCS",
+        salePricePaise: 100, purchasePricePaise: 50, gstRateBp: 0, cessRateBp: 0, priceIsInclusive: 0,
+        lowStockAtMilli: null, version: 1, createdAt, updatedAt: createdAt, deletedAt: null,
+        stockQtyMilli: 1000, lowStock: false,
+      }],
+    },
+    "/api/inventory/balances": { itemId: id, totalQtyMilli: 1000, balances: [] },
+  });
+  await page.route("**/api/inventory/movements?*", (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset") ?? 0);
+    return route.fulfill({
+      json: {
+        nextOffset: offset === 0 ? 50 : null,
+        movements: [{
+          id, itemId: id, godownId: "main", qtyMilli: 1000, reason: offset === 0 ? "opening" : "adjustment",
+          refId: null, date: "2026-11-30", note: null, createdAt,
+        }],
+      },
+    });
+  });
+  await page.goto("/app/home/items");
+  await page.getByRole("button", { name: "Pagination fixture item", exact: true }).click();
+  await page.getByRole("tab", { name: "Stock Details", exact: true }).click();
+  const previous = page.getByRole("button", { name: "Previous", exact: true });
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(page.getByRole("cell", { name: "adjustment", exact: false })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page.getByRole("cell", { name: "opening", exact: false })).toBeVisible();
+  await expect(previous).toBeDisabled();
+});

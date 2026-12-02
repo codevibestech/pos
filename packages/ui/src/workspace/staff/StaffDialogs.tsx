@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import {
   Children,
   cloneElement,
@@ -136,12 +137,12 @@ function DraftDialog<T extends object>({
             )}
           </fieldset>
           <footer>
-            <button type="button" disabled={action.pending} onClick={guard.requestClose}>
+            <Button type="button" disabled={action.pending} onClick={guard.requestClose}>
               Cancel
-            </button>
-            <button type="submit" className="staff-primary" disabled={action.pending}>
+            </Button>
+            <Button type="submit" className="staff-primary" disabled={action.pending}>
               {action.pending ? "Saving…" : "Save"}
-            </button>
+            </Button>
           </footer>
         </form>
       </Modal>
@@ -481,7 +482,7 @@ export function StaffSettingsDialog({
           <h3>Weekly off</h3>
           <div className="staff-days">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => (
-              <button
+              <Button
                 type="button"
                 key={day}
                 aria-pressed={draft.weeklyOff.includes(index)}
@@ -495,7 +496,7 @@ export function StaffSettingsDialog({
                 }
               >
                 {day}
-              </button>
+              </Button>
             ))}
           </div>
           <p className="staff-muted">
@@ -546,7 +547,7 @@ export function StaffTimeDialog({
               />,
             )}
           </div>
-          <button
+          <Button
             type="button"
             className="staff-link"
             onClick={() => {
@@ -555,7 +556,7 @@ export function StaffTimeDialog({
             }}
           >
             Reset time
-          </button>
+          </Button>
           <p className="staff-muted">
             Same-day shifts only. Time entry does not capture location or change attendance status.
           </p>

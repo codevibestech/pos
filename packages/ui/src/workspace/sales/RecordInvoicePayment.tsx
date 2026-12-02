@@ -1,3 +1,4 @@
+import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { uuidv7 } from 'uuidv7'
@@ -49,7 +50,7 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     }
     try { await actions.save(submitted.current); toast.success('Payment recorded.'); onClose(); return true }
     catch (failure) {
-      const definite = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' && failure.status >= 400 && failure.status < 500 && ![408, 429].includes(failure.status)
+      const definite = definitiveWriteRejection(failure)
       if (definite && !uncertain) { submitted.current = null; setUncertain(false) } else setUncertain(true)
       setError(failure instanceof Error ? failure.message : 'Could not save payment.'); return false
     }

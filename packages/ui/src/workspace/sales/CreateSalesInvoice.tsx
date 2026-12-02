@@ -18,6 +18,7 @@ import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mul
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import { useLiveInvoice, type LiveInvoiceActions } from './useLiveInvoice.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
+import { OnlineInvoiceReview } from '../online-orders/OnlineInvoiceReview.tsx'
 import { invoiceUnitIssue } from './invoiceDraft.ts'
 
 const button = workspaceButton
@@ -40,7 +41,8 @@ export type CreditNoteEditor = {
   lineDetails: (id: string) => ReactNode
 }
 
-export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor }: {
+export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor, onlineSource }: {
+  onlineSource?: {quotationNumber:string;lines:InvoiceItemSelection[]} | undefined
   creditEditor?: CreditNoteEditor | undefined
   liveActions?: LiveInvoiceActions | undefined
   initialParty?: PartyProfile | undefined
@@ -77,8 +79,8 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   const [creatingParty, setCreatingParty] = useState(false)
   const [itemPickerOpen, setItemPickerOpen] = useState(false)
   const [scanMode, setScanMode] = useState(false)
-  const [lines, setLines] = useState<InvoiceItemSelection[]>([])
-  const [overrides, setOverrides] = useState<Record<string, { rate?: string; discount?: string; gst?: string; inclusive?: boolean; unit?: string; quantity?: string }>>({})
+  const [lines, setLines] = useState<InvoiceItemSelection[]>(()=>onlineSource?.lines ?? [])
+  const [overrides, setOverrides] = useState<Record<string, { rate?: string; discount?: string; gst?: string; cess?: number; inclusive?: boolean; unit?: string; quantity?: string }>>(()=>Object.fromEntries((liveActions?.onlineQuote?.lines??[]).map(line=>[line.itemId,{rate:formatScaledInteger(line.ratePaise,2),gst:formatScaledInteger(line.gstRateBp,2),cess:line.cessRateBp,inclusive:line.rateIsInclusive,discount:'0'}])))
   const [lineDetails, setLineDetails] = useState<Record<string, { description?: string; hsn?: string }>>({})
   const subtotal = (() => { try { return sumPaise([...lines.map(line => mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE)), ...savedLines.map(line => line.total)]) } catch { return null } })()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -107,7 +109,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     queryFn: () => loadParty(party!.id),
   })
   const shipping = partyProfile.data?.shipping
-  const address = creditEditor ? posted?.shippingAddressSnapshot ?? undefined : shipping?.addresses.find(row => row.id === (shippingChoice ?? shipping.defaultAddressId))
+  const address = liveActions?.onlineQuote ? liveActions.onlineQuote.shipping : creditEditor ? posted?.shippingAddressSnapshot ?? undefined : shipping?.addresses.find(row => row.id === (shippingChoice ?? shipping.defaultAddressId))
   const openPartyPicker = () => { setSearch(''); setPickerOpen(true) }
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -143,6 +145,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
         ...(overrides[line.item.id]?.rate !== undefined ? { ratePaise: invoiceInputValue(overrides[line.item.id]!.rate!, 2) } : {}),
         ...(overrides[line.item.id]?.discount !== undefined ? { discountPaise: invoiceInputValue(overrides[line.item.id]!.discount!, 2) } : {}),
         ...(overrides[line.item.id]?.gst !== undefined ? { gstRateBp: invoiceInputValue(overrides[line.item.id]!.gst!, 2) } : {}),
+        ...(overrides[line.item.id]?.cess !== undefined ? {cessRateBp:overrides[line.item.id]!.cess!}:{}),
         ...(overrides[line.item.id]?.inclusive !== undefined ? { rateIsInclusive: overrides[line.item.id]!.inclusive! } : {}),
         ...(line.serialSelections ? { serialSelections: line.serialSelections } : line.item.type === 'product' ? { stockAllocations: line.stockAllocations ?? Object.entries(line.quantities).filter(([, quantity]) => quantity > 0).map(([godownId, qtyMilli]) => ({ godownId, qtyMilli, batchId: null })) } : {}),
       })),
@@ -177,7 +180,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
       </div>
       <div className="flex flex-wrap items-center gap-2 xl:justify-end">
         <SettingsButton label="Quick Settings" onClick={() => setQuickSettingsSection('invoice')} />
-        {!isEdit && <button type="button" disabled={!liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</button>}
+        {!isEdit && <button type="button" disabled={!!onlineSource || !liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} title={onlineSource?'One invoice can be linked to this order':undefined} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</button>}
         <button type="button" disabled={creditEditor ? !creditEditor.canWrite || creditEditor.busy : !liveEnabled || !liveActions?.canWrite || live.busy} onClick={() => { if (creditEditor) creditEditor.save(); else void live.save() }} className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{(creditEditor?.busy ?? live.busy) ? 'Saving…' : (creditEditor?.uncertain ?? live.uncertain) ? 'Retry same save' : isEdit ? title : 'Save'}</button>
         <button type="button" className={button} aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
       </div>
@@ -187,6 +190,9 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     {creditEditor && !creditEditor.prefix && <button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</button>}
     {liveEnabled && live.error && <div role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{live.error}{live.uncertain && <p>Save result is unconfirmed. Editing is locked. Retry the same save to recover the original result safely.</p>}</div>}
     {liveEnabled && !prefix && <div className="text-sm">This browser needs a registered device for invoice numbering. <button type="button" className={button} disabled={live.busy} onClick={() => { void live.register() }}>Register browser</button></div>}
+    {onlineSource && <div className="rounded border border-border bg-white p-3 text-sm"><p>Converting quotation #{onlineSource.quotationNumber}. Choose a real billing party and allocate stock using Add Item. Original checkout shipping is retained.</p><p>Original total: {formatINR(liveActions!.onlineQuote!.totalPaise)} · Proposed total: {live.current?formatINR(live.current.invoice.totals.totalPaise):'Preview required'}</p>
+
+    </div>}
     {isEdit && <p className="text-sm">Posted invoices cannot be edited through the current API. Use cancellation and a new invoice for corrections.</p>}
     {liveEnabled && duplicate && <p className="text-sm">Duplicate copies the saved item quantities and rates. Invoice-level discounts, charges and payments start empty; review pricing and stock before saving.</p>}
     <div inert={(liveEnabled && (live.busy || live.uncertain)) || !!(creditEditor && (creditEditor.busy || creditEditor.uncertain))} className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-white shadow-sm" hidden={preview}>
@@ -238,14 +244,14 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           </div>
         </section>
         {(party || isEdit) && <section className="border-b border-border md:border-r md:border-b-0">
-          <header className={sectionHeader}>Ship To <button type="button" className={button + ' enabled:cursor-pointer'} disabled={!shipping?.addresses.length}
+          <header className={sectionHeader}>Ship To <button type="button" className={button + ' enabled:cursor-pointer'} disabled={!!onlineSource || !shipping?.addresses.length} title={onlineSource ? "Checkout shipping is preserved on the linked invoice" : undefined}
             aria-expanded={changingShipping} onClick={() => setChangingShipping(open => !open)}>Change Shipping Address</button></header>
           <div className="space-y-2 p-3">
             <h3 className="text-base font-semibold text-ink">{address?.name ?? party?.name ?? '—'}</h3>
             {party?.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
             {address && <p className="whitespace-pre-line text-sm">{[address.address, address.city, address.pincode].filter(Boolean).join(', ')}</p>}
             {!address && initialOrder && party?.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
-            {changingShipping && <select className={field} aria-label="Shipping address" value={address?.id ?? ''} onChange={event => {
+            {changingShipping && <select className={field} aria-label="Shipping address" value={address && 'id' in address ? address.id : ''} onChange={event => {
               setShippingChoice(event.target.value)
               setChangingShipping(false)
             }}><option value="">Use billing address</option>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</select>}
@@ -354,6 +360,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     {preview && <div tabIndex={0} aria-label="Invoice preview" className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface-sunken">
       <article className="mx-auto min-w-[660px] max-w-4xl bg-white p-6 text-sm text-ink md:p-9">
         <p className="mb-4">{documentLabel.toUpperCase()} <span className="ml-2 rounded border border-border px-1 text-xs text-ink-muted">PREVIEW</span></p>
+        {onlineSource && live.current && <OnlineInvoiceReview original={liveActions!.onlineQuote!} preview={live.current} reviewed={live.reviewed} onReview={live.setReviewed} disabled={live.busy || live.uncertain}/>}
         <div className="grid grid-cols-2 border border-ink">
           <strong className="border-r border-ink p-4">{businessName}</strong>
           <dl className="grid grid-cols-2 gap-2 p-4 text-center text-xs">

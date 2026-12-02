@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
+import { PopoverPanel } from "./PopoverPanel.tsx";
 
 interface SearchSelectProps {
   label: string;
@@ -162,13 +163,12 @@ export function SearchSelect({
         </button>
       </div>
       {open && (
-        <div
+        <PopoverPanel
           ref={menuRef}
-          popover="manual"
           id={`${id}-options`}
           role="listbox"
           aria-label={label}
-          style={{ position: "fixed", margin: 0, overflowY: "auto", ...position }}
+          style={position}
           className="overflow-y-auto rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg"
         >
           {loading && (
@@ -216,7 +216,7 @@ export function SearchSelect({
               Load more
             </button>
           )}
-        </div>
+        </PopoverPanel>
       )}
     </div>
   );

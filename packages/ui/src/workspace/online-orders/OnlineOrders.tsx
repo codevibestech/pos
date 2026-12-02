@@ -10,7 +10,9 @@ import {
   formatShopperDeliveryAddress,
   type StoreSettingsResponse,
   type StoreSettingsValues,
-  type OnlineOrder,
+  type OnlineOrderViewModel,
+  type OnlineOrderListViewModel,
+  type BankAccount,
 } from "@pos/contracts";
 import type { OnlineOrdersIntegration } from "./integration.ts";
 export type { OnlineOrdersIntegration } from "./integration.ts";
@@ -20,19 +22,33 @@ import { useFormValidation } from "../../hooks/useFormValidation.ts";
 import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { UnsavedNavigation } from "../../components/UnsavedNavigation.tsx";
 import { Modal } from "../../components/Modal.tsx";
+import { ContentSkeleton } from "../../components/AsyncState.tsx";
 import "./online-orders.css";
 
-export function OrderDetails({ order }: { order: OnlineOrder }) {
+export function OrderDetails({ order }: { order: OnlineOrderViewModel }) {
+  if (!order.quote || !order.recipient)
+    return (
+      <div className="oo-details">
+        <h3>Order #{order.number}</h3>
+        <p>Status: {order.status}</p>
+        <p>{order.payment === "upi" ? "UPI" : "Cash on Delivery"}</p>
+        <strong>Total {formatINR(order.totalPaise ?? 0)}</strong>
+        <p>
+          Full item and address details are not available here yet. Contact the store with your
+          order number.
+        </p>
+      </div>
+    );
   return (
     <div className="oo-details">
       <h3>
-        Order #{order.number} <span className="oo-status">Open</span>
+        Order #{order.number} <span className="oo-status">{order.status}</span>
       </h3>
       <p>
-        {order.recipient.name} · {order.phone}
+        {order.recipient?.name} · {order.phone}
       </p>
       <p>{formatShopperDeliveryAddress(order.recipient)}</p>
-      <p>Cash on Delivery · Unpaid</p>
+      <p>{order.payment === "upi" ? "UPI" : "Cash on Delivery"} · Collection tracked separately</p>
       <table>
         <thead>
           <tr>
@@ -56,7 +72,7 @@ export function OrderDetails({ order }: { order: OnlineOrder }) {
       <p>Items before tax: {formatINR(order.quote.taxablePaise)}</p>
       <p>GST / cess: {formatINR(order.quote.taxPaise)}</p>
       <p>Delivery: {formatINR(order.quote.deliveryPaise)}</p>
-      <strong>Total {formatINR(order.quote.totalPaise)}</strong>
+      <strong>Total {formatINR(order.totalPaise ?? order.quote?.totalPaise ?? 0)}</strong>
     </div>
   );
 }
@@ -71,11 +87,13 @@ export function OnlineOrdersView({
   canWrite: boolean;
   settingsPage?: boolean;
   basePath?: string;
-  onOpenOrder?: (order: OnlineOrder) => void;
+  onOpenOrder?: (order: OnlineOrderListViewModel) => void;
 }) {
+  const [hasMore, setHasMore] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
   const [settings, setSettings] = useState<StoreSettingsResponse | null>(null);
-  const [orders, setOrders] = useState<OnlineOrder[]>([]),
-    [total, setTotal] = useState(0);
+  const [orders, setOrders] = useState<OnlineOrderListViewModel[]>([]),
+    [total, setTotal] = useState<number | null>(client.mode === "live" ? null : 0);
   const [query, setQuery] = useState({
     search: "",
     startDate: "",
@@ -86,11 +104,13 @@ export function OnlineOrdersView({
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [reload, setReload] = useState(0);
-  const [selected, setSelected] = useState<OnlineOrder | null>(null),
+  const [selected, setSelected] = useState<OnlineOrderViewModel | null>(null),
     [notice, setNotice] = useState("");
   const [creationOpen, setCreationOpen] = useState(false);
   const createAction = useUIAction();
+  const createIntent = useMemo(() => ({ mutationId: uuidv7() }), [creationOpen, settings]);
   useEffect(() => {
+    if (client.mode === "live") return;
     const refresh = () => setReload((n) => n + 1);
     window.addEventListener("storage", refresh);
     window.addEventListener("focus", refresh);
@@ -98,38 +118,53 @@ export function OnlineOrdersView({
       window.removeEventListener("storage", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [client]);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
-    void Promise.all([
-      client.settings(),
-      client.orders({
-        search: query.search || undefined,
-        startDate: query.startDate || undefined,
-        endDate: query.endDate || undefined,
-        page: query.page,
-        sort: query.sort,
-      }),
-    ])
-      .then(([s, result]) => {
-        if (active) {
-          setSettings(s);
-          setOrders(result.orders);
-          setTotal(result.total);
-        }
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    if (!settingsPage)
+      void client
+        .orders({
+          search: query.search || undefined,
+          startDate: query.startDate || undefined,
+          endDate: query.endDate || undefined,
+          page: query.page,
+          sort: query.sort,
+        })
+        .then((result) => {
+          if (active) {
+            setOrders(result.orders);
+            setTotal(result.total);
+            setHasMore(result.hasMore ?? query.page * 25 < (result.total ?? 0));
+          }
+        })
+        .catch((e) => {
+          if (active) setError(e.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    else setLoading(false);
     return () => {
       active = false;
     };
   }, [client, query, reload]);
+  useEffect(() => {
+    let active = true;
+    setSettingsError("");
+    void client
+      .settings()
+      .then((value) => {
+        if (active) setSettings(value);
+      })
+      .catch((e) => {
+        if (active) setSettingsError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, reload]);
   if (settingsPage && settings)
     return (
       <StoreSettingsEditor
@@ -143,23 +178,40 @@ export function OnlineOrdersView({
     return (
       <section className="oo-panel">
         <h1>Online Store Settings</h1>
-        <p role={error ? "alert" : "status"}>{error || "Loading store settings…"}</p>
-        {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
+        {settingsError ? <p role="alert">{settingsError}</p> : <ContentSkeleton label="Loading store settings" />}
+        {settingsError && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
       </section>
     );
-  const href = settings ? "/store/" + settings.values.slug + "?src=mbb" : "";
+  const href = settings ? (client.storeBase ?? "/store/") + settings.values.slug + "?src=mbb" : "";
   return (
     <section className="oo-panel">
       <header className="oo-heading">
         <h1>Online Orders</h1>
       </header>
       <div className="oo-card">
-        {settings?.version === 0 ? <>
-          <h2>Increase your sales, get <span>Online Orders</span> with a single click</h2>
-          <button className="oo-primary" disabled={!canWrite} onClick={() => setCreationOpen(true)}>Create Online Store</button>
-        </> : <h2>
-          Your <span>Online Store</span>
-        </h2>}
+        {settingsError && (
+          <p role="alert">
+            {settingsError} <button onClick={() => setReload((n) => n + 1)}>Retry settings</button>
+          </p>
+        )}
+        {settings?.version === 0 ? (
+          <>
+            <h2>
+              Increase your sales, get <span>Online Orders</span> with a single click
+            </h2>
+            <button
+              className="oo-primary"
+              disabled={!canWrite}
+              onClick={() => setCreationOpen(true)}
+            >
+              Create Online Store
+            </button>
+          </>
+        ) : (
+          <h2>
+            Your <span>Online Store</span>
+          </h2>
+        )}
         {settings && settings.version > 0 && (
           <div className="oo-toolbar">
             <input
@@ -234,6 +286,10 @@ export function OnlineOrdersView({
             <tr>
               <th>
                 <button
+                  disabled={client.mode === "live"}
+                  title={
+                    client.mode === "live" ? "Orders are currently shown newest first" : undefined
+                  }
                   onClick={() =>
                     setQuery({ ...query, sort: query.sort === "desc" ? "asc" : "desc" })
                   }
@@ -256,7 +312,7 @@ export function OnlineOrdersView({
             )}
             {loading ? (
               <tr>
-                <td colSpan={6}>Loading orders…</td>
+                <td colSpan={6}><ContentSkeleton label="Loading orders" /></td>
               </tr>
             ) : (
               !error &&
@@ -265,7 +321,9 @@ export function OnlineOrdersView({
                   key={order.id}
                   onClick={(event) => {
                     if (!(event.target as HTMLElement).closest("button,a"))
-                      (onOpenOrder ?? setSelected)(order);
+                      onOpenOrder
+                        ? onOpenOrder(order)
+                        : void client.order(order.id).then((result) => setSelected(result.order));
                   }}
                   style={{ cursor: "pointer" }}
                 >
@@ -275,16 +333,23 @@ export function OnlineOrdersView({
                     })}
                   </td>
                   <td>
-                    <button className="oo-link" onClick={() => (onOpenOrder ?? setSelected)(order)}>
+                    <button
+                      className="oo-link"
+                      onClick={() =>
+                        onOpenOrder
+                          ? onOpenOrder(order)
+                          : void client.order(order.id).then((result) => setSelected(result.order))
+                      }
+                    >
                       {order.number}
                     </button>
                   </td>
-                  <td>{order.recipient.name}</td>
-                  <td>{formatINR(order.quote.totalPaise)}</td>
+                  <td>{order.recipient?.name}</td>
+                  <td>{formatINR(order.totalPaise ?? order.quote?.totalPaise ?? 0)}</td>
                   <td>
-                    <span className="oo-status">Open</span>
+                    <span className="oo-status">{order.status}</span>
                   </td>
-                  <td>Cash on Delivery</td>
+                  <td>{order.payment === "upi" ? "UPI" : "Cash on Delivery"}</td>
                 </tr>
               ))
             )}
@@ -299,30 +364,73 @@ export function OnlineOrdersView({
           Previous
         </button>
         <span>
-          Page {query.page} · {total} orders
+          Page {query.page}
+          {total !== null ? ` · ${total} orders` : " · Total unavailable"}
         </span>
         <button
-          disabled={query.page * 25 >= total || loading}
+          disabled={!hasMore || loading}
           onClick={() => setQuery({ ...query, page: query.page + 1 })}
         >
           Next
         </button>
       </div>
       {creationOpen && settings?.version === 0 && (
-        <Modal title="How Online Store Works?" className="oo-modal oo-create-store-modal" onClose={() => { if (!createAction.pending) setCreationOpen(false); }}>
+        <Modal
+          title="How Online Store Works?"
+          className="oo-modal oo-create-store-modal"
+          onClose={() => {
+            if (!createAction.pending) setCreationOpen(false);
+          }}
+        >
           <div className="oo-create-store-steps">
-            <article><h3>Create your online store</h3><div className="oo-create-store-art"><Store aria-hidden="true" /></div><p>Items marked Show in Online Store in your inventory are shown in your online store.</p></article>
-            <article><h3>Share store link</h3><div className="oo-create-store-art"><Share2 aria-hidden="true" /></div><p>Share your Online Store link with your customers so they can place an order.</p></article>
-            <article><h3>Get online orders</h3><div className="oo-create-store-art"><FileCheck2 aria-hidden="true" /></div><p>Orders appear as quotations in Online Orders.</p></article>
+            <article>
+              <h3>Create your online store</h3>
+              <div className="oo-create-store-art">
+                <Store aria-hidden="true" />
+              </div>
+              <p>
+                Items marked Show in Online Store in your inventory are shown in your online store.
+              </p>
+            </article>
+            <article>
+              <h3>Share store link</h3>
+              <div className="oo-create-store-art">
+                <Share2 aria-hidden="true" />
+              </div>
+              <p>Share your Online Store link with your customers so they can place an order.</p>
+            </article>
+            <article>
+              <h3>Get online orders</h3>
+              <div className="oo-create-store-art">
+                <FileCheck2 aria-hidden="true" />
+              </div>
+              <p>Orders appear as quotations in Online Orders.</p>
+            </article>
           </div>
           <footer className="oo-create-store-footer">
-            <button className="oo-primary" disabled={!canWrite || createAction.pending} onClick={() => {
-              void createAction.run(async () => {
-                const result = await client.saveSettings({ mutationId: uuidv7(), baseVersion: 0, values: { ...settings.values, enabled: true } });
-                setSettings(result);
-                setCreationOpen(false);
-              }, settings);
-            }}>{createAction.pending ? "Creating…" : "Create Store"}</button>
+            <button
+              className="oo-primary"
+              disabled={!canWrite || createAction.pending}
+              onClick={() => {
+                void createAction.run(async () => {
+                  const result = await client.saveSettings({
+                    mutationId: createIntent.mutationId,
+                    baseVersion: 0,
+                    values: {
+                      ...settings.values,
+                      slug:
+                        settings.values.slug ||
+                        "store-" + (client.scope ?? uuidv7()).split(":").pop()!.slice(-12),
+                      enabled: true,
+                    },
+                  });
+                  setSettings(result);
+                  setCreationOpen(false);
+                }, createIntent);
+              }}
+            >
+              {createAction.pending ? "Creating…" : "Create Store"}
+            </button>
           </footer>
         </Modal>
       )}
@@ -346,6 +454,15 @@ function StoreSettingsEditor({
   canWrite: boolean;
   basePath: string;
 }) {
+  const [banks, setBanks] = useState<BankAccount[]>([]);
+  const [bankError, setBankError] = useState("");
+  useEffect(() => {
+    if (client.bankAccounts)
+      void client
+        .bankAccounts()
+        .then(setBanks)
+        .catch((e) => setBankError(e.message));
+  }, [client]);
   const navigate = useNavigate(),
     action = useUIAction();
   const [saved, setSaved] = useState(initial),
@@ -353,13 +470,23 @@ function StoreSettingsEditor({
     [tab, setTab] = useState(0);
   const [message, setMessage] = useState("");
   const revision = useMemo(() => ({ mutationId: uuidv7() }), [draft]);
-  const validation = useFormValidation(storeSettingsFormSchema, {
-    ...draft,
-    phone: draft.phone ? normalizeLoginPhone(draft.phone) : null,
-  });
+  const validation = useFormValidation(
+    storeSettingsFormSchema,
+    {
+      ...draft,
+      phone: draft.phone ? normalizeLoginPhone(draft.phone) : null,
+    },
+    {
+      extraErrors:
+        client.mode === "live" && draft.tagline.length > 160
+          ? { tagline: "Use at most 160 characters." }
+          : {},
+    },
+  );
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved.values);
   const save = () =>
     action.run(async () => {
+      if (!canWrite) throw new Error("Only the current owner can save store settings.");
       const values = validation.validate();
       if (!values) {
         setMessage("Check the highlighted fields in all settings tabs.");
@@ -394,9 +521,14 @@ function StoreSettingsEditor({
     <label className="oo-toggle">
       <span>
         {label}
-        {hint && <small>{hint}</small>}
+        {client.mode === "live" && ["branding", "showMrp"].includes(key) ? (
+          <small>This setting is not available yet.</small>
+        ) : (
+          hint && <small>{hint}</small>
+        )}
       </span>
       <input
+        disabled={client.mode === "live" && ["branding", "showMrp"].includes(key)}
         role="switch"
         type="checkbox"
         checked={Boolean(draft[key])}
@@ -408,9 +540,17 @@ function StoreSettingsEditor({
     <label>
       {label}
       {key === "policy" ? (
-        <textarea value={draft[key]} onChange={(e) => update(key, e.target.value)} />
+        <textarea
+          id={"store-setting-" + key}
+          maxLength={4000}
+          aria-invalid={!!validation.errors[key]}
+          value={draft[key]}
+          onChange={(e) => update(key, e.target.value)}
+        />
       ) : (
         <input
+          readOnly={client.mode === "live" && key === "phone"}
+          maxLength={key === "tagline" && client.mode === "live" ? 160 : undefined}
           value={draft[key] ?? ""}
           id={"store-setting-" + key}
           aria-invalid={!!validation.errors[key]}
@@ -453,7 +593,7 @@ function StoreSettingsEditor({
           className="oo-button"
           target="_blank"
           rel="noopener noreferrer"
-          href={"/store/" + saved.values.slug}
+          href={(client.storeBase ?? "/store/") + saved.values.slug}
         >
           View Online Store
         </a>
@@ -502,6 +642,12 @@ function StoreSettingsEditor({
               <div className="oo-card">
                 <h2>Business Details</h2>
                 {field("phone", "Company phone number (country code required)")}
+                {client.mode === "live" && (
+                  <p>
+                    Uses the phone in your business profile. Separate store phone, branding and MRP
+                    settings are not available yet.
+                  </p>
+                )}
                 {toggle("hidePhone", "Remove Phone Number from Online Store")}
                 {field("tagline", "Business Tagline")}
                 {field("policy", "Order Online Policy")}
@@ -516,10 +662,30 @@ function StoreSettingsEditor({
                 {toggle(
                   "upiEnabled",
                   "UPI Payments",
-                  "Preview setting only. No real payment is collected.",
+                  "Payment instructions only. Record actual receipt separately.",
                 )}
               </div>
               <div className="oo-card">
+                {client.mode === "live" && draft.upiEnabled && (
+                  <label>
+                    UPI bank account
+                    <select
+                      aria-label="UPI bank account"
+                      value={draft.upiBankAccountId ?? ""}
+                      onChange={(e) => update("upiBankAccountId", e.target.value || null)}
+                    >
+                      <option value="">Select account</option>
+                      {banks
+                        .filter((b) => !b.archivedAt && b.upiId)
+                        .map((b) => (
+                          <option value={b.id} key={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                    </select>
+                    {bankError && <small role="alert">{bankError}</small>}
+                  </label>
+                )}
                 {toggle("branding", "Enable POS Branding on Online Store")}
               </div>
             </div>
@@ -534,7 +700,7 @@ function StoreSettingsEditor({
                 {toggle(
                   "showWholesale",
                   "Enable Wholesale Pricing",
-                  "Show sample wholesale prices in this preview.",
+                  "Applicable wholesale prices are confirmed at checkout.",
                 )}
               </div>
               <div className="oo-card">
@@ -550,7 +716,11 @@ function StoreSettingsEditor({
                     amount("freeDeliveryMinimumPaise", "Minimum Free Delivery Amount (₹)")}
                 </div>
                 {toggle("freeDeliveryEnabled", "Enable free delivery over a minimum amount")}
-                <p>Delivery charge is a final charge; separate delivery tax is not configured.</p>
+                <p>
+                  {client.mode === "live"
+                    ? `Delivery is a base charge; saved delivery GST is ${(draft.deliveryGstRateBp ?? 0) / 100}%. Checkout shows the final tax-inclusive amount.`
+                    : "Delivery charge is a final charge; separate delivery tax is not configured."}
+                </p>
               </div>
             </div>
             <div hidden={tab !== 2}>

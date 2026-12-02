@@ -15,10 +15,13 @@ import {
   sumPaise,
 } from "@pos/domain";
 import { BankAccountDraftDialog } from "../../components/BankAccountDraftDialog.tsx";
+import { Button, IconButton } from "../../components/Button.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { Modal } from "../../components/Modal.tsx";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
-import { dateText, workspaceDatePresets, workspaceDateRange } from "../dateRange.ts";
+import { dateText, workspaceDateRange } from "../dateRange.ts";
+import { DateRangeFilter } from "../DateRangeFilter.tsx";
 import {
   BankDetailsDialog,
   CashMovementDialog,
@@ -250,18 +253,18 @@ export function CashBankView() {
           <span>Session preview</span>
         </div>
         <div className="cash-bank-actions">
-          <button type="button" onClick={() => openMovement("add")}>
+          <Button type="button" variant="neutral" onClick={() => openMovement("add")}>
             <Plus size={15} />
             Add/Reduce Money
-          </button>
-          <button type="button" onClick={() => openMovement("transfer")}>
+          </Button>
+          <Button type="button" variant="neutral" onClick={() => openMovement("transfer")}>
             <ArrowDownUp size={15} />
             Transfer Money
-          </button>
-          <button type="button" className="cash-bank-primary" onClick={() => setEditor("new")}>
+          </Button>
+          <Button type="button" variant="primary" onClick={() => setEditor("new")}>
             <Plus size={15} />
             Add New Account
-          </button>
+          </Button>
         </div>
       </header>
       <div className="cash-bank-layout">
@@ -271,7 +274,7 @@ export function CashBankView() {
             <strong>{formatINR(totalBalance)}</strong>
           </div>
           <h2>Cash</h2>
-          <button
+          <Button
             type="button"
             className="cash-bank-account"
             aria-pressed={selectedId === "cash"}
@@ -280,14 +283,14 @@ export function CashBankView() {
             <Wallet size={18} />
             <span>Cash in hand</span>
             <strong>{formatINR(balance("cash"))}</strong>
-          </button>
+          </Button>
           <div className="cash-bank-account-heading">
             <h2>Bank Accounts</h2>
-            <button type="button" onClick={() => setEditor("new")}>
+            <Button type="button" onClick={() => setEditor("new")}>
               + Add New Bank
-            </button>
+            </Button>
           </div>
-          <button
+          <Button
             type="button"
             className="cash-bank-account"
             aria-pressed={selectedId === "unlinked"}
@@ -296,9 +299,9 @@ export function CashBankView() {
             <Landmark size={18} />
             <span>Unlinked Transactions</span>
             <strong>{formatINR(balance("unlinked"))}</strong>
-          </button>
+          </Button>
           {activeAccounts.map((a) => (
-            <button
+            <Button
               type="button"
               className="cash-bank-account"
               key={a.id}
@@ -311,7 +314,7 @@ export function CashBankView() {
                 <small>{a.draft.number}</small>
               </span>
               <strong>{formatINR(balance(a.id))}</strong>
-            </button>
+            </Button>
           ))}
           {!activeAccounts.length && (
             <p className="cash-bank-hint">
@@ -320,20 +323,20 @@ export function CashBankView() {
           )}
           {accounts.some((a) => a.archived) && (
             <>
-              <button
+              <Button
                 type="button"
                 className="cash-bank-link cash-bank-archived-toggle"
                 onClick={() => setArchivedVisible(!archivedVisible)}
               >
                 {archivedVisible ? "Hide deleted accounts" : "Show deleted accounts"}
-              </button>
+              </Button>
               {archivedVisible &&
                 accounts
                   .filter((a) => a.archived)
                   .map((a) => (
                     <div className="cash-bank-archived" key={a.id}>
                       <span>{a.draft.name}</span>
-                      <button
+                      <Button
                         type="button"
                         disabled={action.pending}
                         onClick={() =>
@@ -348,7 +351,7 @@ export function CashBankView() {
                         }
                       >
                         Restore
-                      </button>
+                      </Button>
                     </div>
                   ))}
             </>
@@ -364,14 +367,14 @@ export function CashBankView() {
                 "cash-bank-account-details" + (bankFactsOpen ? " cash-bank-facts-open" : "")
               }
             >
-              <button
+              <Button
                 className="cash-bank-facts-toggle cash-bank-link"
                 type="button"
                 aria-expanded={bankFactsOpen}
                 onClick={() => setBankFactsOpen(!bankFactsOpen)}
               >
                 {bankFactsOpen ? "Hide bank details" : "Show bank details"}
-              </button>
+              </Button>
               <dl className="cash-bank-facts">
                 {[
                   ["Account Holder's Name", selected.draft.holder],
@@ -391,66 +394,41 @@ export function CashBankView() {
                 ))}
               </dl>
               <div className="cash-bank-detail-actions">
-                <button type="button" onClick={() => setDetails("view")}>
+                <Button type="button" onClick={() => setDetails("view")}>
                   Update Bank Details
-                </button>
-                <button type="button" onClick={() => setDetails("share")}>
+                </Button>
+                <Button type="button" onClick={() => setDetails("share")}>
                   Share Bank Details
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   disabled={exportAction.pending || invalidRange}
                   onClick={() => void download()}
                 >
                   <Download size={14} />
                   Download Statement
-                </button>
+                </Button>
               </div>
             </div>
           )}
           <div className="cash-bank-filters">
-            <label>
-              <span className="sr-only">Transaction period</span>
-              <select
-                aria-label="Transaction period"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                {workspaceDatePresets
-                  .filter((p) => p !== "All Dates")
-                  .map((p) => (
-                    <option key={p} value={p}>
-                      {p === "Custom" ? "Custom Date Range" : p}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {period === "Custom" && (
-              <>
-                <label>
-                  From
-                  <input
-                    type="date"
-                    aria-label="From date"
-                    value={from}
-                    onChange={(e) => setFrom(e.target.value)}
-                    aria-invalid={invalidRange}
-                  />
-                </label>
-                <label>
-                  To
-                  <input
-                    type="date"
-                    aria-label="To date"
-                    value={to}
-                    onChange={(e) => setTo(e.target.value)}
-                    aria-invalid={invalidRange}
-                  />
-                </label>
-              </>
-            )}
+            <DateRangeFilter
+              label="Transaction period"
+              fromLabel="From date"
+              toLabel="To date"
+              period={period}
+              from={from}
+              to={to}
+              onPeriodChange={setPeriod}
+              onFromChange={setFrom}
+              onToChange={setTo}
+              allowAllDates={false}
+              customLabel="Custom Date Range"
+              wrapPresetLabel
+              invalid={invalidRange}
+            />
             {!selected && (
-              <button
+              <IconButton
                 type="button"
                 aria-label="Download Statement"
                 title="Download preview statement (CSV)"
@@ -458,7 +436,7 @@ export function CashBankView() {
                 onClick={() => void download()}
               >
                 <Download size={16} />
-              </button>
+              </IconButton>
             )}
           </div>
           {invalidRange && (
@@ -472,7 +450,7 @@ export function CashBankView() {
             </p>
           )}
           {visible.length && !selectionMissing ? (
-            <div className="cash-bank-table-wrap">
+            <TableRegion className="cash-bank-table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -492,13 +470,13 @@ export function CashBankView() {
                     >
                       <td>{row.date.split("-").reverse().join("-")}</td>
                       <td>
-                        <button
+                        <Button
                           type="button"
                           className="cash-bank-link"
                           onClick={() => setTransaction(row)}
                         >
                           {row.type}
-                        </button>
+                        </Button>
                       </td>
                       <td>{row.number}</td>
                       <td>—</td>
@@ -518,7 +496,7 @@ export function CashBankView() {
                   </tr>
                 </tfoot>
               </table>
-            </div>
+            </TableRegion>
           ) : (
             <div className="cash-bank-empty">
               <Wallet size={45} strokeWidth={1.3} />
@@ -670,9 +648,9 @@ export function CashBankView() {
             </p>
           </div>
           <footer>
-            <button type="button" onClick={() => setTransaction(null)}>
+            <Button type="button" onClick={() => setTransaction(null)}>
               Close
-            </button>
+            </Button>
           </footer>
         </Modal>
       )}

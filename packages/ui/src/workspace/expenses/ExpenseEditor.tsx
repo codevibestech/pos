@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Plus, Settings, Trash2 } from "lucide-react";
 import { uuidv7 } from "uuidv7";
@@ -17,6 +18,7 @@ import { useUIAction } from "../../hooks/useUIAction.ts";
 import { useFormValidation } from "../../hooks/useFormValidation.ts";
 import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { UnsavedNavigation } from "../../components/UnsavedNavigation.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { ExpenseField, ExpenseItemPicker } from "./ExpenseDialogs.tsx";
 import { expensePreviewTotals } from "./expensePreview.ts";
 import { PartySelector } from "../parties/PartySelector.tsx";
@@ -130,32 +132,32 @@ export function ExpenseEditor({
       >
         <header>
           <div className="expense-title">
-            <button type="button" aria-label="Back to expenses" onClick={guard.requestClose}>
+            <Button type="button" aria-label="Back to expenses" onClick={guard.requestClose}>
               <ArrowLeft size={18} />
-            </button>
+            </Button>
             <h1>{editing ? "Edit Expense" : "Create Expense"}</h1>
             <span>Session preview</span>
           </div>
           <div className="expense-actions">
-            <button
+            <Button
               type="button"
               aria-label="Quick Expense Settings"
               title="Quick Expense Settings"
               onClick={onSettings}
             >
               <Settings size={16} />
-            </button>
-            <button type="button" onClick={guard.requestClose}>
+            </Button>
+            <Button type="button" onClick={guard.requestClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               className="expense-primary"
               disabled={action.pending}
               onClick={() => void save()}
             >
               Save Preview
-            </button>
+            </Button>
           </div>
         </header>
         <form
@@ -216,9 +218,9 @@ export function ExpenseEditor({
                     ))}
                   </select>
                 </ExpenseField>
-                <button type="button" className="expense-link" onClick={onCategories}>
+                <Button type="button" className="expense-link" onClick={onCategories}>
                   Add/Manage Category
-                </button>
+                </Button>
                 <div className="expense-fields">
                   {customNumbering && (
                     <ExpenseField label="Expense Prefix" error={validation.errors.prefix}>
@@ -319,9 +321,9 @@ export function ExpenseEditor({
                       {banks.isError && (
                         <p role="alert" className="expense-error">
                           Could not load bank accounts.{" "}
-                          <button type="button" onClick={() => void banks.refetch()}>
+                          <Button type="button" onClick={() => void banks.refetch()}>
                             Retry
-                          </button>
+                          </Button>
                         </p>
                       )}
                       {banks.isSuccess && !activeBanks.length && (
@@ -343,7 +345,7 @@ export function ExpenseEditor({
               </section>
             </div>
             {!!draft.lines.length && (
-              <div className="expense-table-wrap">
+              <TableRegion className="expense-table-wrap">
                 <table>
                   <thead>
                     <tr>
@@ -410,7 +412,7 @@ export function ExpenseEditor({
                           {total?.lines[index] ? formatINR(total.lines[index]!.totalPaise) : "—"}
                         </td>
                         <td>
-                          <button
+                          <Button
                             type="button"
                             title={`Remove ${line.name}`}
                             aria-label={`Remove ${line.name}`}
@@ -422,15 +424,15 @@ export function ExpenseEditor({
                             }
                           >
                             <Trash2 size={15} />
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableRegion>
             )}
-            <button
+            <Button
               type="button"
               className="expense-add-item"
               aria-invalid={!!validation.errors.lines}
@@ -438,7 +440,7 @@ export function ExpenseEditor({
             >
               <Plus size={14} />
               Add Item
-            </button>
+            </Button>
             {Object.entries(validation.errors)
               .filter(([key]) => key.startsWith("lines"))
               .map(([key, message]) => (
@@ -522,7 +524,7 @@ export function ExpenseEditor({
                         </option>
                       ))}
                     </select>
-                    <button
+                    <Button
                       type="button"
                       aria-label={`Remove charge ${index + 1}`}
                       onClick={() =>
@@ -533,10 +535,10 @@ export function ExpenseEditor({
                       }
                     >
                       <Trash2 size={15} />
-                    </button>
+                    </Button>
                   </div>
                 ))}
-                <button
+                <Button
                   type="button"
                   className="expense-link"
                   onClick={() =>
@@ -547,7 +549,7 @@ export function ExpenseEditor({
                   }
                 >
                   + Add Additional Charges
-                </button>
+                </Button>
                 <div className="expense-fields">
                   <ExpenseField label="Discount type">
                     <select

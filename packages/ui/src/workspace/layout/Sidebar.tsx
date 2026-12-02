@@ -20,6 +20,7 @@ import type { UserProfile } from '../../types.ts'
 import { ArrowLeft, Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
 
 import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
+import { PopoverPanel } from '../../components/PopoverPanel.tsx'
 import { CREATE_BUSINESS_PATH, CREATE_MENU, MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 
 export function ProfileBlock({ currentUser, businessLabel, businessSelection, onNavigate, settings = false, hideSettingsShortcut = false }: Pick<SidebarProps, 'currentUser' | 'businessLabel' | 'businessSelection' | 'onNavigate'> & { settings?: boolean; hideSettingsShortcut?: boolean }) {
@@ -59,8 +60,8 @@ export function ProfileBlock({ currentUser, businessLabel, businessSelection, on
           <SETTINGS_ENTRY.icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>}
       </div>
-      {open && businessSelection && <div ref={menuRef} id={panelId} popover="manual" role="group" aria-label="Switch Business"
-        style={{ position: 'fixed', margin: 0, ...position }}
+      {open && businessSelection && <PopoverPanel ref={menuRef} id={panelId} role="group" aria-label="Switch Business"
+        style={{ ...position, overflowY: undefined }}
         className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-ink-body shadow-lg">
         <p className="shrink-0 px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted">Switch Business</p>
         <div className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
@@ -85,7 +86,7 @@ export function ProfileBlock({ currentUser, businessLabel, businessSelection, on
             <Plus aria-hidden="true" className="size-4" /> Create New Business
           </button>
         </div>
-      </div>}
+      </PopoverPanel>}
     </div>
   )
 }
@@ -124,7 +125,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
         </div>
 
         {createMenuOpen && (
-          <div ref={menuRef} popover="manual" role="group" aria-label="Create actions" style={{ position: "fixed", margin: 0, ...position }} className="workspace-create-menu z-20 overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
+          <PopoverPanel ref={menuRef} role="group" aria-label="Create actions" style={{ ...position, overflowY: undefined }} className="workspace-create-menu z-20 overflow-y-auto rounded-xl border border-border bg-white p-1.5 text-ink shadow-2xl">
             {CREATE_MENU.map((section, index) => (
               <div key={section.heading} className={index > 0 ? 'mt-1 border-t border-border pt-1' : ''}>
                 {section.heading && (
@@ -149,7 +150,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
                 })}
               </div>
             ))}
-          </div>
+          </PopoverPanel>
         )}
   </div>
 }

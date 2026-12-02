@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useCallback, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -17,6 +18,8 @@ import {
 } from "@pos/contracts";
 import { formatINR, parseExactScaledDecimal, sumPaise } from "@pos/domain";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
+import { PopoverPanel } from "../../components/PopoverPanel.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { useDropdownPopover } from "../../hooks/useDropdownPopover.ts";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 
@@ -146,12 +149,12 @@ export function StaffDetail({
       <aside className="staff-detail-list">
         <header>
           <h2>Staff</h2>
-          <button type="button" onClick={onAdd}>
+          <Button type="button" onClick={onAdd}>
             + Add Staff
-          </button>
+          </Button>
         </header>
         {staff.map((row) => (
-          <button
+          <Button
             type="button"
             key={row.id}
             aria-current={row.id === selected.id ? "true" : undefined}
@@ -162,25 +165,25 @@ export function StaffDetail({
               {!row.active && " · Inactive"}
             </span>
             <strong>{balance(row)}</strong>
-          </button>
+          </Button>
         ))}
       </aside>
       <div className="staff-detail-main">
         <header className="staff-detail-header">
-          <button
+          <Button
             type="button"
             aria-label="Back to staff attendance"
             title="Back to staff attendance"
             onClick={onBack}
           >
             <ArrowLeft size={20} />
-          </button>
+          </Button>
           <h1>{selected.name}</h1>
           <div className="staff-detail-header-actions">
             <div className="staff-payment-split">
-              <button type="button" className="staff-primary" onClick={onPayment}>
+              <Button type="button" className="staff-primary" onClick={onPayment}>
                 Make Payment
-              </button>
+              </Button>
               <ActionMenu
                 label="Payment options"
                 trigger={<ChevronDown size={16} />}
@@ -188,13 +191,13 @@ export function StaffDetail({
                 actions={[{ label: "Collect Payment", onClick: onCollect }]}
               />
             </div>
-            <button type="button" onClick={onEdit}>
+            <Button type="button" onClick={onEdit}>
               <Pencil size={14} />
               Edit
-            </button>
+            </Button>
             <div ref={popover.rootRef} className="staff-download">
               <div ref={popover.anchorRef}>
-                <button
+                <Button
                   type="button"
                   aria-label="Download attendance"
                   title="Download attendance CSV"
@@ -202,14 +205,13 @@ export function StaffDetail({
                   onClick={() => setDownloadOpen((current) => !current)}
                 >
                   <Download size={17} />
-                </button>
+                </Button>
               </div>
               {downloadOpen && (
-                <div
+                <PopoverPanel
                   ref={popover.menuRef}
-                  popover="manual"
                   className="staff-download-popover"
-                  style={{ position: "fixed", margin: 0, ...popover.position }}
+                  style={{ ...popover.position, overflowY: undefined }}
                 >
                   <label>
                     Attendance month
@@ -226,19 +228,19 @@ export function StaffDetail({
                   </label>
                   <p>Download this staff member’s attendance as CSV. Session preview only.</p>
                   <footer>
-                    <button type="button" onClick={closeDownload}>
+                    <Button type="button" onClick={closeDownload}>
                       Cancel
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       className="staff-primary"
                       disabled={downloadAction.pending}
                       onClick={download}
                     >
                       Download
-                    </button>
+                    </Button>
                   </footer>
-                </div>
+                </PopoverPanel>
               )}
             </div>
             <ActionMenu
@@ -261,14 +263,14 @@ export function StaffDetail({
         </header>
         <nav className="staff-detail-tabs" aria-label="Staff detail tabs">
           {["Attendance", "Payroll", "Transactions", "Details"].map((value) => (
-            <button
+            <Button
               type="button"
               key={value}
               aria-current={tab === value ? "page" : undefined}
               onClick={() => setTab(value)}
             >
               {value}
-            </button>
+            </Button>
           ))}
         </nav>
         {tab === "Attendance" ? (
@@ -276,18 +278,18 @@ export function StaffDetail({
             <div className="staff-month">
               <h2>{title}</h2>
               <div>
-                <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>
+                <Button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>
                   <ChevronLeft size={16} />
-                </button>
+                </Button>
                 <span>{title}</span>
-                <button
+                <Button
                   type="button"
                   aria-label="Next month"
                   disabled={month >= today.slice(0, 7)}
                   onClick={() => changeMonth(1)}
                 >
                   <ChevronRight size={16} />
-                </button>
+                </Button>
               </div>
             </div>
             <div className="staff-summary">
@@ -302,7 +304,7 @@ export function StaffDetail({
                 </div>
               ))}
             </div>
-            <div
+            <TableRegion
               className="staff-table-region"
               role="region"
               aria-label="Monthly staff attendance"
@@ -334,7 +336,7 @@ export function StaffDetail({
                         <td>
                           <div className="staff-attendance-actions">
                             {(["P", "A"] as const).map((code) => (
-                              <button
+                              <Button
                                 type="button"
                                 key={code}
                                 disabled={!enabled}
@@ -346,7 +348,7 @@ export function StaffDetail({
                                 onClick={() => mark(selected, date, { status: code })}
                               >
                                 {code}
-                              </button>
+                              </Button>
                             ))}
                             {enabled && (
                               <ActionMenu
@@ -369,7 +371,7 @@ export function StaffDetail({
                           {value.overtime > 0 && <small>{value.overtime} min overtime</small>}
                         </td>
                         <td>
-                          <button
+                          <Button
                             type="button"
                             className="staff-time"
                             disabled={!enabled}
@@ -378,10 +380,10 @@ export function StaffDetail({
                           >
                             {value.checkIn || "—"}
                             <Pencil size={12} />
-                          </button>
+                          </Button>
                         </td>
                         <td>
-                          <button
+                          <Button
                             type="button"
                             className="staff-time"
                             disabled={!enabled}
@@ -390,14 +392,14 @@ export function StaffDetail({
                           >
                             {value.checkOut || "—"}
                             <Pencil size={12} />
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableRegion>
           </div>
         ) : (
           <div className="staff-detail-content staff-detail-scroll">
@@ -475,22 +477,22 @@ export function StaffDetail({
                 <div className="staff-month">
                   <h2>{title}</h2>
                   <div>
-                    <button
+                    <Button
                       type="button"
                       aria-label="Previous payroll month"
                       onClick={() => changeMonth(-1)}
                     >
                       <ChevronLeft size={16} />
-                    </button>
+                    </Button>
                     <span>{title}</span>
-                    <button
+                    <Button
                       type="button"
                       aria-label="Next payroll month"
                       disabled={month >= today.slice(0, 7)}
                       onClick={() => changeMonth(1)}
                     >
                       <ChevronRight size={16} />
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="staff-payroll-panel">
@@ -511,7 +513,7 @@ export function StaffDetail({
                   <div className="staff-payroll-period">
                     {title} · {month}-01 – {days[0]}
                   </div>
-                  <button
+                  <Button
                     type="button"
                     className="staff-payroll-row"
                     aria-expanded={earningsOpen}
@@ -521,7 +523,7 @@ export function StaffDetail({
                     <span>
                       Not calculated <ChevronDown size={14} />
                     </span>
-                  </button>
+                  </Button>
                   {earningsOpen && (
                     <div>
                       {STAFF_ATTENDANCE_OPTIONS.map((option) => (
@@ -648,7 +650,7 @@ export function StaffDetail({
                   <p role="alert">Choose a valid date range ending on or before today.</p>
                 )}
                 {filteredHistory.length ? (
-                  <div className="staff-table-region">
+                  <TableRegion className="staff-table-region">
                     <table className="staff-table">
                       <thead>
                         <tr>
@@ -671,7 +673,7 @@ export function StaffDetail({
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableRegion>
                 ) : (
                   <p className="staff-muted">
                     There are no payments for {selected.name} in the selected date range.

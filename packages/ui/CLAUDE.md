@@ -71,6 +71,25 @@ Each consuming app's own entry CSS must do, in this order:
 
 ## Changing this package
 
+Use shared primitives for the UI patterns they already cover:
+
+- Use `Button` and `IconButton` for new actions. The neutral and primary variants
+  are compact workspace buttons. Preserve local styling for intentionally
+  different controls, such as split actions, row links and calendar buttons.
+- `OutlinedField` supports preview and invoice captions. Reuse its error wiring
+  for compatible forms. Use `Switch` for the compact checkbox styled as a switch.
+- Open dialogs with `Modal` or `Drawer`. Use `PopoverPanel` with
+  `useDropdownPopover` for manually positioned workspace menus. Panel content,
+  roles and menu-specific keyboard behavior remain with the consumer. A panel
+  whose existing CSS handles scrolling can clear the default inline overflow
+  with `style={{ ...position, overflowY: undefined }}`.
+- Use `TableRegion` where a table needs a flexible scroll container. Keep its
+  columns, sticky cells and responsive widths in the module. Use
+  `DateRangeFilter` for the matching preset/custom date controls.
+
+`pnpm check:shared` checks native dialog ownership, literal manual popovers, and
+button and table wrapper reuse in the migrated Cash & Bank, Expenses and Staff workspaces.
+
 Every mutation form must prevent duplicate submission, including after a fast
 save resolves but before close/reset. Reuse useUIAction with a stable immutable
 draft revision/confirmation intent; share the guarded save handler across Submit,

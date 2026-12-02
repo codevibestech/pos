@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
+import { PopoverPanel } from "./PopoverPanel.tsx";
 
 /** Select with explanatory option text; uses the shared dismissible top-layer menu. */
 export function DescriptionSelect({ label, value, options, onChange, outlined = false, error }: {
@@ -24,10 +25,10 @@ export function DescriptionSelect({ label, value, options, onChange, outlined = 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); focusOption(Math.max(0, options.findIndex((option) => option.id === value))); }
     }}>{selected?.label ?? "Select"}<ChevronDown size={16} /></button></div>
     {error && <small id={`${id}-error`} className="text-danger" role="alert">{error}</small>}
-    {open && <div ref={menuRef} id={id} popover="manual" role="listbox" aria-label={label} style={{ position: "fixed", margin: 0, overflowY: "auto", ...position }} className="description-select-options">
+    {open && <PopoverPanel ref={menuRef} id={id} role="listbox" aria-label={label} style={position} className="description-select-options">
       {options.map((option, index) => <button key={option.id} id={`${id}-${index}`} type="button" role="option" aria-selected={value === option.id} onClick={() => { onChange(option.id); close(); triggerRef.current?.focus(); }} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusOption((index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length); }
       }}><span>{option.label}</span>{option.description && <small>{option.description}</small>}</button>)}
-    </div>}
+    </PopoverPanel>}
   </div>;
 }

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { IconButton } from "./Button.tsx";
+import { DialogSurface } from "./DialogSurface.tsx";
 import { Toaster } from "./Toaster.tsx";
 import { openFormDialog } from "./openFormDialog.ts";
 import { useToastStore } from "../store/toastStore.ts";
@@ -38,11 +40,12 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
   }, [open, setModalOpen]);
 
   return (
-    <dialog
+    <DialogSurface
       ref={dialogRef}
-      aria-labelledby={titleId}
+      titleId={titleId}
+      onDismiss={onClose}
+      dismissDisabled={dismissDisabled}
       onClose={() => { if (!dismissDisabled) onClose(); }}
-      onCancel={event => { event.preventDefault(); if (!dismissDisabled) onClose(); }}
       // Close only on a genuine backdrop click. Testing `event.target === dialog`
       // is not enough: anything painted over the dialog reports the dialog as the
       // target, so a click on an overlay would close the drawer underneath it.
@@ -60,7 +63,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
           <h2 id={titleId} className={`font-display text-ink ${compact ? 'text-base font-semibold' : 'text-xl font-bold'}`}>
             {title}
           </h2>
-          <button
+          <IconButton
             type="button"
             onClick={onClose}
             disabled={dismissDisabled}
@@ -68,7 +71,7 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
             className={`grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary ${compact ? '' : '-mt-1'}`}
           >
             <X className="size-5" />
-          </button>
+          </IconButton>
         </header>
 
         <div className={`flex-1 overflow-y-auto [scrollbar-gutter:stable] ${compact ? 'px-4 py-4' : 'px-6 pb-6'}`}>{children}</div>
@@ -77,6 +80,6 @@ export function Drawer({ open, onClose, title, children, footer, widthClass = "w
       </div>
 
       <Toaster inModal />
-    </dialog>
+    </DialogSurface>
   );
 }

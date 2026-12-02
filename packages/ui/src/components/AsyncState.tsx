@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Store } from 'lucide-react';
+import { Button } from './Button.tsx';
 
 export function LoadingSpinner({ label = 'Loading', fullPage = false }: { label?: string; fullPage?: boolean }) {
   return <div role="status" className={`pos-loading${fullPage ? ' pos-loading-page' : ''}`}>
@@ -31,9 +32,6 @@ export function AsyncError({ title, onRetry, children }: { title: string; onRetr
   </div>;
 }
 
-export function PendingButton({ pending, disabled, className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { pending: boolean }) {
-  return <button {...props} className={`${className} pos-pending-button`} disabled={disabled || pending} aria-busy={pending || undefined}>
-    <span className="pos-pending-label">{children}</span>
-    {pending && <span className="pos-spinner" aria-hidden="true" />}
-  </button>;
+export function PendingButton(props: ButtonHTMLAttributes<HTMLButtonElement> & { pending: boolean }) {
+  return <Button {...props} />;
 }

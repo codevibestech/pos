@@ -3,14 +3,19 @@ import type {
   SaveStoreSettings,
   OnlineOrdersQuery,
   OnlineOrdersPage,
-  OnlineOrder,
+  OnlineOrderViewModel,
+  OnlineOrderListViewModel,
+  BankAccount,
+  ShopperProfile,
+  ShopperRegisterInput,
+  OnlineOrderSubmitInput,
+  LiveShopperSession,
   PublicStore,
   StoreCart,
   StoreQuote,
   StoreOtpChallenge,
   ShopperSession,
   ShopperProfileResponse,
-  ShopperProfile,
   PlaceStoreOrder,
   OnlineOrderHistory,
   DeleteOnlineOrderPreview,
@@ -18,27 +23,45 @@ import type {
 
 /** Injectable UI callbacks; no network or API implementation is assumed. */
 export type OnlineOrdersIntegration = {
+  mode?: "live";
+  scope?: string;
+  storeBase?: string;
+  bankAccounts?: () => Promise<BankAccount[]>;
+  cancel?: (id: string, version: number, reason: string, mutationId: string) => Promise<void>;
   settings: () => Promise<StoreSettingsResponse>;
   saveSettings: (input: SaveStoreSettings) => Promise<StoreSettingsResponse>;
-  orders: (input?: OnlineOrdersQuery) => Promise<OnlineOrdersPage>;
-  order: (id: string) => Promise<{ order: OnlineOrder }>;
+  orders: (
+    input?: OnlineOrdersQuery,
+  ) => Promise<{ orders: OnlineOrderListViewModel[]; total: number | null; hasMore?: boolean }>;
+  order: (id: string) => Promise<{ order: OnlineOrderViewModel }>;
   history: (id: string) => Promise<OnlineOrderHistory>;
   deleteOrder: (input: DeleteOnlineOrderPreview) => Promise<void>;
 };
 export type StorefrontIntegration = {
+  mode?: "live";
+  basePath?: string;
+  signIn?: (input: ShopperRegisterInput, register: boolean) => Promise<LiveShopperSession>;
+  submitLive?: (
+    token: string,
+    request: OnlineOrderSubmitInput,
+  ) => Promise<{ order: OnlineOrderViewModel }>;
+  knownSession?: () => LiveShopperSession | null;
   observe?: (listener: () => void) => () => void;
-  catalogue: () => Promise<PublicStore>;
+  catalogue: (query?: { q?: string; categoryId?: string; offset?: number }) => Promise<PublicStore>;
   requestOtp: (phone: string) => Promise<StoreOtpChallenge>;
   verifyOtp: (challengeId: string, code: string) => Promise<ShopperSession>;
-  quote: (cart: StoreCart) => Promise<StoreQuote>;
+  quote: (
+    cart: StoreCart,
+    context?: { token: string; profile: ShopperProfile; paymentMethod: "cod" | "upi" },
+  ) => Promise<StoreQuote>;
   profile: (token: string) => Promise<ShopperProfileResponse>;
   saveProfile: (
     token: string,
     mutationId: string,
     profile: ShopperProfile,
   ) => Promise<ShopperProfileResponse>;
-  place: (token: string, request: PlaceStoreOrder) => Promise<{ order: OnlineOrder }>;
+  place: (token: string, request: PlaceStoreOrder) => Promise<{ order: OnlineOrderViewModel }>;
   orders: (token: string, query?: OnlineOrdersQuery) => Promise<OnlineOrdersPage>;
-  order: (token: string, id: string) => Promise<{ order: OnlineOrder }>;
+  order: (token: string, id: string) => Promise<{ order: OnlineOrderViewModel }>;
   logout: (token: string) => Promise<void>;
 };

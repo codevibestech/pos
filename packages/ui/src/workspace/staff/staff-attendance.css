@@ -161,9 +161,7 @@
   color: var(--color-ink-muted);
 }
 .staff-table-region {
-  flex: 1;
   min-height: 0;
-  overflow: auto;
   border: 1px solid var(--color-border-strong);
   border-radius: 8px;
 }

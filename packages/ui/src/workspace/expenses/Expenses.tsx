@@ -1,4 +1,7 @@
-import { dateText, workspaceDatePresets, workspaceDateRange } from "../dateRange.ts";
+import { Button } from "../../components/Button.tsx";
+import { dateText, workspaceDateRange } from "../dateRange.ts";
+import { DateRangeFilter } from "../DateRangeFilter.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
@@ -170,39 +173,18 @@ export function ExpensesView({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <select
-        aria-label="Expense date range"
-        value={period}
-        onChange={(event) => setPeriod(event.target.value)}
-      >
-        {workspaceDatePresets.map((value) => (
-          <option key={value}>{value}</option>
-        ))}
-      </select>
-      {period === "Custom" && (
-        <>
-          <label>
-            From
-            <input
-              aria-label="Expense range from"
-              type="date"
-              value={from}
-              max={to}
-              onChange={(event) => setFrom(event.target.value)}
-            />
-          </label>
-          <label>
-            To
-            <input
-              aria-label="Expense range to"
-              type="date"
-              value={to}
-              min={from}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
-        </>
-      )}
+      <DateRangeFilter
+        label="Expense date range"
+        fromLabel="Expense range from"
+        toLabel="Expense range to"
+        period={period}
+        from={from}
+        to={to}
+        onPeriodChange={setPeriod}
+        onFromChange={setFrom}
+        onToChange={setTo}
+        constrainDates
+      />
       {report !== "categories" && (
         <select
           aria-label="Filter expense category"
@@ -219,10 +201,10 @@ export function ExpensesView({
         </select>
       )}
       {!report && (
-        <button type="button" className="expense-primary" onClick={() => go("/new")}>
+        <Button type="button" className="expense-primary" onClick={() => go("/new")}>
           <Plus size={14} />
           Create Expense
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -241,7 +223,7 @@ export function ExpensesView({
           ].map((label) => (
             <th key={label}>
               {label === "Date" || label === "Amount" ? (
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     const next = label === "Date" ? "date" : "amount";
@@ -251,7 +233,7 @@ export function ExpensesView({
                 >
                   {label}
                   <ArrowDownUp size={12} />
-                </button>
+                </Button>
               ) : (
                 label
               )}
@@ -274,10 +256,10 @@ export function ExpensesView({
           >
             <td>{row.draft.date}</td>
             <td>
-              <button type="button" className="expense-link" onClick={() => go("/view/" + row.id)}>
+              <Button type="button" className="expense-link" onClick={() => go("/view/" + row.id)}>
                 {row.draft.prefix}
                 {row.draft.sequence}
-              </button>
+              </Button>
             </td>
             {!report && <td>{row.draft.party || "—"}</td>}
             <td>{nameFor(row)}</td>
@@ -349,26 +331,26 @@ export function ExpensesView({
         <section className="expense-page">
           <header>
             <div className="expense-title">
-              <button type="button" aria-label="Back to expenses" onClick={() => go()}>
+              <Button type="button" aria-label="Back to expenses" onClick={() => go()}>
                 <ArrowLeft size={18} />
-              </button>
+              </Button>
               <h1>
                 Expense #{record.draft.prefix}
                 {record.draft.sequence}
               </h1>
             </div>
             <div className="expense-actions">
-              <button type="button" onClick={() => go("/edit/" + record.id)}>
+              <Button type="button" onClick={() => go("/edit/" + record.id)}>
                 Edit
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 aria-label="Delete expense"
                 title="Delete preview expense"
                 onClick={() => setDeleting(record)}
               >
                 <Trash2 size={16} />
-              </button>
+              </Button>
             </div>
           </header>
           <div className="expense-body">
@@ -392,7 +374,7 @@ export function ExpensesView({
                 </div>
               ))}
             </dl>
-            <div className="expense-table-wrap">
+            <TableRegion className="expense-table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -418,7 +400,7 @@ export function ExpensesView({
                 </tbody>
               </table>
               {!record.draft.lines.length && <p className="expense-empty">Amount-only expense</p>}
-            </div>
+            </TableRegion>
             <div className="expense-totals">
               <span>
                 Total Discount
@@ -439,9 +421,9 @@ export function ExpensesView({
           </header>
           <div className="expense-body">
             <p>Preview records reset when this module is unmounted or reloaded.</p>
-            <button type="button" onClick={() => go()}>
+            <Button type="button" onClick={() => go()}>
               Back to Expenses
-            </button>
+            </Button>
           </div>
         </section>
       ) : (
@@ -449,9 +431,9 @@ export function ExpensesView({
           <header>
             <div className="expense-title">
               {report && (
-                <button type="button" aria-label="Back to expenses" onClick={() => go()}>
+                <Button type="button" aria-label="Back to expenses" onClick={() => go()}>
                   <ArrowLeft size={18} />
-                </button>
+                </Button>
               )}
               <h1>
                 {report === "transactions"
@@ -479,22 +461,22 @@ export function ExpensesView({
                       { label: "Expense Category", onClick: () => go("/reports/categories") },
                     ]}
                   />
-                  <button
+                  <Button
                     type="button"
                     aria-label="Quick Expense Settings"
                     title="Quick Expense Settings"
                     onClick={() => setSettingsOpen(true)}
                   >
                     <Settings size={16} />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     aria-label="Expense keyboard shortcuts"
                     title="Keyboard shortcuts"
                     onClick={() => setShortcuts(true)}
                   >
                     <Keyboard size={16} />
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
@@ -511,7 +493,7 @@ export function ExpensesView({
                 Select a valid date range.
               </p>
             )}
-            <div
+            <TableRegion
               className="expense-table-wrap"
               role="region"
               aria-label={report ? "Expense report" : "Expenses table"}
@@ -563,13 +545,13 @@ export function ExpensesView({
                       : "Create an expense, choose a category and payment mode, and add items or an amount."}
                   </p>
                   {!report && (
-                    <button type="button" className="expense-primary" onClick={() => go("/new")}>
+                    <Button type="button" className="expense-primary" onClick={() => go("/new")}>
                       Create Expense
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
-            </div>
+            </TableRegion>
             <footer className="expense-list-footer">
               <span>{visible.length} preview expenses</span>
               <strong>Total: {formatINR(sumPaise(visible.map((row) => row.totalPaise)))}</strong>
@@ -595,32 +577,32 @@ export function ExpensesView({
           onClose={() => setCategoryOpen(false)}
         >
           <div className="expense-modal-body">
-            <button type="button" className="expense-link" onClick={() => setCategoryEditor("new")}>
+            <Button type="button" className="expense-link" onClick={() => setCategoryEditor("new")}>
               + New Expense Category
-            </button>
+            </Button>
             <ul className="expense-category-list">
               {activeCategories.map((value) => (
                 <li key={value.id}>
                   <span>{value.name}</span>
-                  <button type="button" onClick={() => setCategoryEditor(value)}>
+                  <Button type="button" onClick={() => setCategoryEditor(value)}>
                     Edit
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     title={`Archive ${value.name}`}
                     aria-label={`Archive ${value.name}`}
                     onClick={() => setDeletingCategory(value)}
                   >
                     <Trash2 size={15} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           </div>
           <footer>
-            <button type="button" onClick={() => setCategoryOpen(false)}>
+            <Button type="button" onClick={() => setCategoryOpen(false)}>
               Close
-            </button>
+            </Button>
           </footer>
         </Modal>
       )}
@@ -712,9 +694,9 @@ export function ExpensesView({
             </p>
           </div>
           <footer>
-            <button type="button" onClick={() => setShortcuts(false)}>
+            <Button type="button" onClick={() => setShortcuts(false)}>
               Close
-            </button>
+            </Button>
           </footer>
         </Modal>
       )}

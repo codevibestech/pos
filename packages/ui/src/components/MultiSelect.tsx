@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
+import { PopoverPanel } from "./PopoverPanel.tsx";
 
 export function MultiSelect({ label, options, value, onChange, name, error }: {
   label: string;
@@ -20,8 +21,8 @@ export function MultiSelect({ label, options, value, onChange, name, error }: {
       <span className="truncate">{value.length ? options.filter((option) => value.includes(option.id)).map((option) => option.label).join(', ') : 'Select one or more'}</span><ChevronDown size={16} className="shrink-0" />
     </button></div>
     {error && <p id={`${id}-error`} className="text-danger" role="alert">{error}</p>}
-    {open && <div ref={menuRef} popover="manual" id={`${id}-options`} role="group" aria-labelledby={`${id}-label`} style={{ position: "fixed", margin: 0, overflowY: "auto", ...position }} className="overflow-y-auto rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg">
+    {open && <PopoverPanel ref={menuRef} id={`${id}-options`} role="group" aria-labelledby={`${id}-label`} style={position} className="overflow-y-auto rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg">
       {options.map((option) => <label key={option.id} className="flex cursor-pointer items-center gap-2.5 rounded px-3 py-2 text-xs hover:bg-primary-tint"><input type="checkbox" className="size-4 shrink-0 accent-primary" checked={value.includes(option.id)} onChange={(event) => onChange(event.target.checked ? [...value, option.id] : value.filter((id) => id !== option.id))} />{option.label}</label>)}
-    </div>}
+    </PopoverPanel>}
   </div>;
 }

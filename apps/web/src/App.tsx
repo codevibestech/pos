@@ -50,6 +50,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/create-account" element={<CreateAccount />} />
         <Route path="/store/:slug/*" element={<Storefront />} />
+        <Route path="/preview/store/:slug/*" element={<Storefront />} />
         <Route path="/preview/online-orders/*" element={<OnlineOrders />} />
         <Route path="/preview/online-orders/quotation/view/:orderId" element={<OnlineOrders quotationPage />} />
         <Route path="/preview/online-orders/quotation/history/:orderId" element={<OnlineOrders quotationPage historyPage />} />

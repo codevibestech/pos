@@ -34,6 +34,15 @@ test("expense preview connects empty list, guarded create, detail, edit, reports
   await page.getByRole("button", { name: "Save Preview", exact: true }).click();
   await expect(page.locator(".expense-table-wrap tbody tr")).toHaveCount(1);
   await expect(page.locator(".expense-table-wrap tbody")).toContainText("150.00");
+  const dateRange = page.getByLabel("Expense date range", { exact: true });
+  const period = await dateRange.inputValue();
+  await dateRange.selectOption("Custom");
+  await page.getByLabel("Expense range from", { exact: true }).fill("2026-11-30");
+  await expect(page.getByLabel("Expense range to", { exact: true })).toHaveAttribute(
+    "min",
+    "2026-11-30",
+  );
+  await dateRange.selectOption(period);
   await page.getByRole("button", { name: "Expense Reports", exact: true }).click();
   await page.getByRole("button", { name: "Expense Category", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Expense Category Report" })).toBeVisible();
@@ -56,7 +65,7 @@ test("expense preview connects empty list, guarded create, detail, edit, reports
 
 test("expense GST party lookup uses existing scoped Parties and bank metadata, with pagination/search/retry", async ({
   page,
-}) => {
+}, testInfo) => {
   const party = (index: number) =>
     partyListEntrySchema.parse({
       id: `01900000-0000-7000-8000-${String(index + 100).padStart(12, "0")}`,
@@ -146,7 +155,10 @@ test("expense GST party lookup uses existing scoped Parties and bank metadata, w
   await page.getByLabel("Payment Mode", { exact: true }).selectOption("UPI");
   await expect(page.getByLabel("Payment Made From", { exact: true })).toHaveValue("");
   expect(requests.filter((r) => r.method !== "GET")).toEqual([]);
-  await page.screenshot({ path: "test-results/expense-connected-fields.png", fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath("expense-connected-fields.png"),
+    fullPage: true,
+  });
   await page.getByLabel("Payment Made From", { exact: true }).selectOption(bank.id);
   await page
     .getByLabel("Expense Category", { exact: true })
@@ -175,7 +187,7 @@ test("expense GST party lookup uses existing scoped Parties and bank metadata, w
 
 test("GST expense item picker, charges and discount use shared preview calculations", async ({
   page,
-}) => {
+}, testInfo) => {
   await mockWorkspaceRequests(page);
   await page.goto("/app/expenses/new");
   await page.getByRole("switch", { name: "Expense With GST", exact: true }).check();
@@ -199,7 +211,7 @@ test("GST expense item picker, charges and discount use shared preview calculati
   await page.getByLabel("Charge amount 1", { exact: true }).fill("10");
   await page.getByLabel("Discount", { exact: true }).fill("6");
   await expect(page.locator(".expense-totals")).toContainText("240.00");
-  await page.screenshot({ path: "test-results/expense-editor.png", fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("expense-editor.png"), fullPage: true });
   await page.getByRole("button", { name: "Save Preview", exact: true }).click();
   await expect(page.locator("tbody")).toContainText("240.00");
   await page.getByRole("button", { name: "Expense Reports", exact: true }).click();
@@ -210,7 +222,7 @@ test("GST expense item picker, charges and discount use shared preview calculati
 
 test("expense categories/settings are editable locally and a dirty narrow draft can be discarded", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await mockWorkspaceRequests(page);
   await page.goto("/app/expenses/new");
@@ -239,7 +251,7 @@ test("expense categories/settings are editable locally and a dirty narrow draft 
   await settings.getByLabel("Sequence Number", { exact: true }).fill("10");
   await settings.getByRole("button", { name: "Save Preview", exact: true }).click();
   await page.getByLabel("Total Expense Amount", { exact: true }).fill("25");
-  await page.screenshot({ path: "test-results/expense-mobile.png", fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("expense-mobile.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page

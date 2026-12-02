@@ -1,13 +1,4 @@
-import {
-  cloneElement,
-  isValidElement,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type HTMLAttributes,
-  type ReactNode,
-} from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal } from "./Modal.tsx";
 import { UnsavedDraftScope } from "./UnsavedDraftScope.tsx";
 import { useFormValidation } from "../hooks/useFormValidation.ts";
@@ -109,34 +100,4 @@ export function PreviewDraftDialog<T extends object>({
     </UnsavedDraftScope>
   );
 }
-export function PreviewField({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string | undefined;
-  children: ReactNode;
-}) {
-  const errorId = useId();
-  const control = isValidElement<HTMLAttributes<HTMLElement>>(children)
-    ? cloneElement(children, {
-        "aria-label": children.props["aria-label"] ?? label,
-        "aria-invalid": Boolean(error),
-        "aria-describedby": error ? errorId : undefined,
-      })
-    : children;
-  return (
-    <label className="preview-field expense-field">
-      <span className="outlined-field-caption" data-persistent>
-        {label}
-      </span>
-      {control}
-      {error && (
-        <small id={errorId} role="alert">
-          {error}
-        </small>
-      )}
-    </label>
-  );
-}
+export { OutlinedField as PreviewField } from "./OutlinedField.tsx";

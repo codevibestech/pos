@@ -35,7 +35,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 620 
   test(`delivery address validates and retains State with aligned buttons and inline captions at ${viewport.width}px`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     const { slug } = await fixture(page);
-    await page.goto('/store/' + slug + '/cart');
+    await page.goto('/preview/store/' + slug + '/cart');
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     await page.locator('.store-address-option').getByRole('button', { name: 'Edit', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit Delivery Address', exact: true });
@@ -65,7 +65,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 620 
     await page.locator('.store-address-option').getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(dialog.getByRole('combobox', { name: 'State', exact: true })).toHaveValue('10');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.goto('/store/' + slug + '/account/profile');
+    await page.goto('/preview/store/' + slug + '/account/profile');
     await expect(page.getByRole('combobox', { name: 'State', exact: true })).toHaveValue('10');
     await expect(page.locator('.store-profile-form .outlined-field-caption').first()).toHaveCSS('display', 'block');
     await page.screenshot({ path: info.outputPath('profile.png') });
@@ -74,11 +74,11 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 620 
 
 test('merchant deletion hides an open customer Past Orders row and details across tabs and reload', async ({ page, context }) => {
   const { slug, removeOrder } = await fixture(page, true);
-  await page.goto('/store/' + slug + '/account/past-orders');
+  await page.goto('/preview/store/' + slug + '/account/past-orders');
   await page.getByRole('button', { name: 'Order Details', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Order details', exact: true })).toBeVisible();
   const other = await context.newPage();
-  await other.goto('/store/' + slug);
+  await other.goto('/preview/store/' + slug);
   const deleted = await removeOrder();
   await other.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: ONLINE_STORE_PREVIEW_STORAGE_KEY, value: deleted });
   await expect(page.getByRole('dialog', { name: 'Order details', exact: true })).toHaveCount(0);

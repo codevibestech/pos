@@ -1,3 +1,4 @@
+import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { uuidv7 } from 'uuidv7'
@@ -69,7 +70,7 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
       if (navigate) onSaved()
       return true
     } catch (failure) {
-      const definite = failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' && failure.status >= 400 && failure.status < 500 && ![408, 429].includes(failure.status)
+      const definite = definitiveWriteRejection(failure)
       if (definite && !uncertain) { submitted.current = null; setUncertain(false) } else if (submitted.current) setUncertain(true)
       setError(failure instanceof Error ? failure.message : 'Could not save credit note.')
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[role="alert"]')?.focus())

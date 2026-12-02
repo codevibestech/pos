@@ -8,6 +8,7 @@ import { ItemTrackingPreview, type SerialPreview } from './ItemTrackingPreview.t
 import { ItemGodownPreview } from './ItemGodownPreview.tsx'
 import { ItemPartyReportPreview } from './ItemPartyReportPreview.tsx'
 import { StockDetailsPreview, type StockMovementPreview } from './StockDetailsPreview.tsx'
+import { StockHistoryPageControls } from './StockHistoryPageControls.tsx'
 import type { BatchRowPreview } from './BatchDialogPreview.tsx'
 import type { ItemBatchPreview } from './CreateItemPreview.tsx'
 import '../parties/party-details.css'
@@ -113,7 +114,7 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
           {inventory?.history.refreshing && <RefreshIndicator />}
           {inventory?.history.error && <AsyncError title="Could not load stock movements." onRetry={inventory.history.retry} />}
           {inventory?.history.pending ? <ContentSkeleton label="Loading stock movements" /> : (!inventory || inventory.history.data) && <StockDetailsPreview live={!!inventory} movements={inventory ? (inventory.history.data?.movements ?? []).map(row => ({ date: row.date, type: row.reason.replaceAll('_', ' '), quantity: row.qtyMilli, closing: null })) : movements} unit={item.unit} batched={!!item.batch} />}
-          {inventory && <div className="inventory-actions"><button type="button" disabled={!inventory.offset} onClick={() => inventory.setOffset(Math.max(0, inventory.offset - 50))}>Previous</button><button type="button" disabled={inventory.history.data?.nextOffset == null} onClick={() => { if (inventory.history.data?.nextOffset != null) inventory.setOffset(inventory.history.data.nextOffset) }}>Next</button></div>}
+          {inventory && <div className="inventory-actions"><StockHistoryPageControls offset={inventory.offset} nextOffset={inventory.history.data?.nextOffset} onChange={inventory.setOffset} /></div>}
         </>}
         {tab === 2 && <ItemPartyReportPreview itemCode={item.code} live={!!inventory} />}
         {tab === 3 && <ItemGodownPreview name={item.name} unit={item.unit} quantity={item.quantity} batch={item.batch} extraBatches={extraBatches} inventory={inventory} onTransfer={() => onStockAction?.('Transfer Stock')} />}

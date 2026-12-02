@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useMemo, useState } from "react";
 import {
   cashMovementFormSchema,
@@ -52,12 +53,12 @@ export function CashAdjustmentDetails({
         <div className="cash-adjustment-choice">
           <span>Add or Reduce</span>
           <div className="cash-bank-kind" role="group" aria-label="Add or Reduce">
-            <button type="button" disabled aria-pressed={!reducing}>
+            <Button type="button" disabled aria-pressed={!reducing}>
               + Add Money
-            </button>
-            <button type="button" disabled aria-pressed={reducing}>
+            </Button>
+            <Button type="button" disabled aria-pressed={reducing}>
               − Reduce Money
-            </button>
+            </Button>
           </div>
         </div>
         <div className="cash-bank-two">
@@ -175,20 +176,20 @@ export function CashMovementDialog({
               </PreviewField>
             ) : (
               <div className="cash-bank-kind" role="group" aria-label="Add or Reduce">
-                <button
+                <Button
                   type="button"
                   aria-pressed={draft.kind === "add"}
                   onClick={() => set("kind", "add")}
                 >
                   + Add Money
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   aria-pressed={draft.kind === "reduce"}
                   onClick={() => set("kind", "reduce")}
                 >
                   − Reduce Money
-                </button>
+                </Button>
               </div>
             )}
             {transfer && accounts.length < 2 && (
@@ -237,9 +238,9 @@ export function CashMovementDialog({
                 />
               </PreviewField>
             ) : (
-              <button type="button" className="cash-bank-link" onClick={() => setRemarks(true)}>
+              <Button type="button" className="cash-bank-link" onClick={() => setRemarks(true)}>
                 + Add Remarks
-              </button>
+              </Button>
             )}
             <p className="cash-bank-hint">
               Session preview only. No money is transferred and no accounting entry is posted.
@@ -320,7 +321,7 @@ export function BankDetailsDialog({
               <dd>
                 {value || "—"}
                 {sharing && value && (
-                  <button
+                  <Button
                     type="button"
                     title={`Copy ${label}`}
                     aria-label={`Copy ${label}`}
@@ -328,7 +329,7 @@ export function BankDetailsDialog({
                     onClick={() => void copy(value!)}
                   >
                     Copy
-                  </button>
+                  </Button>
                 )}
               </dd>
             </div>
@@ -345,10 +346,10 @@ export function BankDetailsDialog({
       <footer>
         {sharing ? (
           <>
-            <button type="button" onClick={onClose}>
+            <Button type="button" onClick={onClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={action.pending}
               className="cash-bank-primary"
@@ -362,24 +363,24 @@ export function BankDetailsDialog({
               }
             >
               Copy All Details
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={action.pending}
               className="cash-bank-primary"
               onClick={() => void share()}
             >
               Share Details
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button type="button" className="cash-bank-danger" onClick={onDelete}>
+            <Button type="button" className="cash-bank-danger" onClick={onDelete}>
               Delete Account
-            </button>
-            <button type="button" className="cash-bank-primary" onClick={onEdit}>
+            </Button>
+            <Button type="button" className="cash-bank-primary" onClick={onEdit}>
               Edit Bank Details
-            </button>
+            </Button>
           </>
         )}
       </footer>

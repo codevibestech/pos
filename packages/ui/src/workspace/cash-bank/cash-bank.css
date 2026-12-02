@@ -49,7 +49,6 @@
 .cash-bank-dialog button {
   cursor: pointer;
 }
-.cash-bank-actions > button,
 .cash-bank-detail-actions button,
 .cash-bank-dialog footer button,
 .cash-bank-kind button {
@@ -63,7 +62,6 @@
   border-radius: 5px;
   background: var(--color-surface);
 }
-.cash-bank-page .cash-bank-primary,
 .cash-bank-dialog .cash-bank-primary,
 .cash-bank-dialog .expense-primary {
   background: var(--color-primary);
@@ -256,8 +254,6 @@
   border-radius: 4px;
 }
 .cash-bank-table-wrap {
-  overflow: auto;
-  flex: 1;
   min-height: 80px;
   margin: 0 12px;
 }

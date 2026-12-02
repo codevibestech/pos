@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
+import { PopoverPanel } from '../../components/PopoverPanel.tsx'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
@@ -71,11 +72,11 @@ export function CategorySelect({ categories, label, hideLabel, itemCategories, c
       if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()) }
       if (event.key === 'Enter' && open) { event.preventDefault(); if (filtered[0]) choose(filtered[0]) }
     }} /><button type="button" disabled={disabled} aria-label={itemCategories ? 'Show item categories' : 'Show party categories'} aria-expanded={open} onClick={() => { setQuery(''); setOpen(!open) }}><ChevronDown size={16} /></button></div>
-    {open && <div ref={menuRef} id={`${id}-options`} popover="manual" role="dialog" aria-label={itemCategories ? 'Item categories' : 'Party categories'} className="party-category-options" style={{ position: 'fixed', margin: 0, overflowY: 'auto', ...position }}>
+    {open && <PopoverPanel ref={menuRef} id={`${id}-options`} role="dialog" aria-label={itemCategories ? 'Item categories' : 'Party categories'} className="party-category-options" style={position}>
       {value && <div className="party-category-row"><button type="button" onClick={() => choose('')}>{hideLabel ? 'All categories' : 'No category'}</button></div>}
       {filtered.map((name) => <div className="party-category-row" key={name}><button type="button" aria-pressed={value === name} onClick={() => choose(name)}>{name}{counts && ` (${counts.get(name) ?? 0})`}</button>{onEditCategory && <button type="button" aria-label={`Edit category ${name}`} onClick={() => { close(); onEditCategory(name) }}><Pencil size={18} /></button>}</div>)}
       {!filtered.length && <p>No categories found.</p>}
       {onEditCategory && <button type="button" className="party-add-shipping" onClick={() => { close(); onEditCategory(null) }}><Plus size={16} />{itemCategories ? 'Add Category' : 'Create Category'}</button>}
-    </div>}
+    </PopoverPanel>}
   </div></>
 }

@@ -1,9 +1,10 @@
-import "./switch.css";
 import { PendingButton } from "./AsyncState.tsx";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { bankAccountPreviewDraftSchema, type BankAccountPreviewDraft } from "@pos/contracts";
 import { Modal } from "./Modal.tsx";
+import { OutlinedField } from "./OutlinedField.tsx";
+import { Switch } from "./Switch.tsx";
 import { UnsavedDraftScope } from "./UnsavedDraftScope.tsx";
 import { useFormValidation } from "../hooks/useFormValidation.ts";
 import { useUnsavedClose } from "../hooks/useUnsavedClose.tsx";
@@ -59,7 +60,9 @@ export function BankAccountDraftDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const validation = useFormValidation(bankAccountPreviewDraftSchema, draft, {
     extraErrors:
-      latestDate && draft.asOfDate > latestDate ? { asOfDate: "Choose today or an earlier date." } : {},
+      latestDate && draft.asOfDate > latestDate
+        ? { asOfDate: "Choose today or an earlier date." }
+        : {},
   });
   const action = useUIAction();
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
@@ -86,13 +89,14 @@ export function BankAccountDraftDialog({
     required = false,
     type = "text",
   ) => (
-    <label>
-      <span className="outlined-field-caption">
-        {label}
-        {required && <span className="invoice-required"> *</span>}
-      </span>
+    <OutlinedField
+      appearance="invoice"
+      label={label}
+      required={required}
+      error={validation.errors[key]}
+      errorId={`invoice-bank-${key}-error`}
+    >
       <input
-        aria-label={label}
         name={key}
         type={type}
         disabled={lockOpening && ["openingBalance", "asOfDate"].includes(key)}
@@ -104,16 +108,9 @@ export function BankAccountDraftDialog({
         inputMode={
           ["number", "confirmNumber", "openingBalance"].includes(key) ? "decimal" : undefined
         }
-        aria-invalid={Boolean(validation.errors[key])}
-        aria-describedby={validation.errors[key] ? `invoice-bank-${key}-error` : undefined}
         onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
       />
-      {validation.errors[key] && (
-        <small className="invoice-error" id={`invoice-bank-${key}-error`}>
-          {validation.errors[key]}
-        </small>
-      )}
-    </label>
+    </OutlinedField>
   );
   return createPortal(
     <UnsavedDraftScope
@@ -145,10 +142,7 @@ export function BankAccountDraftDialog({
             </div>
             <label className="invoice-bank-toggle">
               <span>Add Bank Details</span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="pos-switch"
+              <Switch
                 checked={draft.addBankDetails}
                 onChange={(e) => setDraft({ ...draft, addBankDetails: e.target.checked })}
               />

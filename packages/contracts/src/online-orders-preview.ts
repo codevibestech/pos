@@ -26,6 +26,8 @@ export const storeSettingsValuesSchema = z
     showMrp: z.boolean(),
     showWholesale: z.boolean(),
     upiEnabled: z.boolean().default(false),
+    upiBankAccountId: z.string().uuid().nullable().optional(),
+    deliveryGstRateBp: z.number().int().min(0).max(10000).optional(),
     minimumOrderPaise: money,
     deliveryChargePaise: money,
     freeDeliveryEnabled: z.boolean(),
@@ -74,17 +76,29 @@ export const saveStoreSettingsSchema = z
   .strict();
 export const shopperProfileSchema = z
   .object({
-    name: z.string().trim().min(1).max(120), address: z.string().trim().min(1).max(1000),
+    name: z.string().trim().min(1).max(120),
+    address: z.string().trim().min(1).max(1000),
+    city: z.string().trim().max(200).optional(),
+    pincode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
     // Optional on read so previously saved preview profiles/orders stay readable.
-    stateCode: stateCodeSchema.refine(code => GST_STATES.some(state => state.code === code), 'Choose a valid state').optional(),
+    stateCode: stateCodeSchema
+      .refine((code) => GST_STATES.some((state) => state.code === code), "Choose a valid state")
+      .optional(),
   })
   .strict();
-export const shopperProfileFormSchema = shopperProfileSchema.refine(profile => profile.stateCode !== undefined, {
-  path: ['stateCode'], message: 'Choose a state',
-});
+export const shopperProfileFormSchema = shopperProfileSchema.refine(
+  (profile) => profile.stateCode !== undefined,
+  {
+    path: ["stateCode"],
+    message: "Choose a state",
+  },
+);
 export function formatShopperDeliveryAddress(profile: z.infer<typeof shopperProfileSchema>) {
-  const state = GST_STATES.find(state => state.code === profile.stateCode)?.label;
-  return state ? `${profile.address}, ${state}` : profile.address;
+  const state = GST_STATES.find((state) => state.code === profile.stateCode)?.label;
+  return [profile.address, profile.city, state, profile.pincode].filter(Boolean).join(", ");
 }
 export const shopperProfileResponseSchema = z.object({
   phone: phoneSchema,
@@ -140,6 +154,14 @@ export const storeQuoteLineSchema = z.object({
   totalPaise: money,
 });
 export const storeQuoteSchema = z.object({
+  review: z
+    .object({
+      inputKey: z.string(),
+      token: z.string(),
+      expiresAt: z.string().datetime(),
+      paymentMethod: z.enum(["cod", "upi"]),
+    })
+    .optional(),
   lines: z.array(storeQuoteLineSchema),
   taxablePaise: money,
   taxPaise: money,
@@ -201,9 +223,12 @@ export const publicStoreItemSchema = z.object({
   pricePaise: money,
   mrpPaise: money.nullable().default(null),
   wholesalePricePaise: money.nullable().default(null),
+  wholesaleMinQtyMilli: z.number().int().positive().optional(),
+  wholesalePriceIsInclusive: z.boolean().optional(),
   gstRateBp: z.number().int(),
   cessRateBp: z.number().int(),
   priceIsInclusive: z.boolean(),
+  inStock: z.boolean().nullable().optional(),
   availableQtyMilli: z.number().int().safe().nullable(),
 });
 export const publicStoreResponseSchema = z.object({
@@ -220,6 +245,9 @@ export const publicStoreResponseSchema = z.object({
   branding: z.boolean(),
   stockOnly: z.boolean(),
   mockOtp: z.boolean(),
+  nextOffset: z.number().nullable().optional(),
+  categories: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+  upiEnabled: z.boolean().optional(),
   items: z.array(publicStoreItemSchema),
 });
 export type StoreSettingsValues = z.infer<typeof storeSettingsValuesSchema>;

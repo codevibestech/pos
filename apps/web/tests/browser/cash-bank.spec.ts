@@ -1,7 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockWorkspaceRequests } from "./api-request-fixture";
 
-async function createAccount(page: Page, opening = "100", details = false) {
+async function createAccount(
+  page: Page,
+  opening = "100",
+  details = false,
+  screenshotPath?: string,
+) {
   await page.getByRole("button", { name: "Add New Account", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add Bank Account", exact: true });
   await dialog.getByLabel("Account Name", { exact: true }).fill("Synthetic bank");
@@ -11,7 +16,7 @@ async function createAccount(page: Page, opening = "100", details = false) {
     const bounds = await toggle.boundingBox();
     expect(bounds!.width).toBeLessThanOrEqual(48);
     expect(bounds!.height).toBeLessThanOrEqual(28);
-    await page.screenshot({ path: "test-results/cash-bank-account-form.png", fullPage: true });
+    if (screenshotPath) await page.screenshot({ path: screenshotPath, fullPage: true });
     await dialog.getByRole("switch", { name: "Add Bank Details" }).check();
     await dialog.getByLabel("Bank Account Number", { exact: true }).fill("000123456789");
     await dialog.getByLabel("Re-enter Bank Account Number", { exact: true }).fill("000123456789");
@@ -36,12 +41,12 @@ async function createAccount(page: Page, opening = "100", details = false) {
 
 test("cash bank account create, view, edit, copy, recoverable delete and reset remain session only", async ({
   page,
-}) => {
+}, testInfo) => {
   const requests = await mockWorkspaceRequests(page);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/app/cash-bank");
   await expect(page.getByRole("heading", { name: "No Transactions", exact: true })).toBeVisible();
-  await createAccount(page, "100.01", true);
+  await createAccount(page, "100.01", true, testInfo.outputPath("cash-bank-account-form.png"));
   await expect(page.locator(".cash-bank-total")).toContainText("100.01");
   await expect(page.locator(".cash-bank-account-details")).toContainText("000123456789");
   await page.locator(".cash-bank-table-wrap tbody tr").first().locator("td").first().click();
@@ -57,7 +62,10 @@ test("cash bank account create, view, edit, copy, recoverable delete and reset r
     "true",
   );
   await expect(opening.getByRole("button", { name: "Save Preview", exact: true })).toHaveCount(0);
-  await page.screenshot({ path: "test-results/cash-adjustment-row-detail.png", fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath("cash-adjustment-row-detail.png"),
+    fullPage: true,
+  });
   await page.keyboard.press("Escape");
   await expect(opening).toHaveCount(0);
   await page.getByRole("button", { name: "Update Bank Details", exact: true }).click();
@@ -87,7 +95,7 @@ test("cash bank account create, view, edit, copy, recoverable delete and reset r
   await page.getByRole("button", { name: "Show deleted accounts", exact: true }).click();
   await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.locator(".cash-bank-account-details")).toContainText("Renamed synthetic bank");
-  await page.screenshot({ path: "test-results/cash-bank-desktop.png", fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("cash-bank-desktop.png"), fullPage: true });
   await page.reload();
   await expect(page.locator(".cash-bank-total")).toContainText("0.00");
   expect(requests.filter((r) => r.method !== "GET")).toEqual([]);
@@ -149,22 +157,29 @@ test("adjustments and transfers conserve balances, reject invalid precision, gua
 
 test("account validation, date filters, dirty dialogs and narrow short layouts remain usable", async ({
   page,
-}) => {
+}, testInfo) => {
   await mockWorkspaceRequests(page);
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/app/cash-bank");
-  await page.getByRole("button", { name: "Add New Account", exact: true }).click();
+  const addAccount = page.getByRole("button", { name: "Add New Account", exact: true });
+  await addAccount.focus();
+  await addAccount.press("Enter");
   const account = page.getByRole("dialog", { name: "Add Bank Account", exact: true });
   await account.getByRole("button", { name: "Save Preview", exact: true }).click();
   await expect(account.getByLabel("Account Name", { exact: true })).toBeFocused();
   await account.getByLabel("Account Name", { exact: true }).fill("Invalid details example");
-  await account.getByRole("switch", { name: "Add Bank Details" }).check();
+  const bankDetails = account.getByRole("switch", { name: "Add Bank Details" });
+  await bankDetails.press("Space");
+  await expect(bankDetails).toBeChecked();
   await account.getByLabel("Bank Account Number", { exact: true }).fill("000123456789");
   await account.getByLabel("Re-enter Bank Account Number", { exact: true }).fill("000123456780");
   await account.getByRole("button", { name: "Save Preview", exact: true }).click();
   await expect(
     account.getByText("Bank account numbers must match.", { exact: true }),
   ).toBeVisible();
+  await expect(
+    account.getByLabel("Re-enter Bank Account Number", { exact: true }),
+  ).toHaveAccessibleDescription("Bank account numbers must match.");
   await account.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Don't Save", exact: true }).click();
   await expect(account).toHaveCount(0);
@@ -185,7 +200,13 @@ test("account validation, date filters, dirty dialogs and narrow short layouts r
   await expect(page.locator(".cash-bank-table-wrap tbody tr").first()).toBeInViewport({
     ratio: 0.5,
   });
-  await page.screenshot({ path: "test-results/cash-bank-narrow.png", fullPage: true });
+  const table = page.locator(".cash-bank-table-wrap");
+  await expect(table.getByRole("columnheader", { name: "Date", exact: true })).toHaveCSS(
+    "position",
+    "sticky",
+  );
+  expect(await table.evaluate((region) => region.scrollWidth > region.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("cash-bank-narrow.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
