@@ -17,9 +17,10 @@ import { db, type Tx } from "./client.ts";
 export function withTenant<T>(
   businessId: string,
   fn: (tx: Tx) => Promise<T>,
+  config?: Parameters<typeof db.transaction>[1],
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.business_id', ${businessId}, true)`);
     return fn(tx);
-  });
+  }, config);
 }

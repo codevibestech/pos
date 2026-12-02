@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { workspaceReadPolicy } from "../readPolicy.ts";
+import { useDebouncedItemSearch } from "./useItemSearch.ts";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
@@ -21,10 +24,14 @@ import {
   TrendingUp,
   TriangleAlert,
 } from "lucide-react";
-import { RefreshIndicator, SkeletonBlock } from "../../components/AsyncState.tsx";
-import { StockEditor, type StockAction } from "./InventoryEditors.tsx";
+import { AsyncError, RefreshIndicator, SkeletonBlock } from "../../components/AsyncState.tsx";
+import { BatchConversionEditor, InventoryForm, StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
-import type { InventoryCategory, InventoryIntegration, InventoryItem } from "./InventoryIntegration.ts";
+import type {
+  InventoryCategory,
+  InventoryIntegration,
+  InventoryItem,
+} from "./InventoryIntegration.ts";
 import { Link } from "react-router-dom";
 import { CreateItemPreview, type ItemBatchPreview } from "./CreateItemPreview.tsx";
 import { CategorySelect } from "../parties/PartyCategorySelect.tsx";
@@ -154,6 +161,58 @@ export default function InventoryView({
   const openSettings = () => setSettingsSection("basic");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
+  const [sort, setSort] = useState({ field: "name", direction: 1 });
+  const [page, setPage] = useState(1);
+  const [showArchived, setShowArchived] = useState(false);
+  const [restoreItem, setRestoreItem] = useState<InventoryItem>();
+  const [batchConversion, setBatchConversion] = useState<InventoryItem>();
+  const searchTerm = useDebouncedItemSearch(search);
+  const pageQuery = {
+    page,
+    status: showArchived ? "archived" : undefined,
+    search: searchTerm,
+    categoryId: category || undefined,
+    lowStock: lowOnly ? "true" : undefined,
+    sortBy: sort.field === "quantity" ? "stock" : "name",
+    sortOrder: sort.direction === 1 ? "asc" : "desc",
+    includeSummary: "true",
+  } as const;
+  const paged = inventory?.pagedCatalog;
+  const inventoryPage = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: [...(paged?.key ?? ["preview-inventory"]), "page", pageQuery],
+    enabled: !!paged && !detailCode,
+    queryFn: () => paged!.load(pageQuery),
+  });
+  const pageData = inventoryPage.data;
+  useEffect(() => {
+    if (pageData && page > 1 && (page - 1) * pageData.perPage >= pageData.totalCount)
+      setPage(Math.max(1, Math.ceil(pageData.totalCount / pageData.perPage)));
+  }, [page, pageData]);
+  const inventoryPending = paged
+    ? inventoryPage.isPending && !inventoryPage.isPaused
+    : inventory?.catalog.pending;
+  const inventoryRefreshing = paged
+    ? !!pageData && inventoryPage.isFetching
+    : inventory?.catalog.refreshing;
+  const inventoryError = paged
+    ? inventoryPage.isError || inventoryPage.isPaused
+    : inventory?.catalog.error;
+  const retryInventory = paged
+    ? () => {
+        void inventoryPage.refetch();
+      }
+    : inventory?.catalog.retry;
+  const selectedLiveItem = inventory?.selectedItem?.data;
+  const liveRows = paged
+    ? detailCode
+      ? selectedLiveItem
+        ? [selectedLiveItem]
+        : []
+      : (pageData?.items ?? [])
+    : (inventory?.catalog.data?.items ?? []);
+
   const [previewRows, setItems] = useState(() =>
     previewItems.map((item) => ({
       ...item,
@@ -178,10 +237,11 @@ export default function InventoryView({
     })),
   );
   const items: ((typeof previewRows)[number] & { live?: InventoryItem })[] = inventory
-    ? (inventory.catalog.data?.items ?? []).map((row) => ({
+    ? liveRows.map((row) => ({
         code: row.id,
         name: row.name,
-        category: inventory.categories?.data?.find((entry) => entry.id === row.categoryId)?.name ?? "",
+        category:
+          inventory.categories?.data?.find((entry) => entry.id === row.categoryId)?.name ?? "",
         quantity: row.stockQtyMilli,
         unit: row.unit,
         sale: row.salePricePaise,
@@ -205,16 +265,21 @@ export default function InventoryView({
   const categoryDraft = categoryEditor?.initial;
   const liveCategories = inventory?.categories?.data?.filter((row) => !row.archived) ?? [];
   const categoryNames = inventory ? liveCategories.map((row) => row.name) : categories;
-  const canManageCategories = !inventory || Boolean(inventory.canWrite && inventory.createCategory && inventory.updateCategory);
+  const canManageCategories =
+    !inventory ||
+    Boolean(inventory.canWrite && inventory.createCategory && inventory.updateCategory);
   const openCategoryEditor = (initial: string | null, fromItem: boolean) => {
     const live = liveCategories.find((row) => row.name === initial);
     setCategoryEditor({ initial, fromItem, ...(live ? { live } : {}) });
   };
-  const counts = new Map(
-    categoryNames.map((name) => [name, items.filter((item) => item.category === name).length]),
+  const categoryCounts = new Map(
+    pageData?.summary?.categoryCounts.map(({ categoryId, itemCount }) => [categoryId, itemCount]),
   );
-  const [lowOnly, setLowOnly] = useState(false);
-  const [sort, setSort] = useState({ field: "name", direction: 1 });
+  const counts = new Map(
+    paged
+      ? liveCategories.map(({ id, name }) => [name, categoryCounts.get(id) ?? 0])
+      : categoryNames.map((name) => [name, items.filter((item) => item.category === name).length]),
+  );
   const [selected, setSelected] = useState<string[]>([]);
   useEffect(() => {
     function handleCreateShortcut(event: KeyboardEvent) {
@@ -248,28 +313,48 @@ export default function InventoryView({
   const adjustedItem = items.find((item) => item.code === adjustCode);
   const editedItem = items.find((item) => item.code === editCode);
   const query = search.trim().toLowerCase();
-  const visible = items
-    .filter(
-      (item) =>
-        (!category || (item.live ? item.live.categoryId === category : item.category === category)) &&
-        (!lowOnly || (item.live ? item.live.lowStock : item.quantity <= previewLowStockAtMilli)) &&
-        (item.name.toLowerCase().includes(query) ||
-          (item.live ? [item.live.hsn, item.live.sku].some((code) => code?.toLowerCase().includes(query)) : item.code.includes(query))),
-    )
-    .sort(
-      (a, b) =>
-        sort.direction *
-        (sort.field === "name" ? a.name.localeCompare(b.name) : a.quantity - b.quantity),
-    );
+  const visible = paged
+    ? items
+    : items
+        .filter(
+          (item) =>
+            (!category ||
+              (item.live ? item.live.categoryId === category : item.category === category)) &&
+            (!lowOnly ||
+              (item.live ? item.live.lowStock : item.quantity <= previewLowStockAtMilli)) &&
+            (item.name.toLowerCase().includes(query) ||
+              (item.live
+                ? [item.live.hsn, item.live.sku].some((code) => code?.toLowerCase().includes(query))
+                : item.code.includes(query))),
+        )
+        .sort(
+          (a, b) =>
+            sort.direction *
+            (sort.field === "name" ? a.name.localeCompare(b.name) : a.quantity - b.quantity),
+        );
   const allSelected = visible.length > 0 && visible.every((item) => selected.includes(item.code));
 
   function changeSort(field: string) {
+    setPage(1);
     setSort((current) => ({ field, direction: current.field === field ? -current.direction : 1 }));
   }
 
   return (
     <>
-      {detailItem ? (
+      {paged && detailCode && !detailItem ? (
+        <section className="inventory-page">
+          <button type="button" onClick={() => setDetailCode(undefined)}>
+            Back to Inventory
+          </button>
+          {inventory?.selectedItem?.pending ? (
+            <p role="status">Loading item…</p>
+          ) : inventory?.selectedItem?.error ? (
+            <AsyncError title="Could not load item." onRetry={inventory.selectedItem.retry} />
+          ) : (
+            <p role="status">Item not found.</p>
+          )}
+        </section>
+      ) : detailItem ? (
         <ItemDetailsPreview
           key={detailItem.code}
           item={detailItem}
@@ -286,7 +371,7 @@ export default function InventoryView({
           onBarcode={() => openBarcode(detailItem.code)}
           onAdjust={() => selectAdjustment(detailItem.code)}
           onEdit={() => {
-            setItemCategory(inventory ? detailItem.live?.categoryId ?? "" : detailItem.category);
+            setItemCategory(inventory ? (detailItem.live?.categoryId ?? "") : detailItem.category);
             setEditCode(detailItem.code);
           }}
           onDelete={() => setDeleteCode(detailItem.code)}
@@ -369,18 +454,18 @@ export default function InventoryView({
             <div>
               <h1 id="inventory-title">Items</h1>
               {inventory ? (
-                inventory.catalog.refreshing && <RefreshIndicator />
+                inventoryRefreshing && <RefreshIndicator />
               ) : (
                 <span className="inventory-preview">Preview</span>
               )}
             </div>
             <div>
-              {inventory?.catalog.error && (
+              {inventoryError && (
                 <button
                   type="button"
                   aria-label="Retry loading items"
                   title="Retry loading items"
-                  onClick={inventory.catalog.retry}
+                  onClick={retryInventory}
                 >
                   <RotateCw size={16} />
                 </button>
@@ -467,7 +552,9 @@ export default function InventoryView({
                 </span>
                 <strong>
                   {inventory
-                    ? (inventory.catalog.data?.lowStockCount ?? "—")
+                    ? ((paged
+                        ? pageData?.summary?.lowStockCount
+                        : inventory.catalog.data?.lowStockCount) ?? "—")
                     : items.filter((item) => item.quantity <= previewLowStockAtMilli).length}
                 </strong>
               </Link>
@@ -489,12 +576,30 @@ export default function InventoryView({
               <Search size={17} />
               <input
                 aria-label="Search items"
-                title={inventory ? "Search by item name, SKU or HSN" : undefined}
+                title={
+                  inventory
+                    ? "Search by name, SKU, HSN, category, batch or serial number"
+                    : undefined
+                }
                 placeholder="Search by item name or code"
+                maxLength={200}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
               />
             </label>
+            {paged && (
+              <button type="button" aria-pressed={showArchived} onClick={() => {
+                setShowArchived(value => !value);
+                setSelected([]);
+                setLowOnly(false);
+                setPage(1);
+              }}>
+                {showArchived ? "Show Active Items" : "Show Archived Items"}
+              </button>
+            )}
             <CategorySelect
               label="Item category"
               itemCategories
@@ -502,16 +607,34 @@ export default function InventoryView({
               disabled={Boolean(inventory && !inventory.categories?.data)}
               categories={categoryNames}
               counts={counts}
-              value={inventory ? liveCategories.find((row) => row.id === category)?.name ?? "" : category}
-              onChange={(name) => setCategory(inventory ? liveCategories.find((row) => row.name === name)?.id ?? "" : name)}
-              onEditCategory={canManageCategories ? (initial) => openCategoryEditor(initial, false) : undefined}
+              value={
+                inventory
+                  ? (liveCategories.find((row) => row.id === category)?.name ?? "")
+                  : category
+              }
+              onChange={(name) => {
+                setCategory(
+                  inventory ? (liveCategories.find((row) => row.name === name)?.id ?? "") : name,
+                );
+                setPage(1);
+              }}
+              onEditCategory={
+                canManageCategories ? (initial) => openCategoryEditor(initial, false) : undefined
+              }
             />
-            {inventory?.categories?.error && <button type="button" onClick={inventory.categories.retry}>Retry categories</button>}
+            {inventory?.categories?.error && (
+              <button type="button" onClick={inventory.categories.retry}>
+                Retry categories
+              </button>
+            )}
             <button
               type="button"
               aria-pressed={lowOnly}
               title="Filter the table by low stock"
-              onClick={() => setLowOnly((value) => !value)}
+              onClick={() => {
+                setLowOnly((value) => !value);
+                setPage(1);
+              }}
             >
               <Package size={17} /> {lowOnly ? "Show all Items" : "Low Stock"}
             </button>
@@ -689,7 +812,7 @@ export default function InventoryView({
                 </tr>
               </thead>
               <tbody>
-                {inventory?.catalog.pending &&
+                {inventoryPending &&
                   Array.from({ length: 6 }, (_, row) => (
                     <tr key={row} aria-hidden="true">
                       {Array.from({ length: 7 }, (_, cell) => (
@@ -699,7 +822,19 @@ export default function InventoryView({
                       ))}
                     </tr>
                   ))}
-                {visible.map((item) => (
+                {visible.map((item) => item.live?.deletedAt ? (
+                  <tr key={item.code}>
+                    <td />
+                    <td>{item.name}</td>
+                    <td>{item.live.sku ?? "—"}</td>
+                    <td>{formatQty(item.quantity)} {item.unit}</td>
+                    <td>{formatINR(item.sale)}</td>
+                    <td>{formatINR(item.purchase)}</td>
+                    <td>{inventory?.canWrite && inventory.restoreItem && (
+                      <button type="button" onClick={() => setRestoreItem(item.live)}>Restore</button>
+                    )}</td>
+                  </tr>
+                ) : (
                   <tr
                     key={item.code}
                     className="inventory-item-row"
@@ -761,7 +896,9 @@ export default function InventoryView({
                           type="button"
                           onClick={(event) => {
                             event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            setItemCategory(inventory ? item.live?.categoryId ?? "" : item.category);
+                            setItemCategory(
+                              inventory ? (item.live?.categoryId ?? "") : item.category,
+                            );
                             setEditCode(item.code);
                           }}
                           disabled={inventory && !inventory.canWrite}
@@ -783,6 +920,13 @@ export default function InventoryView({
                         >
                           Adjust Stock
                         </button>
+                        {inventory?.canWrite && inventory.convertToBatch && item.live?.type === "product" &&
+                          item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
+                          <button type="button" onClick={(event) => {
+                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                            setBatchConversion(item.live);
+                          }}>Convert Stock to Batch</button>
+                        )}
                         {!item.serials && (
                           <button
                             type="button"
@@ -809,7 +953,7 @@ export default function InventoryView({
                     </td>
                   </tr>
                 ))}
-                {!inventory?.catalog.pending && !inventory?.catalog.error && !visible.length && (
+                {!inventoryPending && !inventoryError && !visible.length && (
                   <tr>
                     <td colSpan={7} className="inventory-empty">
                       <PackageOpen size={28} aria-hidden="true" />
@@ -822,6 +966,24 @@ export default function InventoryView({
               </tbody>
             </table>
           </div>
+          {paged && pageData && pageData.totalCount > 0 && (
+            <div className="inventory-toolbar" aria-label="Item pages">
+              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </button>
+              <span>
+                Page {page} of {Math.ceil(pageData.totalCount / pageData.perPage)} ·{" "}
+                {pageData.totalCount} items
+              </span>
+              <button
+                type="button"
+                disabled={page >= 10000 || page * pageData.perPage >= pageData.totalCount}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </section>
       )}
       {categoryDraft !== undefined && (
@@ -833,9 +995,14 @@ export default function InventoryView({
           onSave={async (name, mutationId) => {
             if (inventory) {
               const current = categoryEditor?.live;
-              if (categoryDraft !== null && !current) throw new Error("Category is no longer available.");
+              if (categoryDraft !== null && !current)
+                throw new Error("Category is no longer available.");
               const saved = current
-                ? await inventory.updateCategory?.(current.id, { mutationId, baseVersion: current.version, name })
+                ? await inventory.updateCategory?.(current.id, {
+                    mutationId,
+                    baseVersion: current.version,
+                    name,
+                  })
                 : await inventory.createCategory?.({ mutationId, name });
               if (!saved) throw new Error("Category saving is unavailable.");
               if (!current && categoryEditor?.fromItem) setItemCategory(saved.id);
@@ -862,9 +1029,17 @@ export default function InventoryView({
           onDelete={async (mutationId) => {
             if (inventory) {
               const current = categoryEditor?.live;
-              if (!current || !inventory.updateCategory) throw new Error("Category deletion is unavailable.");
-              await inventory.updateCategory(current.id, { mutationId, baseVersion: current.version, archived: true });
-              if (category === current.id) setCategory("");
+              if (!current || !inventory.updateCategory)
+                throw new Error("Category deletion is unavailable.");
+              await inventory.updateCategory(current.id, {
+                mutationId,
+                baseVersion: current.version,
+                archived: true,
+              });
+              if (category === current.id) {
+                setCategory("");
+                setPage(1);
+              }
               if (itemCategory === current.id) setItemCategory("");
               setCategoryEditor(undefined);
               return;
@@ -886,7 +1061,7 @@ export default function InventoryView({
           businessName={businessName}
           printHref={editCode && barcodePrintHref ? barcodePrintHref(editCode) : undefined}
           item={editedItem}
-          liveItem={inventory?.catalog.data?.items.find((row) => row.id === editCode)}
+          liveItem={editedItem?.live}
           inventory={inventory}
           onSave={(changes) => {
             setItems((current) =>
@@ -899,7 +1074,9 @@ export default function InventoryView({
           categories={categories}
           category={itemCategory}
           onCategoryChange={setItemCategory}
-          onEditCategory={canManageCategories ? (initial) => openCategoryEditor(initial, true) : undefined}
+          onEditCategory={
+            canManageCategories ? (initial) => openCategoryEditor(initial, true) : undefined
+          }
           onClose={() => {
             setCreateOpen(false);
             setEditCode(undefined);
@@ -911,10 +1088,25 @@ export default function InventoryView({
         <ViewBarcodePreview
           businessName={businessName}
           settings={barcodePrintSettings}
-          item={{ ...barcodeItem, code: barcodeItem.live ? barcodeItem.live.sku ?? "" : barcodeItem.code,
-            customFields: barcodeItem.live?.customFields }}
+          item={{
+            ...barcodeItem,
+            code: barcodeItem.live ? (barcodeItem.live.sku ?? "") : barcodeItem.code,
+            customFields: barcodeItem.live?.customFields,
+          }}
           onClose={() => setBarcodeCode(undefined)}
         />
+      )}
+      {restoreItem && inventory?.restoreItem && (
+        <InventoryForm title={"Restore " + restoreItem.name + "?"} submitLabel="Restore"
+          onClose={() => setRestoreItem(undefined)} onSave={async (_, mutationId) => {
+            await inventory.restoreItem!(restoreItem.id, { mutationId, baseVersion: restoreItem.version });
+          }}>
+          <p className="col-span-full">Return this item to the active catalogue. Existing invoices keep their original details.</p>
+        </InventoryForm>
+      )}
+      {batchConversion && inventory?.convertToBatch && (
+        <BatchConversionEditor item={batchConversion} inventory={inventory}
+          onClose={() => setBatchConversion(undefined)} />
       )}
       {deletedItem && (
         <ConfirmationDialog
@@ -932,7 +1124,8 @@ export default function InventoryView({
           }}
           onConfirm={() => {
             void deleteAction.run(async () => {
-              if (inventory) await inventory.removeItem(deletedItem.code);
+              if (inventory)
+                await inventory.removeItem(deletedItem.code, deletedItem.live?.version);
               else setItems((current) => current.filter((item) => item.code !== deletedItem.code));
               setSelected((current) => current.filter((code) => code !== deletedItem.code));
               if (detailCode === deletedItem.code) setDetailCode(undefined);
@@ -992,7 +1185,13 @@ export default function InventoryView({
           onClose={() => setStockAction(undefined)}
         />
       )}
-      {settingsSection && <ItemSettingsPreview inventory={inventory} initialSection={settingsSection} onClose={() => setSettingsSection(undefined)} />}
+      {settingsSection && (
+        <ItemSettingsPreview
+          inventory={inventory}
+          initialSection={settingsSection}
+          onClose={() => setSettingsSection(undefined)}
+        />
+      )}
     </>
   );
 }

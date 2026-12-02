@@ -7,6 +7,7 @@ import {
   createItemSchema,
   updateItemSchema,
   deleteItemSchema,
+  restoreItemSchema,
   createItemCategorySchema,
   updateItemCategorySchema,
   emptyQuerySchema,
@@ -63,6 +64,12 @@ itemsRouter.patch(
   },
 );
 
+itemsRouter.get(apiRoutes.items.activity, validateQuery(emptyQuerySchema), async (req, res) => {
+  res.set("Cache-Control", "no-store").json(
+    await service.readItemActivity(requireContext(req), uuidParam(req).toLowerCase()),
+  );
+});
+
 itemsRouter.patch(
   apiRoutes.items.byId,
   requireRole("owner"),
@@ -79,6 +86,16 @@ itemsRouter.delete(
   async (req, res) => {
     await service.deleteItem(requireContext(req), uuidParam(req).toLowerCase(), req.body);
     res.status(204).end();
+  },
+);
+
+itemsRouter.post(
+  apiRoutes.items.restore,
+  requireRole("owner"),
+  validateQuery(emptyQuerySchema),
+  validateBody(restoreItemSchema),
+  async (req, res) => {
+    res.json(await service.restoreItem(requireContext(req), uuidParam(req).toLowerCase(), req.body));
   },
 );
 

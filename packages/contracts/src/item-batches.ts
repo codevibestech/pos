@@ -45,6 +45,13 @@ export const itemBatchMutationSchema = z
       batch: itemBatchSchema.omit({ createdAt: true, archivedAt: true }),
     }),
     dated.extend({
+      action: z.literal("convert"),
+      baseVersion: z.number().int().positive().describe("Version of the untracked item returned by the catalogue."),
+      batch: itemBatchSchema.omit({
+        createdAt: true, archivedAt: true, openingDate: true, openingAllocations: true,
+      }).describe("First batch metadata. The server assigns the conversion date and calculates existing stock by location."),
+    }),
+    dated.extend({
       action: z.literal("transfer"),
       batchId: godownUuidSchema,
       fromGodownId: godownIdSchema,

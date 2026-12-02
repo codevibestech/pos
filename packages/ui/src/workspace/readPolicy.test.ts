@@ -62,3 +62,16 @@ test('inventory and financial invalidation leave unrelated resources and other t
     for (const index of [1, 2, 3, 4]) assert.equal(client.getQueryState(keys[index]!)?.isInvalidated, false)
   } finally { client.clear() }
 })
+
+
+test('financial changes refresh party rows and global summary only in the same scope', async () => {
+  const client=new QueryClient();
+  const keys=[['parties','actor:business','list',{page:2}],['parties','actor:business','summary','today'],['parties','actor:other','summary','today']];
+  try {
+    keys.forEach(key=>client.setQueryData(key,{}));
+    for(const queryKey of financialInvalidationKeys('actor','business')) await client.invalidateQueries({queryKey});
+    assert.equal(client.getQueryState(keys[0]!)?.isInvalidated,true);
+    assert.equal(client.getQueryState(keys[1]!)?.isInvalidated,true);
+    assert.equal(client.getQueryState(keys[2]!)?.isInvalidated,false);
+  } finally {client.clear();}
+});

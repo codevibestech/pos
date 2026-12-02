@@ -28,6 +28,7 @@ test("Online Orders Swagger examples validate against the endpoint contracts", (
       c.onlineOrderSubmitSchema,
       c.onlineOrderSubmitResponseSchema,
     ],
+    ["/storefronts/{slug}/orders", "get", "200", null, c.shopperOrdersResponseSchema],
     ["/storefronts/{slug}/orders/{id}", "get", "200", null, c.onlineOrderSubmitResponseSchema],
     ["/online-orders", "get", "200", null, c.merchantOnlineOrdersResponseSchema],
     ["/online-orders/{id}", "get", "200", null, c.onlineOrderDetailResponseSchema],
@@ -87,5 +88,13 @@ test("Online Orders Swagger examples validate against the endpoint contracts", (
   assert.deepEqual(paths?.["/storefronts/{slug}/checkout/quote"]?.post?.security, [
     { shopperBearer: [] },
   ]);
+  const history = paths?.["/storefronts/{slug}/orders"]?.get;
+  assert.deepEqual(history?.security, [{ shopperBearer: [] }]);
+  const pagination =
+    history?.parameters?.filter((parameter) => "in" in parameter && parameter.in === "query") ?? [];
+  assert.deepEqual(
+    pagination.map((parameter) => ("name" in parameter ? parameter.name : "")),
+    ["page", "perPage"],
+  );
   assert.deepEqual(paths?.["/online-orders"]?.get?.security, [{ bearerAuth: [] }]);
 });

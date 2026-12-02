@@ -5,6 +5,9 @@ import {
   onlineOrderSubmitSchema,
   onlineQuoteResponseSchema,
   onlineQuoteSchema,
+  shopperOrdersQuerySchema,
+  shopperOrdersResponseSchema,
+  type ShopperOrdersQuery,
   type ItemPricingValues,
   type OnlineCheckoutInput,
   type OnlineOrderSubmitInput,
@@ -17,7 +20,7 @@ import {
   sumPaise,
 } from "@pos/domain";
 import { createUpiPaymentQr } from "@pos/payments";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import type { Tx } from "../../db/client.ts";
 import { mutationRequestHash } from "../../db/mutations.ts";
@@ -210,7 +213,14 @@ export function quoteCheckout(
   });
 }
 
-export function summarizeOnlineOrder(order: Order) {
+type OrderSummarySource = Pick<
+  Order,
+  "id" | "quotationNumber" | "orderDate" | "status" | "version" | "createdAt"
+> & {
+  quote: Pick<Order["quote"], "paymentMethod" | "totalPaise">;
+};
+
+export function summarizeOnlineOrder(order: OrderSummarySource) {
   return {
     id: order.id,
     quotationNumber: order.quotationNumber,
@@ -311,6 +321,54 @@ export function submitOnlineOrder(
       payload: { status: order.status },
     });
     return shopperResponse(order);
+  });
+}
+
+export function listShopperOrders(
+  slug: string,
+  session: VerifiedStorefrontSession,
+  input: ShopperOrdersQuery,
+) {
+  const { page, perPage } = shopperOrdersQuerySchema.parse(input);
+  return withPublishedStore(slug, false, async (tx, store) => {
+    const shopper = await requireShopper(tx, store.businessId, session);
+    const scope = and(
+      eq(onlineOrders.businessId, store.businessId),
+      eq(onlineOrders.shopperId, shopper.id),
+    );
+    const [totals] = await tx.select({ total: count() }).from(onlineOrders).where(scope);
+    const total = totals?.total ?? 0;
+    const start = (page - 1) * perPage;
+    const rows =
+      start >= total
+        ? []
+        : await tx
+            .select({
+              id: onlineOrders.id,
+              quotationNumber: onlineOrders.quotationNumber,
+              orderDate: onlineOrders.orderDate,
+              status: onlineOrders.status,
+              version: onlineOrders.version,
+              createdAt: onlineOrders.createdAt,
+              quote: {
+                paymentMethod: sql<
+                  Order["quote"]["paymentMethod"]
+                >`${onlineOrders.quote}->>'paymentMethod'`,
+                totalPaise: sql<number>`(${onlineOrders.quote}->>'totalPaise')::bigint`,
+              },
+              itemCount: sql<number>`jsonb_array_length(${onlineOrders.quote}->'lines')`,
+            })
+            .from(onlineOrders)
+            .where(scope)
+            .orderBy(desc(onlineOrders.sequence))
+            .limit(perPage)
+            .offset(start);
+    return shopperOrdersResponseSchema.parse({
+      orders: rows.map((row) => ({ ...summarizeOnlineOrder(row), itemCount: row.itemCount })),
+      total,
+      page,
+      perPage,
+    });
   });
 }
 

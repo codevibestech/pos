@@ -231,6 +231,51 @@ const offset = z
 const limit = z
   .union([z.number(), z.string().regex(/^\d+$/)])
   .pipe(z.coerce.number().int().min(1).max(100));
+export const shopperOrdersQuerySchema = z
+  .object({
+    page: z
+      .union([z.number(), z.string().regex(/^\d+$/)])
+      .pipe(z.coerce.number().int().min(1).max(100000))
+      .default(1)
+      .describe("One-based page number. Defaults to 1, maximum 100000."),
+    perPage: limit.default(25).describe("Orders per page. Defaults to 25, from 1 to 100."),
+  })
+  .strict();
+
+export const shopperOrdersResponseSchema = z
+  .object({
+    orders: z
+      .array(
+        onlineOrderSummarySchema.extend({
+          itemCount: z
+            .number()
+            .int()
+            .positive()
+            .max(100)
+            .describe("Number of distinct item lines in the original order."),
+        }),
+      )
+      .describe(
+        "This shopper's original order summaries in this store, newest first. Includes open, invoiced and cancelled orders.",
+      ),
+    total: z
+      .number()
+      .int()
+      .nonnegative()
+      .safe()
+      .describe("Number of this shopper's orders in this store across all pages."),
+    page: z
+      .number()
+      .int()
+      .positive()
+      .max(100000)
+      .describe("One-based page requested. A page beyond the last order returns an empty list."),
+    perPage: z.number().int().min(1).max(100).describe("Page size used by the server."),
+  })
+  .strict();
+
+export type ShopperOrdersQuery = z.input<typeof shopperOrdersQuerySchema>;
+
 export const merchantOnlineOrdersQuerySchema = z
   .object({
     startDate: day

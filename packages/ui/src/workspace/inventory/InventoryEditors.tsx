@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { uuidv7 } from 'uuidv7'
 import {
   adjustStockSchema, createGodownSchema, createItemSchema, MAIN_GODOWN, openingStockSchema,
-  patchGodownSchema, transferStockSchema, PARTY_STATE_OPTIONS, pincodeSchema, type Godown,
+  patchGodownSchema, transferStockSchema, itemBatchMutationSchema, PARTY_STATE_OPTIONS, pincodeSchema, type Godown,
 } from '@pos/contracts'
 import { formatScaledInteger, parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
@@ -97,6 +97,25 @@ export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryI
     <PartyInput label="Cess %" name="cess" required inputMode="decimal" defaultValue={decimal(item?.cessRateBp)} />
     <PartyInput label="Low Stock Threshold" name="low" inputMode="decimal" defaultValue={item?.lowStockAtMilli == null ? '' : decimal(item.lowStockAtMilli, 3)} />
     <label><input type="checkbox" name="inclusive" defaultChecked={Boolean(item?.priceIsInclusive)} /> Prices include tax</label>
+  </InventoryForm>
+}
+
+export function BatchConversionEditor({ item, inventory, onClose }: {
+  item: InventoryItem; inventory: InventoryIntegration; onClose: () => void
+}) {
+  const [batchId] = useState(uuidv7)
+  return <InventoryForm title="Convert Stock to Batch" submitLabel="Convert" onClose={onClose}
+    onSave={async (form, mutationId) => {
+      const input = itemBatchMutationSchema.parse({
+        action: 'convert', itemId: item.id, mutationId, baseVersion: item.version,
+        date: text(form, 'date'),
+        batch: { id: batchId, number: text(form, 'number') },
+      })
+      if (input.action === 'convert') await inventory.convertToBatch!(input)
+    }}>
+    <p className="col-span-full">The current stock at each godown will move into one batch at the same godown. Batch tracking cannot be turned off after conversion.</p>
+    <PartyInput name="number" label="Batch Number" required maxLength={100} />
+    <PartyInput name="date" label="Conversion Date" type="date" required defaultValue={day()} />
   </InventoryForm>
 }
 

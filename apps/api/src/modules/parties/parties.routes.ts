@@ -1,5 +1,5 @@
 import {
-  partyLedgerQuerySchema, partyBalanceQuerySchema, apiRoutes, createPartyDefinitionSchema, createPartyOpeningEntrySchema, createPartySchema, emptyQuerySchema, partiesQuerySchema,
+  partySummaryQuerySchema, partyLedgerQuerySchema, partyBalanceQuerySchema, apiRoutes, createPartyDefinitionSchema, createPartyOpeningEntrySchema, createPartySchema, emptyQuerySchema, partiesQuerySchema,
   partyDefinitionsQuerySchema, partyMutationSchema, patchPartySchema, renamePartyDefinitionSchema,
   setPartyBankDetailsSchema, type PartyDefinitionKind,
 } from "@pos/contracts";
@@ -50,6 +50,10 @@ partiesRouter.get(paths.collection, async (req, res) => {
 });
 partiesRouter.post(paths.collection, owner, validateQuery(emptyQuerySchema), validateBody(createPartySchema), async (req, res) => {
   res.status(201).json(await parties.createParty(requireContext(req), req.body));
+});
+// Literal summary must be registered before /:id.
+partiesRouter.get(paths.summary, validateQuery(partySummaryQuerySchema), async (req, res) => {
+  res.json(await parties.getPartySummary(requireContext(req), req.query));
 });
 partiesRouter.get(paths.byId, validateQuery(emptyQuerySchema), async (req, res) => {
   res.json(await parties.getParty(requireContext(req), uuidParam(req).toLowerCase()));

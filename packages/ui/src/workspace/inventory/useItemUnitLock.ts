@@ -5,14 +5,12 @@ export const itemUnitLockHint = 'Unit cannot be changed after item has been adde
 
 export function useItemUnitLock(item: InventoryItem | undefined, readActivity: InventoryIntegration['readItemActivity']) {
   const [verifiedUnusedId, setVerifiedUnusedId] = useState<string>()
-  const id = item?.type === 'product' ? item.id : undefined
+  const id = item?.id
 
   useEffect(() => {
     if (!id || !readActivity) return
     let current = true
     setVerifiedUnusedId(undefined)
-    // Posted product invoices generate stock movements. Services do not,
-    // so their saved unit stays locked without a usage endpoint.
     void readActivity(id).then(hasActivity => {
       if (current && !hasActivity) setVerifiedUnusedId(id)
     }, () => {})

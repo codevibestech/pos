@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { auditBusinessId, mockWorkspaceRequests } from "./api-request-fixture";
+import { auditBusinessId, mockWorkspaceRequests } from './api-request-fixture';
+import { account, login, createShop, api, sessionKey } from './fixtures';
 
 test('Items shares one scope check across initial reads and does not reload on tab return', async ({ page, context }) => {
   const userId = '01900000-0000-7000-8000-000000000001';
@@ -21,7 +22,7 @@ test('Items shares one scope check across initial reads and does not reload on t
     const responses: Record<string, unknown> = {
       '/api/auth/config': { method: 'password', registrationEnabled: true },
       '/api/account/me': { userId, businessId, role: 'owner', deviceId: null },
-      '/api/inventory/items': { items: [], lowStockCount: 0 },
+      '/api/inventory/items/search': { items: [], totalCount: 0, page: 1, perPage: 25, summary: { lowStockCount: 0, categoryCounts: [] } },
       '/api/items/categories': { categories: [] },
       '/api/inventory/godowns': { godowns: [{ id: 'main', name: 'Main Godown', address: null, version: 1, archived: false }] },
     };
@@ -32,7 +33,7 @@ test('Items shares one scope check across initial reads and does not reload on t
   await expect(page.getByText('No items match your filters.', { exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(requests.filter(path => path === '/api/account/me')).toHaveLength(2); // Auth restore + one inventory batch.
-  for (const path of ['/api/inventory/items', '/api/items/categories', '/api/inventory/godowns']) {
+  for (const path of ['/api/inventory/items/search', '/api/items/categories', '/api/inventory/godowns']) {
     expect(requests.filter(value => value === path)).toHaveLength(1);
   }
   const initial = [...requests];
@@ -64,8 +65,9 @@ test("stock history advances and goes back using the server offset", async ({ pa
   const id = "01900000-0000-7000-8000-000000000044";
   const createdAt = "2026-11-30T12:00:00.000Z";
   await mockWorkspaceRequests(page, {
-    "/api/inventory/items": {
-      lowStockCount: 0,
+    "/api/inventory/items/search": {
+      page: 1, perPage: 25, totalCount: 1,
+      summary: { lowStockCount: 0, categoryCounts: [] },
       items: [{
         id, businessId: auditBusinessId, name: "Pagination fixture item", hsn: null, unit: "PCS",
         salePricePaise: 100, purchasePricePaise: 50, gstRateBp: 0, cessRateBp: 0, priceIsInclusive: 0,
@@ -99,4 +101,249 @@ test("stock history advances and goes back using the server offset", async ({ pa
   await previous.click();
   await expect(page.getByRole("cell", { name: "opening", exact: false })).toBeVisible();
   await expect(previous).toBeDisabled();
+});
+
+test('Inventory browsing and invoice picking use real server pages and exact SKU lookup', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await createShop(page, 'Inventory catalogue fixture');
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);
+  const headers = { authorization: 'Bearer ' + session.accessToken };
+  for (let index = 0; index < 26; index++) {
+    const label = String(index).padStart(2, '0');
+    const response = await request.post(api + '/items', { headers, data: {
+      id: crypto.randomUUID(), name: 'Catalogue Item ' + label, sku: 'CAT-' + label, type: 'service',
+    } });
+    expect(response.status()).toBe(201);
+  }
+  const paths: string[] = [];
+  page.on('request', request => { paths.push(new URL(request.url()).pathname) });
+  await page.goto('/app/home/items');
+  await expect(page.getByRole('button', {name:'Catalogue Item 00', exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Catalogue Item 25', exact:true})).toHaveCount(0);
+  await page.getByRole('button', {name:'Next', exact:true}).click();
+  await expect(page.getByRole('button', {name:'Catalogue Item 25', exact:true})).toBeVisible();
+  await page.getByRole('button', {name:'Catalogue Item 25', exact:true}).click();
+  await expect(page.getByRole('heading', {name:'Catalogue Item 25', exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', {name:'Catalogue Item 25', exact:true})).toBeVisible();
+  await page.getByRole('button', {name:'Back to Inventory', exact:true}).click();
+  await expect(page).not.toHaveURL(/item=/);
+  await expect(page.getByRole('button', {name:'Catalogue Item 00', exact:true})).toBeVisible();
+  const searchBox = page.getByRole('textbox', {name:'Search items', exact:true});
+  await searchBox.fill('CAT-25');
+  await expect(searchBox).toHaveValue('CAT-25');
+  await expect(page.getByText('Page 1 of 1 · 1 items', {exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Catalogue Item 25', exact:true})).toBeVisible();
+
+  await page.goto('/app/home/vouchers/sales_invoice/create');
+  await page.getByRole('button', {name:'+ Add Item', exact:true}).click();
+  const picker = page.getByRole('dialog', {name:'Add Items to Bill', exact:true});
+  await picker.getByRole('button', {name:'Set quantity for Catalogue Item 00', exact:true}).click();
+  await page.getByRole('dialog', {name:'Quantity: Catalogue Item 00', exact:true}).getByRole('button', {name:'Save', exact:true}).click();
+  await picker.getByRole('button', {name:'Next', exact:true}).click();
+  await picker.getByRole('button', {name:'Set quantity for Catalogue Item 25', exact:true}).click();
+  await page.getByRole('dialog', {name:'Quantity: Catalogue Item 25', exact:true}).getByRole('button', {name:'Save', exact:true}).click();
+  await picker.getByRole('button', {name:'Show 2 item(s) selected', exact:true}).click();
+  await expect(picker.getByText('Catalogue Item 00', {exact:true})).toBeVisible();
+  await expect(picker.getByText('Catalogue Item 25', {exact:true})).toBeVisible();
+  await picker.getByRole('button', {name:'Add to Bill [F7]', exact:true}).click();
+  await page.getByRole('button', {name:'Scan Barcode', exact:true}).click();
+  const scan = picker.getByRole('textbox', {name:'Search items', exact:true});
+  await scan.fill('cat-24');
+  await scan.press('Enter');
+  await expect(page.getByRole('dialog', {name:'Quantity: Catalogue Item 24', exact:true})).toBeVisible();
+  expect(paths).not.toContain('/api/inventory/items');
+});
+
+
+test('item editor saves, reopens and clears catalogue metadata against the API', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await createShop(page, 'Item fields fixture');
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);
+  const headers = { authorization: 'Bearer ' + session.accessToken };
+  const categoryResponse = await request.post(api + '/items/categories', { headers, data: {
+    name: 'Fixture supplies', mutationId: crypto.randomUUID(),
+  }});
+  expect(categoryResponse.status()).toBe(201);
+  const { category } = await categoryResponse.json();
+  const fieldId = crypto.randomUUID();
+  const itemSettings = await request.patch(api + '/businesses/current/item-settings', { headers, data: {
+    mutationId: crypto.randomUUID(), baseVersion: 0,
+    changes: { customFields: [{ id: fieldId, name: 'Finish', archived: false }] },
+  }});
+  expect(itemSettings.status()).toBe(200);
+  expect((await request.post(api + '/items', { headers, data: {
+    id: crypto.randomUUID(), name: 'Existing HSN fixture', hsn: '3401',
+  }})).status()).toBe(201);
+  const itemName = 'Metadata fixture product';
+  const read = async () => {
+    const response = await request.get(api + '/inventory/items/search', { headers, params: { search: itemName } });
+    expect(response.status()).toBe(200);
+    const { items } = await response.json();
+    expect(items).toHaveLength(1);
+    return items[0];
+  };
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Create Item', exact: true }).click();
+  const editor = page.locator('dialog[open]').filter({ has: page.getByRole('button', { name: 'Save Item', exact: true }) });
+  await editor.getByPlaceholder('Enter item name').fill(itemName);
+  await editor.getByRole('button', { name: 'Show item categories', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Item categories' }).getByRole('button', { name: 'Fixture supplies', exact: true }).click();
+  await editor.getByRole('switch', { name: 'Show Item in Online Store' }).check();
+  await editor.getByRole('button', { name: 'Stock Details', exact: true }).click();
+  await editor.getByLabel('Item Code / SKU').fill('META-001');
+  await editor.getByRole('button', { name: 'Find HSN Code', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Search by HSN Code or Item Name' }).fill('Existing HSN fixture');
+  await page.getByRole('button', { name: /Existing HSN fixture.*3401/ }).click();
+  await expect(editor.getByLabel('HSN Code', {exact:true})).toHaveValue('3401');
+  await editor.getByPlaceholder('Enter description').fill('Test item description');
+  await editor.getByRole('button', { name: 'Add image placeholder' }).click();
+  await editor.getByRole('button', { name: '+ Alternative Unit', exact: true }).click();
+  await editor.getByRole('combobox', { name: 'Secondary Unit' }).fill('Box');
+  await page.getByRole('option', { name: 'Box (BOX)', exact: true }).click();
+  await editor.getByRole('textbox', { name: /Conversion Rate/ }).fill('12');
+  await editor.getByRole('button', { name: 'Pricing Details', exact: true }).click();
+  await editor.getByLabel('Sales Price', { exact: true }).filter({ visible: true }).fill('120');
+  await editor.getByLabel('Discount on Sales Price', {exact:true}).fill('12.5');
+  await editor.getByRole('button', { name: 'Custom Fields', exact: true }).click();
+  await editor.getByLabel('Finish', { exact: true }).fill('Brushed steel');
+  await editor.getByRole('button', { name: 'Save Item', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  const saved = await read();
+  expect(saved).toMatchObject({
+    type: 'product', categoryId: category.id, sku: 'META-001', hsn: '3401',
+    unit: 'PCS', description: 'Test item description', showInOnlineStore: true,
+    salePricePaise: 12000, alternativeUnit: {unit:'BOX', primaryQtyMilli:12000},
+    salesDiscount: {kind:'percent', basisPoints:1250}, image:{kind:'placeholder'},
+    customFields: [{id:fieldId,name:'Finish',value:'Brushed steel'}],
+  });
+
+  await page.goto('/app/home/items?item=' + saved.id);
+  await expect(page.getByRole('heading', {name:itemName, exact:true})).toBeVisible();
+  await expect(page.getByText('Test item description', {exact:true})).toBeVisible();
+  await expect(page.getByText('12.50%', {exact:true})).toBeVisible();
+  await expect(page.getByText('Brushed steel', {exact:true})).toBeVisible();
+  await expect(page.getByText('1 BOX = 12 PCS', {exact:true})).toBeVisible();
+  await page.getByRole('button', {name:'Edit',exact:true}).click();
+  await expect(editor.getByRole('switch',{name:'Show Item in Online Store'})).toBeChecked();
+  await editor.getByRole('switch',{name:'Show Item in Online Store'}).uncheck();
+  await editor.getByRole('button', {name:'Show item categories',exact:true}).click();
+  await page.getByRole('button', {name:'No category',exact:true}).click();
+  await editor.getByRole('button', {name:'Stock Details',exact:true}).click();
+  await expect(editor.getByLabel('Item Code / SKU')).toHaveValue('META-001');
+  await editor.getByLabel('Item Code / SKU').clear();
+  await editor.getByLabel('HSN Code', {exact:true}).clear();
+  await editor.getByPlaceholder('Enter description').clear();
+  await editor.getByRole('button', {name:'Remove image placeholder'}).click();
+  await editor.getByRole('button', {name:/Remove Alternative Unit/}).click();
+  await editor.getByRole('button', {name:'Pricing Details',exact:true}).click();
+  await editor.getByLabel('Discount on Sales Price', {exact:true}).clear();
+  await editor.getByRole('button', {name:'Custom Fields',exact:true}).click();
+  await editor.getByLabel('Finish', {exact:true}).clear();
+  await editor.getByRole('button', {name:'Save Item',exact:true}).click();
+  await expect(editor).toHaveCount(0);
+  expect(await read()).toMatchObject({
+    version: saved.version + 1, type: 'product', categoryId: null, sku: null, hsn: '',
+    unit: 'PCS', description: null, showInOnlineStore: false, salePricePaise: 12000,
+    alternativeUnit: null, salesDiscount: null, image: null, customFields: [],
+  });
+});
+
+
+test('service fields reopen correctly and the invoice picker reads the saved item', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await createShop(page, 'Service fields fixture');
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);
+  const headers = { authorization: 'Bearer ' + session.accessToken };
+  const name = 'Fixture repair service';
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Create Item', exact: true }).click();
+  const editor = page.locator('dialog[open]').filter({ has: page.getByRole('button', { name: 'Save Item', exact: true }) });
+  await editor.getByPlaceholder('Enter item name').fill(name);
+  await editor.getByRole('radio', { name: 'Service', exact: true }).check();
+  await editor.getByRole('combobox', { name: 'Measuring Unit', exact: true }).fill('Units');
+  await page.getByRole('option', { name: 'Units (UNT)', exact: true }).click();
+  await editor.getByRole('button', { name: 'Stock Details', exact: true }).click();
+  await expect(editor.getByRole('button', { name: '+ Alternative Unit', exact: true })).toBeDisabled();
+  await expect(editor.getByRole('button', { name: '+ Enable Low Stock Quantity Warning', exact: true })).toBeDisabled();
+  await editor.getByLabel('Item Code / SKU').fill('REPAIR-01');
+  await editor.getByLabel('HSN Code', { exact: true }).fill('9983');
+  await editor.getByRole('button', { name: 'Pricing Details', exact: true }).click();
+  await editor.getByLabel('Sales Price', { exact: true }).filter({ visible: true }).fill('250');
+  await editor.getByRole('button', { name: 'Save Item', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  const response = await request.get(api + '/inventory/items/search', { headers, params: { sku: 'REPAIR-01' } });
+  expect(response.status()).toBe(200);
+  const { items: [service] } = await response.json();
+  expect(service).toMatchObject({
+    type: 'service', hsn: '9983', unit: 'UNT', sku: 'REPAIR-01', salePricePaise: 25000,
+    stockQtyMilli: 0, lowStockAtMilli: null, alternativeUnit: null,
+  });
+  await page.goto('/app/home/items?item=' + service.id);
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor.getByRole('radio', { name: 'Service', exact: true })).toBeChecked();
+  await expect(editor.getByRole('radio', { name: 'Product', exact: true })).toBeEnabled();
+  await expect(editor.getByRole('combobox', { name: 'Measuring Unit', exact: true })).toHaveValue('Units (UNT)');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await page.goto('/app/home/vouchers/sales_invoice/create');
+  await page.getByRole('button', { name: '+ Add Item', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Add Items to Bill', exact: true });
+  await picker.getByRole('textbox', { name: 'Search items', exact: true }).fill('9983');
+  await expect(picker.getByRole('row', { name: /Fixture repair service.*REPAIR-01.*250\.00/ })).toBeVisible();
+  await picker.getByRole('button', { name: 'Set quantity for ' + name, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Quantity: ' + name, exact: true })).toBeVisible();
+});
+
+test('Inventory restores archived items, changes unused types and converts stocked products', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await createShop(page, 'Item lifecycle fixture');
+  const session = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey);
+  const headers = { authorization: 'Bearer ' + session.accessToken };
+  const id = crypto.randomUUID();
+  const name = 'Lifecycle UI fixture';
+  const created = await request.post(api + '/items', { headers, data: { id, name } });
+  expect(created.status()).toBe(201);
+  const { item } = await created.json();
+  expect((await request.delete(api + '/items/' + id, { headers, data: { baseVersion: item.version } })).status()).toBe(204);
+
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Show Archived Items', exact: true }).click();
+  const row = page.getByRole('row', { name: new RegExp(name) });
+  await row.getByRole('button', { name: 'Restore', exact: true }).click();
+  const restore = page.getByRole('dialog', { name: 'Restore ' + name + '?' });
+  await restore.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(restore).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Active Items', exact: true }).click();
+  await row.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.locator('dialog[open]').filter({ has: page.getByRole('button', { name: 'Save Item', exact: true }) });
+  await editor.getByRole('radio', { name: 'Service', exact: true }).check();
+  await editor.getByRole('button', { name: 'Save Item', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  const stockedId = crypto.randomUUID();
+  const stockedName = 'Batch conversion UI fixture';
+  expect((await request.post(api + '/items', { headers, data: { id: stockedId, name: stockedName } })).status()).toBe(201);
+  expect((await request.post(api + '/inventory/opening-stock', { headers, data: {
+    mutationId: crypto.randomUUID(), date: '2026-05-01', itemId: stockedId, godownId: 'main', qtyMilli: 2000,
+  }})).status()).toBe(201);
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Actions for ' + stockedName, exact: true }).click();
+  await page.getByRole('button', { name: 'Convert Stock to Batch', exact: true }).click();
+  const conversion = page.locator('dialog[open]').filter({ has: page.getByRole('heading', { name: 'Convert Stock to Batch', exact: true }) });
+  await conversion.getByRole('textbox', { name: 'Batch Number', exact: true }).fill('FIRST-BATCH', { timeout: 5000 });
+  await conversion.getByRole('button', { name: 'Convert', exact: true }).click();
+  await expect(conversion).toHaveCount(0);
+  const response = await request.get(api + '/inventory/batches', { headers, params: { itemId: stockedId } });
+  expect(response.status()).toBe(200);
+  const { batches } = await response.json();
+  expect(batches).toMatchObject([{ number: 'FIRST-BATCH', totalQtyMilli: 2000 }]);
 });

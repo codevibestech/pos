@@ -13,7 +13,7 @@ import { useWorkspaceUI } from '../useWorkspaceUI.ts'
 import { InvoiceFooterFields } from './InvoiceFooterFields.tsx'
 import { InvoiceQuickSettings, type InvoiceQuickSettingsSection } from './InvoiceQuickSettings.tsx'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
-import { InvoiceItemPicker, type InvoiceItemCatalog, type InvoiceItemSelection, type InvoiceGodown } from './InvoiceItemPicker.tsx'
+import { InvoiceItemPicker, type InvoiceItemSelection } from './InvoiceItemPicker.tsx'
 import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE, calculateStorefrontQuote } from '@pos/domain'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import { useLiveInvoice, type LiveInvoiceActions } from './useLiveInvoice.tsx'
@@ -41,8 +41,8 @@ export type CreditNoteEditor = {
   lineDetails: (id: string) => ReactNode
 }
 
-export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor, onlineSource }: {
-  onlineSource?: {quotationNumber:string;lines:InvoiceItemSelection[]} | undefined
+export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, pagedItems, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor, onlineSource }: {
+  onlineSource?: { quotationNumber: string; lines: InvoiceItemSelection[] } | undefined
   creditEditor?: CreditNoteEditor | undefined
   liveActions?: LiveInvoiceActions | undefined
   initialParty?: PartyProfile | undefined
@@ -57,8 +57,9 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   loadParties: (search: string) => Promise<InvoiceParty[]>
   loadParty: (id: string) => Promise<PartyProfile>
   loadBankAccounts: () => Promise<BankAccount[]>
-  loadItems: () => Promise<InvoiceItemCatalog>
-  loadGodowns: (itemId: string) => Promise<InvoiceGodown[]>
+  loadItems: Parameters<typeof InvoiceItemPicker>[0]["loadItems"]
+  pagedItems?: boolean
+  loadGodowns: Parameters<typeof InvoiceItemPicker>[0]["loadGodowns"]
   showPurchasePrice: boolean
   renderCreateItem?: ((onClose: () => void) => ReactNode) | undefined
 }) {
@@ -398,7 +399,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
       </article>
     </div>}
     {creatingParty && <CreatePartyDialog onSave={createParty} onClose={() => setCreatingParty(false)} />}
-    {itemPickerOpen && <InvoiceItemPicker scanMode={scanMode} scope={partyScope} loadItems={loadItems} loadGodowns={loadGodowns} initial={lines} showPurchasePrice={showPurchasePrice} renderCreateItem={renderCreateItem}
+    {itemPickerOpen && <InvoiceItemPicker scanMode={scanMode} scope={partyScope} loadItems={loadItems} loadGodowns={loadGodowns} {...(pagedItems !== undefined && { pagedItems })} initial={lines} showPurchasePrice={showPurchasePrice} renderCreateItem={renderCreateItem}
       onClose={() => setItemPickerOpen(false)} onConfirm={selection => { setLines(selection); setItemPickerOpen(false) }} />}
     {quickSettingsSection && <InvoiceQuickSettings initialSection={quickSettingsSection} onClose={() => setQuickSettingsSection(null)} />}
     <KeyboardShortcuts enabled={!creatingParty && !itemPickerOpen && !quickSettingsSection} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />

@@ -25,6 +25,9 @@ import {
   patchAccountProfileSchema,
   type PatchAccountProfileInput,
   inventoryListResponseSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
+  type InventorySearchQuery,
   adjustStockSchema,
   createGodownSchema,
   godownPath,
@@ -124,6 +127,9 @@ import {
   updateItemSchema,
   deleteItemSchema,
   type DeleteItemRequest,
+  restoreItemSchema,
+  itemActivityResponseSchema,
+  type RestoreItemRequest,
   onlineStoreSettingsResponseSchema,
   onlineCheckoutSchema,
   onlineInvoicePreviewResponseSchema,
@@ -139,6 +145,8 @@ import {
   onlineOrderSubmitSchema,
   onlineQuoteResponseSchema,
   shopperLoginSchema,
+  shopperOrdersQuerySchema,
+  shopperOrdersResponseSchema,
   shopperRegisterSchema,
   shopperSessionSchema,
   storefrontPath,
@@ -149,6 +157,7 @@ import {
   type OnlineOrderSubmitInput,
   type MerchantOnlineOrdersQuery,
   type ShopperLoginInput,
+  type ShopperOrdersQuery,
   type ShopperRegisterInput,
   patchOnlineStoreSchema,
   storefrontCatalogPath,
@@ -203,6 +212,7 @@ import {
   partyPath,
   partyDefinitionPath,
   partiesQuerySchema,
+  partySummaryQuerySchema, partySummaryResponseSchema, type PartySummaryQuery,
   partiesResponseSchema,
   partyResponseSchema,
   createPartyOpeningEntrySchema,
@@ -536,6 +546,12 @@ export function createApiClient(options: {
         shopperPost(storefrontPath("quote", slug), shopperToken, onlineCheckoutSchema.parse(input), onlineQuoteResponseSchema),
       submit: (slug: string, shopperToken: string, input: OnlineOrderSubmitInput) =>
         shopperPost(storefrontPath("orders", slug), shopperToken, onlineOrderSubmitSchema.parse(input), onlineOrderSubmitResponseSchema),
+      orders: (slug: string, shopperToken: string, input: ShopperOrdersQuery = {}) =>
+        api(storefrontPath("orders", slug) + queryString(shopperOrdersQuerySchema.parse(input)), {
+          auth: false,
+          headers: shopperHeaders(shopperToken),
+          responseSchema: shopperOrdersResponseSchema,
+        }),
       order: (slug: string, shopperToken: string, id: string) =>
         api(storefrontPath("order", slug, id), {
           auth: false, headers: shopperHeaders(shopperToken), responseSchema: onlineOrderSubmitResponseSchema,
@@ -693,6 +709,10 @@ export function createApiClient(options: {
         ),
     },
     parties: {
+      summary: (input: PartySummaryQuery = {}) =>
+        api(apiPath(apiRoutes.parties, "summary") + queryString(partySummaryQuerySchema.parse(input)), {
+          responseSchema: partySummaryResponseSchema,
+        }),
       ledger: (id: string, input: PartyLedgerQuery = {}) =>
         api(partyPath(id, "ledger") + queryString(partyLedgerQuerySchema.parse(input)), {
           responseSchema: partyLedgerResponseSchema,
@@ -847,6 +867,12 @@ export function createApiClient(options: {
           itemBatchMutationSchema.parse(input),
           itemBatchMutationResponseSchema,
         ),
+      searchItems: (input: InventorySearchQuery = {}) =>
+        api(
+          apiPath(apiRoutes.inventory, "search") +
+            queryString(inventorySearchQuerySchema.parse(input)),
+          { responseSchema: inventorySearchResponseSchema },
+        ),
       listItems: () =>
         api(apiPath(apiRoutes.inventory, "catalog"), {
           responseSchema: inventoryListResponseSchema,
@@ -949,6 +975,15 @@ export function createApiClient(options: {
         ),
       update: (id: string, input: UpdateItemRequest) =>
         jsonRequest(itemPath(id), "PATCH", updateItemSchema.parse(input), itemResponseSchema),
+      activity: (id: string) =>
+        api(itemPath(id, "activity"), { responseSchema: itemActivityResponseSchema }),
+      restore: (id: string, input: RestoreItemRequest) =>
+        jsonRequest(
+          itemPath(id, "restore"),
+          "POST",
+          restoreItemSchema.parse(input),
+          itemResponseSchema,
+        ),
       remove: (id: string, input: DeleteItemRequest) =>
         api<void>(itemPath(id), {
           method: "DELETE",

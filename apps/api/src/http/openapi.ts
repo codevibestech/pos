@@ -17,6 +17,8 @@ import {
   accountProfileResponseSchema,
   patchAccountProfileSchema,
   inventoryListResponseSchema,
+  inventorySearchQuerySchema,
+  inventorySearchResponseSchema,
   adjustStockSchema,
   createGodownSchema,
   godownResponseSchema,
@@ -79,6 +81,8 @@ import {
   createItemSchema,
   updateItemSchema,
   deleteItemSchema,
+  restoreItemSchema,
+  itemActivityResponseSchema,
   businessCatalogsResponseSchema,
   businessProfileResponseSchema,
   patchBusinessSchema,
@@ -123,6 +127,7 @@ import {
   createPartySchema,
   patchPartySchema,
   partiesQuerySchema,
+  partySummaryQuerySchema, partySummaryResponseSchema,
   partyResponseSchema,
   partiesResponseSchema,
   partyMutationSchema,
@@ -345,6 +350,39 @@ const partyFailures = {
 const partyWriteDescription =
   "Current owner only. Send a client-generated mutationId and the last baseVersion for edits. Identical retries return the original response. Data, replay result and sync commit together.";
 const partyParams = { params: partyIdParamsSchema };
+const partyListExample = {
+  parties: [{
+    id: "01900000-0000-7000-8000-000000000001", businessId: "01900000-0000-7000-8000-000000000002",
+    name: "Sample customer", type: "customer", phone: null, categoryId: null, version: 1,
+    createdAt: "2026-11-30T00:00:00.000Z", updatedAt: "2026-11-30T00:00:00.000Z", archivedAt: null,
+    balancePaise: 100000,
+  }], totalCount: 3, page: 1, perPage: 1,
+};
+const partySummaryExample = {
+  scope: "active-parties", asOfDate: "2026-11-30", totalParties: 5,
+  toCollectPaise: 100000, toPayPaise: 500000,
+  overdueReceivablePaise: 25000, overduePayablePaise: 0,
+};
+const partyListDescription = "Current members of the selected business can read. Authorization: Bearer business access token; no tenant headers/body. All query parameters are optional; their defaults and bounds appear below. Name/phone, category, type, archive and balance-direction filters apply before sorting and pagination. sortBy=balance compares signed net balances, not absolute values; ties use UUID ascending. includeBalance=true returns server-calculated row balances through asOfDate (default today in Asia/Kolkata). The ledger combines openings, sales, purchases, payments, returns and reversals once. Current profile/archive state is used even for a past financial cut-off. totalCount counts every matching row, not this page or the whole business. Call GET /parties/summary separately for cards; never sum page balances. An empty/out-of-range page returns parties=[] while retaining the matching totalCount. Row IDs open GET /parties/{id}; version is the profile edit baseVersion. balancePaise and financial summaries are calculated values, never client input.";
+registry.registerPath({
+  method: "get", path: openApiPath(apiRoutes.parties, "summary"), tags: ["parties"], security: secured,
+  summary: "Read whole-business party totals independently of table pages and filters",
+  description: "Call on the Parties page to populate All Parties, To Collect and To Pay cards. Current business members may read, including staff under the existing policy; granular permissions remain deferred. Send Authorization: Bearer business-access-token. Only optional asOfDate is accepted: YYYY-MM-DD inclusive, default today in Asia/Kolkata. No body, party ID, search, category, type, archive, sort or page parameter is accepted. The selected business comes only from the verified token. scope=active-parties means all currently active profiles; totalParties includes settled parties. Financial facts are cut off at asOfDate, but profile/archive status is current. Positive net party balances are summed into toCollectPaise and negative balances as positive toPayPaise; amounts across different parties are never netted together and direction is independent of customer/supplier type. Overdue amounts instead use the existing outstanding report rules for unpaid sales/purchase invoices whose due date is strictly earlier than asOfDate, after dated payments/allocations/returns/revisions/cancellations. They exclude opening balances, undated invoices and unapplied advances and can differ from net balances. Every amount is integer paise, calculated by the server. Read only, Cache-Control: no-store, no financial/sync writes. Keep the same summary when table filters/pages change; refresh after party lifecycle/opening or financial changes. For filtered rows call GET /parties; for supporting invoices use GET /reports/outstanding with direction=receivable or payable and the same asOfDate (that report also includes archived profiles, so compare active-party records only).",
+  request: { query: partySummaryQuerySchema },
+  responses: {
+    200: { description: "Whole-business active-party totals, including zero totals for an empty business", content: { "application/json": {
+      schema: partySummaryResponseSchema,
+      examples: { balances: { value: partySummaryExample }, empty: { value: { ...partySummaryExample, totalParties: 0, toCollectPaise: 0, toPayPaise: 0, overdueReceivablePaise: 0, overduePayablePaise: 0 } } },
+    } } },
+    400: { description: "validation_failed: invalid date/unknown query such as page or categoryId. Correct the fields in error.issues (path, code, message and type-specific details).", content: json(errorResponse) },
+    401: { description: "unauthorized: missing/invalid/expired bearer token; refresh/sign in.", content: json(errorResponse) },
+    403: { description: "forbidden: no selected business or membership revoked; select an accessible business/sign in.", content: json(errorResponse) },
+    404: { description: "not_found: selected business no longer exists; reload business selection.", content: json(errorResponse) },
+    500: { description: "internal_error: unexpected failure or a total exceeds safe integer paise. No partial/rounded totals returned; retry/report persistent failure.", content: json(errorResponse) },
+    503: { description: "database_unavailable: temporary database failure; retry the read. Errors use {error:{code,message?,issues?}}; no SQL/credentials are returned.", content: json(errorResponse) },
+  },
+});
+
 for (const route of [
   {
     key: "collection",
@@ -418,13 +456,21 @@ for (const route of [
     summary: route.summary,
     request: route.request,
     description:
-      route.method === "get"
+      route.method === "get" && route.key === "collection"
+        ? partyListDescription
+        : route.method === "get"
         ? "Reads are scoped to the selected business. Bank details require current owner membership and are excluded from profile and sync payloads."
         : partyWriteDescription,
     responses: {
       [route.method === "post" && route.key === "collection" ? 201 : 200]: {
         description: "Result",
-        content: json(route.response),
+        content: route.method === "get" && route.key === "collection"
+          ? { "application/json": { schema: route.response, examples: {
+            balances: { summary: "GET /parties?includeBalance=true&perPage=1&sortBy=balance&sortOrder=desc", value: partyListExample },
+            empty: { summary: "No matches or page beyond final match", value: { parties: [], totalCount: 0, page: 1, perPage: 25 } },
+            legacy: { summary: "Without includeBalance, balancePaise is omitted", value: { ...partyListExample, parties: partyListExample.parties.map(({ balancePaise: _balance, ...party }) => party) } },
+          } } }
+          : json(route.response),
       },
       ...partyFailures,
     },
@@ -671,7 +717,7 @@ for (const route of [
     summary:
       "Return original invoice quantities and stock allocations with historical tax snapshots",
     description:
-      "Owners use the original invoice ID as sourceId and original line IDs as sourceLineId. Quantities use the original selling units. Use the original stock locations, batches or serials when applicable. The server uses the original prices and taxes, and prevents returning more than the available original quantity.",
+      "Owners use the original invoice ID as sourceId and original line IDs as sourceLineId. Quantities use the original selling units. Use the original stock locations, batches or serials when applicable. The server uses the original prices and taxes, and prevents returning more than the available original quantity. If an originally unbatched item has since been converted, the historical source allocation stays unchanged and the server posts the return to the conversion batch at the original godown. Use a date on or after conversion.",
     request: { body: body(createTransactionReturnSchema) },
     response: transactionResponseSchema,
   },
@@ -698,7 +744,7 @@ for (const route of [
     method: "post",
     summary: "Append a cancellation and reverse ledger and stock effects",
     description:
-      "Owners pass the document ID in the URL and give a cancellation date and reason. The server adds a cancellation record and reverses the associated balance and stock effects. Reload the document to see the cancelled status.",
+      "Owners pass the document ID in the URL and give a cancellation date and reason. The server adds a cancellation record and reverses the associated balance and stock effects. For originally unbatched stock that was later converted, use a cancellation date on or after conversion. The stock reversal uses the conversion batch at the original godown. If stock is short for a reversal that removes units, transfer the required quantity back before retrying. Reload the document to see the cancelled status.",
     request: { ...transactionParams, body: body(cancelTransactionSchema) },
     response: transactionResponseSchema,
   },
@@ -1717,7 +1763,7 @@ registry.registerPath({
   security: secured,
   description:
     itemWorkflow +
-    "id is the item UUID from the catalogue. Send baseVersion plus only fields being edited. Omitted fields are preserved; nullable fields accept null to clear, customFields: [] clears values. tracking/customFields replace their collections. type is fixed. Primary unit/tracking changes are restricted after activity; use batch endpoints for posted/archived batches and retain posted serial identity/location. First accepted update increments version once and emits one item sync event. Same-key exact replay succeeds with the original response even if its baseVersion is now older; a new stale request fails 409.",
+    "id is the item UUID from the catalogue. Send baseVersion plus only fields being edited. Omitted fields are preserved; nullable fields accept null to clear, customFields: [] clears values. tracking/customFields replace their collections. Product and service can switch before there is any stock or posted invoice activity. A posted invoice line still counts after cancellation. The original item must have no batch or serial tracking. To switch to service, pass alternativeUnit=null and lowStockAtMilli=null if either is set. An unchanged type or unit is accepted after activity. Changing the primary unit returns conflict after stock or invoice activity, including on a service that never moved stock. Tracking changes have separate stock restrictions; use batch endpoints for posted/archived batches and retain posted serial identity/location. First accepted update increments version once and emits one item sync event. Same-key exact replay succeeds with the original response even if its baseVersion is now older; a new stale request fails 409.",
   request: {
     params: itemIdParam,
     body: {
@@ -1742,6 +1788,16 @@ registry.registerPath({
                 customFields: [],
               },
             },
+            convertUnusedProduct: {
+              summary: "Convert an unused, untracked product to a service",
+              value: {
+                baseVersion: 1,
+                mutationId: sampleItemMutation,
+                type: "service",
+                alternativeUnit: null,
+                lowStockAtMilli: null,
+              },
+            },
           },
         },
       },
@@ -1753,11 +1809,44 @@ registry.registerPath({
       content: {
         "application/json": {
           schema: itemResponseSchema,
-          example: { item: { ...sampleItem, name: "Renamed product", version: 2 } },
+          examples: {
+            renamed: { value: { item: { ...sampleItem, name: "Renamed product", version: 2 } } },
+            converted: {
+              value: {
+                item: {
+                  ...sampleItem,
+                  type: "service",
+                  alternativeUnit: null,
+                  lowStockAtMilli: null,
+                  version: 2,
+                },
+              },
+            },
+          },
         },
       },
     },
     ...itemErrors,
+    409: {
+      description: itemErrors[409].description,
+      content: {
+        "application/json": {
+          schema: errorResponse,
+          examples: {
+            invoiceUnitLock: {
+              value: {
+                error: { code: "conflict", message: "Primary unit cannot change after invoice activity" },
+              },
+            },
+            stockTypeLock: {
+              value: {
+                error: { code: "conflict", message: "Item type cannot change after stock activity" },
+              },
+            },
+          },
+        },
+      },
+    },
   },
 });
 registry.registerPath({
@@ -1787,6 +1876,102 @@ registry.registerPath({
         "No response body. Item archived, or the same successful deletion replayed. Refresh the active catalogue; retain historical references.",
     },
     ...itemErrors,
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.items, "activity"),
+  tags: ["items"],
+  security: secured,
+  summary: "Check whether an item has stock or invoice history",
+  description: "Send the current business Bearer token and the active item UUID. Any current member can read. No query or body. Use both returned flags before enabling unit or type edits. Either flag locks both edits; tracking also locks type changes. Check PATCH /items/{id} for the final decision. Cancelled invoices and zeroed stock still count. Cache-Control: no-store.",
+  request: { params: itemIdParam },
+  responses: {
+    ...failures,
+    200: {
+      description: "Item activity flags calculated from posted records.",
+      content: {
+        "application/json": {
+          schema: itemActivityResponseSchema,
+          examples: {
+            unused: { value: { hasStockActivity: false, hasInvoiceActivity: false } },
+            usedService: { value: { hasStockActivity: false, hasInvoiceActivity: true } },
+          },
+        },
+      },
+    },
+    404: { description: "not_found: item is missing, archived, or in another business.", content: json(errorResponse) },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: openApiPath(apiRoutes.items, "restore"),
+  tags: ["items"],
+  summary: "Restore an archived item",
+  security: secured,
+  description:
+    "Send Authorization: Bearer <business-access-token> for the current owner. Find the item with GET /inventory/items/search?status=archived and pass its id in the path and version as baseVersion. The optional mutationId is a client-generated UUID. Retry an uncertain result with the same path and original body. If you omit the UUID, the server derives a stable retry identity from the business, actor, operation, item and body. To restore an archived category first, get its version from GET /items/categories and send PATCH /items/categories/{id} with archived=false. If the SKU is in use, resolve the active item's SKU before retrying. The returned item has the same ID, a higher version and deletedAt=null. Stock, posted transactions and historical snapshots are unchanged. Use the returned version for later edits and refresh the catalogue.",
+  request: {
+    params: itemIdParam,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: restoreItemSchema,
+          example: { baseVersion: 2, mutationId: sampleItemMutation },
+        },
+      },
+    },
+  },
+  responses: {
+    ...itemErrors,
+    401: {
+      description: "unauthorized: token is missing, invalid or expired. Refresh or sign in.",
+      content: json(errorResponse),
+    },
+    403: {
+      description: "forbidden: select the business and use its current owner account.",
+      content: json(errorResponse),
+    },
+    200: {
+      description: "Restored item, or the original result for an identical successful retry.",
+      content: {
+        "application/json": {
+          schema: itemResponseSchema,
+          example: { item: { ...sampleItem, version: 3 } },
+        },
+      },
+    },
+    400: {
+      description:
+        "validation_failed: correct the path UUID or fields listed in error.issues. Each issue has a path, code and message. bad_request: restore the item's category first.",
+      content: json(errorResponse),
+    },
+    404: {
+      description: "not_found: item or business is unavailable to the caller.",
+      content: json(errorResponse),
+    },
+    409: {
+      description:
+        "conflict: item is already active, the version is stale, an active item uses the SKU, or another request used this mutationId. Reload and resolve the conflict.",
+      content: {
+        "application/json": {
+          schema: errorResponse,
+          examples: {
+            staleVersion: {
+              value: {
+                error: { code: "conflict", message: "Item changed on the server; reload before restoring" },
+              },
+            },
+            skuInUse: {
+              value: { error: { code: "conflict", message: "An active item already has this SKU" } },
+            },
+          },
+        },
+      },
+    },
   },
 });
 
@@ -1828,6 +2013,81 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "get",
+  path: openApiPath(apiRoutes.inventory, "search"),
+  tags: ["inventory"],
+  security: secured,
+  summary: "Search and page through inventory items",
+  description:
+    "Send a business access token in the Authorization Bearer header. Any current member of that business can read. There is no body or path parameter. All query parameters are optional. Filters combine before sorting and paging. status defaults to active. Use archived to find an item to restore, or all for both. Archived rows return their archive timestamp in deletedAt. Summary counts always cover active items only. Search treats wildcard characters as literal text. Category name and stored custom values are included; archived batches are excluded and serial matches identify the item regardless of availability. Query /inventory/serials or /inventory/batches for current availability before selling. For scan mode send exact sku; this is the existing SKU-based workflow. The server assigns stock, low-stock status, totalCount and optional business-wide summary. Use page and perPage to fetch subsequent pages. Reload from page 1 after changing a filter. An out-of-range page is empty and retains totalCount. Use itemId for a direct link; an unavailable UUID gives an empty result. Reads use Cache-Control: no-store. Existing GET /inventory/items retains its full list response.",
+  request: { query: inventorySearchQuerySchema },
+  responses: {
+    ...failures,
+    400: {
+      description:
+        "validation_failed: unknown, repeated or invalid query values. Correct the fields listed in error.issues.",
+      content: json(errorResponse),
+    },
+    404: {
+      description: "not_found: the selected business is unavailable. Reload business selection.",
+      content: json(errorResponse),
+    },
+    409: {
+      description:
+        "conflict: an item's stock exceeds the supported integer quantity range. Inspect its stock movements.",
+      content: json(errorResponse),
+    },
+    200: {
+      description: "Paged items and count. summary is present only if requested.",
+      content: {
+        "application/json": {
+          schema: inventorySearchResponseSchema,
+          examples: {
+            inventory: {
+              summary: "GET /inventory/items/search?search=sample&includeSummary=true",
+              value: {
+                items: [
+                  { ...sampleItem, name: "Sample product", stockQtyMilli: 2000, lowStock: false },
+                ],
+                totalCount: 1,
+                page: 1,
+                perPage: 25,
+                summary: { lowStockCount: 0, categoryCounts: [] },
+              },
+            },
+            archived: {
+              summary: "GET /inventory/items/search?status=archived",
+              value: {
+                items: [{
+                  ...sampleItem,
+                  version: 2,
+                  deletedAt: "2026-11-30T01:00:00.000Z",
+                  updatedAt: "2026-11-30T01:00:00.000Z",
+                  stockQtyMilli: 0,
+                  lowStock: false,
+                }],
+                totalCount: 1,
+                page: 1,
+                perPage: 25,
+              },
+            },
+            emptyPage: {
+              summary: "GET /inventory/items/search?sku=UNKNOWN&perPage=2",
+              value: {
+                items: [],
+                totalCount: 0,
+                page: 1,
+                perPage: 2,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
 const inventoryReads = [
   [
     "serials",
@@ -1846,7 +2106,7 @@ const inventoryReads = [
   [
     "catalog",
     "List inventory items with current stock",
-    "Load products and their current balances for the selected business. Use this for the inventory list.",
+    "Load all active items with balances for workflows that need the full set. Use GET /inventory/items/search for paged item lists and pickers.",
     undefined,
     inventoryListResponseSchema,
   ],
@@ -1885,6 +2145,26 @@ for (const [key, summary, description, query, response] of inventoryReads) {
   });
 }
 
+const sampleConversionBatchId = "01900000-0000-7000-8000-000000000020";
+const sampleBatchConversion = {
+  action: "convert",
+  itemId: sampleItem.id,
+  mutationId: sampleItemMutation,
+  baseVersion: 1,
+  date: "2026-11-30",
+  batch: { id: sampleConversionBatchId, number: "Converted stock" },
+};
+const sampleConversionMovement = {
+  itemId: sampleItem.id,
+  godownId: "main",
+  serialId: null,
+  date: sampleBatchConversion.date,
+  note: null,
+  reason: "batch_conversion",
+  refId: sampleItemMutation,
+  createdAt: sampleItem.createdAt,
+};
+
 const inventoryWrites = [
   [
     "serials",
@@ -1896,7 +2176,7 @@ const inventoryWrites = [
   [
     "batches",
     "post",
-    "Save, transfer or archive a batch",
+    "Save, transfer, archive or convert existing stock to a batch",
     itemBatchMutationSchema,
     itemBatchMutationResponseSchema,
   ],
@@ -1936,16 +2216,50 @@ for (const [key, method, summary, body, response] of inventoryWrites) {
     path: openApiPath(apiRoutes.inventory, key),
     summary,
     description:
-      "Requires current business owner membership. Retry with the same mutation ID and request.",
+      key === "batches"
+        ? "Send Authorization: Bearer <business-access-token> for the current owner. No path or query parameters. For convert, first get the untracked product's id and version from GET /inventory/items/search. Send action=convert, itemId, baseVersion, a fresh mutationId UUID, a conversion date, optional note, and first-batch metadata. The date must be on or after all stock movements and no later than today in India. The server calculates the opening quantity for each godown. Negative or missing stock blocks conversion. Clear configured wholesale and party prices before converting because automatic advanced pricing is unavailable on batch items. A success moves the same quantities from unbatched stock to the new batch in those godowns, increments the item version and returns both movements and batch balances. Use that batch ID in later stock and invoice operations. Converted batches cannot be archived because older invoice stock changes use this batch. Retry an uncertain result with the same mutationId and body. Other actions: save creates or updates a batch, transfer moves it between godowns, archive removes it from use subject to stock and history checks."
+        : "Requires current business owner membership. Retry with the same mutation ID and request.",
     tags: ["inventory"],
     security: secured,
     request: {
-      body: { required: true, content: json(body) },
+      body: {
+        required: true,
+        content: key === "batches"
+          ? { "application/json": { schema: body, example: sampleBatchConversion } }
+          : json(body),
+      },
       ...(key === "godown" ? { params: z.object({ id: uuidSchema }) } : {}),
     },
     responses: {
-      [method === "patch" ? 200 : 201]: { description: "Saved", content: json(response) },
+      [method === "patch" ? 200 : 201]: {
+        description: "Saved, or the original result of an exact retry",
+        content: key === "batches" ? {
+          "application/json": {
+            schema: response,
+            example: {
+              itemVersion: 2,
+              batch: {
+                ...sampleBatchConversion.batch, createdAt: sampleItem.createdAt, archivedAt: null,
+                openingDate: sampleBatchConversion.date, manufacturedOn: null, expiresOn: null,
+                salePricePaise: null, purchasePricePaise: null, salePriceIncludesTax: true, purchasePriceIncludesTax: true,
+                openingAllocations: [{ godownId: "main", qtyMilli: 2000 }],
+                totalQtyMilli: 2000, balances: [{ godownId: "main", qtyMilli: 2000 }],
+              },
+              movements: [
+                { ...sampleConversionMovement, id: "01900000-0000-7000-8000-000000000021", batchId: null, qtyMilli: -2000 },
+                { ...sampleConversionMovement, id: "01900000-0000-7000-8000-000000000022", batchId: sampleConversionBatchId, qtyMilli: 2000 },
+              ],
+            },
+          },
+        } : json(response),
+      },
       ...failures,
+      ...(key === "batches" && {
+        400: { description: "validation_failed: fix fields in error.issues. bad_request: invalid date or batch metadata.", content: json(errorResponse) },
+        404: { description: "not_found: item, batch or godown is unavailable in this business.", content: json(errorResponse) },
+        409: { description: "conflict: reload a stale item, reconcile negative stock, choose a valid date or resolve an archived location. Conversion requires an untracked product with positive stock.", content: json(errorResponse) },
+        500: { description: "internal_error: try the original request again if its result is uncertain.", content: json(errorResponse) },
+      }),
     },
   });
 }
@@ -2148,7 +2462,7 @@ registry.registerPath({
   security: secured,
   summary: "Revise an unpaid sales invoice without overwriting its original facts",
   description:
-    "Owner and registered device required. Keeps party, issue date and number. Online order invoices keep their original checkout shipping address. Omit shippingAddressId or send null on those invoices. Requires baseVersion and no initial payments, active allocations or return history. Appends revision, stock corrections, ledger delta and sync atomically.",
+    "Owner and registered device required. Keeps party, issue date and number. Online order invoices keep their original checkout shipping address. Omit shippingAddressId or send null on those invoices. Requires baseVersion and no initial payments, active allocations or return history. After an untracked item is converted to a batch, the server resolves the original unbatched stock reversal to the conversion batch. Retain the original line ID when editing that line, use an effective date on or after conversion, and send the current allocations for lines split across godowns. Appends revision, stock corrections, ledger delta and sync atomically.",
   request: { ...transactionParams, body: body(reviseInvoiceSchema) },
   responses: {
     201: { description: "Updated invoice snapshot", content: json(transactionResponseSchema) },

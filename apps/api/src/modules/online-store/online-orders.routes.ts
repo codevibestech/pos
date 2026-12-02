@@ -9,6 +9,7 @@ import {
   merchantOnlineOrdersQuerySchema,
   onlineOrderSubmitSchema,
   shopperLoginSchema,
+  shopperOrdersQuerySchema,
   shopperRegisterSchema,
   storefrontParamsSchema,
 } from "@pos/contracts";
@@ -16,7 +17,12 @@ import { Router, type RequestHandler } from "express";
 import { authenticate, requireRole } from "../../http/auth.ts";
 import { requireContext } from "../../http/context.ts";
 import { validateBody, validateQuery } from "../../http/validate.ts";
-import { getShopperOrder, quoteCheckout, submitOnlineOrder } from "./checkout.service.ts";
+import {
+  getShopperOrder,
+  listShopperOrders,
+  quoteCheckout,
+  submitOnlineOrder,
+} from "./checkout.service.ts";
 import {
   cancelMerchantOrder,
   getMerchantOrder,
@@ -77,6 +83,11 @@ shopperRouter.post(
       );
   },
 );
+shopperRouter.get(store.orders, async (req, res) => {
+  const shopper = await authenticateShopper(req.header("authorization"));
+  const { slug } = storefrontParamsSchema.parse(req.params);
+  res.json(await listShopperOrders(slug, shopper, shopperOrdersQuerySchema.parse(req.query)));
+});
 const shopperOrderParams = storefrontParamsSchema.merge(onlineOrderParamsSchema);
 shopperRouter.get(store.order, validateQuery(emptyQuerySchema), async (req, res) => {
   const shopper = await authenticateShopper(req.header("authorization"));
@@ -88,7 +99,9 @@ const orders = apiRoutes.onlineOrders;
 const orderReaders = requireRole("owner", "manager");
 const owner = requireRole("owner");
 merchantOrdersRouter.get(orders.collection, orderReaders, async (req, res) => {
-  res.json(await listMerchantOrders(requireContext(req), merchantOnlineOrdersQuerySchema.parse(req.query)));
+  res.json(
+    await listMerchantOrders(requireContext(req), merchantOnlineOrdersQuerySchema.parse(req.query)),
+  );
 });
 merchantOrdersRouter.get(
   orders.byId,

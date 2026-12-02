@@ -67,6 +67,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const [threshold, setThreshold] = useState(() => liveItem?.lowStockAtMilli == null ? '' : formatQty(liveItem.lowStockAtMilli))
   const [unit, setUnit] = useState(item?.unit ?? 'PCS')
   const unitLocked = useItemUnitLock(liveItem, inventory?.readItemActivity)
+  const typeLocked = !!item && (!liveItem || unitLocked || liveItem.tracking.mode !== "none")
   const units = unit && !ITEM_MEASURING_UNITS.some(option => option.id === unit) ? [...ITEM_MEASURING_UNITS, { id: unit, label: unit }] : ITEM_MEASURING_UNITS
   const measuringUnit = inventory && !unitLocked
     ? <div className="party-form-field"><SearchSelect label="Measuring Unit" placeholder="Search measuring units" options={units} value={unit} onChange={setUnit} clearOnSearch={false} /></div>
@@ -78,6 +79,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const canViewBarcode = barcodeCodeSchema.safeParse(barcodeCode).success
   const [online, setOnline] = useState(liveItem?.showInOnlineStore ?? false)
   const [description, setDescription] = useState(liveItem?.description ?? '')
+  const [hasImagePlaceholder, setHasImagePlaceholder] = useState(liveItem?.image?.kind === 'placeholder')
   const [alternative, setAlternative] = useState(liveItem?.alternativeUnit?.unit ?? '')
   const [alternativeOpen, setAlternativeOpen] = useState(Boolean(liveItem?.alternativeUnit))
   const alternativeOptions = (alternative && !units.some(option => option.id === alternative) ? [...units, { id: alternative, label: alternative }] : units).filter(option => option.id !== unit || option.id === alternative)
@@ -195,7 +197,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
       }
       const parsed = createItemSchema.safeParse({ type: service ? 'service' : 'product', categoryId: category || null,
         sku: sku.trim() || null, description: description.trim() || null, showInOnlineStore: online,
-        alternativeUnit, salesDiscount, tracking, customFields, image: intent.item?.image ?? null, id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: (unitLocked ? intent.item?.unit ?? unit : unit).trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp, cessRateBp: intent.item?.cessRateBp ?? 0, priceIsInclusive, lowStockAtMilli: !service && threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
+        alternativeUnit, salesDiscount, tracking, customFields, image: hasImagePlaceholder ? { kind: 'placeholder' } : null, id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: (unitLocked ? intent.item?.unit ?? unit : unit).trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp, cessRateBp: intent.item?.cessRateBp ?? 0, priceIsInclusive, lowStockAtMilli: !service && threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
       if (!parsed.success || !unit.trim()) {
         const issue = parsed.success ? undefined : parsed.error.issues[0]
         const field = issue?.path[0]
@@ -240,7 +242,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
             submitted.current = null
             setName(''); setHsn(''); setGstRateBp(0); setUnit('PCS'); setSale('0'); setPurchase('0')
             setThreshold(''); setThresholdOpen(false); setSection('Basic Details')
-            setService(false); onCategoryChange(''); setSku(''); setOnline(false); setDescription('')
+            setService(false); onCategoryChange(''); setSku(''); setOnline(false); setDescription(''); setHasImagePlaceholder(false)
             setAlternative(''); setAlternativeOpen(false); setConversion(''); setDiscountKind('percent'); setDiscount(''); setPriceIsInclusive(false); setCustomFields([])
             setBatch(null); setSerialised(false); setSerials([]); setBatchOpening(''); setBatchDate(''); setBatchGodown(MAIN_GODOWN)
             setOpeningRows([newOpeningRow(MAIN_GODOWN, today)])
@@ -273,8 +275,8 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           <div hidden={section !== 'Basic Details'} className="party-form-card">
             <div className="party-form-grid">
               <PartyField label="Item Type" required><div className="party-type-options" role="radiogroup" aria-label="Item Type">
-                <label>Product <input type="radio" name="item-type" disabled={!!item} checked={!service} onChange={() => setService(false)} /></label>
-                <label>Service <input type="radio" name="item-type" disabled={!!item} checked={service} onChange={() => { setService(true); setBatch(null); setSerialised(false) }} /></label>
+                <label>Product <input type="radio" name="item-type" disabled={typeLocked} checked={!service} onChange={() => setService(false)} /></label>
+                <label>Service <input type="radio" name="item-type" disabled={typeLocked} checked={service} onChange={() => { setService(true); setBatch(null); setSerialised(false) }} /></label>
               </div></PartyField>
               <CategorySelect label="Category" itemCategories
                 disabled={Boolean(inventory && !inventory.categories?.data)}
@@ -432,10 +434,12 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                 </FieldHint>
               </div>
               <label className="party-form-field party-form-wide"><span className="outlined-field-caption">Description</span><textarea disabled={!inventory} maxLength={2000} placeholder="Enter description" value={description} onChange={event => setDescription(event.target.value)} /></label>
-              <div className="party-form-wide inventory-image-upload" aria-disabled="true" title="Image upload is unavailable">
+              <div className="party-form-wide inventory-image-upload">
                 <CloudUpload size={24} aria-hidden="true" />
-                <div><p>Select or drag and drop up to 5 files.</p><small>PNG or JPEG, up to 5 MB per image.</small></div>
-                <button type="button" disabled>Select File</button>
+                <div><p>{hasImagePlaceholder ? 'Image placeholder added' : 'Item image'}</p><small>Save a placeholder for now. File upload is unavailable.</small></div>
+                <button type="button" disabled={!inventory?.canWrite} onClick={() => setHasImagePlaceholder(value => !value)}>
+                  {hasImagePlaceholder ? 'Remove image placeholder' : 'Add image placeholder'}
+                </button>
               </div>
             </div>
           </div>
@@ -496,7 +500,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   </Modal>
     {barcodeOpen && <ViewBarcodePreview businessName={businessName} printHref={printHref}
       item={{ name: item?.name ?? (name.trim() || 'New Item'), code: barcodeCode, sale: item?.sale ?? parseScaledDecimal(sale, 2) ?? 0 }} onClose={() => setBarcodeOpen(false)} />}
-    {hsnFinderOpen && <HsnFinder items={inventory?.catalog.data?.items ?? []} onClose={() => setHsnFinderOpen(false)}
+    {hsnFinderOpen && <HsnFinder items={inventory?.catalog.data?.items ?? []} pagedCatalog={inventory?.pagedCatalog} onClose={() => setHsnFinderOpen(false)}
       onSelect={code => { setHsn(code); setHsnFinderOpen(false) }} />}
   </>
 }

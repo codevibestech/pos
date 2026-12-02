@@ -175,11 +175,16 @@ test("retry after an unconfirmed opening-stock write keeps the item ID and reuse
   let creates = 0;
   const api = client(async (url, init) => {
     const path = new URL(String(url)).pathname;
-    if (path === "/inventory/items")
+    if (path === "/inventory/items/search") {
+      const params = new URL(String(url)).searchParams;
+      assert.equal(params.get("itemId"), itemId);
       return Response.json({
-        lowStockCount: 0,
+        page: 1,
+        perPage: 1,
+        totalCount: creates,
         items: creates ? [{ ...item, stockQtyMilli: 1000, lowStock: false }] : [],
       });
+    }
     if (path === "/items" && init?.method === "POST") {
       creates++;
       return Response.json({ item });

@@ -16,7 +16,7 @@ async function fixture(page: Page, failFirst = false) {
   }, { deviceId })
   await page.route('**/api/account/me', route => route.fulfill({ json: { userId: auditUserId, businessId: auditBusinessId, role: 'owner', deviceId } }))
   const catalog = inventoryListResponseSchema.parse({ items: [{ id: itemId, businessId: auditBusinessId, name: 'Consultation', type: 'service', hsn: null, unit: 'UNT', salePricePaise: 10000, purchasePricePaise: 0, gstRateBp: 1800, cessRateBp: 0, priceIsInclusive: 0, lowStockAtMilli: null, version: 1, createdAt: stamp, updatedAt: stamp, deletedAt: null, stockQtyMilli: 0, lowStock: false }], lowStockCount: 0 })
-  await page.route('**/api/inventory/items', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/inventory/items/search?*', route => route.fulfill({ json: { items: catalog.items, page: 1, perPage: 25, totalCount: catalog.items.length } }))
   const previews: unknown[] = []
   const posts: CreateTransactionInput[] = []
   const control = { blockPreview: false, rejectPost: false }
@@ -274,7 +274,7 @@ for (const tracking of ['none', 'batch', 'serial'] as const) {
     const trackingId = '01900000-0000-7000-8000-000000000007'
     const item = { ...state.catalog.items[0]!, type: 'product', stockQtyMilli: 10000,
       tracking: tracking === 'none' ? { mode: 'none' } : tracking === 'batch' ? { mode: 'batch', batches: [] } : { mode: 'serial', serials: [{ id: trackingId, number: 'SN-1', openingGodownId: 'main' }] } }
-    await page.route('**/api/inventory/items', route => route.fulfill({ json: { items: [item], lowStockCount: 0 } }))
+    await page.route('**/api/inventory/items/search?*', route => route.fulfill({ json: { items: [item], page: 1, perPage: 25, totalCount: 1 } }))
     await page.route('**/api/inventory/balances?*', route => route.fulfill({ json: { itemId, totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] } }))
     await page.route('**/api/inventory/batches?*', route => route.fulfill({ json: { itemId, itemVersion: 1, batches: [{ id: trackingId, number: 'BATCH-1', totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] }] } }))
     await page.route('**/api/inventory/serials?*', route => route.fulfill({ json: { itemId, serials: [{ id: trackingId, number: 'SN-1', openingGodownId: 'main', status: 'available', godownId: 'main' }] } }))
@@ -317,7 +317,7 @@ test('non-owners cannot preview or submit financial invoices', async ({ page }) 
 
 test('alternative-unit quantity must match selected primary allocations before the preview API is called', async ({ page }) => {
   const state = await fixture(page)
-  await page.route('**/api/inventory/items', route => route.fulfill({ json: { items: [{ ...state.catalog.items[0]!, type: 'product', stockQtyMilli: 10000, alternativeUnit: { unit: 'BOX', primaryQtyMilli: 500 } }], lowStockCount: 0 } }))
+  await page.route('**/api/inventory/items/search?*', route => route.fulfill({ json: { items: [{ ...state.catalog.items[0]!, type: 'product', stockQtyMilli: 10000, alternativeUnit: { unit: 'BOX', primaryQtyMilli: 500 } }], page: 1, perPage: 25, totalCount: 1 } }))
   await page.route('**/api/inventory/balances?*', route => route.fulfill({ json: { itemId, totalQtyMilli: 10000, balances: [{ godownId: 'main', qtyMilli: 10000 }] } }))
   await page.goto(base + '/create?partyId=' + state.id)
   await page.getByRole('button', { name: '+ Add Item', exact: true }).click()

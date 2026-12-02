@@ -18,6 +18,8 @@ import {
   onlineOrderSubmitSchema,
   onlineQuoteResponseSchema,
   shopperLoginSchema,
+  shopperOrdersQuerySchema,
+  shopperOrdersResponseSchema,
   shopperRegisterSchema,
   shopperSessionSchema,
   storefrontParamsSchema,
@@ -329,6 +331,48 @@ export function registerOnlineOrderPaths(
             },
           },
         ),
+      },
+    },
+    {
+      method: "get",
+      path: openApiPath(apiRoutes.storefronts, "orders"),
+      security: shopSecurity,
+      summary: "List the signed-in shopper's past orders",
+      description:
+        "Call when the shopper opens Past Orders. Use the slug from the storefront URL and the shopper Bearer token returned by storefront sign-in. The server identifies the shopper from the token. Orders are sorted newest first and include open, invoiced and cancelled orders. For example, GET /storefronts/your-store/orders?page=1&perPage=25. Enable Next while page is below 100000 and page multiplied by perPage is less than total. Use an order's id with GET /storefronts/{slug}/orders/{id} to open it. This operation reads summaries and makes no changes.",
+      request: { params: storefrontParamsSchema, query: shopperOrdersQuerySchema },
+      responses: {
+        ...faults,
+        200: {
+          description: "Order summaries and pagination for the signed-in shopper",
+          headers: {
+            "Cache-Control": {
+              schema: { type: "string", example: "no-store" },
+              description: "Private order history must not be cached.",
+            },
+          },
+          content: examples(shopperOrdersResponseSchema, {
+            populated: {
+              orders: [{ ...baseSummary, itemCount: 1 }],
+              total: 1,
+              page: 1,
+              perPage: 25,
+            },
+            empty: { orders: [], total: 0, page: 1, perPage: 25 },
+            beyondLastPage: { orders: [], total: 1, page: 2, perPage: 25 },
+          }),
+        },
+        400: failure(
+          "validation_failed. The slug or pagination value is invalid, or an unknown parameter was sent. Check the storefront URL, page and perPage.",
+        ),
+        401: failure(
+          "unauthorized. Sign in again with a shopper account for this store. Merchant access tokens cannot load shopper history.",
+        ),
+        404: failure(
+          "not_found. The storefront is missing or unpublished. Return to the storefront entry page.",
+        ),
+        500: failure("internal_error. Retry the history read later."),
+        503: failure("database_unavailable. Retry the history read later."),
       },
     },
     {

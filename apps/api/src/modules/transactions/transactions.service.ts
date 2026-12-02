@@ -54,6 +54,7 @@ import {
 import { invoiceRevisions } from "../../db/schema/invoice-revisions.ts";
 import { uuidv7 } from "uuidv7";
 import type { Tx } from "../../db/client.ts";
+import { readBatchConversion } from "../../db/queries/batch-conversion.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
 import { latestSettlementDate } from "../../db/queries/financial-reports.ts";
 import { readTransactionList } from "../../db/queries/transaction-list.ts";
@@ -427,11 +428,19 @@ async function postLineStock(
     );
     return;
   }
-  for (const row of line.stockAllocations ?? [
+  const allocations = line.stockAllocations ?? [
     { godownId: MAIN_GODOWN, batchId: null, qtyMilli: line.stockQtyMilli ?? line.qtyMilli },
-  ]) {
+  ];
+  // Older invoice snapshots never acquire a batch ID. Resolve it only for new movements.
+  const conversion = allocations.some((row) => row.batchId === null)
+    ? await readBatchConversion(tx, ctx.businessId, line.itemId)
+    : undefined;
+  if (conversion?.date && date < conversion.date)
+    throw conflict("Stock changes to this invoice cannot precede batch conversion");
+  for (const allocation of allocations) {
+    const row = { ...allocation, batchId: allocation.batchId ?? conversion?.batchId ?? null };
     const godownId = row.godownId === MAIN_GODOWN ? null : row.godownId;
-    if (line.stockAllocations) {
+    if (line.stockAllocations || conversion) {
       if (godownId) {
         const [active] = await tx
           .select({ id: godowns.id })
@@ -1119,8 +1128,28 @@ export function reviseInvoice(ctx: RequestContext, id: string, input: ReviseInvo
             .where(and(eq(devices.businessId, ctx.businessId), eq(devices.id, ctx.deviceId)))
         : [];
       if (!editingDevice) throw badRequest("Register a device before editing invoices");
+      const lines = await Promise.all(request.invoice.lines.map(async (line) => {
+        const original = source.lines.find((row) => row.id === line.id && row.itemId === line.itemId);
+        if (!original || original.itemTypeSnapshot === "service" || original.serialSelections ||
+          original.stockAllocations?.every((allocation) => allocation.batchId !== null))
+          return line;
+        if (line.stockAllocations?.every((allocation) => allocation.batchId !== null)) return line;
+        const conversion = await readBatchConversion(tx, ctx.businessId, line.itemId);
+        if (!conversion?.batchId) return line;
+        // A caller that edits an older line can still send its original untracked allocation.
+        // If it had an explicit allocation, require the replacement quantities and locations.
+        const allocations = line.stockAllocations ?? (original.stockAllocations || !conversion.batchId
+          ? undefined
+          : [{ godownId: MAIN_GODOWN, batchId: null, qtyMilli: line.qtyMilli }]);
+        return allocations ? {
+          ...line, stockAllocations: allocations.map((allocation) => ({
+            ...allocation, batchId: allocation.batchId ?? conversion.batchId,
+          })),
+        } : line;
+      }));
       const normalized = createTransactionSchema.parse({
         ...request.invoice,
+        lines,
         id,
         mutationId: request.mutationId,
         partyId: source.partyId,

@@ -98,19 +98,51 @@ export const partySchema = partyValues.extend({
 export const partyListEntrySchema = partySchema.pick({
   id: true, businessId: true, name: true, type: true, categoryId: true,
   phone: true, version: true, createdAt: true, updatedAt: true, archivedAt: true,
-}).extend({ balancePaise: z.number().int().safe().optional() });
+}).extend({
+  id: uuidSchema.describe("Party UUID; pass to GET /parties/{id} or financial APIs."),
+  businessId: uuidSchema.describe("Selected business UUID supplied by the server; never send a tenant override."),
+  name: z.string().describe("Current party display name."),
+  type: partyTypeSchema.describe("customer or supplier profile label."),
+  phone: z.string().nullable().describe("Stored phone or null; legacy formatting is preserved."),
+  categoryId: uuidSchema.nullable().describe("Assigned category UUID or null."),
+  version: resource.shape.version.describe("Current profile version; pass as baseVersion when changing the profile."),
+  createdAt: timestamp.describe("Server creation timestamp, ISO 8601 with timezone."),
+  updatedAt: timestamp.describe("Last server profile change timestamp, ISO 8601 with timezone."),
+  archivedAt: timestamp.nullable().describe("Server archive timestamp, or null for active."),
+  balancePaise: z.number().int().safe().optional().describe("Included only when includeBalance=true. Signed net balance through asOfDate: positive collect, negative pay, zero settled, integer paise. Server calculated; not an opening-balance-only amount."),
+});
 export const partiesQuerySchema = z.object({
-  page, perPage, includeArchived, search: text.optional(),
-  includeBalance: z.enum(["true", "false"]).optional(),
-  type: partyTypeSchema.optional(), categoryId: id.optional(),
-  sortBy: z.enum(["name", "createdAt"]).default("name"),
-  sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  page: page.describe("1-based page, default 1, maximum 10000. Applied after filters and sorting."),
+  perPage: perPage.describe("Page size 1–100, default 25."),
+  includeArchived: includeArchived.describe("true includes currently archived profiles; false or omission excludes them. Does not change the business-wide summary."),
+  search: text.optional().describe("Trimmed literal substring of name or phone, case-insensitive, 1–200 characters. %, _ and backslash are literal characters."),
+  includeBalance: z.enum(["true", "false"]).optional().describe("Include signed balancePaise on every returned row. Omit or false to preserve the smaller legacy response."),
+  asOfDate: calendarDay.optional().describe("Financial cut-off YYYY-MM-DD, inclusive; defaults to today in Asia/Kolkata. Party profile and archive status are current, not historical."),
+  balanceDirection: z.enum(["collect", "pay", "settled"]).optional().describe("Filter before pagination by the net party balance: collect > 0, pay < 0, settled = 0. Independent of customer/supplier type."),
+  type: partyTypeSchema.optional().describe("customer or supplier profile label; not the financial balance direction."), categoryId: id.optional().describe("Party category UUID from GET /parties/categories. Unknown or other-tenant category yields an empty list."),
+  sortBy: z.enum(["name", "createdAt", "balance"]).default("name").describe("Sort by case-insensitive name, creation timestamp, or signed balance in paise. Balance ascending puts negative payables first; UUID breaks ties."),
+  sortOrder: z.enum(["asc", "desc"]).default("asc").describe("asc (default) or desc; UUID tie-break is always ascending."),
 }).strict();
 export const partyResponseSchema = z.object({ party: partySchema }).strict();
 export const partiesResponseSchema = z.object({
-  parties: z.array(partyListEntrySchema), totalCount: z.number().int().nonnegative(),
-  page: z.number().int().positive(), perPage: z.number().int().positive(),
+  parties: z.array(partyListEntrySchema).describe("This page only. Empty for no matches or an out-of-range page. Do not sum this page to populate business-wide cards."),
+  totalCount: z.number().int().nonnegative().safe().describe("All matching profiles before pagination; not the whole-business count when filtered."),
+  page: z.number().int().positive().describe("Resolved 1-based page."), perPage: z.number().int().positive().describe("Resolved maximum page size."),
 }).strict();
+
+/** Whole-business cards deliberately accept no table filters or pagination. */
+export const partySummaryQuerySchema = partiesQuerySchema.pick({ asOfDate: true }).strict();
+export const partySummaryResponseSchema = z.object({
+  scope: z.literal("active-parties").describe("All currently active parties in the selected business; independent of list search, filters and pagination."),
+  asOfDate: calendarDay.describe("Inclusive financial cut-off YYYY-MM-DD; default today in Asia/Kolkata."),
+  totalParties: z.number().int().nonnegative().safe().describe("Count of all currently active parties, including zero balances and parties whose first financial fact is after the cut-off."),
+  toCollectPaise: z.number().int().nonnegative().safe().describe("Sum of positive net balances, integer paise. Includes openings, sales, purchases, payments, returns and reversals through asOfDate."),
+  toPayPaise: z.number().int().nonnegative().safe().describe("Absolute sum of negative net balances, integer paise. Never subtracted from toCollectPaise; direction does not depend on party type."),
+  overdueReceivablePaise: z.number().int().nonnegative().safe().describe("Remaining unpaid sales invoices with dueDate strictly before asOfDate for active parties. Excludes opening entries, undated invoices and unallocated advances; uses the outstanding report settlement rules."),
+  overduePayablePaise: z.number().int().nonnegative().safe().describe("Remaining unpaid purchase invoices with dueDate strictly before asOfDate for active parties. Separate from the net party balance; does not infer due dates for openings or advances."),
+}).strict();
+export type PartySummaryQuery = z.input<typeof partySummaryQuerySchema>;
+export type PartySummary = z.output<typeof partySummaryResponseSchema>;
 
 export const createPartyDefinitionSchema = z.object({ id, mutationId: id, name: definitionName }).strict();
 export const renamePartyDefinitionSchema = partyMutationSchema.extend({ name: definitionName }).strict();

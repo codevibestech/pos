@@ -45,7 +45,7 @@ export function usePartiesAdapter(
     !!businessId && canWrite && location.pathname.replace(/\/$/, "") === createPartyHostPath;
   const parsed = partiesQuerySchema.safeParse(
     Object.fromEntries(
-      ["page", "search", "categoryId", "type", "sortOrder", "includeArchived"].flatMap((key) =>
+      ["page", "search", "categoryId", "type", "sortBy", "sortOrder", "includeArchived", "balanceDirection", "asOfDate"].flatMap((key) =>
         params.has(key) ? [[key, params.get(key)!]] : [],
       ),
     ),
@@ -101,13 +101,11 @@ export function usePartiesAdapter(
     retry: false,
     queryFn: () => callRead((api) => api.list(listQuery)),
   });
-  const hasListFilters = !!(query.search || query.categoryId || query.type);
-  const count = useQuery({
+  const summary = useQuery({
     ...partyReadPolicy,
-    queryKey: [...prefix, "count"],
-    enabled: enabled && hasListFilters,
-    retry: false,
-    queryFn: () => callRead((api) => api.list({ perPage: 1 })),
+    queryKey: [...prefix, "summary", query.asOfDate ?? "today"],
+    enabled,
+    queryFn: () => callRead((api) => api.summary(query.asOfDate ? { asOfDate: query.asOfDate } : {})),
   });
   const categories = categoriesQuery.data ?? [];
   const fields = fieldsQuery.data ?? [];
@@ -197,12 +195,10 @@ export function usePartiesAdapter(
           : {}),
       }
     : undefined;
-  const refreshList = async ({ detail = true, count: refreshCount = true } = {}) => {
+  const refreshList = async ({ detail = true } = {}) => {
     await Promise.all([
       cache.invalidateQueries({ queryKey: [...prefix, "list"] }),
-      ...(hasListFilters && refreshCount
-        ? [cache.invalidateQueries({ queryKey: [...prefix, "count"] })]
-        : []),
+      cache.invalidateQueries({ queryKey: [...prefix, "summary"] }),
       ...(detail ? [cache.invalidateQueries({ queryKey: [...prefix, "detail"] })] : []),
       cache.invalidateQueries({ queryKey: ["invoice-party-picker", scope] }),
       cache.invalidateQueries({ queryKey: ["invoice-party-profile", scope] }),
@@ -295,6 +291,10 @@ export function usePartiesAdapter(
     retry: () => {
       void Promise.all([listing.refetch(), categoriesQuery.refetch()]);
     },
+    summaryLoading: summary.isFetching && !summary.data,
+    summaryRefreshing: Boolean(summary.data && summary.isFetching),
+    summaryError: summary.isError || summary.isPaused ? "Could not load business-wide party totals." : "",
+    retrySummary: () => { void summary.refetch(); },
     total: listing.data?.totalCount ?? 0,
     query,
     loadDefinitions: requestDefinitions,
@@ -409,7 +409,7 @@ export function usePartiesAdapter(
       toast.success("Party saved.");
       // The list can change ordering/filter membership. Plain profile edits do
       // not change ledger balances or private bank data.
-      await refreshList({ detail: result.bankChanged, count: !initial });
+      await refreshList({ detail: result.bankChanged });
     },
     restore: (id) => lifecycle(id, true),
   };
@@ -428,13 +428,9 @@ export function usePartiesAdapter(
             .map(({ id, name }) => ({ id, name })),
         } satisfies PartySettingsPreview,
         partySummary: {
-          count: hasListFilters
-            ? count.data
-              ? String(count.data.totalCount)
-              : "—"
-            : String(listing.data?.totalCount ?? 0),
-          collect: "Unavailable",
-          pay: "Unavailable",
+          count: summary.data && !summary.isError && !summary.isPaused ? String(summary.data.totalParties) : "—",
+          collect: summary.data && !summary.isError && !summary.isPaused ? formatINR(summary.data.toCollectPaise) : "—",
+          pay: summary.data && !summary.isError && !summary.isPaused ? formatINR(summary.data.toPayPaise) : "—",
         },
         savePartyCategory: saveCategory,
         deletePartyCategory: (name: string) =>

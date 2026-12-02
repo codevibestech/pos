@@ -135,6 +135,7 @@ Live UI acceptance is tracked separately above.
 | `GET /storefronts/{slug}/catalog` | Public catalogue. Use returned item IDs, primary units and available payment methods for checkout. Keep search and category filters when following `nextOffset`. |
 | `POST /storefronts/{slug}/auth/register`, `POST /storefronts/{slug}/auth/login` | Send the shopper phone and password. Use the resulting shop-specific access token as `Authorization: Bearer <token>` on checkout and tracking. Sign in again after expiry. |
 | `POST /storefronts/{slug}/checkout/quote`, `POST /storefronts/{slug}/orders` | Quote the basket, delivery address and payment method. Show the calculated terms. Submit the identical checkout fields, quote token and new mutation UUID. Follow a stale quote error by requesting fresh terms. |
+| `GET /storefronts/{slug}/orders?page=1&perPage=25` | Load Past Orders with the shopper token. Render `orders`, then use `page`, `perPage` and `total` for pagination. Use `itemCount` for the line count and `paymentMethod` for the payment label. Send the row’s `id` to the order detail endpoint. |
 | `GET /storefronts/{slug}/orders/{id}` | Track a shopper's own order using the ID from submission and the shopper token. Access is scoped to the published store. |
 | `GET /online-orders`, `GET /online-orders/{id}` | Use the selected-business token of an owner or manager. Search or filter the inbox, then load the order's checkout snapshot and version by ID. |
 | `POST /online-orders/{id}/cancel` | The current owner sends the current version, a mutation UUID and a reason. The order must be open. |
@@ -153,7 +154,9 @@ an uncertain write. A changed request needs a new mutation UUID.
 - Web merchant routes and `/store/:slug` now use the existing live APIs. Explicit
   `/preview/online-orders` and `/preview/store/:slug` routes retain separate demo
   data, carts and OTP sessions. Desktop's platform adapter remains unchanged.
-  Missing backend capabilities remain explicit in the UI and backlog.
+- The password-based API provides `client.storefront.orders(slug, shopperToken,
+  { page, perPage })` for the signed-in shopper's order history in that store.
+  The live storefront still needs Past Orders wiring and acceptance coverage.
 - Phone verification and account recovery are future work. Current checkout
   follows the requested password flow.
 - Automatic UPI settlement and refunds require a payment provider or a verified
@@ -189,8 +192,9 @@ not change API routes, schemas, migrations, ledger rules or deployed database da
   for this checkout; it is not an account-saved address and disappears on reload.
   Final COD/UPI confirmation requires a matching, unexpired server quote. Changed
   terms require review again. UPI uses the returned payee link/QR and never marks
-  funds received. Known-order tracking reloads the available summary/status;
-  missing full shipping/items and account-wide Past Orders are stated explicitly.
+  funds received. Known-order tracking reloads the available summary/status.
+  The live UI still needs to use the store-scoped Past Orders API, and shopper
+  detail still lacks the full shipping and item snapshots.
 - Owner cancellation is a separate reason/version action that retains a cancelled
   quotation. Delete, Edit History, Edit, Duplicate, PDF and Print preserve their
   controls and explain the unavailable capability. Copy link identifies the URL
@@ -273,7 +277,7 @@ created or changed.
 | Shopper login | POST register/login return `{accessToken,expiresAt}`. Password registration is 8–128 characters; existing login accepts 1–128, preserving spaces. Ten-digit Indian phone input normalizes to +91. | Replace OTP/send/resend/mock-code UI with explicit Sign in/Create account and password fields in the same modal design. Store-scoped sessions expire after one hour; no shopper refresh, recovery or server logout operation exists. Local sign-out can clear this tab's session but cannot claim server revocation. Merchant tokens/refresh must never be used. Phone ownership is not verified. |
 | Saved Profile / Delivery Address | API checkout shipping requires `name,address,stateCode,city,pincode`. UI profile currently has name, street address and state, with saved address selection/edit and a Profile page. | City and six-digit PIN must be added in the same dialog style. No shopper profile/address GET/PATCH exists. Client-only local address storage would change the current account-backed behavior and requires an explicit fallback decision; it must not be presented as server persistence. |
 | Cart quote and submission | Live quote requires shopper Bearer, basket, full shipping and payment mode; returns quote, a ten-minute `quoteToken` and expiry. Submit sends the identical fields plus token/mutation UUID. Order ID is server-returned. | UI currently quotes a cart before login/address/payment and submits `{id,cart,expectedQuote,payment}`. It needs a real checkout state machine and new recovery schema. Preserve early cart summary via an agreed estimate capability or clearly labelled shared-calculator estimate; final confirmation uses the server quote after address/payment. Never auto-confirm changed terms. |
-| Success, Past Orders and own detail | Shopper API can GET one known order ID, but returns summary/status/UPI instructions only. | There is no own-order list, nor full shopper-safe items/address snapshot in the read. Existing success/detail/Past Orders UI cannot be restored authoritatively after reload or on another device. Backend list and own full-detail contracts are required; browser-known IDs are not an account-wide order history. |
+| Success, Past Orders and own detail | The store-scoped shopper API lists the signed-in shopper's order summaries. GET by order ID returns summary, status and any UPI instructions. | Wire the paged list to the live storefront so shoppers can reopen their orders after signing in. Full shopper-safe item and address snapshots still require a detail contract. |
 | Delete / Edit History | UI has recoverable preview deletion, hides the row from shopper Past Orders, and shows real local creation/deletion entries. API only cancels an open order using version/mutation/reason and retains it as cancelled. | Delete is not a synonym for cancel. Agree backend hide/archive/delete visibility semantics and an authorized lifecycle/history read. Keep immutable order/invoice facts. Do not fake an audit history or replace Delete with cancellation without an explicit decision. |
 | Quotation Edit/Duplicate/PDF/Print/Share | Buttons exist, but Edit/Duplicate/PDF/Print are already preview placeholders. Share copies an authenticated merchant URL. | No corresponding quotation mutation/history/document delivery APIs exist. Retain visible controls with honest capability feedback; track implementation separately. PDF/Print may use an approved client renderer rather than needing server endpoints. A merchant URL is not a public customer document link. |
 | Invoice conversion | Real `/invoice-preview` and `/invoice` exist, with current order version, review token and registered-device numbering. Existing Parties, inventory/allocation, invoice and Payment In APIs are reusable. | Current preview uses order ID as a fake party ID, displays original lines outside live invoice input, initializes charges/payments independently, and has no live save actions. A conversion-specific adapter must seed real lines/charges and real party selection, compare original versus proposed terms, retain stock allocations and route posting through the online-order endpoint. Simply enabling generic invoice Save would omit source linkage and can drop displayed lines/delivery. |

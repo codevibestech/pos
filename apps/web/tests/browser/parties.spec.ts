@@ -242,3 +242,50 @@ test('direct party navigation shows a skeleton before a confirmed missing record
   } finally { release(); }
   await expect(page.getByRole('alert').filter({ hasText: 'Party not found.' })).toBeVisible();
 });
+
+
+test('party cards use business totals across pages and filters, recover on error and fit narrow screens', async ({page,request})=>{
+  const headers=await setup(page,request);
+  for(let index=0;index<26;index++) {
+    const amountPaise=index===0?100000:index===25?-500000:0;
+    const response=await request.post(api+'/parties',{headers,data:{id:crypto.randomUUID(),mutationId:crypto.randomUUID(),name:'Summary '+String(index).padStart(2,'0'),...(amountPaise?{openingEntry:{id:crypto.randomUUID(),amountPaise,asOfDate:'2026-01-01'}}:{})}});
+    expect(response.status()).toBe(201);
+  }
+  await page.goto(path);
+  const summary=page.getByLabel('Party summary',{exact:true});
+  const all=summary.getByRole('button',{name:/All Parties/});
+  const collect=summary.getByRole('button',{name:/To Collect/});
+  const pay=summary.getByRole('button',{name:/To Pay/});
+  await expect(all).toContainText('26');
+  await expect(collect).toContainText('1,000.00');
+  await expect(pay).toContainText('5,000.00');
+  await page.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(page.getByRole('row',{name:/Summary 25/})).toBeVisible();
+  await expect(collect).toContainText('1,000.00');
+  await collect.click();
+  await expect(page.getByRole('row',{name:/Summary 00/})).toBeVisible();
+  await expect(page.getByRole('row',{name:/Summary 25/})).toHaveCount(0);
+  await expect(pay).toContainText('5,000.00');
+  await pay.click();
+  await expect(page.getByRole('row',{name:/Summary 25/})).toBeVisible();
+  await all.click();
+  await page.getByRole('button',{name:'Balance',exact:true}).click();
+  await expect(page.getByRole('row').nth(1)).toContainText('Summary 25');
+  await page.getByRole('button',{name:'Balance',exact:true}).click();
+  await expect(page.getByRole('row').nth(1)).toContainText('Summary 00');
+  await page.getByRole('button',{name:'Search parties',exact:true}).click();
+  await page.getByLabel('Search parties by name or mobile').fill('No matching party');
+  await expect(page.getByRole('heading',{name:'No matching parties',exact:true})).toBeVisible();
+  await expect(all).toContainText('26'); await expect(collect).toContainText('1,000.00');
+  await page.setViewportSize({width:390,height:740});
+  await expect(collect).toBeVisible(); await expect(pay).toBeVisible();
+  await expect(page.getByRole('region',{name:'Parties table, scroll for more rows and columns'})).toBeVisible();
+  await page.route('**/api/parties/summary*',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'database_unavailable',message:'Synthetic outage'}})}));
+  await page.reload();
+  await expect(page.getByText('Could not load business-wide party totals.',{exact:true})).toBeVisible();
+  await expect(collect).toContainText('—');
+  await page.unroute('**/api/parties/summary*');
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  await expect(collect).toContainText('1,000.00');
+  await expect(pay).toContainText('5,000.00');
+});

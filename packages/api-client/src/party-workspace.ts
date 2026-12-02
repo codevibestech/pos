@@ -6,6 +6,7 @@ type Parties = ReturnType<typeof createApiClient>['parties']
 // Explicit workspace operations. Financial reports use a separate integration.
 const select = {
   list: (parties: Parties) => parties.list,
+  summary: (parties: Parties) => parties.summary,
   get: (parties: Parties) => parties.get,
   balance: (parties: Parties) => parties.balance,
   create: (parties: Parties) => parties.create,

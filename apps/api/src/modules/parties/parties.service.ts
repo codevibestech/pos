@@ -1,13 +1,15 @@
 import {
+  partySummaryQuerySchema, partySummaryResponseSchema, type PartySummaryQuery,
   createPartyOpeningEntrySchema, createPartySchema, partiesQuerySchema, partiesResponseSchema, partyBankDetailsResponseSchema,
   partyBankMutationResponseSchema, partyDateOfBirthIssue, partyMutationSchema, partyOpeningEntrySchema, partyResponseSchema, patchPartySchema,
   setPartyBankDetailsSchema, type CreatePartyInput, type CreatePartyOpeningEntryInput, type PartiesQuery, type PartyProfile,
   type PartyMutationInput, type PatchPartyInput, type SetPartyBankDetailsInput,
 } from "@pos/contracts";
-import { and, asc, count, desc, eq, getTableColumns, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { Tx } from "../../db/client.ts";
 import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
-import { readPartyBalances } from "../../db/queries/party-balance.ts";
+import { readPartyList, readPartySummaryBalances } from "../../db/queries/party-list.ts";
+import { readPartyOverdueTotals } from "../../db/queries/financial-reports.ts";
 import { invoices } from "../../db/schema/invoices.ts";
 import { ledgerEntries } from "../../db/schema/ledger.ts";
 import { parties, partyDefinitions, partyOpeningEntries } from "../../db/schema/parties.ts";
@@ -20,11 +22,7 @@ const { bankDetails: _bankDetails, ...profileColumns } = getTableColumns(parties
 const businessCalendar = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
 });
-const listColumns = {
-  id: parties.id, businessId: parties.businessId, name: parties.name, type: parties.type,
-  phone: parties.phone, categoryId: parties.categoryId, version: parties.version,
-  createdAt: parties.createdAt, updatedAt: parties.updatedAt, deletedAt: parties.deletedAt,
-};
+
 
 function serializeDates<T extends { createdAt: Date; updatedAt: Date; deletedAt: Date | null }>(
   { createdAt, updatedAt, deletedAt, ...row }: T,
@@ -74,29 +72,23 @@ async function checkProfileChanges(tx: Tx, ctx: RequestContext, changes: PatchPa
 
 export function listParties(ctx: RequestContext, input: PartiesQuery) {
   const query = partiesQuerySchema.parse(input);
-  const search = query.search?.replace(/[\\%_]/g, "\\$&");
-  const where = and(
-    eq(parties.businessId, ctx.businessId),
-    query.includeArchived === "true" ? undefined : isNull(parties.deletedAt),
-    query.type ? eq(parties.type, query.type) : undefined,
-    query.categoryId ? eq(parties.categoryId, query.categoryId) : undefined,
-    search ? or(ilike(parties.name, `%${search}%`), ilike(parties.phone, `%${search}%`)) : undefined,
-  );
-  const order = query.sortOrder === "desc" ? desc : asc;
-  const sortColumn = query.sortBy === "name" ? sql`lower(${parties.name})` : parties.createdAt;
+  const date = query.asOfDate ?? businessCalendar.format(new Date());
   return withTenant(ctx.businessId, async tx => {
     await lockManagedBusiness(tx, ctx.businessId, false);
-    const rows = await tx.select(listColumns).from(parties).where(where)
-      .orderBy(order(sortColumn), asc(parties.id)).limit(query.perPage).offset((query.page - 1) * query.perPage);
-    const [total] = await tx.select({ count: count() }).from(parties).where(where);
-    const balances = query.includeBalance === "true"
-      ? await readPartyBalances(tx, ctx.businessId, rows.map(row => row.id), businessCalendar.format(new Date()))
-      : undefined;
-    const entries = rows.map(row => ({
-      ...serializeDates(row),
-      ...(balances && { balancePaise: balances.get(row.id) ?? 0 }),
-    }));
-    return partiesResponseSchema.parse({ parties: entries, totalCount: total!.count, page: query.page, perPage: query.perPage });
+    await requireCurrentMember(tx, ctx);
+    return partiesResponseSchema.parse(await readPartyList(tx, ctx.businessId, query, date));
+  });
+}
+
+export function getPartySummary(ctx: RequestContext, input: PartySummaryQuery) {
+  const query = partySummaryQuerySchema.parse(input);
+  const asOfDate = query.asOfDate ?? businessCalendar.format(new Date());
+  return withTenant(ctx.businessId, async tx => {
+    await lockManagedBusiness(tx, ctx.businessId, false);
+    await requireCurrentMember(tx, ctx);
+    const balances = await readPartySummaryBalances(tx, ctx.businessId, asOfDate);
+    const overdue = await readPartyOverdueTotals(tx, ctx.businessId, asOfDate);
+    return partySummaryResponseSchema.parse({ scope: "active-parties", asOfDate, ...balances, ...overdue });
   });
 }
 

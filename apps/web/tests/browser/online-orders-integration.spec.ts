@@ -309,6 +309,10 @@ async function fixture(page: Page) {
       return ok({ userId: auditUserId, businessId: auditBusinessId, role: control.role, deviceId });
     if (path === "/api/businesses/current") return ok({ business });
     if (path === "/api/inventory/items") return ok(catalog);
+    if (path === "/api/inventory/items/search") {
+      calls.push(tracked);
+      return ok({ items: catalog.items, page: 1, perPage: 25, totalCount: catalog.items.length });
+    }
     if (path === "/api/businesses/current/online-store") {
       calls.push(tracked);
       if (method === "PATCH") {
@@ -678,6 +682,12 @@ test("conversion seeds original price and delivery, requires review, and posts o
   await expect(
     page.getByRole("textbox", { name: "Price per item for Online service", exact: true }),
   ).toHaveValue("100.00");
+  await page.getByRole("button", { name: "+ Add Item", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Add Items to Bill", exact: true });
+  await expect(picker.getByRole("button", { name: "Set quantity for Online service", exact: true })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Show 1 item(s) selected", exact: true })).toBeVisible();
+  expect(state.calls.some(({ path }) => path.startsWith("/api/inventory/items/search?"))).toBe(true);
+  await picker.getByRole("button", { name: "Cancel [ESC]", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "+ Add / Split Payment", exact: true }),
   ).toBeDisabled();

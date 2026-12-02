@@ -47,12 +47,15 @@ export const apiRoutes = {
     base: "/items",
     collection: "/",
     byId: "/:id",
+    restore: "/:id/restore",
+    activity: "/:id/activity",
     categories: "/categories",
     category: "/categories/:id",
   },
   inventory: {
     base: "/inventory",
     catalog: "/items",
+    search: "/items/search",
     godowns: "/godowns",
     godown: "/godowns/:id",
     serials: "/serials",
@@ -74,6 +77,7 @@ export const apiRoutes = {
   parties: {
     base: "/parties",
     collection: "/",
+    summary: "/summary",
     byId: "/:id",
     archive: "/:id/archive",
     restore: "/:id/restore",
@@ -160,8 +164,8 @@ export function onlineOrderPath(operation: "byId" | "cancel" | "invoicePreview" 
   return apiPath(apiRoutes.onlineOrders, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
 
-export function itemPath(id: string): string {
-  return apiPath(apiRoutes.items, "byId").replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+export function itemPath(id: string, operation: "byId" | "restore" | "activity" = "byId"): string {
+  return apiPath(apiRoutes.items, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
 }
 
 export function bankAccountPath(

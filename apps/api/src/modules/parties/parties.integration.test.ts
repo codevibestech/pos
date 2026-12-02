@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { ApiError, createApiClient, type TokenStorage } from "@pos/api-client";
-import { apiRoutes, openApiPath, type CreatePartyInput } from "@pos/contracts";
+import { apiRoutes, openApiPath, type CreatePartyInput, type PartyProfile } from "@pos/contracts";
 import { and, eq } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 
@@ -238,4 +238,66 @@ test("Parties over HTTP and PostgreSQL", { skip: !databaseUrl }, async t => {
     const [entry] = await withTenant(a, tx => tx.select().from(ledgerEntries).where(and(eq(ledgerEntries.businessId, a), eq(ledgerEntries.id, entryId))));
     assert.equal(entry?.amountPaise, 100);
   });
+  await t.test("global summary and signed balance queries are independent of page, profile type and table filters", async () => {
+    const businessId=uuidv7();
+    await account.api.account.createBusiness({id:businessId,name:"Party summary fixture",stateCode:29});
+    await pool.query("insert into memberships(id,user_id,business_id,role) values($1,$2,$3,'staff')",[uuidv7(),staff.id,businessId]);
+    const access=await signAccessToken({sub:account.id,biz:businessId,role:"owner",did:null});
+    const api=client(access), reader=client(await signAccessToken({sub:staff.id,biz:businessId,role:"staff",did:null}));
+    const category=(await api.parties.categories.create(definitionInput("Summary category"))).definition;
+    const created: PartyProfile[]=[];
+    for (const [name,type,amountPaise,asOfDate] of [
+      ["A customer payable","customer",-400000,"2026-01-01"],
+      ["B supplier receivable","supplier",100000,"2026-01-01"],
+      ["C supplier payable","supplier",-100000,"2026-01-01"],
+      ["D settled","customer",0,"2026-01-01"],
+      ["E future","customer",999999,"2027-01-01"],
+      ["F archived legacy","supplier",70000,"2026-01-01"],
+    ] as const) {
+      created.push((await api.parties.create(input(name,{type,categoryId:category.id,...(amountPaise ? {openingEntry:{id:uuidv7(),amountPaise,asOfDate}} : {})}))).party);
+    }
+    // Simulate an imported archived profile with financial history. Normal archive correctly blocks this.
+    await withTenant(businessId, tx=>tx.update(parties).set({deletedAt:new Date()}).where(eq(parties.id,created[5]!.id)));
+    const date={asOfDate:"2026-11-30"};
+    const expected={scope:"active-parties",...date,totalParties:5,toCollectPaise:100000,toPayPaise:500000,overdueReceivablePaise:0,overduePayablePaise:0};
+    const feed=await api.sync.pull();
+    assert.deepEqual(await api.parties.summary(date),expected);
+    assert.deepEqual(await reader.parties.summary(date),expected);
+    for(const page of [1,2,3]) {
+      const result=await api.parties.list({...date,perPage:1,page,balanceDirection:"pay",sortBy:"balance",includeBalance:"true"});
+      assert.equal(result.totalCount,2);
+      assert.deepEqual(result.parties.map(p=>p.balancePaise), page===1?[-400000]:page===2?[-100000]:[]);
+      assert.deepEqual(await api.parties.summary(date),expected);
+    }
+    assert.deepEqual((await api.parties.list({...date,includeBalance:"true",sortBy:"balance",sortOrder:"desc"})).parties.map(p=>p.balancePaise),[100000,0,0,-100000,-400000]);
+    assert.equal((await api.parties.list({...date,balanceDirection:"pay",type:"customer"})).parties[0]?.id,created[0]!.id);
+    assert.equal((await api.parties.list({...date,balanceDirection:"collect",search:"supplier",categoryId:category.id})).totalCount,1);
+    assert.equal((await api.parties.list({...date,balanceDirection:"settled"})).totalCount,2);
+    assert.equal((await api.parties.list({...date,includeArchived:"true",balanceDirection:"collect"})).totalCount,2);
+    assert.equal((await api.parties.summary({asOfDate:"2025-12-31"})).toPayPaise,0);
+    assert.equal((await api.parties.summary({asOfDate:"2027-01-01"})).toCollectPaise,1099999);
+    assert.ok((await api.parties.list({...date})).parties.every(p=>!("balancePaise" in p)));
+    assert.deepEqual(await api.sync.pull(),feed,"summary/list reads must not create sync writes");
+    for(const q of ["page=1","search=A","includeArchived=true","asOfDate=2026-02-30","asOfDate=0000-01-01","businessId="+a]) {
+      assert.equal((await fetch(baseUrl+"/parties/summary?"+q,{headers:{authorization:"Bearer "+access}})).status,400);
+    }
+    await assert.rejects(client().parties.summary(),status(401));
+    await assert.rejects(account.api.parties.summary(),status(403));
+    const empty=await outsider.parties.summary(date);
+    assert.equal(empty.totalParties,0); assert.equal(empty.toCollectPaise,0); assert.equal(empty.toPayPaise,0);
+    await pool.query("delete from memberships where user_id=$1 and business_id=$2",[staff.id,businessId]);
+    await assert.rejects(reader.parties.summary(date),status(403));
+  });
+
+  await t.test("party aggregate overflow fails safely rather than rounding a money total", async () => {
+    const businessId=uuidv7();
+    await account.api.account.createBusiness({id:businessId,name:"Summary precision fixture",stateCode:29});
+    const access=await signAccessToken({sub:account.id,biz:businessId,role:"owner",did:null});
+    const api=client(access);
+    for(const amountPaise of [Number.MAX_SAFE_INTEGER,1]) await api.parties.create(input("Precision fixture",{openingEntry:{id:uuidv7(),amountPaise,asOfDate:"2026-01-01"}}));
+    const response=await fetch(baseUrl+"/parties/summary?asOfDate=2026-11-30",{headers:{authorization:"Bearer "+access}});
+    assert.equal(response.status,500);
+    assert.equal((await response.json() as {error:{code:string}}).error.code,"internal_error");
+  });
+
 });

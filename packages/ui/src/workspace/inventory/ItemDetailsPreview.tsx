@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query"
+import { workspaceReadPolicy } from "../readPolicy.ts"
+import { useDebouncedItemSearch } from "./useItemSearch.ts"
 import { useId, useState } from 'react'
 import { ArrowLeft, Barcode, Boxes, ClipboardList, Package, Search, SquarePen, Trash2, Warehouse } from 'lucide-react'
 import { formatINR, formatQty, formatScaledInteger } from '@pos/domain'
@@ -52,17 +55,33 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
   const tabs = detailTabs.slice(0, serialized ? 3 : detailTabs.length)
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState(0)
+  const [page, setPage] = useState(1)
+  const searchText = useDebouncedItemSearch(query)
+  const paged = inventory?.pagedCatalog
+  const pageQuery = { search: searchText, page }
+  const list = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: [...(paged?.key ?? ["preview-inventory"]), "sidebar", pageQuery],
+    enabled: !!paged,
+    queryFn: () => paged!.load(pageQuery),
+  })
   const id = useId()
-  const liveItem = inventory?.catalog.data?.items.find(row => row.id === item.code)
+  const liveItem = paged ? inventory?.selectedItem?.data : inventory?.catalog.data?.items.find(row => row.id === item.code)
   const search = query.trim().toLowerCase()
-  const visible = items.filter(row => row.name.toLowerCase().includes(search) || row.code.includes(search) || row.serials?.some(serial => serial.number.toLowerCase().includes(search)))
+  const visible = paged ? (list.data?.items ?? []).map(row => ({ code: row.id, name: row.name, quantity: row.stockQtyMilli, unit: row.unit, batch: row.tracking.mode === "batch", serials: row.tracking.mode === "serial" })) : items.filter(row => row.name.toLowerCase().includes(search) || row.code.includes(search) || row.serials?.some(serial => serial.number.toLowerCase().includes(search)))
     .sort((a, b) => a.name.localeCompare(b.name))
   const quantity = formatQty(item.quantity) + ' ' + item.unit
+  const alternate = liveItem?.alternativeUnit
+  const discount = liveItem?.salesDiscount
+  const salesDiscount = discount?.kind === 'percent'
+    ? formatScaledInteger(discount.basisPoints, 2) + '%'
+    : discount?.kind === 'fixed' ? formatINR(discount.amountPaise) : '—'
+  const trackingMode = liveItem?.tracking.mode
   const status = item.quantity <= 0 ? 'Out of Stock' : (liveItem ? liveItem.lowStock : item.quantity <= lowStockAt) ? 'Low Stock' : 'In Stock'
 
   return <section className="party-detail-page inventory-detail" aria-label="Item details">
     <aside className="party-detail-sidebar" aria-label="Inventory items">
-      <label className="party-detail-search"><Search size={16} /><input aria-label="Search items" placeholder={serialized ? 'Search by name or serial no.' : 'Search by name or code'} value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="party-detail-search"><Search size={16} /><input aria-label="Search items" placeholder={serialized ? 'Search by name or serial no.' : 'Search by name or code'} value={query} maxLength={200} onChange={event => { setQuery(event.target.value); setPage(1) }} /></label>
       <button className="party-add-shipping" type="button" disabled={inventory && !inventory.canWrite} onClick={onCreate}>+ Create Item</button>
       <select className="party-detail-mobile-select" aria-label="Select item" value={visible.some(row => row.code === item.code) ? item.code : ''} onChange={event => { if (event.target.value) onSelect(event.target.value) }}>
         <option value="">Select item</option>
@@ -72,7 +91,14 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
         {visible.map(row => <button type="button" key={row.code} aria-current={row.code === item.code ? 'true' : undefined} onClick={() => onSelect(row.code)}>
           <span><strong>{row.name}</strong>{row.batch && <span className="inventory-preview">Batched</span>}{row.serials && <span className="inventory-preview">Serialized</span>}</span><span className="party-detail-balance">{formatQty(row.quantity)} {row.unit}</span>
         </button>)}
-        {!visible.length && <p className="party-detail-no-matches">No items found.</p>}
+        {paged && list.isError ? <AsyncError title="Could not load items." onRetry={() => { void list.refetch() }} /> :
+          paged && list.isPending ? <p role="status">Loading items…</p> :
+          !visible.length && <p className="party-detail-no-matches">No items found.</p>}
+        {paged && list.data && list.data.totalCount > list.data.perPage && <div className="inventory-toolbar" aria-label="Item pages">
+          <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page}</span>
+          <button type="button" disabled={page >= 10000 || page * list.data.perPage >= list.data.totalCount} onClick={() => setPage(page + 1)}>Next</button>
+        </div>}
       </div>
     </aside>
     <div className="party-detail-main">
@@ -101,11 +127,19 @@ export function ItemDetailsPreview({ item, items, lowStockAt, onSelect, onBack, 
         {tab === 0 && <><div className="party-profile-columns">
           <div><DetailCard title="General Details" values={[
             ['Item Name', item.name], ['Item Code', liveItem ? (liveItem.sku ?? '—') : item.code], ['Category', item.category || '—'], ['Current Stock', quantity],
+            ...(liveItem ? [
+              ['Item Type', liveItem.type === 'service' ? 'Service' : 'Product'],
+              ['Description', liveItem.description || '—'],
+              ['Show Item in Online Store', liveItem.showInOnlineStore ? 'Yes' : 'No'],
+              ['Item Image', liveItem.image ? 'Placeholder' : '—'],
+            ] as const : []),
             ['Stock Value', '—'], ['Low Stock Quantity', liveItem?.lowStockAtMilli === null ? '—' : formatQty(liveItem?.lowStockAtMilli ?? lowStockAt) + ' ' + item.unit],
-          ]} /></div>
+          ]} />{liveItem && liveItem.customFields.length > 0 && <DetailCard title="Custom Fields"
+            values={liveItem.customFields.map(field => [field.name, field.value] as const)} />}</div>
           <div><DetailCard title="Pricing Details" values={[
             ['Sales Price', formatINR(item.sale)], ['Purchase Price', formatINR(item.purchase)], ['GST Tax Rate', liveItem ? `${formatScaledInteger(liveItem.gstRateBp, 2)}%` : '—'], ['HSN Code', liveItem?.hsn || '—'],
-          ]} />{!item.batch && !serialized && <DetailCard title="Stock Details" values={[[ 'Measuring Unit', item.unit ], [ 'Secondary Unit', '—' ], [ 'Batching', item.batch ? 'Enabled' : 'Disabled' ], [ 'Serialisation', '—' ]]} />}</div>
+            ...(liveItem ? [['Default Sales Discount', salesDiscount]] as const : []),
+          ]} />{!item.batch && !serialized && <DetailCard title="Stock Details" values={[[ 'Measuring Unit', item.unit ], [ 'Secondary Unit', alternate ? '1 ' + alternate.unit + ' = ' + formatQty(alternate.primaryQtyMilli) + ' ' + item.unit : '—' ], [ 'Batching', item.batch || trackingMode === 'batch' ? 'Enabled' : 'Disabled' ], [ 'Serialisation', trackingMode === 'serial' ? 'Enabled' : liveItem ? 'Disabled' : '—' ]]} />}</div>
         </div>
         {(item.batch || serialized) && <ItemTrackingPreview batch={item.batch} serials={item.serials ?? []}
           sale={item.sale} purchase={item.purchase} quantity={item.quantity} unit={item.unit} itemName={item.name} extraBatches={extraBatches} onSaveBatch={onSaveBatch} onDeleteBatch={onDeleteBatch} onRenameSerial={onRenameSerial} />}

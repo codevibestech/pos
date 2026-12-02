@@ -2,12 +2,12 @@ import { sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 
 /** Openings are separate immutable facts and are included exactly once. */
-function partyEntries(businessId: string, partyIds: readonly string[]) {
-  const ids = sql.join(partyIds.map(id => sql`${id}::uuid`), sql`, `);
+function partyEntries(businessId: string, partyIds?: readonly string[]) {
+  const ids = partyIds ? sql.join(partyIds.map(id => sql`${id}::uuid`), sql`, `) : undefined;
   return sql`
     SELECT id, party_id, as_of_date AS date, 'opening'::text AS kind, NULL::uuid AS reference_id,
       NULL::text AS note, amount_paise, created_at, 0 AS priority
-    FROM party_opening_entries WHERE business_id = ${businessId} AND party_id IN (${ids})
+    FROM party_opening_entries WHERE business_id = ${businessId} ${ids ? sql`AND party_id IN (${ids})` : sql``}
     UNION ALL
     SELECT l.id, l.party_id, COALESCE(r.effective_date, t.date, c.date, (l.created_at AT TIME ZONE 'Asia/Kolkata')::date),
       l.kind, l.ref_id, l.note, l.amount_paise, l.created_at, 1
@@ -15,10 +15,15 @@ function partyEntries(businessId: string, partyIds: readonly string[]) {
     LEFT JOIN posted_transactions t ON t.business_id = l.business_id AND t.id = l.ref_id AND l.kind <> 'reversal'
     LEFT JOIN transaction_cancellations c ON c.business_id = l.business_id AND c.id = l.ref_id AND l.kind = 'reversal'
     LEFT JOIN invoice_revisions r ON r.business_id=l.business_id AND r.id=l.ref_id AND l.kind='invoice-edit'
-    WHERE l.business_id = ${businessId} AND l.party_id IN (${ids})
+    WHERE l.business_id = ${businessId} ${ids ? sql`AND l.party_id IN (${ids})` : sql``}
   `;
 }
-function safePaise(value: unknown): number {
+/** Reuse the ledger effective-date rules without loading all party IDs in JS. */
+export function partyBalancesQuery(businessId: string, date: string) {
+  return sql`SELECT party_id, SUM(amount_paise) AS balance
+    FROM (${partyEntries(businessId)}) entries WHERE date <= ${date}::date GROUP BY party_id`;
+}
+export function safePaise(value: unknown): number {
   const amount = Number(value);
   if (!Number.isSafeInteger(amount))
     throw new RangeError("Party balance exceeds safe integer paise");

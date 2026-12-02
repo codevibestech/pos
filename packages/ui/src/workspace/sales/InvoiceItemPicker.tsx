@@ -1,16 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ScanBarcode, Search } from 'lucide-react'
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner.ts'
 import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE } from '@pos/domain'
-import type { PreviewInvoiceInput } from '@pos/contracts'
+import type { InventorySearchQuery, PreviewInvoiceInput } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
 import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
 import { workspaceButton } from '../workspaceControls.ts'
+import { useDebouncedItemSearch } from '../inventory/useItemSearch.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
 
-export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[] }
+export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[]; totalCount?: number }
 export type InvoiceGodown = { id: string; name: string; stock: number; godownId?: string; batchId?: string; serialId?: string }
 export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number>; stockAllocations?: PreviewInvoiceInput['lines'][number]['stockAllocations']; serialSelections?: PreviewInvoiceInput['lines'][number]['serialSelections'] }
 
@@ -18,11 +19,12 @@ const action = workspaceButton + ' enabled:cursor-pointer'
 const primary = action + ' bg-primary font-semibold text-white'
 const add = action + ' bg-primary/10 font-semibold text-primary-deep'
 
-export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm }: {
+export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pagedItems = false, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm }: {
   scanMode: boolean
   scope: string
-  loadItems: () => Promise<InvoiceItemCatalog>
-  loadGodowns: (itemId: string) => Promise<InvoiceGodown[]>
+  loadItems: (query?: InventorySearchQuery) => Promise<InvoiceItemCatalog>
+  pagedItems?: boolean
+  loadGodowns: (itemId: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
   initial: InvoiceItemSelection[]
   showPurchasePrice: boolean
   renderCreateItem?: ((onClose: () => void) => ReactNode) | undefined
@@ -36,31 +38,66 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
   const [editing, setEditing] = useState<InventoryItem | null>(null)
   const [creatingItem, setCreatingItem] = useState(false)
   const [scanMessage, setScanMessage] = useState('')
-  const catalog = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-items', scope], queryFn: loadItems, retry: false })
-  const rows = (catalog.data?.items ?? []).filter(item => {
+  const cache = useQueryClient()
+  const scanRequest = useRef(0)
+  useEffect(() => () => { scanRequest.current++ }, [])
+  const [page, setPage] = useState(1)
+  const searchText = useDebouncedItemSearch(search)
+  const pageSize = 25
+  const pageQuery = { search: searchText, page, perPage: pageSize, categoryId: category || undefined }
+  const catalog = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: pagedItems ? ['invoice-items', scope, pageQuery] : ['invoice-items', scope],
+    queryFn: () => pagedItems ? loadItems(pageQuery) : loadItems(),
+    retry: false,
+  })
+  const matchesLocal = (item: InventoryItem) => {
     const categoryName = catalog.data?.categories.find(entry => entry.id === item.categoryId)?.name
     return (!category || item.categoryId === category) &&
-      (!scanMode || search.trim() || selected.some(entry => entry.item.id === item.id)) &&
-      (!selectedOnly || selected.some(entry => entry.item.id === item.id)) &&
       [item.name, item.sku, item.hsn, categoryName].some(value => value?.toLowerCase().includes(search.trim().toLowerCase()))
-  })
+  }
+  const showSelected = selectedOnly || (scanMode && !search.trim())
+  const rows = showSelected
+    ? selected.map(entry => entry.item).filter(matchesLocal)
+    : pagedItems ? catalog.data?.items ?? [] : (catalog.data?.items ?? []).filter(matchesLocal)
+  useEffect(() => {
+    const total = catalog.data?.totalCount
+    if (pagedItems && total !== undefined && page > 1 && (page - 1) * pageSize >= total)
+      setPage(Math.max(1, Math.ceil(total / pageSize)))
+  }, [catalog.data, page, pagedItems])
   const total = (() => { try { return sumPaise(selected.map(line => mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE))) } catch { return null } })()
   const ready = !catalog.isError && !catalog.isPaused && !catalog.isPending
   const canConfirm = ready && total !== null && (selected.length > 0 || initial.length > 0)
   const scan = (value: string) => {
-    const code = value.trim().toLowerCase()
-    if (!scanMode || editing || !ready || !code) return
-    const matches = catalog.data?.items.filter(item => item.sku?.toLowerCase() === code) ?? []
-    if (matches.length === 1) {
-      setSearch('')
-      setScanMessage('')
-      setEditing(matches[0]!)
-    } else {
-      setCategory('')
-      setSelectedOnly(false)
-      setSearch(value.trim())
-      setScanMessage(matches.length ? 'Multiple items match this barcode. Select the item below.' : 'No item matches this barcode.')
+    const code = value.trim()
+    if (!scanMode || editing || !code || code.length > 100 || (!pagedItems && !ready)) return
+    const generation = ++scanRequest.current
+    const showMatches = (matches: InventoryItem[]) => {
+      if (generation !== scanRequest.current) return
+      setPage(1)
+      if (matches.length === 1) {
+        setSearch('')
+        setScanMessage('')
+        setEditing(matches[0]!)
+      } else {
+        setCategory('')
+        setSelectedOnly(false)
+        setSearch(code)
+        setScanMessage(matches.length ? 'Multiple items match this code. Select the item below.' : 'No item matches this code.')
+      }
     }
+    if (!pagedItems) {
+      showMatches(catalog.data?.items.filter(item => item.sku?.toLowerCase() === code.toLowerCase()) ?? [])
+      return
+    }
+    void cache.fetchQuery({
+      ...workspaceReadPolicy,
+      queryKey: ['invoice-items', scope, 'scan', code.toLowerCase()],
+      queryFn: () => loadItems({ sku: code, perPage: 2 }),
+      retry: false,
+    }).then(data => showMatches(data.items), () => {
+      if (generation === scanRequest.current) setScanMessage('Could not look up this item code. Try scanning again.')
+    })
   }
   useBarcodeScanner(scan, scanMode && !editing && !creatingItem)
 
@@ -78,12 +115,12 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
       <div className="flex flex-wrap items-center gap-2 p-3">
         <label className="invoice-picker-search flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3 focus-within:border-primary">
           <Search size={16} aria-hidden="true" />
-          <input autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search}
-            onChange={event => { setSearch(event.target.value); setScanMessage('') }}
+          <input autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search} maxLength={200}
+            onChange={event => { scanRequest.current++; setSearch(event.target.value); setScanMessage(''); setPage(1) }}
             onKeyDown={event => { if (scanMode && event.key === 'Enter') { event.preventDefault(); scan(search) } }} />
           {scanMode && <ScanBarcode size={16} aria-hidden="true" />}
         </label>
-        <select aria-label="Category" className={action} value={category} onChange={event => setCategory(event.target.value)}>
+        <select aria-label="Category" className={action} value={category} onChange={event => { scanRequest.current++; setCategory(event.target.value); setPage(1) }}>
           <option value="">Select Category</option>{catalog.data?.categories.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>
         <button type="button" className={primary} disabled={!renderCreateItem} onClick={() => setCreatingItem(true)}>Create New Item</button>
@@ -101,11 +138,16 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
             return <tr key={item.id}>
               <td>{item.name}</td><td>{item.sku ?? '—'}</td><td>{formatQty(item.stockQtyMilli)} {item.unit}</td>
               <td>{formatINR(item.salePricePaise)}</td>{showPurchasePrice && <td>{formatINR(item.purchasePricePaise)}</td>}
-              <td><button type="button" className={add + ' w-full'} aria-label={'Set quantity for ' + item.name} onClick={() => setEditing(item)}>{quantity ? formatQty(quantity) + ' ' + item.unit : '+ Add'}</button></td>
+              <td><button type="button" className={add + ' w-full'} aria-label={'Set quantity for ' + item.name} onClick={() => { scanRequest.current++; setEditing(item) }}>{quantity ? formatQty(quantity) + ' ' + item.unit : '+ Add'}</button></td>
             </tr>
           })}</tbody>
         </table>
       </div>
+      {pagedItems && !showSelected && (catalog.data?.totalCount ?? 0) > pageSize && <div className="mx-3 flex items-center justify-between gap-2 py-2" aria-label="Item pages">
+        <button type="button" className={action} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page} of {Math.ceil(catalog.data!.totalCount! / pageSize)}</span>
+        <button type="button" className={action} disabled={page >= 10000 || page * pageSize >= catalog.data!.totalCount!} onClick={() => setPage(page + 1)}>Next</button>
+      </div>}
       <div className="mx-3 flex items-center justify-between gap-2 border border-t-0 border-border bg-bg px-3 py-2">
         <button type="button" className="cursor-pointer text-primary-deep" aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>{selectedOnly ? 'Show all items' : `Show ${selected.length} item(s) selected`}</button>
         <span>{total === null ? 'Amount exceeds supported range; reduce quantity.' : formatINR(total)}</span><span>{formatQty(selected.reduce((sum, line) => sum + line.quantity, 0))}</span>
@@ -136,13 +178,13 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, ini
 }
 
 function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
-  scope: string; item: InventoryItem; loadGodowns: (id: string) => Promise<InvoiceGodown[]>
+  scope: string; item: InventoryItem; loadGodowns: (id: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
   initial: Record<string, number> | undefined; onClose: () => void; onSave: (quantities: Record<string, number>, locations: InvoiceGodown[]) => void
 }) {
   const [showAll, setShowAll] = useState(false)
   const [quantities, setQuantities] = useState(initial ?? {})
   const [quantityText, setQuantityText] = useState<Record<string, string>>({})
-  const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id), retry: false })
+  const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id, item), retry: false })
   const rows = godowns.data ?? []
   const update = (id: string, quantity: number) => { setQuantities(current => ({ ...current, [id]: quantity })); setQuantityText(current => ({ ...current, [id]: formatScaledInteger(quantity, 3) })) }
   const validText = Object.entries(quantityText).every(([id, text]) => { const quantity = parseExactScaledDecimal(text, 3); return quantity !== null && quantity >= 0 && rows.some(row => row.id === id && quantity <= row.stock && (!row.serialId || quantity === 0 || quantity === 1000)) })

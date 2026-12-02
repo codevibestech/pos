@@ -1,3 +1,4 @@
+import { safePaise } from "./party-balance.ts";
 import { transactionDocuments } from "./invoice-revisions.ts";
 import { sql, type SQL } from "drizzle-orm";
 import { AGEING_BUCKETS } from "@pos/domain";
@@ -174,4 +175,18 @@ export async function latestSettlementDate(
     ) dependencies
   `);
   return (result.rows[0] as { date: string | null }).date;
+}
+
+/** Same dated settlement rules as outstanding, restricted to currently active parties. */
+export async function readPartyOverdueTotals(tx: Tx, businessId: string, asOfDate: string) {
+  const amounts: number[] = [];
+  for (const direction of ["receivable", "payable"] as const) {
+    const data = reportData(businessId, { asOfDate, direction, page: 1, perPage: 1 });
+    const result = await tx.execute(sql`${data}
+      SELECT COALESCE(SUM(outstanding),0)::text AS amount FROM pending i
+      JOIN parties p ON p.business_id=${businessId}::uuid AND p.id=i.party_id
+      WHERE p.deleted_at IS NULL AND i.days_past_due>0`);
+    amounts.push(safePaise(result.rows[0]!.amount));
+  }
+  return { overdueReceivablePaise: amounts[0]!, overduePayablePaise: amounts[1]! };
 }

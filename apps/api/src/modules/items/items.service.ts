@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { writeTenantResource } from "../../db/resource-mutations.ts";
 import { mutationRequestHash } from "../../db/mutations.ts";
@@ -6,6 +6,8 @@ import { z } from "zod";
 import { stockMovements } from "../../db/schema/ledger.ts";
 import { godowns } from "../../db/schema/godowns.ts";
 import { items } from "../../db/schema/items.ts";
+import { invoiceLines } from "../../db/schema/invoices.ts";
+import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
 import { withTenant } from "../../db/tenant.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
@@ -13,9 +15,11 @@ import {
   createItemSchema,
   updateItemSchema,
   deleteItemSchema,
+  restoreItemSchema,
   itemResponseSchema,
   itemSchema,
   type DeleteItemRequest,
+  type RestoreItemRequest,
   itemAlternativeUnitError,
   MAIN_GODOWN,
   type ItemTracking,
@@ -100,6 +104,32 @@ export function listItems(ctx: RequestContext) {
   return withTenant(ctx.businessId, (tx) => tx.select().from(items).where(isNull(items.deletedAt)));
 }
 
+async function hasStockActivity(tx: Tx, businessId: string, itemId: string) {
+  const [movement] = await tx.select({ id: stockMovements.id }).from(stockMovements)
+    .where(and(eq(stockMovements.businessId, businessId), eq(stockMovements.itemId, itemId))).limit(1);
+  return Boolean(movement);
+}
+
+async function hasInvoiceActivity(tx: Tx, businessId: string, itemId: string) {
+  const [line] = await tx.select({ id: invoiceLines.id }).from(invoiceLines)
+    .where(and(eq(invoiceLines.businessId, businessId), eq(invoiceLines.itemId, itemId))).limit(1);
+  return Boolean(line);
+}
+
+export function readItemActivity(ctx: RequestContext, itemId: string) {
+  return withTenant(ctx.businessId, async (tx) => {
+    await lockManagedBusiness(tx, ctx.businessId, false);
+    await requireCurrentMember(tx, ctx);
+    const [item] = await tx.select({ id: items.id }).from(items)
+      .where(and(eq(items.id, itemId), isNull(items.deletedAt)));
+    if (!item) throw notFound("Item not found");
+    return {
+      hasStockActivity: await hasStockActivity(tx, ctx.businessId, itemId),
+      hasInvoiceActivity: await hasInvoiceActivity(tx, ctx.businessId, itemId),
+    };
+  });
+}
+
 export function createItem(ctx: RequestContext, input: CreateItemInput) {
   const { mutationId, ...values } = createItemSchema.parse(input);
   const request = {
@@ -171,14 +201,23 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
         throw conflict(`Item changed on the server (version ${current.version})`);
       }
 
-      if (rest.type !== undefined && rest.type !== current.type)
-        throw conflict("Item type is fixed after creation");
-      if (current.type === "service" && rest.lowStockAtMilli != null)
-        throw badRequest("Services do not track low stock");
+      const type = rest.type ?? current.type;
+      const changesType = type !== current.type;
+      const changesUnit = rest.unit !== undefined && rest.unit !== current.unit;
+      const tracking = rest.tracking ?? current.tracking;
+      const lowStockAtMilli =
+        rest.lowStockAtMilli === undefined ? current.lowStockAtMilli : rest.lowStockAtMilli;
+
+      if (changesType && current.tracking.mode !== "none")
+        throw conflict("Item type cannot change once batch or serial tracking is enabled");
+      if (type === "service" && lowStockAtMilli != null)
+        throw badRequest("Services do not track low stock; clear the low-stock threshold");
+      if (type === "service" && tracking.mode !== "none")
+        throw badRequest("Services cannot use batch or serial tracking");
       await requireActiveItemCategory(tx, rest.categoryId);
       await checkSku(tx, rest.sku, itemId);
       checkAlternativeUnit(
-        current.type,
+        type,
         rest.unit ?? current.unit,
         rest.alternativeUnit === undefined ? current.alternativeUnit : rest.alternativeUnit,
       );
@@ -188,17 +227,23 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
       if (enablesTracking && current.tracking.mode !== "none")
         throw conflict("An existing batch or serial tracking mode cannot change");
 
-      if (enablesTracking || (rest.unit !== undefined && rest.unit !== current.unit)) {
-        const [movement] = await tx
-          .select({ id: stockMovements.id })
-          .from(stockMovements)
-          .where(eq(stockMovements.itemId, itemId))
-          .limit(1);
-        if (movement)
+      if (enablesTracking || changesType || changesUnit) {
+        if (await hasStockActivity(tx, ctx.businessId, itemId))
           throw conflict(
             enablesTracking
               ? "Tracking cannot be enabled after stock activity"
-              : "Primary unit cannot change after stock activity",
+              : changesType
+                ? "Item type cannot change after stock activity"
+                : "Primary unit cannot change after stock activity",
+          );
+      }
+      if (changesType || changesUnit) {
+        // The posting path writes invoice lines even for services, which have no stock movements.
+        if (await hasInvoiceActivity(tx, ctx.businessId, itemId))
+          throw conflict(
+            changesType
+              ? "Item type cannot change after invoice activity"
+              : "Primary unit cannot change after invoice activity",
           );
       }
 
@@ -240,7 +285,7 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
         )
           throw conflict("Retain existing serial identities and opening locations after posting");
       }
-      if (rest.tracking !== undefined) await checkTracking(tx, current.type, rest.tracking);
+      if (rest.tracking !== undefined) await checkTracking(tx, type, rest.tracking);
 
       const [row] = await tx
         .update(items)
@@ -292,5 +337,33 @@ export function deleteItem(ctx: RequestContext, itemId: string, input: DeleteIte
       response: null,
       events: [{ entity: "item", entityId: row.id, op: "delete", version: row.version }],
     };
+  });
+}
+
+export function restoreItem(ctx: RequestContext, itemId: string, input: RestoreItemRequest) {
+  const { mutationId, ...values } = restoreItemSchema.parse(input);
+  const request = {
+    ...values,
+    mutationId: itemMutationId(ctx, "item.restore.v1", itemId, values, mutationId),
+  };
+  return writeTenantResource(ctx, "item.restore.v1", itemId, request, itemResponseSchema, async (tx) => {
+    const [current] = await tx.select().from(items).where(eq(items.id, itemId));
+    if (!current) throw notFound("Item not found");
+    if (!current.deletedAt) throw conflict("Item is already active");
+    if (current.version !== values.baseVersion)
+      throw conflict("Item changed on the server; reload before restoring");
+
+    await requireActiveItemCategory(tx, current.categoryId);
+    await checkSku(tx, current.sku, itemId);
+
+    const [row] = await tx
+      .update(items)
+      .set({ deletedAt: null, updatedAt: new Date(), version: sql`${items.version} + 1` })
+      .where(
+        and(eq(items.id, itemId), eq(items.version, values.baseVersion), isNotNull(items.deletedAt)),
+      )
+      .returning();
+    if (!row) throw conflict("Item changed while restoring");
+    return itemResult(row, "update");
   });
 }
