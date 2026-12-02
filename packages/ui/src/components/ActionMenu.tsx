@@ -2,6 +2,7 @@ import { useCallback, useId, useState, type ReactNode } from "react";
 import { MoreVertical } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
 import { PendingButton } from "./AsyncState.tsx";
+import { PopoverPanel } from "./PopoverPanel.tsx";
 
 export function ActionMenu({
   label,
@@ -45,14 +46,10 @@ export function ActionMenu({
         </PendingButton>
       </div>
       {open && (
-        <div
+        <PopoverPanel
           ref={menuRef}
           id={id}
-          popover="manual"
           style={{
-            position: "fixed",
-            margin: 0,
-            overflowY: "auto",
             ...position,
             left: Math.max(8, position.left + position.width - menuWidth),
             width: menuWidth,
@@ -74,7 +71,7 @@ export function ActionMenu({
               {action.label}
             </button>
           ))}
-        </div>
+        </PopoverPanel>
       )}
     </div>
   );

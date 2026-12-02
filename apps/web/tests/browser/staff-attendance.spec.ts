@@ -37,7 +37,7 @@ test("staff header connects collection, locked edit fields, month download and s
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Salary Detail", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Staff App Access", exact: true })).toBeVisible();
-  await page.screenshot({ path: "test-results/staff-details-cards.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-details-cards.png"), fullPage: true });
   await page.getByRole("button", { name: "Payroll", exact: true }).click();
   await expect(page.getByText("Current preview balance:").locator("..")).toContainText("1,100");
   await page.getByRole("button", { name: /Earnings/ }).click();
@@ -45,7 +45,7 @@ test("staff header connects collection, locked edit fields, month download and s
     "aria-expanded",
     "false",
   );
-  await page.screenshot({ path: "test-results/staff-payroll.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-payroll.png"), fullPage: true });
   await page.getByRole("button", { name: "Download attendance", exact: true }).click();
   await page.getByLabel("Download month", { exact: true }).fill("2026-10");
   const downloadReady = page.waitForEvent("download");
@@ -92,7 +92,7 @@ test("first-time staff workflow connects attendance, times, payments and history
   await expect(
     page.getByRole("heading", { name: "Start with your first staff member" }),
   ).toBeVisible();
-  await page.screenshot({ path: "test-results/staff-empty.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-empty.png"), fullPage: true });
   await page.getByRole("button", { name: "Add Staff", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Add to attendance", exact: true });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -134,7 +134,7 @@ test("first-time staff workflow connects attendance, times, payments and history
   await expect(row).toContainText("750");
   await row.getByRole("button", { name: "Preview Staff", exact: true }).click();
   await expect(page.getByRole("region", { name: "Monthly staff attendance" })).toBeVisible();
-  await page.screenshot({ path: "test-results/staff-detail.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-detail.png"), fullPage: true });
   await page.getByRole("button", { name: "Previous month", exact: true }).click();
   await page.getByRole("button", { name: "Next month", exact: true }).click();
   await expect(page.getByRole("button", { name: "Next month", exact: true })).toBeDisabled();
@@ -190,7 +190,7 @@ test("settings defaults respect dates and manual marks, filters and fresh drafts
   await page.getByRole("button", { name: "Show all staff", exact: true }).click();
   await addStaff(page, "Second Staff");
   await expect(page.getByRole("button", { name: "Second Staff", exact: true })).toBeVisible();
-  await page.screenshot({ path: "test-results/staff-populated.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-populated.png"), fullPage: true });
   await page.reload();
   await expect(page.getByRole("button", { name: "Demo Staff", exact: true })).toBeVisible();
 });
@@ -215,7 +215,7 @@ test("narrow short viewport keeps dialog actions reachable and dirty Escape pres
   await dialog.getByRole("button", { name: "Save", exact: true }).scrollIntoViewIfNeeded();
   await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: "test-results/staff-mobile.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("staff-mobile.png"), fullPage: true });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await confirmation.getByRole("button", { name: "Don't Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);

@@ -184,3 +184,59 @@ request was recorded. The invoice keys display_bank_account and
 These gaps remain VERIFY-04/05 in the backlog. Generated captures, manifests and
 REA summaries were removed after consolidation; no banking/payment operation was
 submitted in the reference account. Backend behavior above is independently tested.
+
+## Cash & Bank web UI preview (2026-11-30)
+
+Open Cash & Bank from the sidebar (`/app/cash-bank`; the reference-style
+`/app/home/cash-bank` alias also opens it). Shared presentation lives in
+`@pos/ui`; the web wrapper resets state for a different account/business.
+Desktop route wiring remains with its owner. This screen is a session preview,
+not an adapter to the bank metadata API above. Reload or leaving the module
+resets its synthetic accounts and entries. No existing bank/account data is
+copied from the reference app.
+
+| Surface | Current behavior |
+| --- | --- |
+| Account column | Total balance, Cash in hand, Unlinked Transactions, bank names/numbers and separate selected-account transactions. Starts at zero, with no fabricated bank accounts. |
+| Add New Account / Add New Bank | Same shared form as invoice preview: name, optional opening/date, optional bank-details switch; account number/confirmation, holder, IFSC, bank, branch and optional UPI. Leading zeros are retained. Validates before save and guards repeated submissions. |
+| Bank details | Holder/name/number/IFSC/UPI/bank and branch; Update opens a view, then Edit. Opening facts are locked in POS after creation. Hidden bank fields clear only when saving with bank details disabled. |
+| Delete Account | Confirmation-based preview hiding, with Show deleted accounts and Restore. Underlying facts and total balance are retained. This neither closes an actual bank account nor proves reference deletion behavior. |
+| Share Bank Details | Shows details and per-field Copy / Copy All Details. Share Details opens the native share chooser if supported, otherwise copies the details; no recipient is selected automatically. Clipboard/share failure is retryable. |
+| Add/Reduce Money | Account selector, Add/Reduce choice, current balance, date, positive amount with at most two decimals, calculated new balance and optional remarks. Preview reductions may produce negative balances. |
+| Transfer Money | Different source/destination, current source balance, date, positive exact amount, destination/source results and optional remarks. Requires an added bank account. One session fact creates both account effects; the combined balance is unchanged. No money moves. |
+| Transactions | Date/type/number/party/mode/paid/received/running balance and totals. Local entries have no party; do not invent one. Opening is counted once. Detail opens read-only facts; recorded entries are not edited/deleted in place. Running balances include prior entries outside the selected period. |
+| Date filters | Today, Yesterday, This Week, Last Week, Last 7 Days, This Month, Previous Month, Last 30 Days, This Quarter, Previous Quarter, Current Fiscal Year, Previous Fiscal Year, Last 365 Days and Custom Date Range. POS weeks start Monday; fiscal years start April. Invalid custom ranges show feedback. These boundaries are POS policy pending reference edge-case verification. |
+| Download Statement | CSV of the current account/date-filtered preview rows, exact decimal INR values, balance and remarks. Explicitly labeled preview; it is not the reference download format or a bank-issued statement. |
+| Draft protection | Cancel/Close/Escape use Don't Save / Save Changes. Navigation/refresh protection and submission guards are shared with existing preview forms. |
+
+Reference provenance: selected-business Chrome UI at
+`https://mybillbook.in/app/home/cash-bank/`, inspected read-only on 2026-11-30.
+Observed cash/unlinked/bank account selection, empty and populated transaction
+tables, bank opening row detail, Add/Reduce and Transfer dialogs, optional
+remarks, account dropdowns, add/view/edit bank forms, optional required bank
+fields, share/copy dialog, all 14 date menu labels and Download Statement
+triggering a Chrome download. Total Balance did not change the selected view.
+The opening row detail exposed no save/delete action in the inspected view.
+The reference edit form exposes opening/date fields; POS deliberately locks
+those fields to preserve its append-only contract. Custom Date Range selection
+was attempted but its calendar was not verified. No account/financial write,
+delete or final Share Details submission was performed. No successful-save,
+server validation, recipient delivery or file-content parity is claimed. A later
+inspection found the user on an Expense create draft, which was left untouched.
+Unfinished parity/integration is tracked only as CASH-UI-04/05 in the backlog.
+
+Chrome Download history identified the reference statement as a PDF. Its contents
+remain unverified. Cleanup of this task download was blocked because Computer
+Use was not approved to use Explorer; the PDF remains in Downloads. No raw
+traffic, download URL/signature or reference personal account values were saved
+in the repository. Task verification screenshots/diagnostics were deleted after
+consolidation; original user-provided material was preserved.
+
+Table-row detail: clicking any cell opens the corresponding entry; the Type
+button remains the keyboard action. Opening and Add/Reduce entries use the
+reference-shaped Adjust Balance layout with read-only account, Add/Reduce state,
+current account balance, recorded date/amount, balance immediately after that
+entry and remarks. No Save or in-place correction is introduced. The supplied
+reference screenshot is UI evidence, not approval to modify opening facts.
+Transfer rows retain their source/destination detail. POS opening rows retain
+their Opening label rather than inventing a reference transaction number.

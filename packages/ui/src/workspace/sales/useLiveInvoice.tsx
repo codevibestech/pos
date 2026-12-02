@@ -1,9 +1,10 @@
+import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { uuidv7 } from 'uuidv7'
 import { useQuery } from '@tanstack/react-query'
-import { type BankAccount, type CreateTransactionInput, type PreviewInvoiceInput, type PreviewInvoiceResponse } from '@pos/contracts'
-import { formatINR, sumPaise } from '@pos/domain'
+import { type BankAccount, type CreateTransactionInput, type PreviewInvoiceInput, type PreviewInvoiceResponse, type OnlineQuote } from '@pos/contracts'
+import { formatINR, formatScaledInteger, sumPaise } from '@pos/domain'
 import { toast } from '../../store/toastStore.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
@@ -12,6 +13,7 @@ import { invoiceDecimal, validateInvoiceDraft } from './invoiceDraft.ts'
 
 export type LiveInvoiceActions = {
   canWrite: boolean
+  onlineQuote?: OnlineQuote
   numberPrefix: (date: string) => string | undefined
   registerDevice: () => Promise<void>
   preview: (input: PreviewInvoiceInput) => Promise<PreviewInvoiceResponse>
@@ -28,11 +30,12 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
   const [manual, setManual] = useState('')
   const [negative, setNegative] = useState(false)
   const [discount, setDiscount] = useState({ type: '', timing: 'after-tax', value: '' })
-  const [charges, setCharges] = useState<{ id: string; name: string; amount: string; tax: string }[]>([])
+  const [charges, setCharges] = useState<{ id: string; name: string; amount: string; tax: string; cess?: number }[]>(()=>actions?.onlineQuote?.deliveryCharge ? [{id:actions.onlineQuote.deliveryCharge.id,name:actions.onlineQuote.deliveryCharge.name,amount:formatScaledInteger(actions.onlineQuote.deliveryCharge.amountPaise,2),tax:formatScaledInteger(actions.onlineQuote.deliveryCharge.gstRateBp??0,2),cess:actions.onlineQuote.deliveryCharge.cessRateBp??0}]:[])
   const [payments, setPayments] = useState<{ id: string; amount: string; mode: 'cash' | 'bank' | 'upi' | 'cheque'; bankAccountId: string }[]>([])
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [error, setError] = useState('')
   const [attempted, setAttempted] = useState(false)
+  const [reviewedKey,setReviewedKey]=useState('')
   const [accepted, setAccepted] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const [result, setResult] = useState<{ key: string; data: PreviewInvoiceResponse }>()
@@ -60,9 +63,10 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
       ...(discount.type ? { invoiceDiscount: discount.type === 'percentage'
         ? { type: 'percentage', timing: discount.timing as 'before-tax' | 'after-tax', rateBp: invoiceDecimal(discount.value, 2, 'Discount percentage') }
         : { type: 'amount', timing: discount.timing as 'before-tax' | 'after-tax', amountPaise: invoiceDecimal(discount.value, 2, 'Discount amount') } } : {}),
-      additionalCharges: charges.map(charge => ({ id: charge.id, name: charge.name, amountPaise: invoiceDecimal(charge.amount, 2, 'Charge amount'), gstRateBp: invoiceDecimal(charge.tax, 2, 'Charge GST'), cessRateBp: 0 })),
+      additionalCharges: charges.map(charge => ({ id: charge.id, name: charge.name, amountPaise: invoiceDecimal(charge.amount, 2, 'Charge amount'), gstRateBp: invoiceDecimal(charge.tax, 2, 'Charge GST'), cessRateBp: charge.cess ?? 0 })),
       payments: payments.map(payment => ({ amountPaise: invoiceDecimal(payment.amount, 2, 'Payment amount'), mode: payment.mode, bankAccountId: payment.mode === 'cash' ? null : payment.bankAccountId })),
     }, today)
+    setReviewedKey('')
     const requestKey = key
     const task = actions.preview(input).then(data => {
       if (latestKey.current !== requestKey) throw new Error('Draft changed during preview. Preview the updated draft.')
@@ -84,6 +88,7 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
         const prefix = actions.numberPrefix(basic.date)
         if (!prefix) throw new Error('Register this browser for invoice numbering first.')
         if (!/^\d{1,12}$/.test(serial) || Number(serial) < 1 || !Number.isSafeInteger(Number(serial))) throw new Error('Enter an unused positive invoice sequence (up to 12 digits).')
+        if(actions.onlineQuote && (!current?.canPost || reviewedKey!==key))throw new Error('Open Preview Mode and confirm the original versus proposed invoice before saving.');
         const preview = await getPreview()
         if (!preview.canPost) throw new Error(preview.issues.map(issue => issue.message).join('\n') || 'Resolve preview issues before saving.')
         pendingPost.current = { ...preview.input, number: prefix + serial.padStart(4, '0'), mutationId: uuidv7() }
@@ -95,7 +100,7 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
       return true
     } catch (failure) {
       // Once sent, retain the exact identity/payload. A timeout may have committed.
-      if (!uncertain && failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' && failure.status >= 400 && failure.status < 500 && ![408, 429].includes(failure.status)) { pendingPost.current = null; setUncertain(false); setResult(undefined) }
+      if (!uncertain && definitiveWriteRejection(failure)) { pendingPost.current = null; setUncertain(false); setResult(undefined); setReviewedKey('') }
       if (pendingPost.current) setUncertain(true)
       setError(failure instanceof Error ? failure.message : 'Could not save invoice. Retry the same save.')
       return false
@@ -120,12 +125,12 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
       {!roundOff && <div className="invoice-rounding-row"><label>Round off direction<select className={workspaceField} value={String(negative)} onChange={event => setNegative(event.target.value === 'true')}><option value="false">+ Add</option><option value="true">− Subtract</option></select></label><label>Round off amount (₹, max 0.99)<input className={workspaceField} inputMode="decimal" value={manual} onChange={event => setManual(event.target.value)} /></label></div>}
       {payments.map((payment, index) => <div key={payment.id} className="invoice-payment-row">{payments.length > 1 && <strong className="invoice-payment-heading">Payment {index + 1}</strong>}<label>Amount received (₹)<input aria-label={payments.length > 1 ? 'Amount received for payment ' + (index + 1) : 'Amount received'} className={workspaceField} inputMode="decimal" value={payment.amount} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, amount: event.target.value } : row))} /></label><label>Payment method<select aria-label={payments.length > 1 ? 'Payment method for payment ' + (index + 1) : 'Payment method'} className={workspaceField} value={payment.mode} onChange={event => { setAccountsOpen(true); setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, mode: event.target.value as typeof row.mode, bankAccountId: '' } : row)) }}>{['cash', 'bank', 'upi', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</select></label>{payment.mode !== 'cash' && <label className="invoice-payment-bank">Bank account<select aria-label={payments.length > 1 ? 'Bank account for payment ' + (index + 1) : 'Bank account'} className={workspaceField} value={payment.bankAccountId} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, bankAccountId: event.target.value } : row))}><option value="">Select active account</option>{activeAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>}<button type="button" onClick={() => setPayments(rows => rows.filter(row => row.id !== payment.id))}>{payments.length > 1 ? 'Remove payment ' + (index + 1) : 'Remove payment'}</button></div>)}
       {accountsOpen && (accounts.isError || accounts.isPaused) && <p role="alert">Could not load bank accounts. <button type="button" onClick={() => { void accounts.refetch() }}>Retry</button></p>}
-      <button type="button" className={workspaceButton} disabled={payments.length >= 10} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', mode: 'cash', bankAccountId: '' }])}>+ Add / Split Payment</button>
-      <p className="text-xs text-ink-muted">Leave payments empty for unpaid invoices. Payments must be positive and cannot exceed the invoice total.</p>
+      <button type="button" className={workspaceButton} disabled={!!actions?.onlineQuote || payments.length >= 10} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', mode: 'cash', bankAccountId: '' }])}>+ Add / Split Payment</button>
+      <p className="text-xs text-ink-muted">{actions?.onlineQuote ? 'Online conversion has no inline collection. Record actual receipt through Payment In after the invoice is saved.' : 'Leave payments empty for unpaid invoices. Payments must be positive and cannot exceed the invoice total.'}</p>
       <div aria-live="polite">{current ? <><strong>Total Amount: {formatINR(current.invoice.totals.totalPaise)}</strong><p>Taxable: {formatINR(current.invoice.totals.taxablePaise)} · Round off: {formatINR(current.invoice.totals.roundOffPaise)}</p><p>Amount Received: {formatINR(sumPaise(current.invoice.payments.map(payment => payment.amountPaise)))}</p><p>Balance Amount: {formatINR(sumPaise([current.invoice.totals.totalPaise, ...current.invoice.payments.map(payment => -payment.amountPaise)]))}</p>{current.issues.map((issue, index) => <p key={index} role="alert">{issue.message}</p>)}{current.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</> : <p>Preview to calculate final taxes, pricing and stock checks.</p>}</div>
     </div>
   </fieldset>
-  return { footer, save, showPreview, current, error, attempted, busy, uncertain, accepted, serial, setSerial,
+  return { reviewed:reviewedKey===key, setReviewed:(value:boolean)=>setReviewedKey(value?key:''), footer, save, showPreview, current, error, attempted, busy, uncertain, accepted, serial, setSerial,
     register: () => action.run(async () => { try { await actions?.registerDevice(); setError(''); return true } catch (failure) { setError(failure instanceof Error ? failure.message : 'Device registration failed.'); return false } }, registrationIntent),
     dirty: !accepted && (!!basic.partyId || basic.lines.length > 0 || !!note || charges.length > 0 || payments.length > 0),
   }

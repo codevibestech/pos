@@ -14,11 +14,21 @@ import {
   Trash2,
 } from "lucide-react";
 import { calcLine, formatINR, formatQty } from "@pos/domain";
-import { formatShopperDeliveryAddress, type OnlineOrder, type StoreSettingsResponse, type VoucherHistoryEntry } from "@pos/contracts";
+import {
+  formatShopperDeliveryAddress,
+  onlineOrderCancelSchema,
+  onlineOrderSchema,
+  type OnlineOrderViewModel,
+  type StoreSettingsResponse,
+  type VoucherHistoryEntry,
+} from "@pos/contracts";
 import type { OnlineOrdersIntegration } from "./integration.ts";
 import { Modal } from "../../components/Modal.tsx";
+import { ContentSkeleton } from "../../components/AsyncState.tsx";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog.tsx";
 import { VoucherVersionHistory } from "../../components/VoucherVersionHistory.tsx";
+import { useFormValidation } from "../../hooks/useFormValidation.ts";
+import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { CreateSalesInvoiceView } from "../sales/CreateSalesInvoice.tsx";
 import { WorkspaceUIProvider } from "../WorkspaceUI.tsx";
@@ -27,6 +37,7 @@ import "./online-orders.css";
 
 export function OnlineOrderQuotationView({
   client,
+  canWrite = true,
   orderId,
   businessName,
   backHref,
@@ -35,6 +46,7 @@ export function OnlineOrderQuotationView({
   historyPage = false,
 }: {
   client: OnlineOrdersIntegration;
+  canWrite?: boolean;
   orderId: string;
   businessName: string;
   backHref: string;
@@ -42,10 +54,11 @@ export function OnlineOrderQuotationView({
   conversion?: boolean;
   historyPage?: boolean;
 }) {
-  const [order, setOrder] = useState<OnlineOrder | null>(null),
+  const [order, setOrder] = useState<OnlineOrderViewModel | null>(null),
     [settings, setSettings] = useState<StoreSettingsResponse | null>(null),
     [error, setError] = useState(""),
     [reload, setReload] = useState(0),
+    [settingsError, setSettingsError] = useState(""),
     [notice, setNotice] = useState(""),
     [action, setAction] = useState("");
   const navigate = useNavigate(),
@@ -59,16 +72,24 @@ export function OnlineOrderQuotationView({
     let live = true;
     setOrder(null);
     setError("");
-    const read = historyPage
-      ? client.history(orderId)
-      : client
-          .order(orderId)
-          .then((result) => ({ ...result, entries: [] as VoucherHistoryEntry[] }));
-    void Promise.all([read, client.settings()])
-      .then(([result, values]) => {
+    const read =
+      historyPage && client.mode !== "live"
+        ? client.history(orderId)
+        : client
+            .order(orderId)
+            .then((result) => ({ ...result, entries: [] as VoucherHistoryEntry[] }));
+    void client
+      .settings()
+      .then((value) => {
+        if (live) setSettings(value);
+      })
+      .catch((e) => {
+        if (live) setSettingsError(e.message);
+      });
+    void read
+      .then((result) => {
         if (live) {
           setOrder(result.order);
-          setSettings(values);
           setEntries(result.entries);
           setSelectedVersion(result.entries[result.entries.length - 1]?.id);
         }
@@ -80,7 +101,7 @@ export function OnlineOrderQuotationView({
       live = false;
     };
   }, [client, orderId, reload, historyPage]);
-  if (!order)
+  if (!order || !order.quote || !order.recipient)
     return (
       <section className="oo-panel">
         <header className="oo-heading">
@@ -90,7 +111,7 @@ export function OnlineOrderQuotationView({
           </Link>
           <h1>Quotation/Estimate</h1>
         </header>
-        <p role={error ? "alert" : "status"}>{error || "Loading quotation…"}</p>
+        {error ? <p role="alert">{error}</p> : <ContentSkeleton label="Loading quotation" />}
         {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
       </section>
     );
@@ -99,13 +120,13 @@ export function OnlineOrderQuotationView({
       <WorkspaceUIProvider value={previewWorkspace}>
         <CreateSalesInvoiceView
           key={order.id}
-          initialOrder={order}
+          initialOrder={onlineOrderSchema.parse(order)}
           backHref={convertHref.replace("/create/", "/view/")}
           businessName={businessName}
           partyScope={"online-order-preview:" + order.id}
           loadParties={async (search) =>
-            order.recipient.name.toLowerCase().includes(search.toLowerCase())
-              ? [{ id: order.id, name: order.recipient.name, phone: order.phone }]
+            order.recipient!.name.toLowerCase().includes(search.toLowerCase())
+              ? [{ id: order.id, name: order.recipient!.name, phone: order.phone }]
               : []
           }
           loadParty={async () => {
@@ -129,7 +150,7 @@ export function OnlineOrderQuotationView({
         <span className="oo-status">
           {entries.find((entry) => entry.id === selectedVersion)?.action === "deleted"
             ? "Deleted"
-            : "Open"}
+            : order.status}
         </span>
         <details className="oo-quotation-menu">
           <summary aria-label="More quotation actions" title="More actions">
@@ -179,17 +200,59 @@ export function OnlineOrderQuotationView({
             onClick={() => {
               void navigator.clipboard
                 .writeText(window.location.href)
-                .then(() => setNotice("Quotation link copied"))
+                .then(() =>
+                  setNotice(
+                    client.mode === "live"
+                      ? "Merchant link copied. The recipient needs authorized business access."
+                      : "Quotation link copied",
+                  ),
+                )
                 .catch(() => setNotice("Could not copy the link."));
             }}
           >
             Copy link
           </button>
         </details>
-        <Link className="oo-button oo-primary oo-convert" to={convertHref}>
+        <Link
+          title={!canWrite ? "Only the current owner can convert orders" : undefined}
+          aria-disabled={!canWrite || order.status !== "open"}
+          onClick={(e) => {
+            if (!canWrite || order.status !== "open") e.preventDefault();
+          }}
+          className="oo-button oo-primary oo-convert"
+          to={convertHref}
+        >
           Convert to Invoice
         </Link>
       </div>
+      {client.mode === "live" && (
+        <div className="oo-toolbar">
+          <p>
+            {order.payment === "upi" ? "UPI selected" : "Cash on Delivery"} · Payment receipt is
+            recorded separately.
+          </p>
+          {order.invoiceId && (
+            <Link
+              className="oo-button"
+              to={"/app/home/vouchers/sales_invoice/view/" + order.invoiceId}
+            >
+              View linked invoice
+            </Link>
+          )}
+          {client.cancel && order.status === "open" && (
+            <button
+              disabled={!canWrite}
+              title={!canWrite ? "Only the current owner can cancel orders" : undefined}
+              onClick={() => setAction("Cancel order")}
+            >
+              Cancel order
+            </button>
+          )}
+        </div>
+      )}
+      {settingsError && (
+        <p role="alert">Store display settings could not be loaded. {settingsError}</p>
+      )}
       {notice && <p role="status">{notice}</p>}
       <div className={historyPage ? "oo-quotation-history-layout" : "oo-quotation-content"}>
         <div className="oo-quotation-viewport">
@@ -211,7 +274,7 @@ export function OnlineOrderQuotationView({
                 </div>
                 <div>
                   <strong>Expiry Date</strong>
-                  <span>—</span>
+                  <span>{order.expiresOn ?? "—"}</span>
                 </div>
               </section>
               <section>
@@ -296,7 +359,7 @@ export function OnlineOrderQuotationView({
             </div>
             {settings?.values.policy && (
               <section className="oo-document-policy">
-                <h3>Terms &amp; Conditions</h3>
+                <h3>{client.mode === "live" ? "Current store policy" : "Terms & Conditions"}</h3>
                 <p>{settings.values.policy}</p>
               </section>
             )}
@@ -310,7 +373,10 @@ export function OnlineOrderQuotationView({
           />
         )}
       </div>
-      {action === "Delete" && (
+      {historyPage && client.mode === "live" && (
+        <p role="status">Quotation history is not available yet.</p>
+      )}
+      {action === "Delete" && client.mode !== "live" && (
         <ConfirmationDialog
           title="Delete quotation?"
           description={`Quotation #${order.number} will be removed from the Online Orders list.`}
@@ -329,14 +395,119 @@ export function OnlineOrderQuotationView({
           }}
         />
       )}
-      {action && action !== "Delete" && (
+      {action === "Cancel order" && (
+        <CancelOnlineOrder
+          key={order.id + ":" + order.version}
+          order={order}
+          client={client}
+          onClose={() => setAction("")}
+          onSaved={() => {
+            setAction("");
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
+      {action && action !== "Cancel order" && (action !== "Delete" || client.mode === "live") && (
         <Modal title={action} className="oo-modal" onClose={() => setAction("")}>
-          <p>
-            {action} is not connected in this UI preview. No quotation or order will be changed.
-          </p>
+          <p>{action} is not available yet. Your quotation and order will remain unchanged.</p>
           <button onClick={() => setAction("")}>Close</button>
         </Modal>
       )}
     </section>
+  );
+}
+
+function CancelOnlineOrder({
+  order,
+  client,
+  onClose,
+  onSaved,
+}: {
+  order: OnlineOrderViewModel;
+  client: OnlineOrdersIntegration;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [draft, setDraft] = useState({ reason: "" }),
+    [error, setError] = useState("");
+  const validation = useFormValidation(
+    onlineOrderCancelSchema.omit({ baseVersion: true, mutationId: true }),
+    draft,
+  );
+  const action = useUIAction();
+  const revision = useMemo(() => ({ mutationId: uuidv7() }), [draft]);
+  const save = () => {
+    const value = validation.validate();
+    if (!value) {
+      requestAnimationFrame(() => document.getElementById("online-cancel-reason")?.focus());
+      return Promise.resolve(false);
+    }
+    return action.run(async () => {
+      try {
+        await client.cancel!(order.id, order.version!, value.reason, revision.mutationId);
+        onSaved();
+        return true;
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : "Could not cancel order.");
+        return false;
+      }
+    }, revision);
+  };
+  const close = useUnsavedClose({
+    dirty: !!draft.reason,
+    onSave: save,
+    onClose,
+    savingDisabled: action.pending,
+  });
+  return (
+    <Modal
+      title="Cancel order"
+      className="oo-modal"
+      onClose={() => {
+        if (!action.pending) close.requestClose();
+      }}
+    >
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <p>
+          Cancel quotation #{order.number}? It remains in history as cancelled. No invoice or
+          payment is created.
+        </p>
+        <label>
+          Reason
+          <textarea
+            id="online-cancel-reason"
+            name="reason"
+            autoFocus
+            required
+            maxLength={500}
+            disabled={action.pending}
+            value={draft.reason}
+            aria-invalid={!!validation.errors.reason}
+            onChange={(e) => setDraft({ reason: e.target.value })}
+          />
+        </label>
+        {validation.errors.reason && (
+          <p className="oo-error" role="alert">
+            {validation.errors.reason}
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <footer className="oo-toolbar">
+          <button type="button" disabled={action.pending} onClick={close.requestClose}>
+            Back
+          </button>
+          <button type="submit" disabled={action.pending} className="oo-primary">
+            Confirm cancellation
+          </button>
+        </footer>
+      </form>
+      {close.confirmation}
+    </Modal>
   );
 }

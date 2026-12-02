@@ -431,3 +431,38 @@
     height: 40px;
   }
 }
+
+/* One thin focus boundary. Do not stack browser outlines, Tailwind rings and inset shadows. */
+:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [role=combobox]):focus {
+  border-width:1px!important;
+  border-style:solid!important;
+  border-color:var(--color-primary-deep)!important;
+  outline:none!important;
+  box-shadow:none!important;
+  --tw-ring-shadow:0 0 #0000!important;
+  --tw-ring-offset-shadow:0 0 #0000!important;
+}
+:root :is(.party-input-group, .outlined-phone-control, label.border, div.border):has(> :is(input,select):focus) {
+  border-width:1px!important;
+  border-color:var(--color-primary-deep)!important;
+  outline:none!important;
+  box-shadow:none!important;
+}
+:root :is(.party-input-group, .outlined-phone-control, label.border, div.border):has(> :is(input,select):focus) > :is(input,select):focus {
+  border-color:transparent!important;
+  outline:none!important;
+  box-shadow:none!important;
+}
+:root :is(button, a, summary, [tabindex]):focus-visible:not(input):not(select):not(textarea):not([role=combobox]) {
+  outline:1px solid var(--color-primary-deep)!important;
+  outline-offset:-1px!important;
+  border-color:var(--color-primary-deep)!important;
+  box-shadow:none!important;
+  --tw-ring-shadow:0 0 #0000!important;
+  --tw-ring-offset-shadow:0 0 #0000!important;
+}
+@media(forced-colors:active) {
+  :root :is(input,select,textarea,button,a,summary,[tabindex]):focus-visible { outline:1px solid Highlight!important; outline-offset:1px!important; }
+}
+
+:root :is([class*="focus-within:"],.search-select-anchor):focus-within { box-shadow:none!important; outline:none!important; }

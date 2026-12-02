@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useState } from "react";
 import { uuidv7 } from "uuidv7";
 import { Link } from "react-router-dom";
@@ -14,6 +15,7 @@ import {
 import { formatINR, formatScaledInteger, parseExactScaledDecimal, sumPaise } from "@pos/domain";
 import { StaffDetail } from "./StaffDetail.tsx";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
+import { TableRegion } from "../../components/TableRegion.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog.tsx";
 import {
@@ -138,14 +140,14 @@ export function StaffAttendanceView() {
               <span className="staff-preview-badge">Session preview</span>
             </div>
             <div className="staff-header-actions">
-              <button
+              <Button
                 type="button"
                 title="Attendance Settings"
                 aria-label="Attendance Settings"
                 onClick={() => setSettingsOpen(true)}
               >
                 <Settings size={17} />
-              </button>
+              </Button>
             </div>
           </header>
           <div className="staff-body">
@@ -220,16 +222,16 @@ export function StaffAttendanceView() {
                 </select>
               </label>
               <div className="staff-toolbar-actions">
-                <button type="button" className="staff-primary" onClick={() => setEditor("new")}>
+                <Button type="button" className="staff-primary" onClick={() => setEditor("new")}>
                   <Plus size={15} />
                   Add Staff
-                </button>
+                </Button>
               </div>
             </div>
             <p className="staff-live-message" role="status">
               {notice}
             </p>
-            <div
+            <TableRegion
               className="staff-table-region"
               role="region"
               aria-label="Staff attendance table"
@@ -275,13 +277,13 @@ export function StaffAttendanceView() {
                         }}
                       >
                         <td>
-                          <button
+                          <Button
                             type="button"
                             className="staff-name"
                             onClick={() => setDetail(row.id)}
                           >
                             {row.name}
-                          </button>
+                          </Button>
                           <small>
                             {row.phone} · {row.staffType}
                             {!row.active ? " · Inactive" : ""}
@@ -294,7 +296,7 @@ export function StaffAttendanceView() {
                         <td>
                           <div className="staff-attendance-actions">
                             {(["P", "A"] as const).map((code) => (
-                              <button
+                              <Button
                                 type="button"
                                 key={code}
                                 title={`${code === "P" ? "Present" : "Absent"} · ${row.name}`}
@@ -307,7 +309,7 @@ export function StaffAttendanceView() {
                                 onClick={() => updateAttendance(row, { status: code })}
                               >
                                 {code}
-                              </button>
+                              </Button>
                             ))}
                             {canMark && (
                               <ActionMenu
@@ -366,7 +368,7 @@ export function StaffAttendanceView() {
                           )}
                         </td>
                         <td>
-                          <button
+                          <Button
                             type="button"
                             className="staff-time"
                             disabled={!canMark}
@@ -376,7 +378,7 @@ export function StaffAttendanceView() {
                           >
                             <Clock3 size={13} />
                             {record.checkIn || "--:--"} — {record.checkOut || "--:--"}
-                          </button>
+                          </Button>
                         </td>
                         <td>
                           <span
@@ -387,7 +389,7 @@ export function StaffAttendanceView() {
                           </span>
                         </td>
                         <td>
-                          <button
+                          <Button
                             type="button"
                             className="staff-link"
                             onClick={() => {
@@ -396,7 +398,7 @@ export function StaffAttendanceView() {
                             }}
                           >
                             {balanceFor(row, payments, today) > 0 ? "Clear Dues" : "Make Payment"}
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -431,19 +433,19 @@ export function StaffAttendanceView() {
                       : "Add a staff member and their salary details, then mark daily attendance and keep track of payments."}
                   </p>
                   {hasStaff ? (
-                    <button type="button" onClick={() => setFilter("All")}>
+                    <Button type="button" onClick={() => setFilter("All")}>
                       Show all staff
-                    </button>
+                    </Button>
                   ) : (
                     <>
-                      <button
+                      <Button
                         type="button"
                         className="staff-primary"
                         onClick={() => setEditor("new")}
                       >
                         <Plus size={15} />
                         Add your first staff member
-                      </button>
+                      </Button>
                       <Link to="/app/manage-users">
                         Need to manage business access? Go to Manage Users
                       </Link>
@@ -451,7 +453,7 @@ export function StaffAttendanceView() {
                   )}
                 </div>
               )}
-            </div>
+            </TableRegion>
             <p className="staff-balance-note">
               Balances include opening balances less preview payments. Salary accrual and last-month
               dues are not calculated.

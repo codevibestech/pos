@@ -20,9 +20,7 @@ export function rememberInvoiceAttempt(userId: string, businessId: string, input
 export function clearInvoiceAttempt(userId: string, businessId: string) {
   localStorage.removeItem(key(userId, businessId))
 }
-export function definitiveInvoiceRejection(failure: unknown) {
-  return !!failure && typeof failure === 'object' && 'status' in failure && typeof failure.status === 'number' && failure.status >= 400 && failure.status < 500 && ![408, 429].includes(failure.status)
-}
+export { definitiveWriteRejection as definitiveInvoiceRejection } from '@pos/api-client'
 
 export function readPaymentAttempt(userId: string, businessId: string, invoiceId: string): CreateTransactionPaymentInput | undefined {
   const raw = localStorage.getItem(key(userId, businessId) + ':payment:' + invoiceId)

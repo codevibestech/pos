@@ -237,6 +237,12 @@ test('Party Create Sales Invoice opens the ready screen with that party selected
   await page.goto('/app/home/parties/' + fixture.id);
   const create = page.locator('.party-detail-header-actions').getByRole('button', { name: 'Create Sales Invoice', exact: true });
   await expect(create).toBeVisible();
+  const more = page.getByRole('button', { name: 'More create actions for party', exact: true });
+  const moreBounds = await more.boundingBox();
+  expect(moreBounds!.width).toBeLessThanOrEqual(40);
+  await more.click();
+  await expect(page.getByRole('button', { name: 'Sales Invoice', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await create.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp('/sales_invoice/create\\?partyId=' + fixture.id));

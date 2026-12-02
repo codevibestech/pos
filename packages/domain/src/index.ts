@@ -42,3 +42,4 @@ export {
   invoiceDueDate,
 } from "./invoice-defaults.ts";
 export { calculateStorefrontQuote } from "./storefront.ts";
+export { cashAccountEffect, type CashAccountMovement } from './cash-bank.ts';

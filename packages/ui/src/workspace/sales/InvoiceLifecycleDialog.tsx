@@ -1,3 +1,4 @@
+import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { Info, Trash2 } from 'lucide-react'
 import { uuidv7 } from 'uuidv7'
@@ -50,7 +51,7 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
           onClose()
           return true
         } catch (error) {
-          const definite = error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)
+          const definite = definitiveWriteRejection(error)
           if (definite) { submitted.current = null; setUncertain(false) } else setUncertain(true)
           setError(error instanceof Error ? error.message : 'Could not cancel the invoice.')
           return false

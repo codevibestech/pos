@@ -12,7 +12,7 @@
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings, .manage-users, .parties-page, .workspace-list-panel,
   .barcode-settings, .invoice-settings, .oo-panel, .business-settings,
-  .barcode-job, .tally-export, .audit-voucher, .inventory-page, .godown-page, .staff-page
+  .barcode-job, .tally-export, .audit-voucher, .inventory-page, .godown-page, .staff-page, .expense-page, .cash-bank-page
 ) {
   box-sizing: border-box;
   width: 100%;
@@ -23,7 +23,7 @@
 
 .hybrid-workspace .hybrid-content > main :is(
   .account-settings, .manage-users, .parties-page, .workspace-list-panel,
-  .barcode-settings, .invoice-settings, .oo-panel, .inventory-page, .godown-page, .staff-page
+  .barcode-settings, .invoice-settings, .oo-panel, .inventory-page, .godown-page, .staff-page, .expense-page, .cash-bank-page
 ) {
   box-sizing: border-box;
   top: 0;

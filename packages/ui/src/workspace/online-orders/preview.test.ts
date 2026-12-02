@@ -89,8 +89,10 @@ test("demo checkout, retry, profile and history share one local order", async ()
   assert.equal((await merchant.orders()).total, 1);
   assert.equal((await store.orders(token)).total, 1);
   await store.saveProfile(token, uuidv7(), { name: "Changed", address: "Different address" });
-  assert.equal((await store.order(token, request.id)).order.recipient.name, "Demo buyer");
-  assert.equal((await store.order(token, request.id)).order.recipient.stateCode, 10);
+  const restored=(await store.order(token,request.id)).order;
+  assert.ok(restored.recipient);
+  assert.equal(restored.recipient.name,"Demo buyer");
+  assert.equal(restored.recipient.stateCode,10);
   assert.equal((await merchant.orders({ search: "missing" })).total, 0);
   await store.logout(token);
   await assert.rejects(() => store.profile(token));

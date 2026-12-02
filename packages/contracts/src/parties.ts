@@ -191,3 +191,5 @@ export type PartyMutationInput = z.input<typeof partyMutationSchema>;
 export type CreatePartyDefinitionInput = z.input<typeof createPartyDefinitionSchema>;
 export type RenamePartyDefinitionInput = z.input<typeof renamePartyDefinitionSchema>;
 export type SetPartyBankDetailsInput = z.input<typeof setPartyBankDetailsSchema>;
+
+export type PartiesResponse = z.infer<typeof partiesResponseSchema>;

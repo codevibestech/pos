@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { IconButton } from "./Button.tsx";
+import { DialogSurface } from "./DialogSurface.tsx";
 import { openFormDialog } from "./openFormDialog.ts";
 
 /** Mounted modal shell with native focus containment, Escape, and focus restoration. */
@@ -16,8 +18,8 @@ export function Modal({ title, onClose, children, className = "" }: {
     if (dialog) openFormDialog(dialog);
     return () => { dialog?.close(); };
   }, []);
-  return <dialog ref={ref} className={className} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header className="modal-header"><h2 id={titleId}>{title}</h2><button type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}><X size={18} /></button></header>
+  return <DialogSurface ref={ref} className={className} titleId={titleId} onDismiss={onClose}>
+    <header className="modal-header"><h2 id={titleId}>{title}</h2><IconButton type="button" aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}><X size={18} /></IconButton></header>
     {children}
-  </dialog>;
+  </DialogSurface>;
 }

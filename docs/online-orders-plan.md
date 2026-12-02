@@ -34,7 +34,7 @@ Checked items record completed research, source review or verified implementatio
 
 ### Step 0 — Finish reference research and map the present UI
 
-- [ ] **ONLINE-01.1** Map the existing merchant and shopper screens to the live API. The screens are present in the web redesign merged into main and currently use local preview callbacks.
+- [x] **ONLINE-01.1** Map the existing merchant and shopper screens to the live API. Completed source/served-Swagger assessment on 2026-11-30; see the integration mapping below. This checks planning only, not live UI integration or reference parity.
 - [ ] **ONLINE-01.2** Use a permitted fixture to verify post-OTP address fields, payment options, order submission and numbering, party matching, tracking and notifications.
 - [ ] **ONLINE-01.3** Verify reference invoice save, resulting order status, expiry, stock timing, reversal/cancellation and any role or platform differences. Record unresolved cases as POS decisions.
 
@@ -56,7 +56,7 @@ Checked items record completed research, source review or verified implementatio
 - [x] **ONLINE-04.1** Persist the online source and immutable line, customer and address snapshots. Keep the internal ID and quotation number distinct. Keep the online quotation as its own non-posting source until the broader quotation workflow tracked under FLOW-01 and LINK-01 is implemented.
 - [x] **ONLINE-04.2** Add the paginated merchant list and detail routes. Support India-calendar date bounds, stable sorting and search by quotation number, recipient and mobile number.
 - [x] **ONLINE-04.3** Add owner and manager reads, owner-only actions, open order cancellation, advisory expiry and a permanent invoice link after conversion.
-- [ ] **ONLINE-04.4** Wire the designed screens to the typed client after locating their source.
+- [x] **ONLINE-04.4** Connect the available APIs to the shared screens and web adapters. Implemented 2026-12-01; the remaining UI/API gaps are ONORD-08..18 in the project backlog.
 
 ### Step 4 — Preview and post the sales invoice
 
@@ -75,7 +75,7 @@ Checked items record completed research, source review or verified implementatio
 
 - [x] **ONLINE-07.1** Add shared schemas, routes and typed client methods. Update Swagger in the same change as each endpoint and verify documented fields, permissions, workflows, errors and examples against actual behavior.
 - [x] **ONLINE-07.2** Run shared checks and disposable PostgreSQL integration tests. Cover tenant isolation, unpublished stores, hidden items, shopper/merchant token separation, delivery thresholds, address/GST, stale pricing, stock and rollback on failed posting.
-- [ ] **ONLINE-07.3** Run the designed UI through catalogue publication, password sign-in, checkout, quotation search and invoice conversion.
+- [ ] **ONLINE-07.3** Complete disposable-database UI acceptance. Thirty-two synthetic browser scenarios passed for Online Orders, invoice regression and preview storefront compatibility on 2026-12-01. This is not a new database-backed financial or reference-parity verification; Docker was unavailable.
 - [x] **ONLINE-07.4** Race two conversion attempts. Verify one invoice, one set of stock and ledger effects, and a stable source link. Record one COD receipt and verify retries leave the balance unchanged.
 
 ## Current backend scope
@@ -151,14 +151,169 @@ an uncertain write. A changed request needs a new mutation UUID.
 
 ## Release boundaries
 
-- The web redesign merged into main includes the merchant and storefront UI.
-  Both still use local preview data, and the storefront preview uses OTP. The
-  password-based API includes `client.storefront.orders(slug, shopperToken,
-  { page, perPage })` for live Past Orders. Live UI wiring and acceptance remain
-  open.
+- Web merchant routes and `/store/:slug` now use the existing live APIs. Explicit
+  `/preview/online-orders` and `/preview/store/:slug` routes retain separate demo
+  data, carts and OTP sessions. Desktop's platform adapter remains unchanged.
+- The password-based API provides `client.storefront.orders(slug, shopperToken,
+  { page, perPage })` for the signed-in shopper's order history in that store.
+  The live storefront still needs Past Orders wiring and acceptance coverage.
 - Phone verification and account recovery are future work. Current checkout
   follows the requested password flow.
 - Automatic UPI settlement and refunds require a payment provider or a verified
   reconciliation integration. The current flow supports merchant-recorded receipts.
 - MRP display, logistics, notifications, rich media and offline ordering are
   follow-up scope.
+
+## Web integration — 2026-12-01
+
+The shared live mappings are in `packages/ui/src/workspace/online-orders/live.ts`.
+Web injects the selected-business session controller for merchant operations and
+a separate anonymous API client plus store-scoped shopper token for checkout.
+No merchant token or refresh is used by shopper requests. The implementation does
+not change API routes, schemas, migrations, ledger rules or deployed database data.
+
+- Merchant settings load/save use current versions and only changed API fields.
+  Saved delivery GST is retained. UPI selects active bank metadata. Store phone
+  is read from the business profile; phone overrides, branding and MRP controls
+  explain their missing persistence. Live taglines use the API's 160-character limit.
+- Inbox search/date/page requests use server filtering and offsets. String
+  quotation numbers, status, payment method and invoice links retain their real
+  values. Totals are labelled unavailable; ascending sort is unavailable rather
+  than sorting one server page. Row details load on demand.
+- Public catalogue uses server category/name search and Load more. It shows
+  loaded counts, tier thresholds and tax-inclusive display prices. Boolean
+  availability never becomes an invented stock quantity. Failed live reads
+  never fall back to preview items.
+- Password Sign in/Create account use the shared auth schemas, normalized phone
+  and a one-hour store session. Credentials are never stored as drafts or sent
+  from an exit prompt. Local logout clears this tab, without claiming revocation.
+- Cart → Address → Payment retains a clearly labelled shared-calculator estimate.
+  City, state and six-digit PIN are required. The address is held only in memory
+  for this checkout; it is not an account-saved address and disappears on reload.
+  Final COD/UPI confirmation requires a matching, unexpired server quote. Changed
+  terms require review again. UPI uses the returned payee link/QR and never marks
+  funds received. Known-order tracking reloads the available summary/status.
+  The live UI still needs to use the store-scoped Past Orders API, and shopper
+  detail still lacks the full shipping and item snapshots.
+- Owner cancellation is a separate reason/version action that retains a cancelled
+  quotation. Delete, Edit History, Edit, Duplicate, PDF and Print preserve their
+  controls and explain the unavailable capability. Copy link identifies the URL
+  as an authenticated merchant link. Document columns without original HSN/batch/date
+  snapshots remain unavailable; policy is labelled current rather than presented
+  as immutable checkout terms.
+- Conversion reuses the invoice editor, real Parties, inventory allocation picker
+  and registered-device numbering. It seeds the original quantity, price, GST,
+  cess, inclusive mode and delivery charge into the actual draft, preserves
+  checkout ship-to, and requires original/proposed preview approval. Missing
+  original inventory items block conversion rather than silently disappearing.
+  Posting sends the exact reviewed draft through `onlineOrders.invoice`, with
+  the order version and review token. Inline payments are disabled; use the
+  linked invoice's existing Payment In workflow for actual collection.
+
+An explicitly submitted request is saved before sending, under a user/business
+or slug-scoped recovery key and Web Lock. Ambiguous results retain the original
+request, mutation UUID, version and tokens for explicit replay after reload.
+This is recovery of an online attempt, not an offline posting queue. A definite
+first rejection can unlock correction; a later rejection cannot erase an earlier
+ambiguous attempt. Do not clear browser data to resolve an unconfirmed write.
+
+Verification: shared boundaries and all 18 workspace typecheck/test tasks passed;
+web and desktop builds passed. The 32 synthetic browser scenarios cover guarded
+settings/conflicts, owner/manager behavior, password registration/login/expiry,
+COD/UPI, changed terms, exact lost-response replay after reload, cancellation,
+conversion and stale review, plus existing invoice allocation/payment/return and
+preview-address regressions. Narrow screenshots were visually reviewed. Database
+cases skipped without a disposable DB; Docker's daemon was unavailable. No shared
+Neon or reference writes, commit or push were performed. Task screenshots and
+Playwright output remain under ignored `apps/web/test-results` because the existing
+execution-policy cleanup block was respected; no alternative deletion was used.
+
+2026-12-01 layout follow-up: corrected the shared label-selector conflict in store
+sign-in/registration, kept required markers inline, and compacted the dialog.
+Delivery address now scrolls its fields inside a constrained container above the
+action footer, including the live city/PIN fields. All 19 targeted Online Orders
+and preview-address browser cases passed, with screenshots visually checked at
+desktop, mobile and short heights. Shared checks, workspace checks and affected
+web/desktop builds passed. ONORD-19/20 retain the fixes and verification limits;
+the existing ignored test-artifact cleanup restriction still applies.
+
+## Current UI/API integration mapping — 2026-11-30
+
+This table records the assessment before the 2026-12-01 implementation above.
+It remains the baseline for gaps that the available APIs cannot close.
+The user requested assessment and a plan before implementation. Treat the existing
+merchant/storefront UI as the intended interaction baseline. Preserve its routes,
+layout, fields and visible actions; report missing backend support instead of
+silently deleting controls or simulating successful writes. The confirmed auth
+exception is phone/password for live shoppers, replacing the demo OTP flow.
+Implementation tasks and acceptance gates are in the single
+[project backlog](project-backlog.md), ONORD-08..18. No application or API source
+was changed during this assessment.
+
+Readiness evidence: the running API returned HTTP 200 for `/openapi.json`, exposing
+all 13 operations listed above. `/health` returned HTTP 200 with `ok: true` on a
+second check after an initial short timeout. Source review covered route mounts,
+generated Swagger descriptions/examples, shared schemas/client, services and
+existing integration-test source. The 150 database tests mentioned above are the
+backend's retained verification record; they were not rerun in this planning pass.
+No shopper account, order, settings, invoice, receipt or shared database data was
+created or changed.
+
+### What maps directly, and what does not
+
+| UI surface | API support and mapping | Gap / required integration behavior |
+| --- | --- | --- |
+| Create Store, URL, enable/disable | `onlineStore.current/patch`; UI `enabled` maps to `published`; UI slug maps to nullable top-level `slug`. First save uses version 0 and must supply a slug before publication. | UI currently invents a locally unique slug. Propose an editable candidate; server uniqueness is authoritative. Preserve the draft on a slug/version conflict. Never migrate browser demo stores into live businesses. |
+| Settings save | UI sends full `values`; API expects `{mutationId, baseVersion, changes}` and returns `{onlineStore:{slug,published,version,values,...}}`. | Shared explicit mapping and changed-field PATCH; retain the identical request/mutation ID after uncertain results. Split settings reads from order-list reads so an order permission/error does not destroy the settings screen. |
+| Phone, tagline, policy | `hidePhone` is the inverse of `showBusinessPhone`; `policy` maps to `orderPolicy`; empty tagline/policy map to null. API tagline limit is 160; UI allows 200. Public phone comes from the business profile. | The editable store-specific phone field has no matching persistence contract. Do not quietly PATCH the business contact from Store Settings. Backend must support the intended override or agree an explicit UI change. Align tagline validation without silently truncating input. |
+| Branding and MRP | Current UI persists `branding`/`showMrp`, displays a branding footer and optional item `mrpPaise`. | API has no matching settings or public MRP value. Backend additions are needed to honor these existing controls. Do not claim these preferences were saved by dropping them from PATCH. Media remains deferred. |
+| Wholesale, stock and thresholds | `showWholesale` maps to `wholesaleEnabled`; `stockOnly` to `limitOrdersToStock`; `minimumOrderPaise` to `minOrderPaise`; free-delivery enabled/amount map to nullable `freeDeliveryFromPaise`. `hideOutOfStock` and delivery amount have direct fields. | Load server values, including its default stock limit of true, rather than overwriting them with preview defaults. Wholesale includes minimum quantity and tax-inclusion metadata; do not display an unconditional sample discount. |
+| COD and UPI settings | `cashOnDelivery` maps to `codEnabled`; UPI availability derives from an eligible `upiBankAccountId`. Existing bank metadata APIs can supply active UPI accounts. | UI only has a UPI boolean and COD checkout. Add the bank selector and actual UPI choice/instructions using existing APIs; this is mainly frontend work, not a missing UPI API. At least one valid payment mode is required when publishing. |
+| Delivery pricing | API adds GST using `deliveryGstRateBp`; preview UI describes the delivery field as a final charge with no separate tax. | Financial meaning must be agreed before wiring. With ₹100 untaxed goods and ₹10 delivery, preview is ₹110; API with 18% delivery GST is ₹111.80. Verified with existing shared calculators. Preserve an existing delivery tax setting in unrelated PATCHes; never reset it to zero to match the screen. Both tested calculators preserve paise without automatic rupee rounding. |
+| Checkout readiness | Checkout requires the merchant business state and the shopper shipping state to calculate GST. Publishing/catalogue availability alone does not establish checkout readiness. | Business creation permits a missing state elsewhere in POS. Surface the existing business-profile prerequisite before enabling checkout; do not guess the state or modify teammate-owned Business Settings as part of this integration. |
+| Merchant inbox | API list provides quotation number as a string, date, customer name/phone, total, version, `open/invoiced/cancelled`, payment method and invoice link. | UI types currently force numeric number, `open` and COD and expect a full quote per list row. Use a proper live view model from list summaries; do not fetch a detail per row or coerce `ON-000001` to a number. Render actual status/payment and expiry/link in detail. |
+| Inbox search/sort/pages | Map `search` to `q`; API accepts dates/status and `offset/limit`, returning `nextOffset`. UI has ascending/descending date sort and exact total/page controls. | API is newest-first only and has no total. Backend sort/total support is needed for the existing behavior. Page size 25 can be sent as `limit:25`; keep a cursor/offset stack for Previous. Do not sort just one page or invent global totals. |
+| Public catalogue | `onlineStore.catalog` has server name search, category filter, pages and category metadata. Items map `salePricePaise`, nested category, tax data and optional wholesale tier to presentation. | UI searches name and description and shows global All/filtered counts; API search is name-only and has no counts. It returns `inStock`, not exact available quantity, while the UI uses a quantity cap. Request the required public-safe search/count/availability contract; never expose private inventory or pretend boolean stock is an exact quantity. |
+| Shopper login | POST register/login return `{accessToken,expiresAt}`. Password registration is 8–128 characters; existing login accepts 1–128, preserving spaces. Ten-digit Indian phone input normalizes to +91. | Replace OTP/send/resend/mock-code UI with explicit Sign in/Create account and password fields in the same modal design. Store-scoped sessions expire after one hour; no shopper refresh, recovery or server logout operation exists. Local sign-out can clear this tab's session but cannot claim server revocation. Merchant tokens/refresh must never be used. Phone ownership is not verified. |
+| Saved Profile / Delivery Address | API checkout shipping requires `name,address,stateCode,city,pincode`. UI profile currently has name, street address and state, with saved address selection/edit and a Profile page. | City and six-digit PIN must be added in the same dialog style. No shopper profile/address GET/PATCH exists. Client-only local address storage would change the current account-backed behavior and requires an explicit fallback decision; it must not be presented as server persistence. |
+| Cart quote and submission | Live quote requires shopper Bearer, basket, full shipping and payment mode; returns quote, a ten-minute `quoteToken` and expiry. Submit sends the identical fields plus token/mutation UUID. Order ID is server-returned. | UI currently quotes a cart before login/address/payment and submits `{id,cart,expectedQuote,payment}`. It needs a real checkout state machine and new recovery schema. Preserve early cart summary via an agreed estimate capability or clearly labelled shared-calculator estimate; final confirmation uses the server quote after address/payment. Never auto-confirm changed terms. |
+| Success, Past Orders and own detail | The store-scoped shopper API lists the signed-in shopper's order summaries. GET by order ID returns summary, status and any UPI instructions. | Wire the paged list to the live storefront so shoppers can reopen their orders after signing in. Full shopper-safe item and address snapshots still require a detail contract. |
+| Delete / Edit History | UI has recoverable preview deletion, hides the row from shopper Past Orders, and shows real local creation/deletion entries. API only cancels an open order using version/mutation/reason and retains it as cancelled. | Delete is not a synonym for cancel. Agree backend hide/archive/delete visibility semantics and an authorized lifecycle/history read. Keep immutable order/invoice facts. Do not fake an audit history or replace Delete with cancellation without an explicit decision. |
+| Quotation Edit/Duplicate/PDF/Print/Share | Buttons exist, but Edit/Duplicate/PDF/Print are already preview placeholders. Share copies an authenticated merchant URL. | No corresponding quotation mutation/history/document delivery APIs exist. Retain visible controls with honest capability feedback; track implementation separately. PDF/Print may use an approved client renderer rather than needing server endpoints. A merchant URL is not a public customer document link. |
+| Invoice conversion | Real `/invoice-preview` and `/invoice` exist, with current order version, review token and registered-device numbering. Existing Parties, inventory/allocation, invoice and Payment In APIs are reusable. | Current preview uses order ID as a fake party ID, displays original lines outside live invoice input, initializes charges/payments independently, and has no live save actions. A conversion-specific adapter must seed real lines/charges and real party selection, compare original versus proposed terms, retain stock allocations and route posting through the online-order endpoint. Simply enabling generic invoice Save would omit source linkage and can drop displayed lines/delivery. |
+
+### Integration rules the implementation must preserve
+
+- Keep `/app/home/vouchers/online_orders`, quotation view/history/create and the
+  public `/store/:slug` route. Give demos an explicit preview namespace/client;
+  never fall back to local preview when live API access fails. Preview View links,
+  carts, tokens and pending writes must not cross into live namespaces.
+- Use the existing `@pos/api-client` methods. Reusable validation/mappings and live
+  presentation belong in common packages; web supplies session/storage/navigation.
+  Keep existing preview schemas available for demos. Do not force live payloads
+  through their numeric-number/open/COD-only validators.
+- Use selected-business live-role enforcement: owner/manager order reads; current
+  owner settings writes/cancel/conversion. Settings GET permits an active member.
+  Replace hardcoded `canWrite` and use scoped query keys, independent read errors
+  and targeted invalidation rather than refetching everything on tab focus.
+- Checkout saves no stock reservation, invoice, ledger or payment. UPI instructions
+  are not confirmation of funds. Record actual receipts with existing Payment In
+  and allocation after conversion; inline conversion payments are forbidden by the
+  online invoice schema (`payments: []`). Keep payment and order status separate.
+  Use returned payee snapshots/instructions, including a null QR after conversion;
+  do not keep showing a stale payment instruction from current store settings.
+- Preserve exact pending requests before sends and replay them after timeout/503
+  or reload. Do not generate a new mutation UUID/requote an ambiguous success.
+  Definite `checkout_changed` requires fresh terms and explicit review; invoice
+  draft/version/availability changes invalidate its fifteen-minute review token.
+- Fetch/link or explicitly create the real party before conversion; do not infer
+  party ownership from shopper phone or overwrite an existing party/address.
+  Preserve the order ship-to, original prices/quantities/delivery and reviewed
+  edits. Use actual invoice/device numbering; no guessed next sequence.
+
+Backend contracts to settle first: (1) shopper profile/address and session identity;
+(2) own list/full detail; (3) store phone override, branding/MRP and catalogue
+count/search/availability; (4) merchant sorting/totals; (5) Delete versus cancel and
+history semantics. Cart estimate and delivery-tax presentation are explicit
+financial/UI decisions. The exact frontend execution order and release tests are
+ONORD-08..18 in the backlog.

@@ -1,6 +1,52 @@
 # Web API audit - simple report
 
-Updated: 27 November 2026. Is report mein current web ke API calls aur create/edit/save/archive flows ka review hai. Backend ya shared Neon data change nahi kiya gaya.
+Updated: 1 December 2026. Original performance review neeche retained hai; current Swagger/integration audit is section mein hai. Backend ya shared Neon data change nahi kiya gaya.
+
+## Current Swagger versus web — 1 December 2026
+
+Read the running `/api/openapi.json` through localhost:5173: **114 HTTP operations**, all operation summaries/descriptions and all 496 distinct documentation descriptions, including field/workflow/error descriptions. Reviewed query/request/success envelopes, referenced Session/Error components, shared client methods and their web/shared-UI callers. This is a source/contract audit plus synthetic browser regression, not 114 live endpoint executions or exhaustive nested-field boundary certification. Custom Zod refinements are not fully expressible in Swagger; PLAN-142 remains open.
+
+**74 operations have a reachable current web integration; 40 are not wired into web.** An operation counted as reachable may support only part of its API capability. For example, the transactions endpoint supports purchases but the current editor posts sales; payment recording is invoice-linked Payment In, not the complete standalone Payment In/Out module. Unused typed-client methods do not count as integrated.
+
+| API family | Swagger operations | Reachable web operations | Current mapping and limits |
+| --- | ---: | ---: | --- |
+| Merchant authentication | 9 | 9 | Config, registration code/register, password login, configured OTP request/verify, refresh, switch and logout. OTP is conditional on auth config. Session controller coordinates token rotation; device registration uses switch-business with a stable device ID. |
+| Account and business profile/catalogues | 7 | 7 | Account context/profile, account profile PATCH, create business, business catalogues/current/PATCH. Live identity checks and tenant-scoped queries; no guessed UI roles. |
+| Manage Users/invitations/activity | 14 | 0 | API/client available; web wrapper renders `ManageUsersView` without a live integration. Granular permissions remain explicitly deferred by backend. |
+| Parties and definitions | 21 | 17 | Profile/list/create/PATCH/opening/archive/restore/private-bank plus category/custom-field list/create/rename/archive. Current balance is read through `GET /parties?includeBalance=true`; standalone balance/ledger and definition restores are not wired. |
+| Transactions | 10 | 7 | List/detail/preview/post, sales returns, invoice-linked Payment In and cancellation. Advance allocation and invoice revision/history are not wired. Purchase/Payment Out/standalone advance flows remain missing UI coverage even though their shared endpoint exists. |
+| Financial reports | 2 | 0 | Outstanding and ageing APIs exist. Report components currently use workspace party rows; ageing buckets are unavailable and outstanding is not the API's full filtered invoice report. |
+| Bank accounts | 7 | 1 | Active bank list supplies expense/invoice/payment/store selectors. Cash & Bank itself is session preview; account CRUD/openings/archive/restore/static QR APIs are not connected to that screen. Running bank/cash ledgers, transfers and opening corrections are separate backend gaps. |
+| Invoice Settings | 3 | 0 | Catalogues and current GET/PATCH exist. Web designer remains preview; its wrapper supplies no API adapter. Transaction preview applies server preferences, but this does not integrate the settings editor. |
+| Item Settings | 2 | 2 | Current settings and versioned PATCH through inventory; barcode/print reads reuse item settings. Barcode layout persistence remains a separate local preference. |
+| Online Store/Orders | 13 | 13 | Store settings GET/PATCH, public catalogue, shopper password register/login, quote/submit/known-order GET, merchant list/detail/cancel/conversion preview/post. See online-orders-plan.md for field mappings and retry constraints. |
+| Item masters/categories | 7 | 6 | Create/PATCH/versioned JSON DELETE plus category list/create/PATCH. Web loads masters through inventory/items rather than the separate GET /items. |
+| Inventory | 13 | 12 | Catalogue/godowns/balances/movements/batches/serial reads and godown/opening/adjustment/transfer/batch writes. Batch write exposure is partial (setup/transfer); serial opening POST has no web action. Serial identity setup alone creates no stock. |
+| Item advanced pricing | 4 | 0 | Wholesale GET/PATCH and party-price PUT/DELETE exist but have no management adapter. Invoice preview can still resolve server pricing when rate fields are omitted; explicit rates intentionally override defaults. |
+| Sync/health | 2 | 0 | Available APIs, not a web sync loop or health UI. Legacy browser invoice-upload scaffold remains unused. |
+| **Total** | **114** | **74** | **40 operations have no web caller.** |
+
+### Confirmed gaps and misleading UI copy
+
+1. **Invoice revisions are available.** GET/POST `/transactions/{id}/revisions` exist, with owner/device/version restrictions and no initial payments, allocations or returns for editing. The web edit screen still says the API cannot edit posted invoices. This is a missing frontend integration and stale copy, not a missing API. Preserve original checkout shipping on online-order revisions; do not replace this with an unrestricted update.
+2. **Party financial views and reports need adapters.** `GET /parties/{id}/ledger`, standalone as-of balance and `/reports/outstanding`, `/reports/ageing` exist. Party Details explicitly says financial data is unconnected. Report rows currently come from the current workspace party page and cannot stand in for all matching posted invoices or historical balances. Use report pagination/summary, not page-row sums. Outstanding APIs exclude opening/legacy settlement scope as documented.
+3. **Bank metadata APIs already exist.** Cash & Bank's preview account form does not call them. Distinguish that integration work from unavailable cash/bank running-ledger adjustments/transfers/reconciliation; do not invent financial posting through bank metadata PATCH.
+4. **Advanced item pricing and serial openings already have APIs.** Their management/posting controls remain missing in web. Item creation's serial list is setup only, matching the Swagger warning. Definition restore APIs likewise exist without shared Party workspace actions.
+5. **Shopper Past Orders remains a real backend gap.** Merchant GET `/online-orders` is owner/manager-only. Shopper GET `/storefronts/{slug}/orders/{id}` requires an already-known own ID and returns status/total/payment/UPI summary, not a list, item details or saved address account. There is no shopper collection GET, persistent profile/address API, password recovery, or shopper OTP in the current spec. Keep merchant and shopper tokens separate.
+6. **Store settings capabilities are deliberately partial.** Phone visibility uses the business phone; separate phone override, branding and MRP persistence are absent. Delivery GST is read/preserved but has no edit control. Merchant status filter is accepted by the API but not exposed in the inbox. Server order sort is newest-first only; the live ascending-sort control is correctly disabled. Slug null can release a URL at API level, but current form requires a slug; define a deliberate release action before connecting it.
+7. **Swagger has numeric/refinement limits.** Example: party `creditLimitPaise` is nonnegative in the shared validator, while the generated runtime schema advertises the signed safe-integer minimum. Catalogue GST/cess ranges also differ from voucher bounds, already tracked by PLAN-008/142. Use shared validators rather than treating generated numeric bounds as sufficient validation. Inventory movement description mentions date filters, but its query defines only itemId/godownId/limit/offset; web correctly labels its date filtering as page-local. Backend documentation/schema correction belongs to the backend owner.
+
+### Integrated request/response checks
+
+- Typed transport uses shared paths and request/response schemas: item PATCH is flat, DELETE includes baseVersion JSON; Party/business/settings writes use their versioned changes envelopes. Private Party bank acknowledgement is sanitized, not a full profile. Optional/null and replace-array semantics must remain distinct.
+- Money/quantities/rates stay paise/thousandths/basis points. Normal invoice preview omits untouched price/tax fields, displays server blockers/warnings and posts the resolved input. Online conversion separately carries original rates/delivery and requires the exact reviewed draft/token. No order confirmation is treated as payment or stock reservation.
+- Merchant inbox passes q/date/offset/limit; public catalogue passes q/category/offset with a fixed page size. Both preserve server paging semantics. Parties use page/perPage, categories/definitions page until complete, transaction list uses server summary. No client-only total is presented as server-wide inbox count.
+- Merchant live reads/writes run through account/business checks; current owner gates writes and manager reads the inbox. Public catalogue and shopper transport omit merchant auth/refresh; shopper Bearer is explicit. Password sessions last one hour and checkout quote tokens ten minutes; conversion review tokens fifteen minutes. Expiry/review changes require fresh explicit review.
+- Financial and online mutations retain original IDs/payload after uncertain responses and reload through scoped recovery. Shared API client coordinates refresh and validates responses. Unit/browser tests cover selected ambiguity, stale and denied cases; a successful static match does not prove every deployed role/concurrency/database path.
+
+Loading-state follow-up: Orders, Quotation, settings, storefront/account/order reads now use existing shared skeleton/spinner components rather than visible loading sentences. Screen-reader labels and error/retry controls remain. Two delayed-response regressions cover merchant list/detail waiting and resolution.
+
+Verification for this pass is recorded in WAPI-11..18 and ONORD-25 in the single backlog. No endpoint/backend implementation or shared database write was changed.
 
 ## Kya improve hua
 

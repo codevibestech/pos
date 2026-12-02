@@ -6,6 +6,7 @@ import { formatINR, formatQty, formatScaledInteger } from '@pos/domain'
 import { AsyncError, ContentSkeleton, RefreshIndicator, SkeletonBlock } from '../../components/AsyncState.tsx'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
+import { StockHistoryPageControls } from './StockHistoryPageControls.tsx'
 import { GodownEditor, ItemEditor, StockEditor, type StockAction } from './InventoryEditors.tsx'
 import type { InventoryIntegration, InventoryItem, InventoryRead } from './InventoryIntegration.ts'
 import './inventory.css'
@@ -111,8 +112,7 @@ export function LiveInventoryView({ inventory, showGodowns: locationsOpen, onTog
             {result.movements.map(row => <tr key={row.id}><td>{row.date}</td><td className="capitalize">{row.reason.replaceAll('_', ' ')}</td><td>{locationName(row.godownId)}</td><td>{formatQty(row.qtyMilli)} {item.unit}</td><td>{row.note || '—'}</td></tr>)}
             {!result.movements.length && <tr><td colSpan={5}>No stock movements recorded.</td></tr>}
           </InventoryTable>
-          <div className="inventory-toolbar"><button type="button" disabled={!inventory.offset} onClick={() => inventory.setOffset(Math.max(0, inventory.offset - 50))}>Previous</button>
-            <button type="button" disabled={result.nextOffset === null} onClick={() => { if (result.nextOffset !== null) inventory.setOffset(result.nextOffset) }}>Next</button></div>
+          <div className="inventory-toolbar"><StockHistoryPageControls offset={inventory.offset} nextOffset={result.nextOffset} onChange={inventory.setOffset} /></div>
         </>}</ReadPanel>}
       </div>
     </> : itemId ? <ReadPanel read={catalog} label="item details">{() => <AsyncError title="Item not found." />}</ReadPanel> : <>
