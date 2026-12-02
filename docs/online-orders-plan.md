@@ -50,7 +50,8 @@ Checked items record completed research, source review or verified implementatio
 - [x] **ONLINE-03.2** Validate the shipping address, eligible items, units, quantities, payment mode and stock policy on the server. Use shared calculations for pricing, GST and delivery. Reject stale terms and let the shopper request an updated quote for review.
 - [x] **ONLINE-03.3** Submit COD or UPI orders with replay protection. A successful checkout creates one order and one non-posting quotation, with no stock reservation, ledger entry or recorded payment.
 - [x] **ONLINE-03.4** Scope public lookup and order data to the right tenant. Use composite tenant references and FORCE RLS. Prevent cross-store replay and keep private customer details out of public responses, logs and broad sync streams.
-- [ ] **ONLINE-03.5** Add and integration-verify shopper-authenticated APIs to read and save delivery details per store account. Profile saves do not change existing order snapshots. Live web account/checkout wiring remains part of the UI acceptance work.
+- [x] **ONLINE-03.5** Add shopper-authenticated `GET` and `PUT` profile APIs, the shared API-client methods, validation, persistence, retry protection and Swagger documentation. Profile saves do not change existing order snapshots.
+- [ ] **ONLINE-03.6** Run the shopper profile integration cases against disposable PostgreSQL to verify persistence across sign-in, store isolation, retries and invalid input. Live web account/checkout wiring remains part of the UI acceptance work.
 
 ### Step 3 — Bring orders into the merchant inbox
 
@@ -277,7 +278,7 @@ created or changed.
 | Inbox search/sort/pages | Map `search` to `q`; API accepts dates/status and `offset/limit`, returning `nextOffset`. UI has ascending/descending date sort and exact total/page controls. | API is newest-first only and has no total. Backend sort/total support is needed for the existing behavior. Page size 25 can be sent as `limit:25`; keep a cursor/offset stack for Previous. Do not sort just one page or invent global totals. |
 | Public catalogue | `onlineStore.catalog` has server name search, category filter, pages and category metadata. Items map `salePricePaise`, nested category, tax data and optional wholesale tier to presentation. | UI searches name and description and shows global All/filtered counts; API search is name-only and has no counts. It returns `inStock`, not exact available quantity, while the UI uses a quantity cap. Request the required public-safe search/count/availability contract; never expose private inventory or pretend boolean stock is an exact quantity. |
 | Shopper login | POST register/login return `{accessToken,expiresAt}`. Password registration is 8–128 characters; existing login accepts 1–128, preserving spaces. Ten-digit Indian phone input normalizes to +91. | Replace OTP/send/resend/mock-code UI with explicit Sign in/Create account and password fields in the same modal design. Store-scoped sessions expire after one hour; no shopper refresh, recovery or server logout operation exists. Local sign-out can clear this tab's session but cannot claim server revocation. Merchant tokens/refresh must never be used. Phone ownership is not verified. |
-| Saved Profile / Delivery Address | API checkout shipping requires `name,address,stateCode,city,pincode`. UI profile currently has name, street address and state, with saved address selection/edit and a Profile page. | City and six-digit PIN must be added in the same dialog style. No shopper profile/address GET/PATCH exists. Client-only local address storage would change the current account-backed behavior and requires an explicit fallback decision; it must not be presented as server persistence. |
+| Saved Profile / Delivery Address | Shopper-authenticated `GET /storefronts/{slug}/profile` reads the saved profile and phone; `PUT` replaces the profile with `mutationId`, `name`, `address`, `stateCode`, `city` and six-digit `pincode`. | The API and API-client methods are implemented. The shared web live adapter still keeps profile data in memory: wire it to these methods, send the shopper Bearer token, and add the missing city and PIN inputs before the Account → Profile screen can persist across sign-ins. |
 | Cart quote and submission | Live quote requires shopper Bearer, basket, full shipping and payment mode; returns quote, a ten-minute `quoteToken` and expiry. Submit sends the identical fields plus token/mutation UUID. Order ID is server-returned. | UI currently quotes a cart before login/address/payment and submits `{id,cart,expectedQuote,payment}`. It needs a real checkout state machine and new recovery schema. Preserve early cart summary via an agreed estimate capability or clearly labelled shared-calculator estimate; final confirmation uses the server quote after address/payment. Never auto-confirm changed terms. |
 | Success, Past Orders and own detail | The store-scoped shopper API lists the signed-in shopper's order summaries. GET by order ID returns summary, status and any UPI instructions. | Wire the paged list to the live storefront so shoppers can reopen their orders after signing in. Full shopper-safe item and address snapshots still require a detail contract. |
 | Delete / Edit History | UI has recoverable preview deletion, hides the row from shopper Past Orders, and shows real local creation/deletion entries. API only cancels an open order using version/mutation/reason and retains it as cancelled. | Delete is not a synonym for cancel. Agree backend hide/archive/delete visibility semantics and an authorized lifecycle/history read. Keep immutable order/invoice facts. Do not fake an audit history or replace Delete with cancellation without an explicit decision. |
@@ -313,9 +314,9 @@ created or changed.
   Preserve the order ship-to, original prices/quantities/delivery and reviewed
   edits. Use actual invoice/device numbering; no guessed next sequence.
 
-Backend contracts to settle first: (1) shopper profile/address and session identity;
-(2) own list/full detail; (3) store phone override, branding/MRP and catalogue
-count/search/availability; (4) merchant sorting/totals; (5) Delete versus cancel and
-history semantics. Cart estimate and delivery-tax presentation are explicit
-financial/UI decisions. The exact frontend execution order and release tests are
-ONORD-08..18 in the backlog.
+Remaining cross-layer work: (1) wire the profile screen to its shopper API and
+complete its address fields; (2) own list/full detail; (3) store phone override,
+branding/MRP and catalogue count/search/availability; (4) merchant sorting/totals;
+(5) Delete versus cancel and history semantics. Cart estimate and delivery-tax
+presentation are explicit financial/UI decisions. The exact frontend execution
+order and release tests are ONORD-08..18 in the backlog.
