@@ -189,6 +189,7 @@ Do not report work as done without running these.
 - `.github/CODEOWNERS` routes review by folder. Changes under `packages/` need
   all three developers, because they affect all four apps.
 - Do not commit or push unless asked.
+- Follow the [GitHub PR description rules](AGENTS.md#github-pull-request-descriptions) when creating a PR or pushing updates to its branch.
 
 ## When to stop and ask
 
