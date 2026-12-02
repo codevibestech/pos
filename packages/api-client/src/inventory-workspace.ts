@@ -48,16 +48,25 @@ async function createItem(
     const expected = createItemSchema
       .omit({ mutationId: true })
       .parse({ ...input, lowStockAtMilli: input.lowStockAtMilli ?? null });
+    const expectedSaleBasis = expected.salePriceIncludesTax ?? expected.priceIsInclusive;
+    const expectedPurchaseBasis = expected.purchasePriceIncludesTax ?? expected.priceIsInclusive;
+    expected.priceIsInclusive = expectedSaleBasis;
+    expected.salePriceIncludesTax = expectedSaleBasis;
+    expected.purchasePriceIncludesTax = expectedPurchaseBasis;
+    expected.mrpPaise ??= null;
     const stored = createItemSchema.omit({ mutationId: true }).parse({
       ...existing,
       hsn: existing.hsn ?? undefined,
       priceIsInclusive: Boolean(existing.priceIsInclusive),
+      salePriceIncludesTax: existing.salePriceIncludesTax ?? Boolean(existing.priceIsInclusive),
+      purchasePriceIncludesTax: existing.purchasePriceIncludesTax ?? Boolean(existing.priceIsInclusive),
+      mrpPaise: existing.mrpPaise ?? null,
       tracking:
         batch && existing.tracking.mode === "batch"
           ? { mode: "batch", batches: [] }
           : existing.tracking,
     });
-    if (JSON.stringify(stored) !== JSON.stringify(expected)) {
+    if (JSON.stringify(stored) !== JSON.stringify(createItemSchema.omit({ mutationId: true }).parse(expected))) {
       throw new InventoryItemSetupError(
         "An item with this ID already exists with different details. Refresh inventory.",
       );

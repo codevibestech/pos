@@ -687,7 +687,7 @@ for (const route of [
     summary:
       "Preview resolved invoice defaults, prices, stock availability and totals without posting",
     description:
-      "Owners use this after choosing a party, date and invoice lines. Omit supplyType to resolve it from saved states, and omit line pricing fields to use applicable defaults. Display invoice.totals, issues and warnings. Resolve all blockers before posting. Preview saves no document and reserves no stock.",
+      "Owners use this after choosing a party, date and invoice lines. Omit supplyType to resolve it from saved states, and omit line pricing fields to use applicable defaults. Display invoice.totals, issues and warnings. A tax-inclusive line keeps its discounted price before invoice-level adjustments. For example, one ₹100 line inclusive of 18% intra-state GST has taxablePaise=8475, cgstPaise=762, sgstPaise=763 and totalPaise=10000. Resolve all blockers before posting. Preview saves no document and reserves no stock.",
     request: {
       body: {
         required: true,
@@ -1568,6 +1568,9 @@ const sampleItem = {
   gstRateBp: 1800,
   cessRateBp: 0,
   priceIsInclusive: 0,
+  salePriceIncludesTax: false,
+  purchasePriceIncludesTax: false,
+  mrpPaise: null,
   lowStockAtMilli: null,
   alternativeUnit: null,
   salesDiscount: null,
@@ -1612,7 +1615,7 @@ registry.registerPath({
   summary: "List active item masters",
   security: secured,
   description:
-    "Current members can read this tenant's unbounded active catalogue. No query parameters are defined. items is the array of item objects; no stock totals/pagination are returned. Soft-deleted items are excluded. id identifies the item; version is the server baseline for the next PATCH/DELETE. See GET /inventory/items for stock quantities. All money is paise, quantity thresholds are primary-unit thousandths and rates are basis points. Read priceIsInclusive is legacy 0/1; writes use boolean.",
+    "Current members can read this tenant's unbounded active catalogue. No query parameters are defined. items is the array of item objects; no stock totals/pagination are returned. Soft-deleted items are excluded. id identifies the item; version is the server baseline for the next PATCH/DELETE. See GET /inventory/items for stock quantities. All money is paise, quantity thresholds are primary-unit thousandths and rates are basis points. salePriceIncludesTax and purchasePriceIncludesTax are booleans. Legacy priceIsInclusive (0/1) mirrors the sale tax basis. mrpPaise is nullable.",
   responses: {
     200: {
       description: "Active tenant item array; empty items means no active records.",
@@ -1631,7 +1634,7 @@ registry.registerPath({
   security: secured,
   description:
     itemWorkflow +
-    "Client supplies UUID id/name and optional catalogue fields; defaults are visible in the schema. product is default; service never moves stock or uses alternate stock units/tracking/low-stock thresholds. categoryId must name an active tenant category. sku is case-insensitively unique among active tenant items. Batch/serial identities and intended opening allocations are setup only. Server supplies tenant, timestamps/version and batch creation/archive state. Result is {item}; no mutationId is stored in the public item. On replay the same 201 and original item are returned. No implicit stock, invoice or payment is created.",
+    "Client supplies UUID id/name and optional catalogue fields; defaults are visible in the schema. Send salePriceIncludesTax and purchasePriceIncludesTax independently. When omitted, each inherits the legacy priceIsInclusive boolean, which defaults to false. mrpPaise is optional for products and defaults to null. Services reject a non-null MRP. product is default; service never moves stock or uses alternate stock units/tracking/low-stock thresholds. categoryId must name an active tenant category. sku is case-insensitively unique among active tenant items. Batch/serial identities and intended opening allocations are setup only. Server supplies tenant, timestamps/version and batch creation/archive state. Result is {item}; no mutationId is stored in the public item. On replay the same 201 and original item are returned. No implicit stock, invoice or payment is created.",
   request: {
     body: {
       required: true,
@@ -1649,6 +1652,9 @@ registry.registerPath({
                 hsn: "1234",
                 salePricePaise: 10000,
                 purchasePricePaise: 6000,
+                salePriceIncludesTax: true,
+                purchasePriceIncludesTax: false,
+                mrpPaise: 15000,
                 gstRateBp: 1800,
               },
             },
@@ -1698,7 +1704,10 @@ registry.registerPath({
         "application/json": {
           schema: itemResponseSchema,
           examples: {
-            product: { summary: "Created product", value: { item: sampleItem } },
+            product: {
+              summary: "Created product with separate tax bases",
+              value: { item: { ...sampleItem, priceIsInclusive: 1, salePriceIncludesTax: true, mrpPaise: 15000 } },
+            },
             service: {
               summary: "Created service with dummy media",
               value: {
@@ -1763,7 +1772,7 @@ registry.registerPath({
   security: secured,
   description:
     itemWorkflow +
-    "id is the item UUID from the catalogue. Send baseVersion plus only fields being edited. Omitted fields are preserved; nullable fields accept null to clear, customFields: [] clears values. tracking/customFields replace their collections. Product and service can switch before there is any stock or posted invoice activity. A posted invoice line still counts after cancellation. The original item must have no batch or serial tracking. To switch to service, pass alternativeUnit=null and lowStockAtMilli=null if either is set. An unchanged type or unit is accepted after activity. Changing the primary unit returns conflict after stock or invoice activity, including on a service that never moved stock. Tracking changes have separate stock restrictions; use batch endpoints for posted/archived batches and retain posted serial identity/location. First accepted update increments version once and emits one item sync event. Same-key exact replay succeeds with the original response even if its baseVersion is now older; a new stale request fails 409.",
+    "Set salePriceIncludesTax and purchasePriceIncludesTax independently. Set product mrpPaise in non-negative integer paise or send null to clear it. Clear a saved MRP in the same request when converting a product to a service. Omission keeps its current value. The tax flags supply defaults when previewing sales and purchases. Post the resolved preview values to preserve those amounts. Existing invoices retain their recorded amounts. id is the item UUID from the catalogue. Send baseVersion plus only fields being edited. Omitted fields are preserved; nullable fields accept null to clear, customFields: [] clears values. tracking/customFields replace their collections. Product and service can switch before there is any stock or posted invoice activity. A posted invoice line still counts after cancellation. The original item must have no batch or serial tracking. To switch to service, pass alternativeUnit=null and lowStockAtMilli=null if either is set. An unchanged type or unit is accepted after activity. Changing the primary unit returns conflict after stock or invoice activity, including on a service that never moved stock. Tracking changes have separate stock restrictions; use batch endpoints for posted/archived batches and retain posted serial identity/location. First accepted update increments version once and emits one item sync event. Same-key exact replay succeeds with the original response even if its baseVersion is now older; a new stale request fails 409.",
   request: {
     params: itemIdParam,
     body: {
@@ -1788,6 +1797,11 @@ registry.registerPath({
                 customFields: [],
               },
             },
+            separateTaxAndMrp: {
+              summary: "Save inclusive sales, exclusive purchases and MRP",
+              value: { baseVersion: 1, mutationId: sampleItemMutation,
+                salePriceIncludesTax: true, purchasePriceIncludesTax: false, mrpPaise: 15000 },
+            },
             convertUnusedProduct: {
               summary: "Convert an unused, untracked product to a service",
               value: {
@@ -1811,6 +1825,10 @@ registry.registerPath({
           schema: itemResponseSchema,
           examples: {
             renamed: { value: { item: { ...sampleItem, name: "Renamed product", version: 2 } } },
+            separateTaxAndMrp: {
+              value: { item: { ...sampleItem, priceIsInclusive: 1, salePriceIncludesTax: true,
+                purchasePriceIncludesTax: false, mrpPaise: 15000, version: 2 } },
+            },
             converted: {
               value: {
                 item: {

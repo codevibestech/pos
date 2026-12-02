@@ -85,9 +85,14 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   const alternativeOptions = (alternative && !units.some(option => option.id === alternative) ? [...units, { id: alternative, label: alternative }] : units).filter(option => option.id !== unit || option.id === alternative)
   const [conversion, setConversion] = useState(() => liveItem?.alternativeUnit ? formatScaledInteger(liveItem.alternativeUnit.primaryQtyMilli, 3) : '')
   const [discountKind, setDiscountKind] = useState(liveItem?.salesDiscount?.kind ?? 'percent')
-  const [priceIsInclusive, setPriceIsInclusive] = useState(Boolean(liveItem?.priceIsInclusive))
-  const taxModeSelect = <select aria-label="Item price tax mode" disabled={!inventory} value={priceIsInclusive ? 'with' : 'without'}
-    onChange={event => setPriceIsInclusive(event.target.value === 'with')}><option value="with">With Tax</option><option value="without">Without Tax</option></select>
+  const [salePriceIncludesTax, setSalePriceIncludesTax] = useState(liveItem?.salePriceIncludesTax ?? Boolean(liveItem?.priceIsInclusive))
+  const [purchasePriceIncludesTax, setPurchasePriceIncludesTax] = useState(liveItem?.purchasePriceIncludesTax ?? Boolean(liveItem?.priceIsInclusive))
+  const [mrp, setMrp] = useState(liveItem?.mrpPaise == null ? '' : formatScaledInteger(liveItem.mrpPaise, 2))
+  const taxModeSelect = (label: string, includesTax: boolean, change: (value: boolean) => void) =>
+    <select aria-label={label} value={includesTax ? 'with' : 'without'} onChange={event => change(event.target.value === 'with')}>
+      <option value="with">With Tax</option><option value="without">Without Tax</option>
+    </select>
+  const saleTaxMode = taxModeSelect('Sales price tax mode', salePriceIncludesTax, setSalePriceIncludesTax)
   const [discount, setDiscount] = useState(() => {
     const saved = liveItem?.salesDiscount
     return saved ? formatScaledInteger(saved.kind === 'percent' ? saved.basisPoints : saved.amountPaise, 2) : ''
@@ -111,9 +116,10 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
     ...workspaceReadPolicy,
     queryKey: itemSettingsQueryKey(itemSettings?.scope),
     queryFn: () => itemSettings!.load(),
-    enabled: Boolean(itemSettings && section === 'Custom Fields'),
+    enabled: Boolean(itemSettings),
     retry: false,
   })
+  const showMrp = !service && fieldSettings.data?.values.mrpEnabled === true
   const definitions = fieldSettings.data?.values.customFields ?? []
   const fieldDefinitions = [
     ...definitions.filter(field => !field.archived),
@@ -197,12 +203,12 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
       }
       const parsed = createItemSchema.safeParse({ type: service ? 'service' : 'product', categoryId: category || null,
         sku: sku.trim() || null, description: description.trim() || null, showInOnlineStore: online,
-        alternativeUnit, salesDiscount, tracking, customFields, image: hasImagePlaceholder ? { kind: 'placeholder' } : null, id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: (unitLocked ? intent.item?.unit ?? unit : unit).trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp, cessRateBp: intent.item?.cessRateBp ?? 0, priceIsInclusive, lowStockAtMilli: !service && threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
+        alternativeUnit, salesDiscount, tracking, customFields, image: hasImagePlaceholder ? { kind: 'placeholder' } : null, id: intent.id, name: itemName.data, hsn: hsn.trim() || undefined, unit: (unitLocked ? intent.item?.unit ?? unit : unit).trim(), salePricePaise: salePaise, purchasePricePaise: purchasePaise, gstRateBp, cessRateBp: intent.item?.cessRateBp ?? 0, salePriceIncludesTax, purchasePriceIncludesTax, ...((showMrp || service) && { mrpPaise: showMrp && mrp.trim() ? parseScaledDecimal(mrp, 2) ?? Number.NaN : null }), lowStockAtMilli: !service && threshold.trim() ? parseScaledDecimal(threshold, 3) ?? Number.NaN : null })
       if (!parsed.success || !unit.trim()) {
         const issue = parsed.success ? undefined : parsed.error.issues[0]
         const field = issue?.path[0]
         setSection(field === 'tracking' && serialised ? 'IMEI/Serial No' : field === 'customFields' ? 'Custom Fields'
-          : field === 'salesDiscount' ? 'Pricing Details' : field === 'alternativeUnit' || field === 'sku' || field === 'lowStockAtMilli' ? 'Stock Details' : 'Basic Details')
+          : field === 'salesDiscount' || field === 'mrpPaise' ? 'Pricing Details' : field === 'alternativeUnit' || field === 'sku' || field === 'lowStockAtMilli' ? 'Stock Details' : 'Basic Details')
         setError(issue ? issue.path.join('.') + ': ' + issue.message : 'Enter a measuring unit.')
         return
       }
@@ -234,7 +240,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
         setError('')
         try {
           if (intent.item) {
-            const { id: _id, hsn: code, tracking: _tracking, categoryId: nextCategory, ...values } = parsed.data
+            const { id: _id, priceIsInclusive: _legacyTax, hsn: code, tracking: _tracking, categoryId: nextCategory, ...values } = parsed.data
             await inventory.updateItem(intent.item.id, { ...values, ...(nextCategory === intent.item.categoryId ? {} : { categoryId: nextCategory }), ...(code !== (intent.item.hsn || undefined) ? { hsn: code ?? '' } : {}), baseVersion: intent.item.version })
           } else await inventory.createItem(parsed.data, batchRequest, opening)
           if (another && !intent.item) {
@@ -243,7 +249,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
             setName(''); setHsn(''); setGstRateBp(0); setUnit('PCS'); setSale('0'); setPurchase('0')
             setThreshold(''); setThresholdOpen(false); setSection('Basic Details')
             setService(false); onCategoryChange(''); setSku(''); setOnline(false); setDescription(''); setHasImagePlaceholder(false)
-            setAlternative(''); setAlternativeOpen(false); setConversion(''); setDiscountKind('percent'); setDiscount(''); setPriceIsInclusive(false); setCustomFields([])
+            setAlternative(''); setAlternativeOpen(false); setConversion(''); setDiscountKind('percent'); setDiscount(''); setSalePriceIncludesTax(false); setPurchasePriceIncludesTax(false); setMrp(''); setCustomFields([])
             setBatch(null); setSerialised(false); setSerials([]); setBatchOpening(''); setBatchDate(''); setBatchGodown(MAIN_GODOWN)
             setOpeningRows([newOpeningRow(MAIN_GODOWN, today)])
           } else onClose()
@@ -287,7 +293,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
               <label className="party-form-field"><span className="outlined-field-caption">Item Name <em>*</em></span><input placeholder="Enter item name" maxLength={200} value={name} onChange={event => setName(event.target.value)} required /></label>
               <label className="inventory-item-toggle inventory-item-online-toggle">Show Item in Online Store <input type="checkbox" role="switch" disabled={!inventory} checked={online} onChange={event => setOnline(event.target.checked)} /></label>
               <label className="party-form-field"><span className="outlined-field-caption">Sales Price</span>
-                <span className="party-input-group"><span>₹</span><input inputMode="decimal" placeholder="0.00" disabled={(!item && !inventory) || !!batch} value={sale} onChange={event => setSale(event.target.value)} />{inventory ? taxModeSelect : <span>With Tax</span>}</span>
+                <span className="party-input-group"><span>₹</span><input inputMode="decimal" placeholder="0.00" disabled={(!item && !inventory) || !!batch} value={sale} onChange={event => setSale(event.target.value)} />{inventory ? saleTaxMode : <span>With Tax</span>}</span>
               </label>
               {gstPicker()}
               {!batch && <>{measuringUnit}
@@ -449,15 +455,22 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                 <label htmlFor={fieldId + '-sale'}>Sales Price</label>
                 <div className="party-input-group"><span aria-hidden="true">₹</span>
                   <input id={fieldId + '-sale'} inputMode="decimal" disabled={!item && !inventory} value={sale} onChange={event => setSale(event.target.value)} placeholder="ex: 200" />
-                  {inventory && taxModeSelect}
+                  {inventory && saleTaxMode}
                 </div>
               </div>
               <div className="party-form-field inventory-pricing-field">
                 <label htmlFor={fieldId + '-purchase'}>Purchase Price</label>
                 <div className="party-input-group"><span aria-hidden="true">₹</span>
                   <input id={fieldId + '-purchase'} inputMode="decimal" disabled={!item && !inventory} value={purchase} onChange={event => setPurchase(event.target.value)} placeholder="ex: 200" />
+                  {inventory && taxModeSelect('Purchase price tax mode', purchasePriceIncludesTax, setPurchasePriceIncludesTax)}
                 </div>
               </div>
+              {showMrp && <div className="party-form-field inventory-pricing-field">
+                <label htmlFor={fieldId + '-mrp'}>MRP</label>
+                <div className="party-input-group"><span aria-hidden="true">₹</span>
+                  <input id={fieldId + '-mrp'} inputMode="decimal" value={mrp} onChange={event => setMrp(event.target.value)} placeholder="Optional" />
+                </div>
+              </div>}
               {gstPicker(true)}
               <div className="party-form-field inventory-pricing-field">
                 <FieldHint label="Discount on Sales Price" hint="Stores a percentage or fixed-amount discount. Leave blank for no discount." inline>

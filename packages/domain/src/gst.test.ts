@@ -53,6 +53,29 @@ test("CGST + SGST always equals the GST charged, even on odd paise", () => {
   assert.equal(splitHalf(1_801)[0] + splitHalf(1_801)[1], 1_801);
 });
 
+test("inclusive GST and cess reconcile to the discounted price in paise", () => {
+  const input = { qtyMilli: 1000, ratePaise: 10100, discountPaise: 100, gstRateBp: 1800, rateIsInclusive: true };
+  const intra = calcLine(input, "intra");
+  assert.equal(intra.taxablePaise, 8475);
+  assert.equal(intra.cgstPaise, 762);
+  assert.equal(intra.sgstPaise, 763);
+  assert.equal(intra.totalPaise, 10000);
+
+  const inter = calcLine(input, "inter");
+  assert.equal(inter.igstPaise, 1525);
+  assert.equal(inter.totalPaise, 10000);
+
+  const withCess = calcLine({ ...input, cessRateBp: 1000 }, "inter");
+  assert.equal(withCess.taxablePaise, 7813);
+  assert.equal(withCess.cessPaise, 781);
+  assert.equal(withCess.igstPaise, 1406);
+  assert.equal(withCess.totalPaise, 10000);
+
+  const tiny = calcLine({ ...input, ratePaise: 1, discountPaise: 0, gstRateBp: 10000 }, "intra");
+  assert.equal(tiny.cgstPaise + tiny.sgstPaise, 0);
+  assert.equal(tiny.totalPaise, 1);
+});
+
 test("an inclusive rate backs the tax out exactly", () => {
   const t = calcLine(
     { qtyMilli: 1000, ratePaise: 11_800, gstRateBp: 1800, rateIsInclusive: true },

@@ -41,6 +41,7 @@ import { stockMovements } from "../../db/schema/ledger.ts";
 import type { SyncEntry } from "../../db/sync.ts";
 import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
+import { serializeItem } from "../items/items.service.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 
 const main: Godown = {
@@ -213,7 +214,7 @@ export function listItems(ctx: RequestContext) {
     const items = rows.map(({ item, quantity }) => {
       const stockQtyMilli = safeQuantity(BigInt(quantity));
       return {
-        ...item,
+        ...serializeItem(item),
         stockQtyMilli,
         lowStock: item.lowStockAtMilli !== null && stockQtyMilli <= item.lowStockAtMilli,
       };
@@ -234,10 +235,7 @@ export function searchItems(ctx: RequestContext, input: InventorySearchQuery) {
         items: rows.map(({ item, quantity }) => {
           const stockQtyMilli = safeQuantity(BigInt(quantity));
           return {
-            ...item,
-            createdAt: item.createdAt.toISOString(),
-            updatedAt: item.updatedAt.toISOString(),
-            deletedAt: item.deletedAt?.toISOString() ?? null,
+            ...serializeItem(item),
             stockQtyMilli,
             lowStock: item.lowStockAtMilli !== null && stockQtyMilli <= item.lowStockAtMilli,
           };
@@ -534,7 +532,7 @@ async function convertStockToBatch(
     .where(eq(items.id, item.id)).returning();
   return {
     response: { ...writes.response, itemVersion: updated!.version, batch: batchWithStock(batch, await batchStockRows(tx, item.id, [batch.id])) },
-    events: [...writes.events, { entity: "item", entityId: item.id, op: "update" as const, version: updated!.version, payload: updated }],
+    events: [...writes.events, { entity: "item", entityId: item.id, op: "update" as const, version: updated!.version, payload: serializeItem(updated!) }],
   };
 }
 
@@ -668,7 +666,7 @@ export function mutateBatch(ctx: RequestContext, input: ItemBatchMutation) {
           entityId: item.id,
           op: "update",
           version: itemVersion,
-          payload: updated,
+          payload: serializeItem(updated!),
         });
       }
       return {
