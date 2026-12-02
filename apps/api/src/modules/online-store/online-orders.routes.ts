@@ -10,6 +10,7 @@ import {
   onlineOrderSubmitSchema,
   shopperLoginSchema,
   shopperOrdersQuerySchema,
+  saveOnlineShopperProfileSchema,
   shopperRegisterSchema,
   storefrontParamsSchema,
 } from "@pos/contracts";
@@ -31,6 +32,7 @@ import {
   previewOrderInvoice,
 } from "./merchant-orders.service.ts";
 import { authenticateShopper, loginShopper, registerShopper } from "./shopper-auth.service.ts";
+import { getShopperProfile, saveShopperProfile } from "./shopper-profile.service.ts";
 
 export const shopperRouter: Router = Router();
 export const merchantOrdersRouter: Router = Router();
@@ -51,6 +53,21 @@ shopperRouter.post(
     res
       .status(201)
       .json(await registerShopper(storefrontParamsSchema.parse(req.params).slug, req.body));
+  },
+);
+shopperRouter.get(store.profile, validateQuery(emptyQuerySchema), async (req, res) => {
+  const shopper = await authenticateShopper(req.header("authorization"));
+  const { slug } = storefrontParamsSchema.parse(req.params);
+  res.json(await getShopperProfile(slug, shopper));
+});
+shopperRouter.put(
+  store.profile,
+  validateQuery(emptyQuerySchema),
+  validateBody(saveOnlineShopperProfileSchema),
+  async (req, res) => {
+    const shopper = await authenticateShopper(req.header("authorization"));
+    const { slug } = storefrontParamsSchema.parse(req.params);
+    res.json(await saveShopperProfile(slug, shopper, req.body));
   },
 );
 shopperRouter.post(

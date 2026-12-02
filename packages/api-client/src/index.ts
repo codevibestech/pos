@@ -147,6 +147,8 @@ import {
   shopperLoginSchema,
   shopperOrdersQuerySchema,
   shopperOrdersResponseSchema,
+  onlineShopperProfileResponseSchema,
+  saveOnlineShopperProfileSchema,
   shopperRegisterSchema,
   shopperSessionSchema,
   storefrontPath,
@@ -158,6 +160,7 @@ import {
   type MerchantOnlineOrdersQuery,
   type ShopperLoginInput,
   type ShopperOrdersQuery,
+  type SaveOnlineShopperProfileInput,
   type ShopperRegisterInput,
   patchOnlineStoreSchema,
   storefrontCatalogPath,
@@ -542,6 +545,20 @@ export function createApiClient(options: {
         jsonRequest(storefrontPath("register", slug), "POST", shopperRegisterSchema.parse(input), shopperSessionSchema, false),
       login: (slug: string, input: ShopperLoginInput) =>
         jsonRequest(storefrontPath("login", slug), "POST", shopperLoginSchema.parse(input), shopperSessionSchema, false),
+      profile: (slug: string, shopperToken: string) =>
+        api(storefrontPath("profile", slug), {
+          auth: false,
+          headers: shopperHeaders(shopperToken),
+          responseSchema: onlineShopperProfileResponseSchema,
+        }),
+      saveProfile: (slug: string, shopperToken: string, input: SaveOnlineShopperProfileInput) =>
+        api(storefrontPath("profile", slug), {
+          method: "PUT",
+          auth: false,
+          headers: shopperHeaders(shopperToken),
+          body: JSON.stringify(saveOnlineShopperProfileSchema.parse(input)),
+          responseSchema: onlineShopperProfileResponseSchema,
+        }),
       quote: (slug: string, shopperToken: string, input: OnlineCheckoutInput) =>
         shopperPost(storefrontPath("quote", slug), shopperToken, onlineCheckoutSchema.parse(input), onlineQuoteResponseSchema),
       submit: (slug: string, shopperToken: string, input: OnlineOrderSubmitInput) =>

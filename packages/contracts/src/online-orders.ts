@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GST_STATES } from "./gst-states.ts";
 import { onlineStoreTextSchema } from "./online-store.ts";
 import { previewInvoiceResponseSchema, previewInvoiceSchema } from "./invoice-draft.ts";
 import { transactionInvoiceChargeSchema } from "./invoice-pricing.ts";
@@ -67,6 +68,39 @@ export const onlineShippingSchema = partyShippingAddressSchema
       .describe("Required six-digit delivery postal code."),
   })
   .strict();
+
+export const onlineShopperProfileSchema = onlineShippingSchema
+  .extend({
+    name: onlineShippingSchema.shape.name
+      .max(120)
+      .describe("Required recipient name, trimmed and limited to 120 characters."),
+    address: onlineShippingSchema.shape.address
+      .max(1000)
+      .describe("Required delivery address, trimmed and limited to 1000 characters."),
+    stateCode: onlineShippingSchema.shape.stateCode.refine(
+      (code) => GST_STATES.some((state) => state.code === code),
+      "Choose a valid state or union territory",
+    ),
+  })
+  .describe(
+    "Saved delivery details for this shopper in this store. The sign-in phone is returned separately and cannot be changed here.",
+  );
+export const onlineShopperProfileResponseSchema = z
+  .object({
+    phone: phoneSchema.describe("Read-only phone number used to sign in to this store."),
+    profile: onlineShopperProfileSchema
+      .nullable()
+      .describe("Saved delivery details, or null until the shopper saves a profile."),
+  })
+  .strict();
+export const saveOnlineShopperProfileSchema = z
+  .object({
+    mutationId: id.describe("Client-generated UUID. Reuse it with the same profile when retrying."),
+    profile: onlineShopperProfileSchema.describe("Complete replacement delivery profile to save."),
+  })
+  .strict();
+export type OnlineShopperProfile = z.infer<typeof onlineShopperProfileSchema>;
+export type SaveOnlineShopperProfileInput = z.input<typeof saveOnlineShopperProfileSchema>;
 
 const basketLine = z
   .object({

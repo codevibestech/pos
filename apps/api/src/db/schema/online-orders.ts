@@ -1,4 +1,4 @@
-import type { OnlineQuote } from "@pos/contracts";
+import type { OnlineQuote, OnlineShopperProfile } from "@pos/contracts";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -27,6 +27,7 @@ export const onlineShoppers = pgTable(
       .references(() => businessOnlineStores.businessId),
     phone: text("phone").notNull(),
     passwordHash: text("password_hash").notNull(),
+    profile: jsonb("profile").$type<OnlineShopperProfile | null>(),
     createdAt: createdAt(),
   },
   (t) => [

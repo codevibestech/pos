@@ -117,6 +117,7 @@ export const apiRoutes = {
     catalog: "/:slug/catalog",
     register: "/:slug/auth/register",
     login: "/:slug/auth/login",
+    profile: "/:slug/profile",
     quote: "/:slug/checkout/quote",
     orders: "/:slug/orders",
     order: "/:slug/orders/:id",

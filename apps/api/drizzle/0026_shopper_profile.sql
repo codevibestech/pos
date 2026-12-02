@@ -1,0 +1,1 @@
+ALTER TABLE "online_shoppers" ADD COLUMN "profile" jsonb;

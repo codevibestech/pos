@@ -139,10 +139,28 @@ test(
     );
     await assert.rejects(() => buyer.storefront.register(slug, credentials), apiError(409));
     const { accessToken: reentered } = await buyer.storefront.login(slug, credentials);
-    const { accessToken: different } = await buyer.storefront.register(slug, {
+    const differentCredentials = {
       ...credentials,
       phone: phone(),
+    };
+    const { accessToken: different } = await buyer.storefront.register(slug, differentCredentials);
+    const profilePath = `${baseUrl}/storefronts/${slug}/profile`;
+    assert.equal((await fetch(profilePath)).status, 401);
+    const initialProfile = await fetch(profilePath, {
+      headers: { authorization: `Bearer ${shopper}` },
     });
+    assert.equal(initialProfile.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await initialProfile.json(), { phone: credentials.phone, profile: null });
+    assert.deepEqual(await buyer.storefront.profile(slug, shopper), {
+      phone: credentials.phone,
+      profile: null,
+    });
+    assert.deepEqual(await buyer.storefront.profile(slug, different), {
+      phone: differentCredentials.phone,
+      profile: null,
+    });
+    await assert.rejects(() => buyer.storefront.profile(otherSlug, shopper), apiError(401));
+    await assert.rejects(() => buyer.storefront.profile(slug, ownerToken), apiError(401));
 
     const shipping = {
       name: "Test Recipient",
@@ -151,6 +169,42 @@ test(
       city: "Bengaluru",
       pincode: "560001",
     };
+    const profileSave = { mutationId: uuidv7(), profile: shipping };
+    await assert.rejects(
+      () => buyer.storefront.saveProfile(slug, ownerToken, profileSave),
+      apiError(401),
+    );
+    await assert.rejects(
+      () => buyer.storefront.saveProfile(otherSlug, shopper, profileSave),
+      apiError(401),
+    );
+    const [savedProfile, retriedProfile] = await Promise.all([
+      buyer.storefront.saveProfile(slug, shopper, profileSave),
+      buyer.storefront.saveProfile(slug, shopper, profileSave),
+    ]);
+    assert.deepEqual(savedProfile, { phone: credentials.phone, profile: shipping });
+    assert.deepEqual(retriedProfile, savedProfile);
+    await assert.rejects(
+      () => buyer.storefront.saveProfile(slug, different, profileSave),
+      apiError(409),
+    );
+    assert.deepEqual(await buyer.storefront.profile(slug, reentered), savedProfile);
+    assert.equal((await buyer.storefront.profile(slug, different)).profile, null);
+    await assert.rejects(
+      () =>
+        buyer.storefront.saveProfile(slug, shopper, {
+          ...profileSave,
+          profile: { ...shipping, city: "Changed city" },
+        }),
+      apiError(409),
+    );
+    const invalidProfile = await fetch(profilePath, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${shopper}`, "content-type": "application/json" },
+      body: JSON.stringify({ mutationId: uuidv7(), profile: { ...shipping, pincode: "12" } }),
+    });
+    assert.equal(invalidProfile.status, 400);
+    assert.equal(errorResponseSchema.parse(await invalidProfile.json()).error.code, "validation_failed");
     const checkout = { shipping, lines: [{ itemId, qtyMilli: 2000 }] };
     assert.deepEqual(await buyer.storefront.orders(slug, different), {
       orders: [],

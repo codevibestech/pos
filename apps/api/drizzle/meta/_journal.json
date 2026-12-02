@@ -183,6 +183,13 @@
       "when": 1796013874096,
       "tag": "0025_online_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796234882267,
+      "tag": "0026_shopper_profile",
+      "breakpoints": true
     }
   ]
 }

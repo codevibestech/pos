@@ -50,6 +50,7 @@ Checked items record completed research, source review or verified implementatio
 - [x] **ONLINE-03.2** Validate the shipping address, eligible items, units, quantities, payment mode and stock policy on the server. Use shared calculations for pricing, GST and delivery. Reject stale terms and let the shopper request an updated quote for review.
 - [x] **ONLINE-03.3** Submit COD or UPI orders with replay protection. A successful checkout creates one order and one non-posting quotation, with no stock reservation, ledger entry or recorded payment.
 - [x] **ONLINE-03.4** Scope public lookup and order data to the right tenant. Use composite tenant references and FORCE RLS. Prevent cross-store replay and keep private customer details out of public responses, logs and broad sync streams.
+- [ ] **ONLINE-03.5** Add and integration-verify shopper-authenticated APIs to read and save delivery details per store account. Profile saves do not change existing order snapshots. Live web account/checkout wiring remains part of the UI acceptance work.
 
 ### Step 3 — Bring orders into the merchant inbox
 
@@ -134,6 +135,7 @@ Live UI acceptance is tracked separately above.
 | `GET /businesses/current/online-store`, `PATCH /businesses/current/online-store` | Load the store and its version. The owner sends the last version as `baseVersion`, a new mutation UUID and only the settings that changed. Use the saved slug to open the storefront. |
 | `GET /storefronts/{slug}/catalog` | Public catalogue. Use returned item IDs, primary units and available payment methods for checkout. Keep search and category filters when following `nextOffset`. |
 | `POST /storefronts/{slug}/auth/register`, `POST /storefronts/{slug}/auth/login` | Send the shopper phone and password. Use the resulting shop-specific access token as `Authorization: Bearer <token>` on checkout and tracking. Sign in again after expiry. |
+| `GET /storefronts/{slug}/profile`, `PUT /storefronts/{slug}/profile` | Read the saved delivery profile or replace it for the signed-in shopper in that store. The profile has name, street address, state code, city and six-digit PIN code. The phone is returned from the account and cannot be edited here. Reuse the same mutation UUID and body if a save response is lost. |
 | `POST /storefronts/{slug}/checkout/quote`, `POST /storefronts/{slug}/orders` | Quote the basket, delivery address and payment method. Show the calculated terms. Submit the identical checkout fields, quote token and new mutation UUID. Follow a stale quote error by requesting fresh terms. |
 | `GET /storefronts/{slug}/orders?page=1&perPage=25` | Load Past Orders with the shopper token. Render `orders`, then use `page`, `perPage` and `total` for pagination. Use `itemCount` for the line count and `paymentMethod` for the payment label. Send the row’s `id` to the order detail endpoint. |
 | `GET /storefronts/{slug}/orders/{id}` | Track a shopper's own order using the ID from submission and the shopper token. Access is scoped to the published store. |

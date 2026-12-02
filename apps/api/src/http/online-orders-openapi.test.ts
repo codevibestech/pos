@@ -14,6 +14,8 @@ test("Online Orders Swagger examples validate against the endpoint contracts", (
       c.shopperSessionSchema,
     ],
     ["/storefronts/{slug}/auth/login", "post", "200", c.shopperLoginSchema, c.shopperSessionSchema],
+    ["/storefronts/{slug}/profile", "get", "200", null, c.onlineShopperProfileResponseSchema],
+    ["/storefronts/{slug}/profile", "put", "200", c.saveOnlineShopperProfileSchema, c.onlineShopperProfileResponseSchema],
     [
       "/storefronts/{slug}/checkout/quote",
       "post",
@@ -86,6 +88,12 @@ test("Online Orders Swagger examples validate against the endpoint contracts", (
     }
   }
   assert.deepEqual(paths?.["/storefronts/{slug}/checkout/quote"]?.post?.security, [
+    { shopperBearer: [] },
+  ]);
+  assert.deepEqual(paths?.["/storefronts/{slug}/profile"]?.get?.security, [
+    { shopperBearer: [] },
+  ]);
+  assert.deepEqual(paths?.["/storefronts/{slug}/profile"]?.put?.security, [
     { shopperBearer: [] },
   ]);
   const history = paths?.["/storefronts/{slug}/orders"]?.get;
