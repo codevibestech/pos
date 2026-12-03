@@ -6,6 +6,7 @@ import {
   staffDailyResponseSchema,
   staffMemberSchema,
   staffSettingsResponseSchema,
+  type StaffOvertimeSnapshot,
   type createStaffSchema,
   type putStaffAttendanceSchema,
   type putStaffSettingsSchema,
@@ -13,6 +14,7 @@ import {
   type staffDailyQuerySchema,
   type updateStaffSchema,
 } from "@pos/contracts";
+import { calculateStaffOvertime } from "@pos/domain";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Tx } from "../../db/client.ts";
@@ -214,13 +216,14 @@ export function updateStaff(
 }
 
 function attendanceView(row: typeof staffAttendance.$inferSelect) {
-  const { date, code, checkIn, checkOut, overtimeMinutes, version } = row;
+  const { date, code, checkIn, checkOut, overtimeMinutes, overtime, version } = row;
   return staffAttendanceEntrySchema.parse({
     date,
     code,
     checkIn,
     checkOut,
     overtimeMinutes,
+    overtime,
     version,
   });
 }
@@ -285,6 +288,37 @@ export function getStaffAttendance(ctx: RequestContext, staffId: string, month: 
   });
 }
 
+async function resolveOvertime(
+  tx: Tx,
+  ctx: RequestContext,
+  staff: typeof payrollStaff.$inferSelect,
+  current: Pick<typeof staffAttendance.$inferSelect, "overtime" | "overtimeMinutes"> | undefined,
+  request: z.output<typeof putStaffAttendanceSchema>,
+): Promise<StaffOvertimeSnapshot | null> {
+  const { overtime, overtimeMinutes: minutes, code } = request;
+  if (overtime === null) return null;
+  if (overtime === undefined) {
+    if (!current?.overtime) return null;
+    if (minutes !== current.overtimeMinutes || (code !== "P" && code !== "HD")) {
+      throw conflict(
+        "Update or explicitly remove the saved overtime before changing its duration or attendance status",
+      );
+    }
+    return current.overtime;
+  }
+  if (overtime.type === "fixed") return { ...overtime, ...calculateStaffOvertime(overtime) };
+  if (overtime.type === "hourly_custom") {
+    return { ...overtime, ...calculateStaffOvertime({ ...overtime, minutes }) };
+  }
+  if (!staff.pay) throw conflict("Set up staff salary before using an overtime multiplier");
+  const { salaryPaise, payout } = staff.pay;
+  const {
+    settings: { shiftMinutes },
+  } = await readSettings(tx, ctx);
+  const terms = { ...overtime, salaryPaise, payout, shiftMinutes };
+  return { ...terms, ...calculateStaffOvertime({ ...terms, minutes }) };
+}
+
 export function saveStaffAttendance(
   ctx: RequestContext,
   staffId: string,
@@ -308,13 +342,25 @@ export function saveStaffAttendance(
         eq(staffAttendance.date, date),
       );
       const [current] = await tx
-        .select({ version: staffAttendance.version })
+        .select({
+          version: staffAttendance.version,
+          overtime: staffAttendance.overtime,
+          overtimeMinutes: staffAttendance.overtimeMinutes,
+        })
         .from(staffAttendance)
         .where(key);
       const version = current?.version ?? 0;
       assertVersion(version, request.baseVersion);
       const { code, checkIn, checkOut, overtimeMinutes } = request;
-      const values = { code, checkIn, checkOut, overtimeMinutes, ...audit(ctx, version + 1) };
+      const overtime = await resolveOvertime(tx, ctx, staff, current, request);
+      const values = {
+        code,
+        checkIn,
+        checkOut,
+        overtimeMinutes,
+        overtime,
+        ...audit(ctx, version + 1),
+      };
       const [row] = await tx
         .insert(staffAttendance)
         .values({ businessId: ctx.businessId, staffId, date, ...values })

@@ -1117,6 +1117,31 @@ Merge integration verification (2026-11-28): Resolved all four main-pull conflic
       Live payroll integration and the reference Activity screen remain unconnected;
       see STAFF-UI-02..05.
 
+### Staff attendance and payroll backend
+
+- [x] STAFF-API-01: Owner-only tenant APIs for the roster, enrollment,
+      attendance, business attendance settings, and Manage Users staff
+      membership sync. Migration 0028 and 0029 were applied; see
+      [Staff API](staff-payroll-research.md) and the Neon rollout notes.
+- [x] STAFF-API-02: Completed 2026-12-03. Attendance accepts duration-only
+      legacy overtime, fixed amounts, owner-entered hourly rates and salary
+      multipliers. Saves the calculated paise amount and pricing inputs on the
+      versioned attendance day. Migration 0030 is on shared Neon. All 160
+      disposable PostgreSQL tests, overtime domain tests, typechecks, Swagger
+      validation and Neon checks passed. A clone-only Staff HTTP run stalled and
+      was not counted as evidence; the temporary clone was removed. UI wiring
+      and payroll consumption remain open.
+- [ ] STAFF-API-03: Implement and verify payroll salary accrual/proration, pay
+      cycles, previous-cycle dues, and salary preview against the researched
+      reference rules. Do not infer the complete formula from the one ₹9,000
+      monthly fixture.
+- [ ] STAFF-API-04: Research and implement staff payments/collections, account
+      mapping, expense or ledger effects, corrections/reversals, history and
+      idempotency. No payment API or accounting entries exist yet.
+- [ ] STAFF-API-05: Decide and implement attendance time-history semantics,
+      pre-enrollment corrections, overnight shifts, automatic Present/Weekly Off
+      generation and precedence after prospective reference checks.
+
 ### Staff attendance and payroll UI — 2026-11-28
 
 See [Staff attendance UI](staff-attendance.md) for the current routes, connections
@@ -1128,15 +1153,14 @@ membership API changes.
       same-day check-in/out, overtime draft, settings and payment draft/history.
       Web route is connected; Manage Users remains in Settings too.
       Shared schemas infer draft types and shared domain helpers handle paise.
-- [ ] STAFF-UI-02: Durable scoped adapter/API integration for employees, enrollment,
-      attendance, settings and payments. The current screen is visibly session-only;
-      reload/navigation/business switch resets its React state. Existing Manage Users
-      membership/roles are not mapped to payroll staff. Not-added-to-attendance
-      enrollment requires a reviewed shared identity contract.
-- [ ] STAFF-UI-03: Payroll salary accrual/proration, last-month dues, cycle rules,
-      overtime pay, expense posting, payment corrections and permissions remain
-      unimplemented. Preview balances include only opening balances less preview
-      payments. No ledger or expense entry is created and no money is transferred.
+- [ ] STAFF-UI-02: Connect the session-only screen to the existing durable Staff
+      roster, attendance and settings APIs. Manage Users staff are already linked by
+      the backend. Add API wiring for payments only after STAFF-API-04 is implemented.
+- [ ] STAFF-UI-03: Connect overtime snapshots and the verified payroll formula to
+      the payroll preview. Salary accrual/proration, last-cycle dues, expense posting,
+      payment corrections and granular permissions remain open. Preview balances
+      currently include only opening balances less preview payments; no ledger or
+      expense entry is created and no money is transferred.
 - [ ] STAFF-UI-04: Staff app invitations/link delivery, reminders, geo-location,
       payslips and the reference Activity module need contracts and verified behavior.
       Session activity and Get Staff App link were removed at the user's request on

@@ -119,3 +119,109 @@ Swagger lists method-specific examples and the common error envelope. `error.cod
 - [ ] Deploy the updated API and connect the live Staff UI to the server roster and salary setup for `pay: null`.
 
 The managed record's roster name is seeded from the business display name, then account name, then phone. The Staff Directory continues to own its display name afterward. The backfill uses the membership creation date for newly imported records. New Staff role assignments use the date of the change in India. Linked mobile numbers are controlled by the Manage Users identity. Only the existing business owner access can read and mark Staff Attendance through these endpoints.
+
+## Controlled attendance check on 3 December 2026
+
+The synthetic employee had a ₹9,000 monthly rate, a cycle starting on day 1,
+and zero opening balance. Repeatedly changing the same date isolated the effect
+of each status. The recorded amounts below came from the staff balance. Present
+and overtime were also checked in the Payroll earnings breakdown.
+
+| Mark or action | Observed result |
+| --- | --- |
+| Present | ₹300. The mark and amount survived a browser reload. Payroll showed one paid Present day. |
+| Half Day | ₹150 when replacing the Present mark. |
+| Paid Leave | ₹300 when replacing Half Day. |
+| Weekly Off | ₹300 when applied manually on the same weekday. This did not test automatic Sunday marks. |
+| Absent | ₹0. Selecting Absent again retained one Absent day. No clear action was visible in the daily status menu. |
+| Check-in and check-out | Blank time fields were editable after Present, and disabled on the unmarked days observed. The edit form offered both times with AM/PM controls. No times were saved and validation across midnight was not tested. |
+| Overtime | Pay by hour offered 1×, 1.5×, 2× and custom rates. At the configured eight-hour shift the displayed rates were ₹37.50, ₹56.25 and ₹75 per hour. Fixed amount ₹15 was saved on the Present day. Pay went from ₹300 to ₹315 with overtime separately shown in earnings. Remove Overtime returned the balance to ₹300. Hourly posting was not tested. |
+
+The result for this single day is consistent with ₹9,000 ÷ 30 for fully paid
+status and half that for Half Day. It does not establish the full monthly
+formula, including February and 31-day adjustments. Selecting 2 December in
+the date picker displayed the fixture row even though it was created on
+3 December, but a pre-enrollment write was not attempted.
+
+Only the synthetic employee was changed. Fixed overtime was removed and the
+fixture was left marked Absent on 3 December with ₹0 due. No payments were made.
+The business setting remained Default Present off, shift length eight hours,
+and Sunday selected as Weekly Off. Still to verify: business-wide Default
+Present effects on current and historical dates, automatic Weekly Off precedence,
+manual overrides against generated marks, attendance reset, hourly overtime
+posting and time correction rules.
+
+### Default Present and Weekly Off settings follow-up
+
+Temporarily enabled Mark Present by Default in the test business while Sunday
+remained selected as Weekly Off. The setting persisted after reload. On Thursday
+3 December, two unmarked rows stayed unmarked and the synthetic employee's
+manual Absent mark remained. The totals stayed at zero Present and one Absent.
+On Wednesday 2 December the roster also stayed at zero across all categories
+with the setting enabled. The fixture was created on 3 December, so the
+previous-day check included other established staff as well.
+
+Temporarily added Thursday as a Weekly Off while Default Present remained on.
+After saving and reloading on the same Thursday, the roster still showed zero
+Weekly Off, zero Present and one Absent. The manual mark stayed intact. Since
+neither setting generated a mark for the test date, this did not determine
+which rule takes precedence when both produce a default on a newly processed day.
+
+Restored and verified the original settings after reload: Default Present off,
+Sunday as the sole Weekly Off, eight-hour shift, geo-tracking off and the 10:00
+attendance reminder enabled. With the original configuration, Sunday
+29 November already showed two Weekly Off marks for existing staff. Their
+origin was not visible. The synthetic employee appeared on that historical
+roster unmarked. No manual marks were changed during this settings follow-up.
+
+Implementation implications: keep persisted manual marks when settings change.
+Do not infer a synchronous bulk rewrite of past or current marks from these
+settings saves. A prospective day with both settings configured is needed to
+verify generation timing, precedence and what happens when an owner later
+overrides a generated status.
+
+### Time, overtime and backdated attendance follow-up
+
+Further tests used only the synthetic ₹9,000/month employee.
+
+| Check | Observed reference behavior |
+| --- | --- |
+| Before enrollment | The synthetic employee was added on 3 December. On the 2 December daily roster, myBillBook accepted Absent, then Present. Present increased the balance from ₹0 to ₹300. The mark was restored to Absent and the balance returned to ₹0. This differs from the current POS API, which rejects writes before enrollment. |
+| Hourly overtime | On a Present day, one hour at 1.5× showed ₹56.25 per hour and added ₹56.25 to the ₹300 balance. The roster showed ₹356.25 and one hour of overtime. Remove Overtime returned it to ₹300. The observed hourly rate agrees with ₹9,000 ÷ 30 ÷ 8 × 1.5 for this fixture. |
+| Time validation | Choosing an 08:00 checkout first populated the blank check-in draft with 12:00 AM. Saving explicit 09:00 AM check-in and 08:00 AM checkout was rejected with a time-order message. A 09:00 AM to 06:00 PM edit saved and both times appeared on the roster. Equal-time save was not confirmed. Overnight shifts still need their own test. |
+| Editing and resetting times | The Reset Changes control appeared after editing a saved time in the dialog and restored its saved value in the draft. An unchanged pair had no reset control. No action that clears saved times was verified. |
+| Status changes and saved times | Switching Present to Absent reduced earnings to ₹0 and kept the 09:00 AM to 06:00 PM times. Switching back to Present restored ₹300 with the same times. POS currently requires times to be null for Absent. Keep the reference behavior and our API rule distinct when deciding whether to allow editing or retain time history separately. |
+| Future dates and defaults | Attempting to select 6 December returned to the 3 December roster. No future write was submitted. Same-day settings experiments did not establish the generation schedule or precedence for the first newly processed day on which Default Present and Weekly Off both apply. A prospective observation is still needed. |
+
+The fixture is left Absent on 2 and 3 December. The 3 December test times remain
+saved. Overtime was removed and its balance is ₹0. No payment or business
+settings changes were made in this follow-up.
+
+## Overtime API behavior
+
+The versioned `PUT /staff/{staffId}/attendance/{date}` endpoint accepts hourly
+overtime at a salary multiplier or custom rate, and fixed overtime as a flat
+amount. Daily and monthly attendance return the saved pricing snapshot. The API
+calculates amounts in integer paise and rounds the total once. Monthly pay uses a
+30-day divisor to derive the overtime base rate; Daily pay uses its agreed daily
+rate. This policy does not define the wider monthly payroll formula.
+
+Duration-only attendance remains supported. Existing entries keep their minutes
+and return `overtime: null` until deliberately priced. For an unrelated time edit,
+omit `overtime` to preserve the snapshot. To change its duration or remove it,
+explicitly replace it or send `overtime: null` with zero minutes. Replaying the
+same successful mutation returns the original saved snapshot.
+
+Use the existing `PUT /staff/{staffId}/attendance/{date}` with the current day
+version and a new mutation ID. Send a positive `overtimeMinutes` for
+`hourly_multiplier` or `hourly_custom`. A multiplier must be 1, 1.5 or 2 and
+requires configured pay. A custom hourly rate or a fixed amount can be used
+before salary setup. For `fixed`, send a positive `fixedAmountPaise` and zero
+minutes. Attendance must be Present or Half Day.
+
+For an unrelated time edit, omit `overtime` and preserve its duration. If
+changing the duration or switching to a status that disallows priced overtime,
+replace the pricing explicitly or send `overtime: null` with zero minutes.
+Repeating the same successful write returns the original snapshot. Sending
+pricing explicitly with a new mutation and version recalculates it against the
+current settings.

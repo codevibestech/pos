@@ -240,6 +240,110 @@ test(
     assert.equal(linked[0]?.name, staff.name);
     assert.deepEqual(linked[0]?.pay, input.pay);
     assert.deepEqual((await owner.attendance(staff.id, month)).entries, [cleared]);
+    const multiplier = { type: "hourly_multiplier", multiplier: 1.5 } as const;
+    const attendanceOnlyPhone = phone();
+    const attendanceOnly = await createLegacyTestAccount(
+      baseUrl,
+      attendanceOnlyPhone,
+      "staff with no salary test password",
+    );
+    await pool.query(
+      "insert into memberships(id,user_id,business_id,role) values($1,$2,$3,'staff')",
+      [uuidv7(), attendanceOnly.userId, businessId],
+    );
+    const unpaidStaff = (await owner.list({ q: attendanceOnlyPhone })).staff[0]!;
+    await assert.rejects(
+      () =>
+        owner.saveAttendance(unpaidStaff.id, unpaidStaff.enrolledOn, {
+          ...present,
+          mutationId: uuidv7(),
+          overtimeMinutes: 60,
+          overtime: multiplier,
+        }),
+      apiError(409),
+    );
+    const custom = await owner.saveAttendance(unpaidStaff.id, unpaidStaff.enrolledOn, {
+      ...present,
+      mutationId: uuidv7(),
+      overtimeMinutes: 45,
+      overtime: { type: "hourly_custom", hourlyRatePaise: 5000 },
+    });
+    assert.deepEqual(custom.overtime, {
+      type: "hourly_custom",
+      hourlyRatePaise: 5000,
+      amountPaise: 3750,
+    });
+
+    await owner.saveSettings({
+      mutationId: uuidv7(),
+      baseVersion: 1,
+      settings: {
+        ...settings.settings,
+        shiftMinutes: 480,
+      },
+    });
+    const durationOnly = await owner.saveAttendance(staff.id, date, {
+      ...present,
+      mutationId: uuidv7(),
+      baseVersion: cleared.version,
+      overtimeMinutes: 30,
+    });
+    assert.equal(durationOnly.overtime, null);
+    const request = {
+      ...present,
+      mutationId: uuidv7(),
+      baseVersion: durationOnly.version,
+      overtimeMinutes: 60,
+      overtime: multiplier,
+    };
+    const priced = await owner.saveAttendance(staff.id, date, request);
+    assert.deepEqual(priced.overtime, {
+      ...multiplier,
+      amountPaise: 5625,
+      hourlyRatePaise: 5625,
+      salaryPaise: 900000,
+      payout: "Monthly",
+      shiftMinutes: 480,
+    });
+    await owner.saveSettings({ mutationId: uuidv7(), baseVersion: 2, settings: settings.settings });
+    assert.deepEqual(await owner.saveAttendance(staff.id, date, request), priced);
+    const timeCorrection = await owner.saveAttendance(staff.id, date, {
+      ...present,
+      mutationId: uuidv7(),
+      baseVersion: priced.version,
+      overtimeMinutes: 60,
+      checkOut: "18:30",
+    });
+    assert.deepEqual(timeCorrection.overtime, priced.overtime);
+    assert.deepEqual(
+      (await owner.daily({ date, q: input.phone })).rows[0]?.attendance,
+      timeCorrection,
+    );
+    await assert.rejects(
+      () =>
+        owner.saveAttendance(staff.id, date, {
+          ...present,
+          mutationId: uuidv7(),
+          baseVersion: timeCorrection.version,
+          overtimeMinutes: 90,
+        }),
+      apiError(409),
+    );
+    const fixed = await owner.saveAttendance(staff.id, date, {
+      ...present,
+      mutationId: uuidv7(),
+      baseVersion: timeCorrection.version,
+      overtime: { type: "fixed", fixedAmountPaise: 1500 },
+    });
+    assert.deepEqual(fixed.overtime, { type: "fixed", fixedAmountPaise: 1500, amountPaise: 1500 });
+    const removedOvertime = await owner.saveAttendance(staff.id, date, {
+      ...present,
+      mutationId: uuidv7(),
+      baseVersion: fixed.version,
+      overtime: null,
+    });
+    assert.equal(removedOvertime.overtime, null);
+    assert.deepEqual((await owner.attendance(staff.id, month)).entries, [removedOvertime]);
     assert.equal((await pool.query("select id from payroll_staff")).rowCount, 0);
   },
 );
