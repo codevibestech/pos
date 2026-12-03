@@ -367,9 +367,6 @@ export default function InventoryView({
     <>
       {paged && detailCode && !detailItem ? (
         <section className="inventory-page">
-          <button type="button" onClick={() => setDetailCode(undefined)}>
-            Back to Inventory
-          </button>
           {inventory?.selectedItem?.pending ? (
             <ContentSkeleton label="Loading item details" cards={2} />
           ) : inventory?.selectedItem?.error ? (

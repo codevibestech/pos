@@ -20,8 +20,10 @@ import {
   shopperLoginSchema,
   shopperOrdersQuerySchema,
   shopperOrdersResponseSchema,
+  onlineShopperProfileResponseSchema,
   shopperRegisterSchema,
   shopperSessionSchema,
+  saveOnlineShopperProfileSchema,
   storefrontParamsSchema,
   createTransactionSchema,
   transactionResponseSchema,
@@ -57,6 +59,8 @@ export function registerOnlineOrderPaths(
     city: "Bengaluru",
     pincode: "560001",
   };
+  const shopperProfile = shipping;
+  const profileMutationId = "019ab001-0000-7000-8000-000000000093";
   const line = invoiceExample.lines[0]!;
   const cart = {
     lines: [{ itemId: line.itemId, qtyMilli: line.qtyMilli }],
@@ -251,6 +255,57 @@ export function registerOnlineOrderPaths(
           description: "Store-scoped session",
           content: examples(shopperSessionSchema, { session }),
         },
+      },
+    },
+    {
+      method: "get",
+      path: openApiPath(apiRoutes.storefronts, "profile"),
+      security: shopSecurity,
+      summary: "Read the signed-in shopper's saved profile",
+      description:
+        "Call after shopper registration or login when opening Account → Profile or before checkout. The shopper token and store slug select the account. Returns the read-only sign-in phone and saved delivery details, or profile: null if no profile has been saved. This read makes no changes.",
+      request: { params: storefrontParamsSchema },
+      responses: {
+        ...faults,
+        200: {
+          description: "The shopper's profile for this published store",
+          content: examples(onlineShopperProfileResponseSchema, {
+            notSaved: { phone, profile: null },
+            saved: { phone, profile: shopperProfile },
+          }),
+        },
+      },
+    },
+    {
+      method: "put",
+      path: openApiPath(apiRoutes.storefronts, "profile"),
+      security: shopSecurity,
+      summary: "Save the signed-in shopper's delivery profile",
+      description:
+        "Call when the shopper saves Account → Profile or their delivery address. Replaces the complete saved profile for this shopper in this store. Phone comes from the authenticated account and cannot be changed. Use a new mutationId for a new save; after an uncertain response retry the exact body with the same mutationId. Earlier order delivery snapshots do not change.",
+      request: {
+        params: storefrontParamsSchema,
+        body: request(saveOnlineShopperProfileSchema, {
+          saveDeliveryProfile: { mutationId: profileMutationId, profile: shopperProfile },
+        }),
+      },
+      responses: {
+        ...faults,
+        200: {
+          description: "The saved profile after the update or a matching retry",
+          content: examples(onlineShopperProfileResponseSchema, {
+            saved: { phone, profile: shopperProfile },
+          }),
+        },
+        409: failure(
+          "conflict. The mutationId was already used by another shopper or with a different profile. Use a new UUID for a new save; keep the same UUID only when retrying the original body.",
+          {
+            changedRetry: {
+              code: "conflict",
+              message: "Mutation ID already used for another shopper profile request",
+            },
+          },
+        ),
       },
     },
     {

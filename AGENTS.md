@@ -200,6 +200,28 @@ Follow their conventions and shared-contract decision boundaries. In particular:
   scope is back-office with offline reading only.
 - Do not commit or push unless requested. Preserve other developers' work.
 
+## GitHub pull request descriptions
+
+When an agent opens a GitHub pull request or pushes changes to a branch with
+an open pull request, update the GitHub PR description in the same task.
+Check the full PR diff against its base branch so the description covers all
+changes in the PR, including earlier commits and any work removed by the
+latest push. Keep the author's existing notes, issue links and decisions.
+
+Use these sections when relevant:
+
+- **What changed** — Describe the user-visible and API behavior, the reason
+  for the change, and any compatibility decisions.
+- **Verification** — List the checks actually run and their results. Call out
+  important checks that failed or remain unverified.
+- **Migration and rollout** — List migration IDs, deployment steps and the
+  environment where a migration was verified or applied.
+- **Follow-ups** — Link any remaining work to the backlog or an existing issue.
+
+After updating the PR, verify the description on GitHub and include the PR
+link in the handoff. For a direct push to `main`, summarize the change with
+the commit link in the handoff. Create a PR only when the task calls for one.
+
 ## Source review snapshot — 2026-10-29
 
 This is an orientation snapshot, not a production-readiness assessment. Recheck

@@ -196,6 +196,12 @@ checks or sync writes on either GET operation.
   `asOfDate` (default today in Asia/Kolkata). The field is omitted by default.
   `balanceDirection=collect|pay|settled` filters by signed balance, not profile type.
   Use `parties.summary()` for global cards, never page-row sums.
+- **Save & New** uses the same `POST /parties` as Save. Wait for the
+  successful response before resetting the form. If the outcome is uncertain,
+  resend the same party ID, mutation ID and payload. Start the next party with
+  a fresh ID and mutation ID. The API allows two distinct parties to share a
+  name or phone number. If bank details were included in the form, finish
+  the separate bank save against the returned party ID before resetting.
 - Profile PATCH merges fields. Omit a field to keep it or pass `null` for a
   nullable field to clear it. Billing uses `address`, `stateCode`, `city` and
   `pincode`. `shipping` replaces the collection and its default together.

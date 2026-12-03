@@ -3,6 +3,7 @@ import {
   defaultStoreSettings,
   normalizeLoginPhone,
   onlineShippingSchema,
+  onlineShopperProfileSchema,
   shopperLoginSchema,
   shopperRegisterSchema,
   onlineCheckoutReviewKey,
@@ -196,7 +197,6 @@ export function createLiveStorefront(
     string,
     Awaited<ReturnType<Client["onlineStore"]["catalog"]>>["items"][number]
   >();
-  let profile: Parameters<StorefrontIntegration["saveProfile"]>[2] | null = null;
   const valid = (token?: string) => {
     const s = session.read();
     if (!s || Date.parse(s.expiresAt) <= Date.now()) {
@@ -261,7 +261,6 @@ export function createLiveStorefront(
         ? api.storefront.register(slug, credentials)
         : api.storefront.login(slug, credentials));
       const value = { ...response, phone: credentials.phone };
-      profile = null;
       session.save(value);
       return value;
     },
@@ -321,13 +320,17 @@ export function createLiveStorefront(
       );
     },
     profile: async (token) => {
-      const s = valid(token);
-      return { phone: s.phone, profile };
+      valid(token);
+      return api.storefront.profile(slug, token);
     },
-    saveProfile: async (_token, _mutation, value) => {
-      valid(_token);
-      profile = onlineShippingSchema.parse(value);
-      return { phone: valid(_token).phone, profile };
+    saveProfile: async (token, mutationId, profile) => {
+      valid(token);
+      const saved = await api.storefront.saveProfile(slug, token, {
+        mutationId,
+        profile: onlineShopperProfileSchema.parse(profile),
+      });
+      valid(token);
+      return saved;
     },
     place: async () => unavailable("Legacy checkout"),
     submitLive: async (token, request) => {
@@ -388,7 +391,6 @@ export function createLiveStorefront(
     },
     logout: async () => {
       session.save(null);
-      profile = null;
     },
   };
 }

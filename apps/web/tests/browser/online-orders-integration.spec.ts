@@ -11,8 +11,10 @@ import {
   onlineOrderSubmitSchema,
   onlineQuoteSchema,
   onlineStoreSettingsResponseSchema,
+  type OnlineShopperProfile,
   postedTransactionSchema,
   previewInvoiceResponseSchema,
+  saveOnlineShopperProfileSchema,
   storefrontCatalogResponseSchema,
   createTransactionSchema,
 } from "@pos/contracts";
@@ -76,7 +78,9 @@ async function fixture(page: Page) {
     settingsConflict: false,
     historyFailure: 0,
     historyPaged: false,
+    profileReadFailure: false,
   };
+  let shopperProfile: OnlineShopperProfile | null = null;
   const calls: { path: string; method: string; body: any; authorization: string | undefined }[] =
     [];
   const quote = onlineQuoteSchema.parse({
@@ -456,6 +460,18 @@ async function fixture(page: Page) {
         });
       if (path.endsWith("/auth/login") || path.endsWith("/auth/register"))
         return ok({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      if (path.endsWith("/profile")) {
+        expect(tracked.authorization).toBe("Bearer " + token);
+        if (method === "PUT") {
+          shopperProfile = saveOnlineShopperProfileSchema.parse(body).profile;
+        } else if (control.profileReadFailure) {
+          return route.fulfill({
+            status: 503,
+            json: { error: { code: "unavailable", message: "Profile unavailable" } },
+          });
+        }
+        return ok({ phone: order.customerPhone, profile: shopperProfile });
+      }
       if (path.endsWith("/checkout/quote")) {
         quoteCount++;
         return ok({
@@ -518,7 +534,7 @@ async function fixture(page: Page) {
     const address = page.getByRole("dialog", { name: "Add Delivery Address", exact: true });
     await expect(address).toBeVisible();
     if (stopAtAddress) return;
-    await address.getByRole("button", { name: "Use address", exact: true }).click();
+    await address.getByRole("button", { name: "Save address", exact: true }).click();
     await expect(address.getByRole("textbox", { name: "Your name", exact: true })).toBeFocused();
     await address.getByRole("textbox", { name: "Your name", exact: true }).fill(shipping.name);
     await address.getByRole("combobox", { name: "State", exact: true }).selectOption("27");
@@ -527,7 +543,7 @@ async function fixture(page: Page) {
     await address
       .getByRole("textbox", { name: "Address details", exact: true })
       .fill(shipping.address);
-    await address.getByRole("button", { name: "Use address", exact: true }).click();
+    await address.getByRole("button", { name: "Save address", exact: true }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
   async function conversion() {
@@ -646,6 +662,20 @@ test("password checkout reviews server totals and replays the exact order after 
   ).toBeVisible();
   await page.goto(shop + "/account/past-orders");
   await expect(page.getByRole("heading", { name: "Order #ON-000007" })).toBeVisible();
+});
+
+test("Profile retries a failed read and restores the address saved at checkout", async ({ page }) => {
+  const state = await fixture(page);
+  await state.checkout();
+  state.control.profileReadFailure = true;
+  await page.goto(shop + "/account/profile");
+  await expect(page.getByRole("alert")).toHaveText("Profile unavailable");
+  await expect(page.getByRole("textbox", { name: "Your name", exact: true })).toHaveCount(0);
+  state.control.profileReadFailure = false;
+  await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Address details", exact: true })).toHaveValue(shipping.address);
+  await expect(page.getByRole("textbox", { name: "Mobile number", exact: true })).toHaveAttribute("readonly", "");
 });
 
 async function signInForOrders(page: Page, credentials: { phone: string; password: string }) {
@@ -1031,7 +1061,7 @@ for (const viewport of [
       const state = await fixture(page);
       await state.checkout(true, true);
       const dialog = page.getByRole("dialog", { name: "Add Delivery Address", exact: true });
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog.getByRole("textbox", { name: "Your name", exact: true })).toBeFocused();
       await dialog.getByRole("textbox", { name: "Your name", exact: true }).fill(shipping.name);
       await dialog.getByRole("combobox", { name: "State", exact: true }).selectOption("27");
@@ -1059,11 +1089,11 @@ for (const viewport of [
       });
       expect(layout).toEqual({ separate: true, inside: true, aligned: true });
       await page.screenshot({ path: info.outputPath("address-add.png") });
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog.getByRole("textbox", { name: "PIN code", exact: true })).toBeFocused();
       expect(state.orderPosts).toHaveLength(0);
       await dialog.getByRole("textbox", { name: "PIN code", exact: true }).fill(shipping.pincode);
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       await page
         .locator(".store-address-option")

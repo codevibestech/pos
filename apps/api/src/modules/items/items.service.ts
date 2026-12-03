@@ -84,9 +84,11 @@ function itemMutationId(
   });
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
-function serializeItem(row: typeof items.$inferSelect) {
+export function serializeItem(row: typeof items.$inferSelect) {
   return itemSchema.parse({
     ...row,
+    salePriceIncludesTax: row.priceIsInclusive === 1,
+    purchasePriceIncludesTax: row.purchasePriceIncludesTax ?? (row.priceIsInclusive === 1),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     deletedAt: row.deletedAt?.toISOString() ?? null,
@@ -101,7 +103,9 @@ function itemResult(row: typeof items.$inferSelect, op: "create" | "update") {
 }
 
 export function listItems(ctx: RequestContext) {
-  return withTenant(ctx.businessId, (tx) => tx.select().from(items).where(isNull(items.deletedAt)));
+  return withTenant(ctx.businessId, async (tx) =>
+    (await tx.select().from(items).where(isNull(items.deletedAt))).map(serializeItem),
+  );
 }
 
 async function hasStockActivity(tx: Tx, businessId: string, itemId: string) {
@@ -147,6 +151,8 @@ export function createItem(ctx: RequestContext, input: CreateItemInput) {
       await checkSku(tx, values.sku, values.id);
       if (values.type === "service" && values.lowStockAtMilli != null)
         throw badRequest("Services do not track low stock");
+      if (values.type === "service" && values.mrpPaise != null)
+        throw badRequest("MRP is only supported for products");
       checkAlternativeUnit(values.type, values.unit, values.alternativeUnit);
       await checkTracking(tx, values.type, values.tracking);
       const tracking =
@@ -160,13 +166,15 @@ export function createItem(ctx: RequestContext, input: CreateItemInput) {
               })),
             }
           : values.tracking;
+      const { priceIsInclusive, salePriceIncludesTax, purchasePriceIncludesTax, ...fields } = values;
       const [row] = await tx
         .insert(items)
         .values({
-          ...values,
+          ...fields,
           tracking,
           businessId: ctx.businessId,
-          priceIsInclusive: values.priceIsInclusive ? 1 : 0,
+          priceIsInclusive: (salePriceIncludesTax ?? priceIsInclusive) ? 1 : 0,
+          purchasePriceIncludesTax: purchasePriceIncludesTax ?? priceIsInclusive,
           lowStockAtMilli: values.lowStockAtMilli ?? null,
         })
         .onConflictDoNothing({ target: items.id })
@@ -185,7 +193,7 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
     ...values,
     mutationId: itemMutationId(ctx, "item.update.v1", itemId, values, mutationId),
   };
-  const { baseVersion, priceIsInclusive, ...rest } = values;
+  const { baseVersion, priceIsInclusive, salePriceIncludesTax, purchasePriceIncludesTax, ...rest } = values;
   return writeTenantResource(
     ctx,
     "item.update.v1",
@@ -212,6 +220,9 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
         throw conflict("Item type cannot change once batch or serial tracking is enabled");
       if (type === "service" && lowStockAtMilli != null)
         throw badRequest("Services do not track low stock; clear the low-stock threshold");
+      const mrpToValidate = changesType && rest.mrpPaise === undefined ? current.mrpPaise : rest.mrpPaise;
+      if (type === "service" && mrpToValidate != null)
+        throw badRequest("MRP is only supported for products; clear MRP before switching to a service");
       if (type === "service" && tracking.mode !== "none")
         throw badRequest("Services cannot use batch or serial tracking");
       await requireActiveItemCategory(tx, rest.categoryId);
@@ -287,11 +298,19 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
       }
       if (rest.tracking !== undefined) await checkTracking(tx, type, rest.tracking);
 
+      const currentSaleBasis = current.priceIsInclusive === 1;
+      const currentPurchaseBasis = current.purchasePriceIncludesTax ?? currentSaleBasis;
+      const saleBasis = salePriceIncludesTax ?? priceIsInclusive ?? currentSaleBasis;
+      const purchaseBasis = purchasePriceIncludesTax ??
+        (priceIsInclusive !== undefined && currentSaleBasis === currentPurchaseBasis
+          ? priceIsInclusive
+          : currentPurchaseBasis);
       const [row] = await tx
         .update(items)
         .set({
           ...rest,
-          ...(priceIsInclusive === undefined ? {} : { priceIsInclusive: priceIsInclusive ? 1 : 0 }),
+          priceIsInclusive: saleBasis ? 1 : 0,
+          purchasePriceIncludesTax: purchaseBasis,
           version: sql`${items.version} + 1`,
           updatedAt: new Date(),
         })

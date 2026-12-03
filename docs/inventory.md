@@ -308,6 +308,35 @@ the conversion date. If a reversal needs to remove stock and the batch is short
 in that godown, transfer the required batch stock back first. The conversion
 batch remains available for these historical adjustments.
 
+### Item tax prices and MRP
+
+Save `salePriceIncludesTax` and `purchasePriceIncludesTax` separately on
+`POST /items` or versioned `PATCH /items/{id}`. Both are booleans. Older
+items inherit their previous shared tax value for both prices. The legacy
+numeric field `priceIsInclusive` still reflects the sale basis on reads.
+When an older caller writes only the legacy boolean, it updates both bases
+if they previously matched. It preserves a purchase basis already set
+independently. Supply both new fields to choose both values explicitly.
+
+Use `mrpPaise` for an optional non-negative whole number of paise per primary
+unit on products. The editor displays it when Item Settings enables MRP. Turning
+the setting off hides the field and preserves existing values. Leave the field out on an edit to preserve it or send null to clear it.
+MRP is item metadata. It does not cap prices or contribute to invoice totals.
+
+Call `POST /transactions/preview` with kind `sale` or `purchase`, and omit
+the line's tax basis to use the corresponding catalogue default. Existing
+batch or price-book overrides still apply. Post the resolved line values from
+the preview to `POST /transactions`. Previously issued invoices preserve their
+saved values. The migration leaves legacy item and invoice rows intact.
+
+On December 3, the myBillBook test item saved sales Without Tax and purchase
+With Tax and reopened with both choices. The test business did not expose
+Item Settings, so live MRP save limits remain unverified. The field visibility
+and products-only behavior follow the
+[myBillBook MRP setup guide](https://knowledge.mybillbook.in/en/help/articles/5967655-how-to-add-mrp-of-an-item-in-mybillbook)
+and [MRP discount guide](https://knowledge.mybillbook.in/en/help/articles/8528238-how-to-show-discount-on-mrp-in-mybillbook-invoices).
+
+
 ### Type and primary unit changes
 
 Use `GET /items/{id}/activity` to read stock and invoice history flags for the editor.

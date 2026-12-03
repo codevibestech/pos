@@ -2073,6 +2073,68 @@ test(
       assert.ok(spec.paths["/items/categories"]?.post);
       assert.ok(spec.paths["/items/categories/{id}"]?.patch);
     });
+    await t.test("item tax defaults are independent and posted invoice amounts remain fixed", async () => {
+      const id = uuidv7();
+      await withTenant(a, async (tx) => {
+        await tx.insert(items).values({
+          businessId: a, id, name: "Legacy item tax fixture", type: "product",
+          salePricePaise: 11800, purchasePricePaise: 10000, gstRateBp: 1800, priceIsInclusive: 1,
+        });
+      });
+      const find = async () => (await owner.inventory.searchItems({ itemId: id })).items[0]!;
+      const legacy = await find();
+      assert.equal(legacy.salePriceIncludesTax, true);
+      assert.equal(legacy.purchasePriceIncludesTax, true);
+      assert.equal(legacy.mrpPaise, null);
+      for (const mrpPaise of [-1, 2.5]) {
+        const invalid = await fetch(baseUrl + "/items/" + id, {
+          method: "PATCH",
+          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: JSON.stringify({ baseVersion: legacy.version, mrpPaise }),
+        });
+        assert.equal(invalid.status, 400);
+      }
+      await assert.rejects(owner.items.create({ id: uuidv7(), name: "Service MRP", type: "service", mrpPaise: 100 }), status(400));
+      await owner.inventory.openingStock({ itemId: id, godownId: "main", date: "2026-05-01", qtyMilli: 5000, mutationId: uuidv7() });
+      const requested = { baseVersion: legacy.version, mutationId: uuidv7(), purchasePriceIncludesTax: false, mrpPaise: 15000 };
+      const result = await owner.items.update(id, requested);
+      assert.deepEqual(await owner.items.update(id, requested), result);
+      assert.equal((await find()).mrpPaise, 15000);
+
+      const party = await contact();
+      const preview = (kind: "sale" | "purchase") => owner.transactions.preview({
+        id: uuidv7(), kind, partyId: party.id, date: "2026-05-01",
+        lines: [{ id: uuidv7(), itemId: id, qtyMilli: 1000 }],
+      });
+      const sale = await preview("sale");
+      const purchase = await preview("purchase");
+      assert.equal(sale.input.lines[0]?.rateIsInclusive, true);
+      assert.equal(purchase.input.lines[0]?.rateIsInclusive, false);
+      assert.equal(sale.invoice.totals.totalPaise, 11800);
+      assert.equal(purchase.invoice.totals.totalPaise, 11800);
+      const postedSale = await owner.transactions.create({ ...sale.input, number: number(), mutationId: uuidv7() });
+      const postedPurchase = await owner.transactions.create({ ...purchase.input, number: number(), mutationId: uuidv7() });
+
+      const updated = await owner.items.update(id, {
+        baseVersion: result.item.version, salePriceIncludesTax: false, purchasePriceIncludesTax: true, mrpPaise: null,
+      });
+      assert.equal(updated.item.priceIsInclusive, 0);
+      assert.equal(updated.item.mrpPaise, null);
+      assert.equal((await preview("sale")).invoice.totals.totalPaise, 13924);
+      const inclusivePurchase = await preview("purchase");
+      assert.equal(inclusivePurchase.invoice.totals.totalPaise, 10000);
+      assert.equal(inclusivePurchase.invoice.totals.cgstPaise + inclusivePurchase.invoice.totals.sgstPaise, 1525);
+      const corrected = await owner.transactions.create({
+        ...inclusivePurchase.input, number: number(), mutationId: uuidv7(),
+      });
+      assert.equal(corrected.transaction.totals.totalPaise, 10000);;
+      for (const { transaction } of [postedSale, postedPurchase]) {
+        const saved = (await owner.transactions.get(transaction.id)).transaction;
+        assert.deepEqual(saved.lines, transaction.lines);
+        assert.deepEqual(saved.totals, transaction.totals);
+      }
+    });
+
     await t.test("stock-to-batch conversion preserves each godown and routes older invoice movements", async () => {
       const { item } = await owner.items.create({ id: uuidv7(), name: "Batch conversion fixture" });
       const { godown } = await owner.inventory.createGodown({

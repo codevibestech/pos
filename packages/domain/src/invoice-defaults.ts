@@ -42,6 +42,8 @@ export interface InvoiceCatalogueDefaults {
   salePricePaise: number;
   purchasePricePaise: number;
   priceIsInclusive: number;
+  salePriceIncludesTax?: boolean | null | undefined;
+  purchasePriceIncludesTax?: boolean | null | undefined;
   gstRateBp: number;
   cessRateBp: number;
   salesDiscount:
@@ -87,7 +89,9 @@ export function resolveInvoiceCatalogueDefaults(
   if (!conversion || (item.type === "service" && conversion !== QTY_SCALE))
     throw new RangeError("Choose the primary or configured alternative unit");
   let price = kind === "sale" ? item.salePricePaise : item.purchasePricePaise;
-  let inclusive = item.priceIsInclusive === 1;
+  let inclusive =
+    (kind === "sale" ? item.salePriceIncludesTax : item.purchasePriceIncludesTax) ??
+    (item.priceIsInclusive === 1);
   let source: "regular" | "batch" | "wholesale" | "party" | "override" = "regular";
   if (kind === "sale" && item.tracking.mode !== "batch" && policy) {
     const chosen = selectInvoiceSalePrice(policy, primaryStockQuantity(line.qtyMilli, conversion));

@@ -170,6 +170,33 @@ test("Parties over HTTP and PostgreSQL", { skip: !databaseUrl }, async t => {
     assert.deepEqual((await owner.parties.get(party.id)).party, changed);
   });
 
+  await t.test("Save & New uses separate party IDs and explicit clears preserve omitted fields", async () => {
+    const field = (await owner.parties.customFields.create(definitionInput("Save and new reference"))).definition;
+    const category = (await owner.parties.categories.create(definitionInput("Save and new category"))).definition;
+    const firstInput = input("Save and new fixture", {
+      phone: "9990000001",
+      email: "qa@example.test",
+      address: "Original street",
+      categoryId: category.id,
+      customValues: [{ fieldId: field.id, value: "Keep until cleared" }],
+    });
+    const first = (await owner.parties.create(firstInput)).party;
+    assert.deepEqual(await owner.parties.create(firstInput), { party: first });
+    const second = (await owner.parties.create(input(first.name, { phone: first.phone }))).party;
+    assert.notEqual(second.id, first.id);
+
+    const patched = (await owner.parties.patch(first.id, {
+      ...mutation(first.version),
+      changes: { email: null, categoryId: null, customValues: [] },
+    })).party;
+    assert.equal(patched.email, null);
+    assert.equal(patched.categoryId, null);
+    assert.deepEqual(patched.customValues, []);
+    assert.equal(patched.address, first.address);
+    assert.equal(patched.phone, first.phone);
+    assert.deepEqual((await owner.parties.get(second.id)).party, second);
+  });
+
   await t.test("bank account metadata is owner-only and absent from profile, replay and sync payloads", async () => {
     const party = (await owner.parties.create(input("Bank metadata party"))).party;
     const accountNumber = "000123456789";

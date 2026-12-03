@@ -183,6 +183,34 @@
       "when": 1796013874096,
       "tag": "0025_online_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796234882267,
+      "tag": "0026_shopper_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796236698029,
+      "tag": "0027_independent_item_tax_and_mrp",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796270929498,
+      "tag": "0028_staff_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796276267578,
+      "tag": "0029_staff_manage_users",
+      "breakpoints": true
     }
   ]
 }

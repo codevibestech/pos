@@ -73,13 +73,20 @@ export function calcLine(line: InvoiceLine, supply: SupplyType): LineTax {
   const discountPaise = line.discountPaise ?? applyRate(grossPaise, line.discountBp ?? 0);
   const netPaise = grossPaise - discountPaise;
 
-  // An inclusive rate already contains GST and cess, so divide them back out.
+  const combinedRateBp = line.gstRateBp + cessRateBp;
   const taxablePaise = line.rateIsInclusive
-    ? mulDiv(netPaise, BP, BP + line.gstRateBp + cessRateBp)
+    ? mulDiv(netPaise, BP, BP + combinedRateBp)
     : netPaise;
 
-  const gstPaise = applyRate(taxablePaise, line.gstRateBp);
-  const cessPaise = applyRate(taxablePaise, cessRateBp);
+  // Use the tax already included in the net price. Reapplying rates to the
+  // rounded taxable value can add or lose a paisa.
+  const includedTaxPaise = netPaise - taxablePaise;
+  const cessPaise = line.rateIsInclusive && combinedRateBp > 0
+    ? mulDiv(includedTaxPaise, cessRateBp, combinedRateBp)
+    : applyRate(taxablePaise, cessRateBp);
+  const gstPaise = line.rateIsInclusive
+    ? includedTaxPaise - cessPaise
+    : applyRate(taxablePaise, line.gstRateBp);
 
   const [cgstPaise, sgstPaise] = supply === "intra" ? splitHalf(gstPaise) : [0, 0];
   const igstPaise = supply === "inter" ? gstPaise : 0;

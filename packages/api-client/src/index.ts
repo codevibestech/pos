@@ -1,4 +1,10 @@
 import {
+  createStaffSchema, putStaffAttendanceSchema, putStaffSettingsSchema, staffAttendanceEntrySchema,
+  staffAttendanceParamsSchema, staffAttendanceQuerySchema, staffAttendanceResponseSchema,
+  staffListQuerySchema, staffListResponseSchema, staffMemberSchema, staffPath,
+  staffSettingsResponseSchema, updateStaffSchema, staffDailyQuerySchema, staffDailyResponseSchema,
+  type CreateStaffInput, type UpdateStaffInput, type StaffListInput, type StaffDailyInput,
+  type PutStaffAttendanceInput, type PutStaffSettingsInput,
   itemSerialQuerySchema,
   itemSerialOpeningSchema,
   itemSerialListResponseSchema,
@@ -147,6 +153,8 @@ import {
   shopperLoginSchema,
   shopperOrdersQuerySchema,
   shopperOrdersResponseSchema,
+  onlineShopperProfileResponseSchema,
+  saveOnlineShopperProfileSchema,
   shopperRegisterSchema,
   shopperSessionSchema,
   storefrontPath,
@@ -158,6 +166,7 @@ import {
   type MerchantOnlineOrdersQuery,
   type ShopperLoginInput,
   type ShopperOrdersQuery,
+  type SaveOnlineShopperProfileInput,
   type ShopperRegisterInput,
   patchOnlineStoreSchema,
   storefrontCatalogPath,
@@ -519,6 +528,34 @@ export function createApiClient(options: {
           itemSettingsResponseSchema,
         ),
     },
+    staff: {
+      list: (input: StaffListInput = {}) =>
+        api(apiPath(apiRoutes.staff, "collection") + queryString(staffListQuerySchema.parse(input)), {
+          responseSchema: staffListResponseSchema,
+        }),
+      create: (input: CreateStaffInput) =>
+        jsonRequest(apiPath(apiRoutes.staff, "collection"), "POST", createStaffSchema.parse(input), staffMemberSchema),
+      get: (staffId: string) =>
+        api(staffPath("member", staffId), { responseSchema: staffMemberSchema }),
+      update: (staffId: string, input: UpdateStaffInput) =>
+        jsonRequest(staffPath("member", staffId), "PATCH", updateStaffSchema.parse(input), staffMemberSchema),
+      daily: (input: StaffDailyInput) =>
+        api(apiPath(apiRoutes.staff, "daily") + queryString(staffDailyQuerySchema.parse(input)), {
+          responseSchema: staffDailyResponseSchema,
+        }),
+      attendance: (staffId: string, month: string) =>
+        api(staffPath("attendance", staffId) + queryString(staffAttendanceQuerySchema.parse({ month })), {
+          responseSchema: staffAttendanceResponseSchema,
+        }),
+      saveAttendance: (staffId: string, date: string, input: PutStaffAttendanceInput) => {
+        const params = staffAttendanceParamsSchema.parse({ staffId, date });
+        return jsonRequest(staffPath("day", params.staffId, params.date), "PUT", putStaffAttendanceSchema.parse(input), staffAttendanceEntrySchema);
+      },
+      settings: () =>
+        api(apiPath(apiRoutes.staff, "settings"), { responseSchema: staffSettingsResponseSchema }),
+      saveSettings: (input: PutStaffSettingsInput) =>
+        jsonRequest(apiPath(apiRoutes.staff, "settings"), "PUT", putStaffSettingsSchema.parse(input), staffSettingsResponseSchema),
+    },
     onlineStore: {
       current: () =>
         api(apiPath(apiRoutes.businesses, "onlineStore"), {
@@ -542,6 +579,20 @@ export function createApiClient(options: {
         jsonRequest(storefrontPath("register", slug), "POST", shopperRegisterSchema.parse(input), shopperSessionSchema, false),
       login: (slug: string, input: ShopperLoginInput) =>
         jsonRequest(storefrontPath("login", slug), "POST", shopperLoginSchema.parse(input), shopperSessionSchema, false),
+      profile: (slug: string, shopperToken: string) =>
+        api(storefrontPath("profile", slug), {
+          auth: false,
+          headers: shopperHeaders(shopperToken),
+          responseSchema: onlineShopperProfileResponseSchema,
+        }),
+      saveProfile: (slug: string, shopperToken: string, input: SaveOnlineShopperProfileInput) =>
+        api(storefrontPath("profile", slug), {
+          method: "PUT",
+          auth: false,
+          headers: shopperHeaders(shopperToken),
+          body: JSON.stringify(saveOnlineShopperProfileSchema.parse(input)),
+          responseSchema: onlineShopperProfileResponseSchema,
+        }),
       quote: (slug: string, shopperToken: string, input: OnlineCheckoutInput) =>
         shopperPost(storefrontPath("quote", slug), shopperToken, onlineCheckoutSchema.parse(input), onlineQuoteResponseSchema),
       submit: (slug: string, shopperToken: string, input: OnlineOrderSubmitInput) =>

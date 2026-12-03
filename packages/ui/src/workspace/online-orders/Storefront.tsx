@@ -20,7 +20,7 @@ import {
   onlineCheckoutSchema,
   onlineCheckoutReviewKey,
   onlineShippingSchema,
-  checkoutAddressFormSchema,
+  onlineShopperProfileSchema,
   shopperLoginSchema,
   shopperRegisterSchema,
   type PublicStore,
@@ -103,8 +103,18 @@ export function StorefrontView({
   const [showOrder, setShowOrder] = useState(false);
   const [selected, setSelected] = useState<OnlineOrderViewModel | null>(null),
     [reload, setReload] = useState(0),
-    [accountLoading, setAccountLoading] = useState(false);
+    [accountLoading, setAccountLoading] = useState(!!storage.token);
+  const [profileReadError, setProfileReadError] = useState("");
+  const [profileReadAttempt, setProfileReadAttempt] = useState(0);
   const checkoutAfterLogin = useRef(false);
+  const profileRetry = profileReadError ? (
+    <>
+      <p role="alert">{profileReadError}</p>
+      <button type="button" onClick={() => setProfileReadAttempt((attempt) => attempt + 1)}>
+        Retry loading profile
+      </button>
+    </>
+  ) : null;
   const cart = useMemo(() => ({ lines }), [lines]);
   const checkoutTerms = onlineCheckoutSchema.safeParse({
     ...cart,
@@ -180,9 +190,11 @@ export function StorefrontView({
   }, [lines, storage]);
   useEffect(() => {
     let live = true;
+    setProfileReadError("");
+    setProfile(null);
+    setPhone("");
     if (!token) {
-      setProfile(null);
-      setPhone("");
+      setAccountLoading(false);
       return;
     }
     setAccountLoading(true);
@@ -196,10 +208,12 @@ export function StorefrontView({
       })
       .catch((e) => {
         if (live) {
-          setNotice(e.message);
           if (e.status === 401) {
+            setNotice(e.message);
             setToken("");
             storage.saveToken("");
+          } else {
+            setProfileReadError(e.message || "Could not load your profile.");
           }
         }
       })
@@ -209,7 +223,7 @@ export function StorefrontView({
     return () => {
       live = false;
     };
-  }, [token, client, storage]);
+  }, [token, client, storage, profileReadAttempt]);
   useEffect(() => {
     let live = true;
     setQuote(null);
@@ -612,9 +626,11 @@ export function StorefrontView({
                   ) : step === 1 ? (
                     <>
                       <h2>Delivery Address</h2>
-                      {token && !accountLoading ? (
+                      {accountLoading ? (
+                        <LoadingSpinner label="Loading delivery address" />
+                      ) : profileRetry ?? (token ? (
                         <CustomerProfile
-                          key={phone}
+                          key={token}
                           delivery
                           live={client.mode === "live"}
                           initial={profile}
@@ -627,7 +643,7 @@ export function StorefrontView({
                         />
                       ) : (
                         <p>Sign in to enter your delivery address.</p>
-                      )}
+                      ))}
                     </>
                   ) : (
                     <>
@@ -822,9 +838,9 @@ export function StorefrontView({
                   <StorefrontPastOrders key={token} client={client} token={token} onSessionExpired={expireOrderSession} />
                 ) : accountLoading ? (
                   <LoadingSpinner label="Loading account" />
-                ) : (
+                ) : profileRetry ?? (
                   <CustomerProfile
-                    key={phone}
+                    key={token}
                     live={client.mode === "live"}
                     phone={phone}
                     initial={profile}
@@ -1162,7 +1178,7 @@ function CustomerProfile({
     addressId = useId();
   const action = useUIAction(),
     validation = useFormValidation(
-      live ? checkoutAddressFormSchema : shopperProfileFormSchema,
+      live ? onlineShopperProfileSchema : shopperProfileFormSchema,
       draft,
     );
   const intent = useMemo(() => ({ mutationId: uuidv7() }), [draft]);
@@ -1179,11 +1195,7 @@ function CustomerProfile({
       await save(intent.mutationId, value);
       setSaved(value);
       setEditing(false);
-      setMessage(
-        live
-          ? "Address ready for this checkout. It has not been saved to your account."
-          : "Details saved",
-      );
+      setMessage("Details saved");
       return true;
     }, intent);
   };
@@ -1249,7 +1261,6 @@ function CustomerProfile({
         savingDisabled={action.pending}
       />
       <div className="store-profile-fields">
-        {live && <p>Used for this checkout only. Not saved to your account.</p>}
         <fieldset disabled={!editing || action.pending}>
           <PartyInput
             name="name"
@@ -1346,7 +1357,7 @@ function CustomerProfile({
             Cancel
           </button>
           <PendingButton className="oo-primary" pending={action.pending} type="submit">
-            {live ? "Use address" : "Save Details"}
+            {delivery && live ? "Save address" : "Save Details"}
           </PendingButton>
         </footer>
       ) : (

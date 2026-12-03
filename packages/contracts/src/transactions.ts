@@ -135,7 +135,7 @@ export const transactionLineInputSchema = z
     rateIsInclusive: z
       .boolean()
       .default(false)
-      .describe("True if ratePaise already includes tax. Defaults to false when posting."),
+      .describe("True if ratePaise already includes GST and cess. Inclusive line tax is split from the discounted price, keeping the line total exact before any invoice-level adjustments. Defaults to false when posting."),
   })
   .strict();
 export const createTransactionSchema = base

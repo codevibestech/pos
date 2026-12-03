@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { uuidv7 } from 'uuidv7'
 import {
   adjustStockSchema, createGodownSchema, createItemSchema, MAIN_GODOWN, openingStockSchema,
@@ -9,7 +10,8 @@ import { Modal } from '../../components/Modal.tsx'
 import { PendingButton } from '../../components/AsyncState.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { PartyInput } from '../parties/PartyFields.tsx'
-import type { InventoryIntegration, InventoryItem } from './InventoryIntegration.ts'
+import { itemSettingsQueryKey, type InventoryIntegration, type InventoryItem } from './InventoryIntegration.ts'
+import { workspaceReadPolicy } from '../readPolicy.ts'
 import { FieldHint } from '../../components/FieldHint.tsx'
 import { itemUnitLockHint, useItemUnitLock } from './useItemUnitLock.ts'
 import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
@@ -72,18 +74,28 @@ export function InventoryForm({ title, onClose, onSave, children, submitLabel = 
 
 export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryIntegration; item?: InventoryItem | undefined; onClose: () => void }) {
   const lockUnit = useItemUnitLock(item, inventory.readItemActivity)
+  const settings = inventory.itemSettings
+  const { data } = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: itemSettingsQueryKey(settings?.scope),
+    queryFn: () => settings!.load(),
+    enabled: Boolean(settings && item?.type !== 'service'),
+  })
+  const showMrp = item?.type !== 'service' && data?.values.mrpEnabled === true
   const decimal = (value: number | undefined, scale = 2) => formatScaledInteger(value ?? 0, scale)
   return <InventoryForm title={item ? 'Edit Item' : 'Create Item'} onClose={onClose} onSave={async (form, id) => {
     const input = createItemSchema.parse({
       id, name: text(form, 'name'), hsn: text(form, 'hsn') || undefined, unit: text(form, 'unit'),
       salePricePaise: amount(form, 'sale', 2), purchasePricePaise: amount(form, 'purchase', 2),
       gstRateBp: amount(form, 'gst', 2), cessRateBp: amount(form, 'cess', 2),
-      priceIsInclusive: form.has('inclusive'),
+      salePriceIncludesTax: form.has('saleInclusive'),
+      purchasePriceIncludesTax: form.has('purchaseInclusive'),
+      ...(showMrp && { mrpPaise: text(form, 'mrp') ? amount(form, 'mrp', 2) ?? Number.NaN : null }),
       lowStockAtMilli: text(form, 'low') ? amount(form, 'low', 3) ?? Number.NaN : null,
     })
     if (!input.unit) throw new InventoryInputError('Enter a primary unit.')
     if (!item) return inventory.createItem(input)
-    const { id: _id, hsn, type: _type, categoryId: _category, sku: _sku, tracking: _tracking,
+    const { id: _id, priceIsInclusive: _legacyTax, hsn, type: _type, categoryId: _category, sku: _sku, tracking: _tracking,
       alternativeUnit: _alternative, salesDiscount: _discount, image: _image, description: _description,
       customFields: _customFields, showInOnlineStore: _online, ...changes } = input
     return inventory.updateItem(item.id, {
@@ -98,7 +110,9 @@ export function ItemEditor({ inventory, item, onClose }: { inventory: InventoryI
     <PartyInput label="GST %" name="gst" required inputMode="decimal" defaultValue={decimal(item?.gstRateBp)} />
     <PartyInput label="Cess %" name="cess" required inputMode="decimal" defaultValue={decimal(item?.cessRateBp)} />
     <PartyInput label="Low Stock Threshold" name="low" inputMode="decimal" defaultValue={item?.lowStockAtMilli == null ? '' : decimal(item.lowStockAtMilli, 3)} />
-    <label><FormInput type="checkbox" name="inclusive" defaultChecked={Boolean(item?.priceIsInclusive)} /> Prices include tax</label>
+    <label><FormInput type="checkbox" name="saleInclusive" defaultChecked={item?.salePriceIncludesTax ?? Boolean(item?.priceIsInclusive)} /> Sales price includes tax</label>
+    <label><FormInput type="checkbox" name="purchaseInclusive" defaultChecked={item?.purchasePriceIncludesTax ?? Boolean(item?.priceIsInclusive)} /> Purchase price includes tax</label>
+    {showMrp && <PartyInput label="MRP" name="mrp" inputMode="decimal" defaultValue={item?.mrpPaise == null ? '' : decimal(item.mrpPaise)} />}
   </InventoryForm>
 }
 

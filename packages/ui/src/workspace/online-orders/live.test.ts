@@ -93,6 +93,7 @@ function fixture(phone = "+919000000002") {
       values: { ...defaultOnlineStoreValues, deliveryGstRateBp: 1800 },
     },
   });
+  let savedProfile: typeof shipping | null = null;
   const calls: { path: string; method: string; body: unknown; authorization: string | null }[] = [];
   const api = createApiClient({
     baseUrl: "https://fixture.invalid",
@@ -152,7 +153,10 @@ function fixture(phone = "+919000000002") {
           accessToken: "shopper-token-for-synthetic-test",
           expiresAt: new Date(Date.now() + 3600000).toISOString(),
         };
-      else if (path.pathname.endsWith("/checkout/quote"))
+      else if (path.pathname === "/storefronts/test-store/profile") {
+        if (init?.method === "PUT") savedProfile = body.profile;
+        result = { phone: "+919000000001", profile: savedProfile };
+      } else if (path.pathname.endsWith("/checkout/quote"))
         result = {
           quote,
           quoteToken: "review-token-for-synthetic-test",
@@ -259,7 +263,23 @@ test("public catalogue preserves tier thresholds, pages and boolean stock; publi
   const signedIn = await client.signIn!({ phone: "9000000001", password: "Test password" }, true);
   assert.equal(signedIn.phone, "+919000000001");
   assert.equal((await client.profile(signedIn.accessToken)).profile, null);
-  await client.saveProfile(signedIn.accessToken, id, shipping);
+  assert.deepEqual((await client.saveProfile(signedIn.accessToken, id, shipping)).profile, shipping);
+  const restored = createLiveStorefront(api, "test-store", {
+    read: () => session,
+    save: (value) => {
+      session = value;
+    },
+  });
+  assert.deepEqual(await restored.profile(signedIn.accessToken), {
+    phone: signedIn.phone,
+    profile: shipping,
+  });
+  assert.deepEqual(calls[3], {
+    path: "/storefronts/test-store/profile",
+    method: "PUT",
+    body: { mutationId: id, profile: shipping },
+    authorization: "Bearer shopper-token-for-synthetic-test",
+  });
   const final = await client.quote(
     { lines: [{ itemId, qtyMilli: 1000 }] },
     { token: signedIn.accessToken, profile: shipping, paymentMethod: "cod" },
@@ -280,11 +300,12 @@ test("public catalogue preserves tier thresholds, pages and boolean stock; publi
     path: "/storefronts/test-store/orders?page=2&perPage=1", method: "GET", body: null,
     authorization: "Bearer shopper-token-for-synthetic-test",
   });
+  const requestsBeforeSignOut = calls.length;
   await client.logout(signedIn.accessToken);
   assert.equal(session, null);
   await assert.rejects(client.profile(signedIn.accessToken), /Sign in again/);
   await assert.rejects(client.orders(signedIn.accessToken), /Sign in again/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, requestsBeforeSignOut);
 });
 
 test("snapshot display includes delivery tax once and conversion never guesses inventory or allocations", () => {

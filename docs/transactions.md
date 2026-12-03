@@ -328,6 +328,10 @@ await client.transactions.create({
   Largest remainder allocation distributes discounts and charge tax components
   deterministically, retaining every paise. Charge return shares use item amounts
   after any before-tax discount; all-zero item amounts use quantities instead.
+- A tax-inclusive line keeps its discounted price before invoice-level
+  discounts, charges or rounding. For a ₹100 line inclusive of 18% intra-state
+  GST, the taxable amount is ₹84.75, CGST is ₹7.62 and SGST is ₹7.63.
+  Previously posted invoices continue to use their stored amounts.
 - `roundOff: true` rounds the final net amount to the nearest rupee. Alternatively,
   send signed `manualRoundOffPaise` between -99 and 99, with automatic rounding
   off. These modes cannot be combined. Rounding cannot make the payable negative.

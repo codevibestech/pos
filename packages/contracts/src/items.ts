@@ -397,8 +397,11 @@ export const createItemSchema = z.object({
     .boolean()
     .default(false)
     .describe(
-      "Whether catalogue prices include tax; default false. Read responses retain legacy numeric 0/1.",
+      "Legacy combined tax flag. New fields take precedence. On PATCH it updates sales and also purchases if their settings still match, unless purchasePriceIncludesTax is provided.",
     ),
+  salePriceIncludesTax: z.boolean().optional().describe("True if the catalogue sale price includes tax. Omit on PATCH to keep the current value unless writing the legacy flag."),
+  purchasePriceIncludesTax: z.boolean().optional().describe("True if the catalogue purchase price includes tax. Omit on PATCH to keep the current value unless writing the legacy flag on an item whose flags still match."),
+  mrpPaise: z.number().int().safe().nonnegative().nullable().optional().describe("Optional product MRP per primary unit in integer paise. Send null to clear. Omit on PATCH to preserve. It does not recalculate invoices."),
   lowStockAtMilli: z
     .number()
     .int()
@@ -474,7 +477,10 @@ export const itemSchema = z.object({
   cessRateBp: z.number().int().describe("Catalogue cess rate in basis points."),
   priceIsInclusive: z
     .union([z.literal(0), z.literal(1)])
-    .describe("Legacy read encoding: 0 excludes tax, 1 includes tax. Writes accept boolean."),
+    .describe("Legacy sale tax basis: 0 excludes tax, 1 includes tax. Writes accept boolean."),
+  salePriceIncludesTax: z.boolean().optional().describe("Resolved catalogue sale tax basis. Older responses and replay receipts may omit it."),
+  purchasePriceIncludesTax: z.boolean().optional().describe("Resolved catalogue purchase tax basis. Older responses and replay receipts may omit it; use the legacy flag in that case."),
+  mrpPaise: z.number().int().safe().nonnegative().nullable().optional().describe("Catalogue MRP per primary unit in paise or null when unset. Older responses may omit it."),
   lowStockAtMilli: z
     .number()
     .int()

@@ -69,8 +69,11 @@ export const items = pgTable(
     /** GST rate in basis points. 18% is 1800. */
     gstRateBp: integer("gst_rate_bp").default(0).notNull(),
     cessRateBp: integer("cess_rate_bp").default(0).notNull(),
-    /** True when salePrice already includes GST. */
+    /** Sale tax basis and compatibility field for older clients. */
     priceIsInclusive: smallint("price_is_inclusive").default(0).notNull(),
+    // Null on pre-migration rows inherits the original shared tax basis.
+    purchasePriceIncludesTax: boolean("purchase_price_includes_tax"),
+    mrpPaise: paise("mrp_paise"),
     lowStockAtMilli: qtyMilli("low_stock_at_milli"),
     version: smallint("version").default(1).notNull(),
     createdAt: createdAt(),
@@ -78,6 +81,7 @@ export const items = pgTable(
     deletedAt: deletedAt(),
   },
   (t) => [
+    check("items_mrp_range", sql`${t.mrpPaise} BETWEEN 0 AND 9007199254740991`),
     unique("items_business_id_id_key").on(t.businessId, t.id),
     index("items_business_idx").on(t.businessId),
     index("items_category_idx").on(t.businessId, t.categoryId),

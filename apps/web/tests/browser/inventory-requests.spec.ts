@@ -184,10 +184,12 @@ test('stock adjustment blocks batched items from both entry points and saves for
     const loading = page.getByRole('status').filter({ hasText: 'Loading item details' });
     await expect(loading.locator('.pos-skeleton-card').first()).toBeVisible();
     await expect(loading.getByText('Loading item details')).toHaveClass('sr-only');
+    await expect(page.getByRole('button', { name: 'Back to Inventory', exact: true })).toHaveCount(0);
   } finally {
     batchedDetail.resolve();
   }
   await expect(page.getByRole('heading', { name: 'Batched fixture', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to Inventory', exact: true })).toBeVisible();
   await expect(adjust).toBeDisabled();
   await expect(adjust).toHaveAccessibleDescription(batchHint);
   await expect(page.getByText(batchHint, { exact: true })).toBeHidden();
@@ -316,7 +318,7 @@ test('item editor saves, reopens and clears catalogue metadata against the API',
   const fieldId = crypto.randomUUID();
   const itemSettings = await request.patch(api + '/businesses/current/item-settings', { headers, data: {
     mutationId: crypto.randomUUID(), baseVersion: 0,
-    changes: { customFields: [{ id: fieldId, name: 'Finish', archived: false }] },
+    changes: { mrpEnabled: true, customFields: [{ id: fieldId, name: 'Finish', archived: false }] },
   }});
   expect(itemSettings.status()).toBe(200);
   expect((await request.post(api + '/items', { headers, data: {
@@ -351,11 +353,15 @@ test('item editor saves, reopens and clears catalogue metadata against the API',
   await editor.getByRole('textbox', { name: /Conversion Rate/ }).fill('12');
   await editor.getByRole('button', { name: 'Pricing Details', exact: true }).click();
   await editor.getByLabel('Sales Price', { exact: true }).filter({ visible: true }).fill('120');
+  await editor.getByRole('combobox', { name: 'Sales price tax mode', exact: true }).filter({ visible: true }).selectOption('with');
+  await editor.getByRole('combobox', { name: 'Purchase price tax mode', exact: true }).selectOption('without');
+  await editor.getByRole('textbox', { name: 'MRP', exact: true }).fill('150.25');
   await editor.getByLabel('Discount on Sales Price', {exact:true}).fill('12.5');
   await editor.getByRole('button', { name: 'Custom Fields', exact: true }).click();
   await editor.getByLabel('Finish', { exact: true }).fill('Brushed steel');
   await editor.getByRole('button', { name: 'Save Item', exact: true }).click();
   await expect(editor).toHaveCount(0);
+  expect(await read()).toMatchObject({ salePriceIncludesTax: true, purchasePriceIncludesTax: false, mrpPaise: 15025 });
   const saved = await read();
   expect(saved).toMatchObject({
     type: 'product', categoryId: category.id, sku: 'META-001', hsn: '3401',
@@ -364,6 +370,11 @@ test('item editor saves, reopens and clears catalogue metadata against the API',
     salesDiscount: {kind:'percent', basisPoints:1250}, image:{kind:'placeholder'},
     customFields: [{id:fieldId,name:'Finish',value:'Brushed steel'}],
   });
+
+  const { itemSettings: settings } = await itemSettings.json();
+  expect((await request.patch(api + '/businesses/current/item-settings', { headers, data: {
+    mutationId: crypto.randomUUID(), baseVersion: settings.version, changes: { mrpEnabled: false },
+  }})).status()).toBe(200);
 
   await page.goto('/app/home/items?item=' + saved.id);
   await expect(page.getByRole('heading', {name:itemName, exact:true})).toBeVisible();
@@ -384,13 +395,14 @@ test('item editor saves, reopens and clears catalogue metadata against the API',
   await editor.getByRole('button', {name:'Remove image placeholder'}).click();
   await editor.getByRole('button', {name:/Remove Alternative Unit/}).click();
   await editor.getByRole('button', {name:'Pricing Details',exact:true}).click();
+  await expect(editor.getByRole('textbox', { name: 'MRP', exact: true })).toHaveCount(0);
   await editor.getByLabel('Discount on Sales Price', {exact:true}).clear();
   await editor.getByRole('button', {name:'Custom Fields',exact:true}).click();
   await editor.getByLabel('Finish', {exact:true}).clear();
   await editor.getByRole('button', {name:'Save Item',exact:true}).click();
   await expect(editor).toHaveCount(0);
   expect(await read()).toMatchObject({
-    version: saved.version + 1, type: 'product', categoryId: null, sku: null, hsn: '',
+    mrpPaise: 15025, version: saved.version + 1, type: 'product', categoryId: null, sku: null, hsn: '',
     unit: 'PCS', description: null, showInOnlineStore: false, salePricePaise: 12000,
     alternativeUnit: null, salesDiscount: null, image: null, customFields: [],
   });
