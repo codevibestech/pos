@@ -158,6 +158,15 @@ function fixture(phone = "+919000000002") {
           quoteToken: "review-token-for-synthetic-test",
           expiresAt: new Date(Date.now() + 600000).toISOString(),
         };
+      else if (path.pathname === "/storefronts/test-store/orders")
+        result = {
+          orders: [{
+            id, quotationNumber: "ON-000123", date: "2026-11-30", expiresOn: "2026-12-30",
+            status: "cancelled", paymentMethod: "upi", totalPaise: 12980, itemCount: 2,
+            version: 2, createdAt: stamp,
+          }],
+          page: 2, perPage: 1, total: 2,
+        };
       else throw new Error("Unexpected request " + path.pathname);
       return new Response(JSON.stringify(result), {
         status: 200,
@@ -262,10 +271,20 @@ test("public catalogue preserves tier thresholds, pages and boolean stock; publi
   assert.equal(calls[1]!.authorization, null);
   assert.equal(calls[2]!.authorization, "Bearer shopper-token-for-synthetic-test");
   await assert.rejects(client.profile("a-different-shopper-session"), /original store account/);
+  const history = await client.orders(signedIn.accessToken, { page: 2, perPage: 1 });
+  assert.deepEqual(history, {
+    orders: [{ id, number: "ON-000123", createdAt: stamp, status: "cancelled", payment: "upi", itemCount: 2, totalPaise: 12980 }],
+    page: 2, perPage: 1, total: 2,
+  });
+  assert.deepEqual(calls.at(-1), {
+    path: "/storefronts/test-store/orders?page=2&perPage=1", method: "GET", body: null,
+    authorization: "Bearer shopper-token-for-synthetic-test",
+  });
   await client.logout(signedIn.accessToken);
   assert.equal(session, null);
   await assert.rejects(client.profile(signedIn.accessToken), /Sign in again/);
-  await assert.rejects(client.orders(signedIn.accessToken), /not available/);
+  await assert.rejects(client.orders(signedIn.accessToken), /Sign in again/);
+  assert.equal(calls.length, 4);
 });
 
 test("snapshot display includes delivery tax once and conversion never guesses inventory or allocations", () => {

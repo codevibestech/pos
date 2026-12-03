@@ -3,6 +3,7 @@ import type {
   SaveStoreSettings,
   OnlineOrdersQuery,
   OnlineOrdersPage,
+  ShopperOrdersQuery,
   OnlineOrderViewModel,
   OnlineOrderListViewModel,
   BankAccount,
@@ -20,6 +21,13 @@ import type {
   OnlineOrderHistory,
   DeleteOnlineOrderPreview,
 } from "@pos/contracts";
+
+type StorefrontOrdersPage = Omit<OnlineOrdersPage, "orders"> & {
+  orders: (Pick<OnlineOrderViewModel, "id" | "number" | "createdAt" | "status" | "payment"> & {
+    itemCount: number;
+    totalPaise: number;
+  })[];
+};
 
 /** Injectable UI callbacks; no network or API implementation is assumed. */
 export type OnlineOrdersIntegration = {
@@ -61,7 +69,7 @@ export type StorefrontIntegration = {
     profile: ShopperProfile,
   ) => Promise<ShopperProfileResponse>;
   place: (token: string, request: PlaceStoreOrder) => Promise<{ order: OnlineOrderViewModel }>;
-  orders: (token: string, query?: OnlineOrdersQuery) => Promise<OnlineOrdersPage>;
+  orders: (token: string, query?: ShopperOrdersQuery) => Promise<StorefrontOrdersPage>;
   order: (token: string, id: string) => Promise<{ order: OnlineOrderViewModel }>;
   logout: (token: string) => Promise<void>;
 };

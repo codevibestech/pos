@@ -11,6 +11,7 @@ import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { UserRolesDialog } from '../../components/UserRolesDialog.tsx'
 
 import './manage-users.css'
+import { FormInput } from '../../components/FormControls.tsx'
 
 export default function ManageUsersView() {
   const [rolesOpen, setRolesOpen] = useState(false)
@@ -38,7 +39,7 @@ export default function ManageUsersView() {
 
   const searchControl = <div className="manage-users-search">
         <button type="button" aria-label={searchOpen ? 'Close search' : activitiesSelected ? 'Search activities' : 'Search users'} aria-expanded={searchOpen} onClick={() => { setSearchOpen((current) => !current); setQuery(''); if (!searchOpen) requestAnimationFrame(() => searchRef.current?.focus()) }}>{searchOpen ? <X size={17} /> : <Search size={17} />}</button>
-        {searchOpen && <input ref={searchRef} aria-label={activitiesSelected ? 'Search activities' : 'Search users'} placeholder={activitiesSelected ? 'Search activities' : 'Search name, mobile or role'} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setSearchOpen(false); setQuery('') } }} />}
+        {searchOpen && <FormInput ref={searchRef} aria-label={activitiesSelected ? 'Search activities' : 'Search users'} placeholder={activitiesSelected ? 'Search activities' : 'Search name, mobile or role'} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setSearchOpen(false); setQuery('') } }} />}
       </div>
 
   return <section className="manage-users" aria-labelledby="manage-users-title">

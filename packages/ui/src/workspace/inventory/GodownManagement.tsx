@@ -12,6 +12,7 @@ import type { InventoryIntegration, InventoryItem } from './InventoryIntegration
 import './inventory.css'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export type GodownStockRow = { item: InventoryItem; batch: string | null; batchId?: string; quantity: number }
 const control = workspaceButton + ' bg-white enabled:cursor-pointer enabled:hover:bg-bg'
@@ -60,10 +61,10 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
     <p className="rounded bg-amber-50 p-3 text-center">Serialized items are not shown here</p>
     {(inventory.catalog.error || inventory.godowns.error) && <AsyncError title="Could not load godown inventory." onRetry={() => { inventory.catalog.retry(); inventory.godowns.retry() }} />}
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
-      <select aria-label="Select godown" className={control + ' min-w-48'} value={id} onChange={event => { setId(event.target.value); setSelected([]) }}>
+      <FormSelect aria-label="Select godown" className={control + ' min-w-48'} value={id} onChange={event => { setId(event.target.value); setSelected([]) }}>
         <optgroup label="Active Godown">{active.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>
         {locations.some(row => row.archived) && <optgroup label="Archived Godowns">{locations.filter(row => row.archived).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>}
-      </select>
+      </FormSelect>
       {id === MAIN_GODOWN && <span className="rounded bg-primary/10 px-2 py-1 text-primary-deep">Main Godown</span>}
       {location && <div className="ml-auto flex gap-2">
         <button type="button" className={control} aria-label="Edit godown" disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be edited' : 'Edit godown'} onClick={() => setEditor(location)}><Pencil size={16} /></button>
@@ -71,7 +72,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
       </div>}
     </div>
     <div className="flex flex-wrap justify-between gap-2">
-      <label className={control}><Search size={16} aria-hidden="true" /><input className="min-w-0 outline-none" placeholder="Search Item, Item Code" aria-label="Search item or item code" value={search} onChange={event => { setSearch(event.target.value); setSelected([]) }} /></label>
+      <label className={control}><Search size={16} aria-hidden="true" /><FormInput className="min-w-0 outline-none" placeholder="Search Item, Item Code" aria-label="Search item or item code" value={search} onChange={event => { setSearch(event.target.value); setSelected([]) }} /></label>
       <button type="button" className={control + ' text-primary-deep'} disabled={!canTransfer} onClick={transferRows}><ArrowRightLeft size={16} />Transfer Stock</button>
     </div>
     {selected.length > 0 && active.length < 2 && <p className="text-ink-muted">Create or restore another godown to transfer the selected stock.</p>}
@@ -79,7 +80,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
     <div className="min-h-32 flex-1 overflow-auto rounded-lg border border-border">
       <table className="w-full min-w-[760px] text-left [&_td]:border-t [&_td]:border-border [&_td]:p-2.5 [&_th]:p-2.5">
         <thead className="sticky top-0 bg-surface-sunken"><tr>
-          <th><input type="checkbox" className="accent-primary" aria-label="Select all transferable stock" disabled={!canSelect || !eligible.length} checked={eligible.length > 0 && chosen.length === eligible.length} onChange={() => setSelected(chosen.length === eligible.length ? [] : eligible.map(rowId))} /></th>
+          <th><FormInput type="checkbox" className="accent-primary" aria-label="Select all transferable stock" disabled={!canSelect || !eligible.length} checked={eligible.length > 0 && chosen.length === eligible.length} onChange={() => setSelected(chosen.length === eligible.length ? [] : eligible.map(rowId))} /></th>
           {['Item name', 'Item Code', 'Item Batch', 'Stock QTY', 'Stock Value', 'Selling Price', ...(inventory.canWrite ? ['Purchase Price'] : [])].map(label => <th key={label} scope="col">{label}</th>)}
         </tr></thead>
         <tbody>
@@ -87,7 +88,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
             const { item, batch, quantity } = row
             const key = rowId(row)
             return <tr key={key} className={selected.includes(key) ? 'bg-primary/5' : 'hover:bg-bg'}>
-            <td><input type="checkbox" className="accent-primary enabled:cursor-pointer" aria-label={'Select ' + item.name + (batch ? ' · ' + batch : '')} disabled={!canSelect || quantity <= 0} checked={selected.includes(key)} onChange={() => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])} /></td>
+            <td><FormInput type="checkbox" className="accent-primary enabled:cursor-pointer" aria-label={'Select ' + item.name + (batch ? ' · ' + batch : '')} disabled={!canSelect || quantity <= 0} checked={selected.includes(key)} onChange={() => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])} /></td>
             <td>{item.name}</td><td>{item.sku ?? '—'}</td><td>{batch ?? '—'}</td><td>{formatQty(quantity)} {item.unit}</td><td>—</td>
             <td>{formatINR(item.salePricePaise)}</td>{inventory.canWrite && <td>{formatINR(item.purchasePricePaise)}</td>}
           </tr>})}
@@ -140,14 +141,14 @@ function GodownTransfer({ source, destinations, rows, onClose, onSave, onBatchSa
         ...input, lines: rows.map(row => ({ itemId: row.item.id, qtyMilli: single ? entered : row.quantity })),
       }))
     }}>
-    <label className="col-span-full grid gap-1">Date<input className={field} type="date" name="date" defaultValue={today} max={today} required /></label>
-    <label className="col-span-full grid gap-1">Transfer From<input className={field} readOnly value={source.name} />
+    <label className="col-span-full grid gap-1">Date<FormInput className={field} type="date" name="date" defaultValue={today} max={today} required /></label>
+    <label className="col-span-full grid gap-1">Transfer From<FormInput className={field} readOnly value={source.name} />
       {single && <small>Current Stock: {formatQty(single.quantity)} {single.item.unit}</small>}
     </label>
-    {single ? <label className="col-span-full grid gap-1">Set Quantity ({single.item.unit})<input name="quantity" className={field} inputMode="decimal" placeholder="ex: 50" value={quantity} onChange={event => setQuantity(event.target.value)} required /></label>
+    {single ? <label className="col-span-full grid gap-1">Set Quantity ({single.item.unit})<FormInput name="quantity" className={field} inputMode="decimal" placeholder="ex: 50" value={quantity} onChange={event => setQuantity(event.target.value)} required /></label>
       : <p className="col-span-full">{rows.length > 100 ? 'Select at most 100 items per transfer.' : `Transfer all available stock for ${rows.length} selected items.`}</p>}
-    <label className="col-span-full grid gap-1">Transfer To<select className={field} name="destination" required value={destination} onChange={event => setDestination(event.target.value)}>
+    <label className="col-span-full grid gap-1">Transfer To<FormSelect className={field} name="destination" required value={destination} onChange={event => setDestination(event.target.value)}>
       <option value="">Select Godown</option>{destinations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-    </select></label>
+    </FormSelect></label>
   </InventoryForm>
 }

@@ -64,14 +64,22 @@ test('inventory and financial invalidation leave unrelated resources and other t
 })
 
 
-test('financial changes refresh party rows and global summary only in the same scope', async () => {
+test('financial changes refresh party rows, summary and reports only in the same scope', async () => {
   const client=new QueryClient();
-  const keys=[['parties','actor:business','list',{page:2}],['parties','actor:business','summary','today'],['parties','actor:other','summary','today']];
+  const keys=[
+    ['parties','actor:business','list',{page:2}],
+    ['parties','actor:business','summary','today'],
+    ['parties','actor:business','financials','ledger','party'],
+    ['parties','actor:business','financials','outstanding',{page:2}],
+    ['parties','actor:other','financials','outstanding',{page:2}],
+  ];
   try {
     keys.forEach(key=>client.setQueryData(key,{}));
     for(const queryKey of financialInvalidationKeys('actor','business')) await client.invalidateQueries({queryKey});
     assert.equal(client.getQueryState(keys[0]!)?.isInvalidated,true);
     assert.equal(client.getQueryState(keys[1]!)?.isInvalidated,true);
-    assert.equal(client.getQueryState(keys[2]!)?.isInvalidated,false);
+    assert.equal(client.getQueryState(keys[2]!)?.isInvalidated,true);
+    assert.equal(client.getQueryState(keys[3]!)?.isInvalidated,true);
+    assert.equal(client.getQueryState(keys[4]!)?.isInvalidated,false);
   } finally {client.clear();}
 });

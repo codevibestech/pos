@@ -3,14 +3,16 @@ import { ArrowLeft, Package, Search, Warehouse } from 'lucide-react'
 import { uuidv7 } from 'uuidv7'
 import { MAIN_GODOWN, type Godown } from '@pos/contracts'
 import { formatINR, formatQty, formatScaledInteger } from '@pos/domain'
-import { AsyncError, ContentSkeleton, RefreshIndicator, SkeletonBlock } from '../../components/AsyncState.tsx'
+import { AsyncError, ContentSkeleton, RefreshIndicator, TableSkeletonRows } from '../../components/AsyncState.tsx'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { StockHistoryPageControls } from './StockHistoryPageControls.tsx'
+import { StockAdjustmentAction, stockAdjustmentBlockReason } from './StockAdjustmentAction.tsx'
 import { GodownEditor, ItemEditor, StockEditor, type StockAction } from './InventoryEditors.tsx'
 import type { InventoryIntegration, InventoryItem, InventoryRead } from './InventoryIntegration.ts'
 import './inventory.css'
 import '../parties/party-dialog.css'
+import { FormInput } from '../../components/FormControls.tsx'
 
 type Editor = { type: 'item'; item?: InventoryItem } | { type: 'godown'; godown?: Godown } | { type: 'stock'; item: InventoryItem; mode: StockAction }
 type Confirmation = { title: string; description: string; label: string; save: () => Promise<void> }
@@ -99,7 +101,10 @@ export function LiveInventoryView({ inventory, showGodowns: locationsOpen, onTog
           {Object.entries({ HSN: item.hsn || '—', 'Primary Unit': item.unit, 'Current Stock': `${formatQty(item.stockQtyMilli)} ${item.unit}`, 'Selling Price': formatINR(item.salePricePaise), 'Purchase Price': formatINR(item.purchasePricePaise), GST: `${formatScaledInteger(item.gstRateBp, 2)}%`, Cess: `${formatScaledInteger(item.cessRateBp, 2)}%`, 'Price Basis': item.priceIsInclusive ? 'Includes tax' : 'Excludes tax', 'Low Stock Threshold': item.lowStockAtMilli === null ? '—' : formatQty(item.lowStockAtMilli) }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>}
         {tab !== 'Item Details' && canWrite && activeCount > 0 && <div className="inventory-toolbar">
-          {(['Opening Stock', 'Adjust Stock', 'Transfer Stock'] as const).map(mode => <button type="button" key={mode} disabled={mode === 'Transfer Stock' && activeCount < 2} title={mode === 'Transfer Stock' && activeCount < 2 ? 'Create a second active godown to transfer stock' : undefined} onClick={() => setEditor({ type: 'stock', item, mode })}>{mode}</button>)}
+          {(['Opening Stock', 'Adjust Stock', 'Transfer Stock'] as const).map(mode => mode === 'Adjust Stock'
+            ? <StockAdjustmentAction key={mode} reason={stockAdjustmentBlockReason(item.type, item.tracking.mode)}
+                onClick={() => setEditor({ type: 'stock', item, mode })} />
+            : <button type="button" key={mode} disabled={mode === 'Transfer Stock' && activeCount < 2} title={mode === 'Transfer Stock' && activeCount < 2 ? 'Create a second active godown to transfer stock' : undefined} onClick={() => setEditor({ type: 'stock', item, mode })}>{mode}</button>)}
         </div>}
         {tab === 'Godown' && <>
           <ReadPanel read={balances} label="godown balances">{result => <InventoryTable headings={['Godown', 'Stock Quantity']}>
@@ -117,14 +122,14 @@ export function LiveInventoryView({ inventory, showGodowns: locationsOpen, onTog
       </div>
     </> : itemId ? <ReadPanel read={catalog} label="item details">{() => <AsyncError title="Item not found." />}</ReadPanel> : <>
       <div className="inventory-toolbar">
-        <label><Search size={16} /><input aria-label="Search items" placeholder="Search name or HSN" value={search} onChange={event => setSearch(event.target.value)} /></label>
+        <label><Search size={16} /><FormInput aria-label="Search items" placeholder="Search name or HSN" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <button type="button" aria-pressed={lowOnly} onClick={() => setLowOnly(value => !value)}><Package size={16} /> Low Stock{catalog.data && ` (${catalog.data.lowStockCount})`}</button>
         <button type="button" onClick={() => setDescending(value => !value)}>Name {descending ? 'Z–A' : 'A–Z'}</button>
       </div>
       <div className="inventory-live-panel">
         {catalog.error && <AsyncError title="Could not load inventory." onRetry={catalog.retry} />}
         <InventoryTable headings={['Item Name', 'HSN', 'Stock Quantity', 'Selling Price', 'Purchase Price']}>
-          {catalog.pending && Array.from({ length: 6 }, (_, row) => <tr key={row} aria-hidden="true">{Array.from({ length: 5 }, (_, cell) => <td key={cell}><SkeletonBlock /></td>)}</tr>)}
+          {catalog.pending && <TableSkeletonRows columns={5} />}
           {rows.map(row => <tr key={row.id}><td><button type="button" className="inventory-item-name" onClick={() => openItem(row.id)}>{row.name}</button></td><td>{row.hsn || '—'}</td><td>{formatQty(row.stockQtyMilli)} {row.unit}</td><td>{formatINR(row.salePricePaise)}</td><td>{formatINR(row.purchasePricePaise)}</td></tr>)}
           {catalog.data && rows.length === 0 && <tr><td colSpan={5} className="inventory-empty">{search || lowOnly ? 'No matching items.' : 'No items yet.'}</td></tr>}
         </InventoryTable>

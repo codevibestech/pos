@@ -4,10 +4,12 @@ import { ChevronDown, CircleX, FilePenLine, Landmark, QrCode } from 'lucide-reac
 import { ITEM_GST_RATE_PRESETS_BP, type BankAccount, type PostedTransaction, type StoreQuote } from '@pos/contracts'
 import { formatINR, parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
+import { ContentSkeleton } from '../../components/AsyncState.tsx'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 const field = workspaceField
 const action = 'cursor-pointer text-left font-semibold text-primary-deep'
@@ -19,7 +21,7 @@ type PaymentMethod = typeof paymentMethods[number]
 function AmountField({ label, suffix, prefix = '₹' }: { label: string; suffix?: string; prefix?: string }) {
   return <label className="flex min-w-0 rounded border border-border bg-white">
     {prefix && <span className="grid place-items-center bg-bg px-2">{prefix}</span>}
-    <input className="min-h-9 min-w-0 flex-1 px-2" aria-label={label} inputMode="decimal" placeholder="0" />
+    <FormInput className="min-h-9 min-w-0 flex-1 px-2" aria-label={label} inputMode="decimal" placeholder="0" />
     {suffix && <span className="grid place-items-center bg-bg px-2">{suffix}</span>}
   </label>
 }
@@ -51,7 +53,7 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
     ? <button type="button" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3'} onClick={() => update('')}><FilePenLine size={17} />Add {label}</button>
     : <div className="grid gap-3 border-b border-border p-3">
       <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">{label}<Remove label={'Remove ' + label} onClick={() => update(null)} /></div>
-      <input className={field} aria-label={label} placeholder={placeholder} value={value} onChange={event => update(event.target.value)} />
+      <FormInput className={field} aria-label={label} placeholder={placeholder} value={value} onChange={event => update(event.target.value)} />
     </div>
   const accountRow = (kind: AccountKind, label: string, icon: ReactNode) => <div className="flex min-h-12 items-center justify-between border-b border-border px-3">
     <button type="button" className={action + ' flex items-center gap-2 py-2'} onClick={() => setPicker(kind)}>{icon}{selections[kind]?.name ?? label}</button>
@@ -75,36 +77,36 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
     </div> : <div className="divide-y divide-border text-sm">
       <div className="grid gap-3 p-3">
         {charges.map((id, index) => <div key={id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-2">
-          <input className={field} aria-label={'Charge name ' + (index + 1)} placeholder="Enter charge" />
+          <FormInput className={field} aria-label={'Charge name ' + (index + 1)} placeholder="Enter charge" />
           <AmountField label={'Charge amount ' + (index + 1)} />
-          <select className={field} aria-label={'Charge tax ' + (index + 1)} defaultValue=""><option value="">No Tax Applicable</option>
+          <FormSelect className={field} aria-label={'Charge tax ' + (index + 1)} defaultValue=""><option value="">No Tax Applicable</option>
             {ITEM_GST_RATE_PRESETS_BP.filter(rate => rate > 0).map(rate => <option key={rate} value={rate}>GST {rate / 100}%</option>)}
-          </select>
+          </FormSelect>
           <Remove label={'Remove charge ' + (index + 1)} onClick={() => setCharges(rows => rows.filter(row => row !== id))} />
         </div>)}
         <button type="button" className={action} onClick={addCharge}>{charges.length ? '+ Add Another Charge' : '+ Add Additional Charges'}</button>
         <div className="flex justify-between"><strong>Taxable Amount</strong><span>{formatINR(posted?.totals.taxablePaise ?? 0)}</span></div>
         {discount ? <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
-          <select className={field} aria-label="Discount timing"><option>After Tax</option><option>Before Tax</option></select>
+          <FormSelect className={field} aria-label="Discount timing"><option>After Tax</option><option>Before Tax</option></FormSelect>
           <AmountField label="Discount percentage" prefix="" suffix="%" />
           <AmountField label="Discount amount" />
           <Remove label="Remove discount" onClick={() => setDiscount(false)} />
         </div> : <button type="button" className={action} onClick={() => setDiscount(true)}>+ Add Discount</button>}
       </div>
       <div className="grid grid-cols-2 items-center gap-3 p-3">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={roundOff} onChange={event => setRoundOff(event.target.checked)} /> Auto Round Off</label>
+        <label className="flex items-center gap-2"><FormInput type="checkbox" checked={roundOff} onChange={event => setRoundOff(event.target.checked)} /> Auto Round Off</label>
         <div className="flex min-w-0 rounded border border-border">
-          <select className="bg-bg px-2" aria-label="Round off direction" disabled={roundOff}><option>+ Add</option><option>− Subtract</option></select>
-          <input className="min-h-9 min-w-0 flex-1 px-2" aria-label="Round off amount" inputMode="decimal" placeholder="0" disabled={roundOff} />
+          <FormSelect className="bg-bg px-2" aria-label="Round off direction" disabled={roundOff}><option>+ Add</option><option>− Subtract</option></FormSelect>
+          <FormInput className="min-h-9 min-w-0 flex-1 px-2" aria-label="Round off amount" inputMode="decimal" placeholder="0" disabled={roundOff} />
         </div>
-        <strong className="text-lg">Total Amount</strong><input className={field} aria-label="Total Amount" placeholder="Enter payment amount" value={posted ? formatINR(posted.totals.totalPaise) : ''} readOnly />
+        <strong className="text-lg">Total Amount</strong><FormInput className={field} aria-label="Total Amount" placeholder="Enter payment amount" value={posted ? formatINR(posted.totals.totalPaise) : ''} readOnly />
       </div>
       <div className="grid gap-3 p-3">
         <div className="flex justify-between"><span>Total Amount Received</span><span>{formatINR(received)}</span></div>
         {payments.map(({ id, amount, method }, index) => <div key={id} className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 rounded border border-border">
             <span className="grid place-items-center bg-bg px-2">₹</span>
-            <input className="min-h-9 min-w-0 flex-1 px-2" aria-label={'Payment amount ' + (index + 1)} inputMode="decimal" placeholder="0" value={amount}
+            <FormInput className="min-h-9 min-w-0 flex-1 px-2" aria-label={'Payment amount ' + (index + 1)} inputMode="decimal" placeholder="0" value={amount}
               onChange={event => setPayments(rows => rows.map(row => row.id === id ? { ...row, amount: event.target.value } : row))} />
             <ActionMenu label={`Payment method ${index + 1}: ${method}`} menuWidth={190} menuHeight={230}
               triggerClassName="flex min-h-9 cursor-pointer items-center gap-2 rounded-r border-l border-border bg-bg px-2 font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-primary"
@@ -118,7 +120,7 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
           {index > 0 && <Remove label={'Remove payment ' + (index + 1)} onClick={() => setPayments(rows => rows.filter(row => row.id !== id))} />}
         </div>)}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="flex items-center gap-2 text-ink-muted"><input type="checkbox" disabled /> Mark as fully paid</label>
+          <label className="flex items-center gap-2 text-ink-muted"><FormInput type="checkbox" disabled /> Mark as fully paid</label>
           <button type="button" disabled={payments.length >= 10} className={action + ' disabled:opacity-50'} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', method: 'Cash' }])}>+ Split Payment</button>
         </div>
       </div>
@@ -150,11 +152,11 @@ function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onC
   }, [selected, failed, onSave])
   return <Modal title={title} onClose={onClose} className="invoice-picker">
     <div className="max-h-72 overflow-y-auto text-sm">
-      {loading ? <p className="p-4" role="status">Loading accounts…</p> : failed ? <p className="p-4">Could not load accounts. <button type="button" className={action} onClick={retry}>Retry</button></p>
+      {loading ? <ContentSkeleton label="Loading accounts" cards={1} /> : failed ? <p className="p-4">Could not load accounts. <button type="button" className={action} onClick={retry}>Retry</button></p>
         : !eligible.length ? <p className="p-4">{kind === 'bank' ? 'No active accounts with bank details.' : 'No active accounts with a UPI ID.'}</p> : eligible.map(account => <label key={account.id} className={'flex cursor-pointer items-center gap-3 border-b border-border p-4 ' + (selected?.id === account.id ? 'bg-primary/5' : '')}>
           <Landmark size={20} className="text-ink-muted" />
           <span className="flex-1">{account.name}<small className="mt-1 block text-ink-muted">{kind === 'bank' ? `Acc: ${account.details?.accountNumber} · IFSC: ${account.details?.ifsc}` : `UPI ID: ${account.upiId}`}</small></span>
-          <input type="radio" name="invoice-account" checked={selected?.id === account.id} onChange={() => setSelection(account.id)} />
+          <FormInput type="radio" name="invoice-account" checked={selected?.id === account.id} onChange={() => setSelection(account.id)} />
         </label>)}
     </div>
     <div className="border-y border-border bg-bg px-4 py-2 text-xs text-ink-muted">Keyboard shortcuts · Save <kbd>F7</kbd> · Move between focused accounts <kbd>↑</kbd> <kbd>↓</kbd></div>

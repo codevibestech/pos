@@ -19,8 +19,8 @@ function BusinessPrintSettings({ userId, businessId, businessName }: {
   })
   return <PrintSettingsView businessName={businessName} initial={initial}
     customFields={itemSettings.data?.values.customFields.filter(field => !field.archived) ?? []}
-    customFieldsStatus={itemSettings.isPending ? 'Loading custom item fields…' :
-      itemSettings.isError ? 'Could not load custom item fields.' : undefined}
+    customFieldsPending={itemSettings.isPending && !itemSettings.isPaused}
+    customFieldsStatus={itemSettings.isError || itemSettings.isPaused ? 'Could not load custom item fields.' : undefined}
     onSave={settings => saveBarcodePrintSettings(businessId, settings)} />
 }
 

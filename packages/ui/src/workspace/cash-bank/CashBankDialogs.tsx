@@ -16,6 +16,7 @@ import { PreviewDraftDialog, PreviewField } from "../../components/PreviewDraftD
 import { Modal } from "../../components/Modal.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { dateText } from "../dateRange.ts";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 export function CashAdjustmentDetails({
   account,
@@ -46,9 +47,9 @@ export function CashAdjustmentDetails({
     >
       <div className="cash-bank-modal-body">
         <PreviewField label="Adjust money in">
-          <select value="account" disabled aria-label="Adjust money in">
+          <FormSelect value="account" disabled aria-label="Adjust money in">
             <option value="account">{account}</option>
-          </select>
+          </FormSelect>
         </PreviewField>
         <div className="cash-adjustment-choice">
           <span>Add or Reduce</span>
@@ -67,7 +68,7 @@ export function CashAdjustmentDetails({
             <strong>{formatINR(currentBalance)}</strong>
           </div>
           <PreviewField label="Date">
-            <input type="date" value={date} readOnly />
+            <FormInput type="date" value={date} readOnly />
           </PreviewField>
         </div>
         <div className="cash-adjustment-amount">
@@ -77,7 +78,7 @@ export function CashAdjustmentDetails({
               {reducing ? "−" : "+"}
             </span>
             <span>₹</span>
-            <input
+            <FormInput
               id="cash-adjustment-recorded-amount"
               aria-label="Enter Amount"
               value={formatScaledInteger(amountPaise, 2)}
@@ -90,7 +91,7 @@ export function CashAdjustmentDetails({
           <strong title="Balance after this recorded entry">{formatINR(entryBalance)}</strong>
         </div>
         <PreviewField label="Remarks">
-          <textarea rows={3} value={remarks} readOnly />
+          <FormTextarea rows={3} value={remarks} readOnly />
         </PreviewField>
       </div>
     </Modal>
@@ -149,18 +150,18 @@ export function CashMovementDialog({
               label={transfer ? "Transfer money from" : "Adjust money in"}
               error={errors.sourceId}
             >
-              <select value={draft.sourceId} onChange={(e) => set("sourceId", e.target.value)}>
+              <FormSelect value={draft.sourceId} onChange={(e) => set("sourceId", e.target.value)}>
                 <option value="">Select account</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </FormSelect>
             </PreviewField>
             {transfer ? (
               <PreviewField label="Transfer money to" error={errors.destinationId}>
-                <select
+                <FormSelect
                   value={draft.destinationId}
                   onChange={(e) => set("destinationId", e.target.value)}
                 >
@@ -172,7 +173,7 @@ export function CashMovementDialog({
                         {a.name}
                       </option>
                     ))}
-                </select>
+                </FormSelect>
               </PreviewField>
             ) : (
               <div className="cash-bank-kind" role="group" aria-label="Add or Reduce">
@@ -201,7 +202,7 @@ export function CashMovementDialog({
                 <strong>{formatINR(source?.balance ?? 0)}</strong>
               </div>
               <PreviewField label="Date" error={errors.date}>
-                <input
+                <FormInput
                   type="date"
                   max={today}
                   value={draft.date}
@@ -210,7 +211,7 @@ export function CashMovementDialog({
               </PreviewField>
             </div>
             <PreviewField label="Enter Amount (₹)" error={errors.amount}>
-              <input
+              <FormInput
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0.00"
@@ -230,7 +231,7 @@ export function CashMovementDialog({
             )}
             {remarks ? (
               <PreviewField label="Remarks" error={errors.remarks}>
-                <textarea
+                <FormTextarea
                   rows={3}
                   maxLength={1000}
                   value={draft.remarks}

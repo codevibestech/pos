@@ -12,6 +12,7 @@ import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { toast } from '../../store/toastStore.ts'
 import './invoice-item-picker.css'
+import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
 
 const field = workspaceField + ' py-2'
 const label = 'grid gap-1 text-ink-muted'
@@ -62,17 +63,17 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     <fieldset disabled={action.pending || uncertain} className="grid md:grid-cols-[2fr_1fr]">
       <div className="grid gap-4 p-4 md:border-r md:border-border">
         <div className="grid gap-3 rounded-lg border border-border bg-surface-sunken p-3 sm:grid-cols-2">
-          <label className={label}>Amount Received<input className={field} inputMode="decimal" aria-invalid={!!error && !valid} value={received} onChange={event => setReceived(event.target.value)} /></label>
-          <label className={label}>Payment In Discount<input className={field} value="0" disabled /></label>
+          <label className={label}>Amount Received<FormInput className={field} inputMode="decimal" aria-invalid={!!error && !valid} value={received} onChange={event => setReceived(event.target.value)} /></label>
+          <label className={label}>Payment In Discount<FormInput className={field} value="0" disabled /></label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>Payment Date<input className={field} type="date" max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
-          <label className={label}>Payment Mode<select className={field} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setBankAccountId('') }}>{['cash', 'upi', 'bank', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</select></label>
-          <label className={label}>Payment number<input className={field} maxLength={40} value={paymentNumber} onChange={event => setPaymentNumber(event.target.value)} /></label>
-          {mode !== 'cash' && <label className={label}>Bank account<select className={field} value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}><option value="">Select account</option>{accounts.data?.filter(account => !account.archivedAt).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>}
+          <label className={label}>Payment Date<FormInput className={field} type="date" max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
+          <label className={label}>Payment Mode<FormSelect className={field} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setBankAccountId('') }}>{['cash', 'upi', 'bank', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</FormSelect></label>
+          <label className={label}>Payment number<FormInput className={field} maxLength={40} value={paymentNumber} onChange={event => setPaymentNumber(event.target.value)} /></label>
+          {mode !== 'cash' && <label className={label}>Bank account<FormSelect className={field} value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}><option value="">Select account</option>{accounts.data?.filter(account => !account.archivedAt).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</FormSelect></label>}
           {(accounts.isError || accounts.isPaused) && mode !== 'cash' && <p role="alert">Could not load accounts. <button type="button" onClick={() => { void accounts.refetch() }}>Retry</button></p>}
         </div>
-        <label className={label}>Notes<textarea className={field} rows={3} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
+        <label className={label}>Notes<FormTextarea className={field} rows={3} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
       </div>
       <aside className="grid content-start gap-3 p-4">
         <div className="rounded border border-border p-3">

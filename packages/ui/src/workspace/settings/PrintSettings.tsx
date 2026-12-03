@@ -10,7 +10,9 @@ import { useUIAction } from '../../hooks/useUIAction.ts'
 import { toast } from '../../store/toastStore.ts'
 import { LeavePageConfirmation } from '../../components/LeavePageConfirmation.tsx'
 import { DescriptionSelect } from '../../components/DescriptionSelect.tsx'
+import { ContentSkeleton } from '../../components/AsyncState.tsx'
 import './print-settings.css'
+import { FormInput } from '../../components/FormControls.tsx'
 
 type Field = typeof BARCODE_PREVIEW_FIELDS[number]['id']
 type FieldStyle = ReturnType<typeof barcodePreviewStyleSchema.parse>
@@ -23,10 +25,11 @@ const labelOptions = BARCODE_LABEL_SIZES.map(({ id, width, height, columns }) =>
   id, label: `${width} × ${height} mm (${columns} ${columns === 1 ? 'Label' : 'Labels'}/Row)`,
 }))
 
-export function PrintSettingsView({ businessName, initial, customFields, customFieldsStatus, onSave }: {
+export function PrintSettingsView({ businessName, initial, customFields, customFieldsPending, customFieldsStatus, onSave }: {
   businessName: string
   initial: BarcodePrintSettings
   customFields: readonly { id: string; name: string }[]
+  customFieldsPending?: boolean
   customFieldsStatus?: string | undefined
   onSave: (settings: BarcodePrintSettings) => void
 }) {
@@ -53,7 +56,7 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
   }
   const renderField = (group: 'fields' | 'customFields', id: Field | string, name: string, style: FieldStyle) =>
     <li key={id}>
-      <label><input type="checkbox" checked={style.visible} disabled={action.pending || (!style.visible && visibleCount >= BARCODE_FIELD_LIMIT)}
+      <label><FormInput type="checkbox" checked={style.visible} disabled={action.pending || (!style.visible && visibleCount >= BARCODE_FIELD_LIMIT)}
         onChange={event => update(group, id, style, { visible: event.target.checked })} />{name}</label>
       <div className="barcode-field-actions">
         <button type="button" title="Decrease font size" aria-label={`Decrease ${name} font size`}
@@ -99,7 +102,7 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
               <legend>Select Printer Type</legend>
               {barcodePreviewPrinterSchema.options.map(type => <label key={type}>
                 {type === 'a4' ? 'A4' : 'Label'}
-                <input type="radio" name={printerName} checked={draft.printer === type} onChange={() => setDraft({ ...draft, printer: type })} />
+                <FormInput type="radio" name={printerName} checked={draft.printer === type} onChange={() => setDraft({ ...draft, printer: type })} />
               </label>)}
             </fieldset>
             <DescriptionSelect outlined label="Label Sizes" value={label.id} options={a4 ? a4Options : labelOptions} onChange={id => {
@@ -120,11 +123,12 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
             </ul>
             <h3>Custom Fields</h3>
             <p>Select up to {BARCODE_FIELD_LIMIT} fields per label.</p>
+            {customFieldsPending && <ContentSkeleton label="Loading custom item fields" cards={1} />}
             {customFieldsStatus && <p role="status">{customFieldsStatus}</p>}
             {customFields.length > 0 && <ul className="barcode-field-list">
               {customFields.map(field => renderField('customFields', field.id, field.name, draft.customFields[field.id] ?? defaultCustomStyle))}
             </ul>}
-            {!customFieldsStatus && Object.keys(draft.customFields).some(id => !customFields.some(field => field.id === id)) &&
+            {!customFieldsPending && !customFieldsStatus && Object.keys(draft.customFields).some(id => !customFields.some(field => field.id === id)) &&
               <button type="button" onClick={() => setDraft({
                 ...draft,
                 customFields: Object.fromEntries(Object.entries(draft.customFields).filter(([id]) => customFields.some(field => field.id === id))),

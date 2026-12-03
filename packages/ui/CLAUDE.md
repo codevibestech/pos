@@ -71,6 +71,13 @@ Each consuming app's own entry CSS must do, in this order:
 
 ## Changing this package
 
+Build screens through component composition. A screen can compose feature
+components, and feature components can compose shared primitives. Before adding
+markup for a reusable control or presentation pattern, check `src/components`
+and existing workspace components. Keep routing, data fetching, and business
+state with the caller. Pass controlled state, accessible labels, actions and
+layout classes through props. Preserve the existing layout when migrating a screen.
+
 Use shared primitives for the UI patterns they already cover:
 
 - Use `Button` and `IconButton` for new actions. The neutral and primary variants
@@ -78,6 +85,18 @@ Use shared primitives for the UI patterns they already cover:
   different controls, such as split actions, row links and calendar buttons.
 - `OutlinedField` supports preview and invoice captions. Reuse its error wiring
   for compatible forms. Use `Switch` for the compact checkbox styled as a switch.
+- Compose native fields with `FormInput` (including radio and checkbox types),
+  `FormSelect` for basic dropdowns, and `FormTextarea` for multiline text. They
+  render native controls with the common `pos-form-control` theme hook. Use
+  `SearchSelect` or `MultiSelect` when the interaction requires those behaviors.
+  Use `FilePicker` to select one file and support reselecting it. It can supply
+  an open action to a custom trigger. Keep validation, preview and persistence
+  with the existing caller. Preserve the field's label, ref and native semantics.
+- `WorkspaceForm` keeps native submission and the successful-save callback in
+  one place. Pass the validated submit action and keep draft state in the caller.
+  `WorkspaceTable` composes `TableRegion` with native table sections, including
+  grouped headers and totals. Pass rows, loading states and action callbacks
+  from the feature.
 - Open dialogs with `Modal` or `Drawer`. Use `PopoverPanel` with
   `useDropdownPopover` for manually positioned workspace menus. Panel content,
   roles and menu-specific keyboard behavior remain with the consumer. A panel
@@ -86,9 +105,19 @@ Use shared primitives for the UI patterns they already cover:
 - Use `TableRegion` where a table needs a flexible scroll container. Keep its
   columns, sticky cells and responsive widths in the module. Use
   `DateRangeFilter` for the matching preset/custom date controls.
+- Use `PagePagination` for numbered pages, `PaginationControls` for navigation
+  backed by offsets or cursors, and `LoadMoreButton` for appending results. Keep
+  the existing toolbar or footer and pass its button classes and status text.
+- Use `LoadingSpinner` for a loading view, `RefreshIndicator` for background
+  refresh, and `Button` with `pending` for an action. These compose the same
+  `Spinner`. Use `ContentSkeleton` for cards, `TableSkeletonRows` inside table
+  bodies and `SkeletonLayout` with `SkeletonBlock` for custom shapes. Announce
+  loading once in the surrounding scope and preserve reduced-motion handling.
 
 `pnpm check:shared` checks native dialog ownership, literal manual popovers, and
-button and table wrapper reuse in the migrated Cash & Bank, Expenses and Staff workspaces.
+button and table wrapper reuse in the migrated Cash & Bank, Expenses and Staff
+workspaces. It also checks inline form controls, file pickers, pagination and
+loading markup.
 
 Every mutation form must prevent duplicate submission, including after a fast
 save resolves but before close/reset. Reuse useUIAction with a stable immutable

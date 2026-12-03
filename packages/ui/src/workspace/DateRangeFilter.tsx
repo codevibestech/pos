@@ -1,4 +1,5 @@
 import { workspaceDatePresets } from "./dateRange.ts";
+import { FormInput, FormSelect } from "../components/FormControls.tsx";
 
 const boundedPresets = workspaceDatePresets.filter((preset) => preset !== "All Dates");
 
@@ -36,7 +37,7 @@ export function DateRangeFilter({
   invalid,
 }: DateRangeFilterProps) {
   const select = (
-    <select
+    <FormSelect
       aria-label={label}
       value={period}
       onChange={(event) => onPeriodChange(event.target.value)}
@@ -46,7 +47,7 @@ export function DateRangeFilter({
           {preset === "Custom" ? customLabel : preset}
         </option>
       ))}
-    </select>
+    </FormSelect>
   );
 
   return (
@@ -63,7 +64,7 @@ export function DateRangeFilter({
         <>
           <label>
             From
-            <input
+            <FormInput
               type="date"
               aria-label={fromLabel}
               value={from}
@@ -74,7 +75,7 @@ export function DateRangeFilter({
           </label>
           <label>
             To
-            <input
+            <FormInput
               type="date"
               aria-label={toLabel}
               value={to}

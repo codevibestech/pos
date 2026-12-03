@@ -27,6 +27,7 @@ import { Modal } from "../../components/Modal.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { UnsavedNavigation } from "../../components/UnsavedNavigation.tsx";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 type DraftSchema<T> = {
   safeParse: (
@@ -90,7 +91,7 @@ function DraftDialog<T extends object>({
     const annotate = (nodes: ReactNode): ReactNode =>
       Children.map(nodes, (node) => {
         if (!isValidElement<HTMLAttributes<HTMLElement>>(node)) return node;
-        if (["input", "select", "textarea"].includes(String(node.type)))
+        if (node.type === FormInput || node.type === FormSelect || node.type === FormTextarea)
           return cloneElement(node, {
             "aria-label": label,
             "aria-invalid": Boolean(error),
@@ -188,7 +189,7 @@ export function StaffEditor({
             {field(
               "name",
               "Name *",
-              <input
+              <FormInput
                 autoFocus
                 autoComplete="name"
                 maxLength={200}
@@ -202,7 +203,7 @@ export function StaffEditor({
               "Mobile number *",
               <div className="staff-input-group">
                 <span>+91</span>
-                <input
+                <FormInput
                   type="tel"
                   autoComplete="tel-national"
                   maxLength={10}
@@ -215,7 +216,7 @@ export function StaffEditor({
             {field(
               "staffType",
               "Staff type",
-              <select
+              <FormSelect
                 value={draft.staffType}
                 onChange={(event) =>
                   set("staffType", event.target.value as StaffPreviewDraft["staffType"])
@@ -224,12 +225,12 @@ export function StaffEditor({
                 {STAFF_PREVIEW_TYPES.map((type) => (
                   <option key={type}>{type}</option>
                 ))}
-              </select>,
+              </FormSelect>,
             )}
             {field(
               "payout",
               "Salary payout type *",
-              <select
+              <FormSelect
                 value={draft.payout}
                 disabled={Boolean(initial)}
                 onChange={(event) =>
@@ -238,12 +239,12 @@ export function StaffEditor({
               >
                 <option>Monthly</option>
                 <option>Daily</option>
-              </select>,
+              </FormSelect>,
             )}
             {field(
               "salary",
               "Salary (₹) *",
-              <input
+              <FormInput
                 inputMode="decimal"
                 placeholder="Enter salary"
                 value={draft.salary}
@@ -254,7 +255,7 @@ export function StaffEditor({
               field(
                 "cycle",
                 "Salary cycle",
-                <select
+                <FormSelect
                   value={draft.cycle}
                   disabled={Boolean(initial)}
                   onChange={(event) => set("cycle", Number(event.target.value))}
@@ -264,12 +265,12 @@ export function StaffEditor({
                       Date {index + 1} of every month
                     </option>
                   ))}
-                </select>,
+                </FormSelect>,
               )}
             {field(
               "opening",
               "Outstanding / opening balance (₹)",
-              <input
+              <FormInput
                 inputMode="decimal"
                 value={draft.opening}
                 disabled={Boolean(initial)}
@@ -279,7 +280,7 @@ export function StaffEditor({
             {field(
               "direction",
               "Opening balance direction",
-              <select
+              <FormSelect
                 value={draft.direction}
                 disabled={Boolean(initial)}
                 onChange={(event) =>
@@ -288,7 +289,7 @@ export function StaffEditor({
               >
                 <option>To Pay</option>
                 <option>To Receive</option>
-              </select>,
+              </FormSelect>,
             )}
           </div>
           <aside className="staff-note">
@@ -332,7 +333,7 @@ export function StaffPaymentDialog({
             {field(
               "paymentType",
               "Payment type *",
-              <select
+              <FormSelect
                 value={draft.paymentType}
                 disabled={initial.paymentType === "Collection"}
                 onChange={(event) =>
@@ -347,12 +348,12 @@ export function StaffPaymentDialog({
                     <option>Advance</option>
                   </>
                 )}
-              </select>,
+              </FormSelect>,
             )}
             {field(
               "date",
               "Date *",
-              <input
+              <FormInput
                 type="date"
                 min={firstDay}
                 max={today}
@@ -363,7 +364,7 @@ export function StaffPaymentDialog({
             {field(
               "amount",
               "Amount (₹) *",
-              <input
+              <FormInput
                 autoFocus
                 inputMode="decimal"
                 value={draft.amount}
@@ -373,7 +374,7 @@ export function StaffPaymentDialog({
             {field(
               "method",
               "Payment method",
-              <select
+              <FormSelect
                 value={draft.method}
                 onChange={(event) =>
                   set("method", event.target.value as StaffPaymentPreview["method"])
@@ -382,13 +383,13 @@ export function StaffPaymentDialog({
                 <option>Cash</option>
                 <option>Bank</option>
                 <option>UPI</option>
-              </select>,
+              </FormSelect>,
             )}
           </div>
           {field(
             "remarks",
             "Remarks (optional)",
-            <textarea
+            <FormTextarea
               maxLength={500}
               rows={3}
               placeholder="Enter remarks"
@@ -425,7 +426,7 @@ export function StaffSettingsDialog({
         <>
           <label className="staff-toggle">
             Enable daily attendance reminder
-            <input
+            <FormInput
               type="checkbox"
               role="switch"
               checked={draft.reminder}
@@ -436,7 +437,7 @@ export function StaffSettingsDialog({
             field(
               "reminderTime",
               "Reminder time",
-              <input
+              <FormInput
                 type="time"
                 value={draft.reminderTime}
                 onChange={(event) => set("reminderTime", event.target.value)}
@@ -447,7 +448,7 @@ export function StaffSettingsDialog({
           </p>
           <label className="staff-toggle">
             Mark present by default
-            <input
+            <FormInput
               type="checkbox"
               role="switch"
               checked={draft.presentDefault}
@@ -459,7 +460,7 @@ export function StaffSettingsDialog({
             {field(
               "hours",
               "Hours",
-              <input
+              <FormInput
                 type="number"
                 min={0}
                 max={23}
@@ -470,7 +471,7 @@ export function StaffSettingsDialog({
             {field(
               "minutes",
               "Minutes",
-              <input
+              <FormInput
                 type="number"
                 min={0}
                 max={59}
@@ -530,7 +531,7 @@ export function StaffTimeDialog({
             {field(
               "checkIn",
               "Check in",
-              <input
+              <FormInput
                 autoFocus
                 type="time"
                 value={draft.checkIn}
@@ -540,7 +541,7 @@ export function StaffTimeDialog({
             {field(
               "checkOut",
               "Check out",
-              <input
+              <FormInput
                 type="time"
                 value={draft.checkOut}
                 onChange={(event) => set("checkOut", event.target.value)}
@@ -586,7 +587,7 @@ export function StaffOvertimeDialog({
           {field(
             "minutes",
             "Overtime (minutes)",
-            <input
+            <FormInput
               type="number"
               min={0}
               max={1440}

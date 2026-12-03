@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { calendarDaySchema, MAIN_GODOWN } from '@pos/contracts'
 import { formatScaledInteger, parseScaledDecimal } from '@pos/domain'
 import { Modal } from '../../components/Modal.tsx'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export type BatchRowPreview = {
   number: string; expiryDate: string; manufacturingDate: string
@@ -41,13 +42,13 @@ export function BatchDialogPreview({ initial, numbers, unit, onClose, onSave }: 
       if (valid) onSave({ ...draft, number, sale, purchase, quantity: initial?.quantity ?? quantity, openingQuantity: quantity, created: initial?.created ?? today })
     }}>
       <div className="inventory-batch-fields party-form-grid">
-        <label className="party-form-field party-form-wide">Batch No. *<input autoFocus required maxLength={120} placeholder="Ex: ACD/2022/1" {...field('number')} /></label>
-        <label className="party-form-field party-form-wide">Sales Price<span className="party-input-group"><span>₹</span><input inputMode="decimal" {...field('sale')} /><span>/{unit}</span><span>With Tax</span></span></label>
-        <label className="party-form-field party-form-wide">Purchase Price<span className="party-input-group"><span>₹</span><input inputMode="decimal" {...field('purchase')} /><span>With Tax</span></span></label>
-        <label className="party-form-field">Opening Stock<input inputMode="decimal" disabled={!!initial} {...field('quantity')} /></label>
-        <label className="party-form-field">As of Date<input type="date" required={!initial} max={today} readOnly={!!initial} {...field('date')} /></label>
-        <label className="party-form-field">Exp. Date<input type="date" min={draft.manufacturingDate || undefined} {...field('expiryDate')} /></label>
-        <label className="party-form-field">Mfg Date<input type="date" max={draft.expiryDate || undefined} {...field('manufacturingDate')} /></label>
+        <label className="party-form-field party-form-wide">Batch No. *<FormInput autoFocus required maxLength={120} placeholder="Ex: ACD/2022/1" {...field('number')} /></label>
+        <label className="party-form-field party-form-wide">Sales Price<span className="party-input-group"><span>₹</span><FormInput inputMode="decimal" {...field('sale')} /><span>/{unit}</span><span>With Tax</span></span></label>
+        <label className="party-form-field party-form-wide">Purchase Price<span className="party-input-group"><span>₹</span><FormInput inputMode="decimal" {...field('purchase')} /><span>With Tax</span></span></label>
+        <label className="party-form-field">Opening Stock<FormInput inputMode="decimal" disabled={!!initial} {...field('quantity')} /></label>
+        <label className="party-form-field">As of Date<FormInput type="date" required={!initial} max={today} readOnly={!!initial} {...field('date')} /></label>
+        <label className="party-form-field">Exp. Date<FormInput type="date" min={draft.manufacturingDate || undefined} {...field('expiryDate')} /></label>
+        <label className="party-form-field">Mfg Date<FormInput type="date" max={draft.expiryDate || undefined} {...field('manufacturingDate')} /></label>
         {(duplicate || invalidDates || invalidValues) && <p className="party-form-error party-form-wide" role="alert">{duplicate ? 'This batch number already exists.' : invalidDates ? 'Check the opening date and ensure expiry follows manufacturing.' : 'Enter valid, non-negative prices and opening quantity.'}</p>}
       </div>
       <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="party-dialog-save" disabled={!valid}>Save</button></footer>
@@ -59,10 +60,10 @@ export function TransferBatchPreview({ title, unit, onClose }: { title: string; 
   const [today] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date()))
   return <Modal title={title} className="party-shipping-dialog inventory-batch-dialog" onClose={onClose}>
     <div className="inventory-batch-fields">
-      <label className="party-form-field">Date *<input type="date" defaultValue={today} max={today} /></label>
-      <label className="party-form-field">Transfer From *<select defaultValue=""><option value="">Select Godown</option><option value={MAIN_GODOWN}>Main Godown</option></select></label>
-      <label className="party-form-field">Set Quantity *<span className="party-input-group"><input inputMode="decimal" placeholder="Ex: 50" /><span>{unit}</span></span></label>
-      <label className="party-form-field">Transfer To *<select disabled><option>Select Godown</option></select></label>
+      <label className="party-form-field">Date *<FormInput type="date" defaultValue={today} max={today} /></label>
+      <label className="party-form-field">Transfer From *<FormSelect defaultValue=""><option value="">Select Godown</option><option value={MAIN_GODOWN}>Main Godown</option></FormSelect></label>
+      <label className="party-form-field">Set Quantity *<span className="party-input-group"><FormInput inputMode="decimal" placeholder="Ex: 50" /><span>{unit}</span></span></label>
+      <label className="party-form-field">Transfer To *<FormSelect disabled><option>Select Godown</option></FormSelect></label>
       <p className="text-ink-muted">A second godown is required to transfer stock.</p>
     </div>
     <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={onClose}>Cancel</button><button type="button" className="party-dialog-save" disabled>Transfer</button></footer>

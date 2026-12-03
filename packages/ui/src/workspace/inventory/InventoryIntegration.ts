@@ -1,4 +1,5 @@
 import type { InventorySearchPage, InventorySearchQuery, AdjustStockRequest, CreateGodownRequest, CreateItemCategoryInput, CreateItemRequest, Godown, ItemBatchMutation, OpeningStockRequest, PatchGodownRequest, PatchItemSettingsInput, TransferStockRequest, UpdateItemCategoryInput, UpdateItemRequest, RestoreItemRequest, inventoryListResponseSchema, itemCategorySchema, itemSettingsResponseSchema, stockBalanceResponseSchema, stockHistoryResponseSchema } from '@pos/contracts'
+import type { createApiClient } from '@pos/api-client'
 
 export type InventoryCatalog = ReturnType<typeof inventoryListResponseSchema.parse>
 export type InventoryItem = InventoryCatalog['items'][number]
@@ -6,6 +7,20 @@ export type InventoryBalance = ReturnType<typeof stockBalanceResponseSchema.pars
 export type InventoryHistory = ReturnType<typeof stockHistoryResponseSchema.parse>
 export type InventoryCategory = ReturnType<typeof itemCategorySchema.parse>
 type ItemSettingsSnapshot = ReturnType<typeof itemSettingsResponseSchema.parse>['itemSettings']
+type Api = ReturnType<typeof createApiClient>
+type Command<T extends (...args: never[]) => unknown> = (...args: Parameters<T>) => Promise<void>
+export type ItemManagement = Pick<Api['inventory'], 'listBatches' | 'listSerials'> & {
+  scope: string
+  catalogKey: readonly string[]
+  mutateBatch: Command<Api['inventory']['mutateBatch']>
+  postSerialOpening: Command<Api['inventory']['postSerialOpening']>
+  pricing: Api['items']['pricing']
+  patchPricing: Command<Api['items']['patchPricing']>
+  putPartyPrice: Command<Api['items']['putPartyPrice']>
+  deletePartyPrice: Command<Api['items']['deletePartyPrice']>
+  listParties: Api['parties']['list']
+  party: Api['parties']['get']
+}
 export const itemSettingsQueryKey = (scope: string | undefined) => ['item-settings', scope] as const
 export const inventoryQueryKeys = (userId: string, businessId: string) => ({
   prefix: ['inventory', userId, businessId] as const,
@@ -18,6 +33,7 @@ export type InventoryRead<T> = { data: T | undefined; pending: boolean; refreshi
 
 export interface InventoryIntegration {
   canWrite: boolean
+  itemManagement?: ItemManagement
   catalog: InventoryRead<InventoryCatalog>
   pagedCatalog?: {
     key: readonly string[]

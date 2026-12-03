@@ -5,14 +5,43 @@ import type { PartyRow } from '../types.ts'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { toast } from '../../store/toastStore.ts'
 import { PARTY_ITEM_REPORT_COLUMNS } from '../reports/partyReports.ts'
+import { FormSelect } from '../../components/FormControls.tsx'
+import { WorkspaceTable } from '../../components/WorkspaceTable.tsx'
 
 export type PartyDetailTab = 'transactions' | 'profile' | 'ledger' | 'items'
 const unavailable = () => toast.warning('This action will be available in a later update.')
 function Period({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <label className="party-detail-period"><CalendarDays size={17} /><span className="sr-only">Date range</span><select value={value} onChange={(event) => onChange(event.target.value)}><option value="365">Last 365 Days</option><option value="30">Last 30 Days</option><option value="all">All Time</option></select></label>
+  return <label className="party-detail-period"><CalendarDays size={17} /><span className="sr-only">Date range</span><FormSelect value={value} onChange={(event) => onChange(event.target.value)}><option value="365">Last 365 Days</option><option value="30">Last 30 Days</option><option value="all">All Time</option></FormSelect></label>
 }
-function Table({ headers, children, empty, sort, onSort }: { headers: readonly string[]; children?: ReactNode; empty?: string; sort?: { key: string; descending: boolean }; onSort?: (key: string) => void }) {
-  return <div className="party-detail-report"><div className="party-detail-table-scroll" role="region" aria-label="Party report table, scroll for more rows and columns" tabIndex={0}><table><thead><tr>{headers.map((header) => <th scope="col" key={header} aria-sort={onSort && ['Date','Amount'].includes(header) ? sort?.key === header ? sort.descending ? 'descending' : 'ascending' : 'none' : undefined}>{onSort && ['Date','Amount'].includes(header) ? <button type="button" onClick={() => onSort(header)}>{header}<ArrowDownUp size={14} /></button> : header}</th>)}</tr></thead><tbody>{children}</tbody></table></div>{empty && <div className="party-detail-empty" role="status"><h2>{empty}</h2><p>Entries will appear here when transactions are available for this party.</p></div>}</div>
+export function PartyDetailTable({ headers, children, empty, sort, onSort }: { headers: readonly string[]; children?: ReactNode; empty?: string | undefined; sort?: { key: string; descending: boolean }; onSort?: (key: string) => void }) {
+  const sortDirection = sort?.descending ? 'descending' : 'ascending'
+  return (
+    <div className="party-detail-report">
+      <WorkspaceTable
+        className="party-detail-table-scroll"
+        label="Party report table, scroll for more rows and columns"
+        header={<tr>{headers.map((header) => {
+          if (!onSort || (header !== 'Date' && header !== 'Amount')) return <th scope="col" key={header}>{header}</th>
+          return (
+            <th scope="col" key={header} aria-sort={sort?.key === header ? sortDirection : 'none'}>
+              <button type="button" onClick={() => onSort(header)}>{header}<ArrowDownUp size={14} /></button>
+            </th>
+          )
+        })}</tr>}
+      >
+        {children}
+      </WorkspaceTable>
+      {empty && (
+        <div className="party-detail-empty" role="status">
+          <h2>{empty}</h2><p>Entries will appear here when transactions are available for this party.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function PartyDetailOutputActions({ tab }: { tab: 'ledger' | 'items' }) {
+  return <div className="party-report-actions"><ActionMenu label={tab === 'ledger' ? 'Download Excel' : 'Download'} triggerClassName="party-detail-button" trigger={<><Download size={17} />{tab === 'ledger' ? 'Download Excel' : 'Download'}</>} actions={[{ label: 'Download Excel', onClick: unavailable }, { label: 'Download PDF', onClick: unavailable }]} /><button type="button" className="party-detail-button" onClick={unavailable}><Printer size={17} />{tab === 'ledger' ? 'Print PDF' : 'Print'}</button>{tab === 'ledger' && <ActionMenu label="Share" triggerClassName="party-detail-button" trigger={<><Share2 size={17} />Share</>} actions={[{ label: 'Share statement', onClick: unavailable }]} />}</div>
 }
 
 /** Report shells only. Never manufacture transaction history for a new party. */
@@ -32,19 +61,19 @@ export function PartyDetailTables({ party, tab }: { party: PartyRow; tab: Exclud
     <div className="party-detail-filters">
       <Period value={period} onChange={setPeriod} />
       {tab === 'transactions' ? <>
-        <select aria-label="Transaction type" value={kind} onChange={(event) => setKind(event.target.value)}><option value="all">Select Transaction Type</option><option value="sales">Sales Invoices</option><option value="purchase">Purchase Invoices</option><option value="in">Payment In</option><option value="out">Payment Out</option><option value="return">Sales Return</option></select>
-        <select aria-label="Transaction status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">Select Status</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option><option value="partial">Partially Paid</option></select>
-      </> : <div className="party-report-actions"><ActionMenu label={tab === 'ledger' ? 'Download Excel' : 'Download'} triggerClassName="party-detail-button" trigger={<><Download size={17} />{tab === 'ledger' ? 'Download Excel' : 'Download'}</>} actions={[{ label: 'Download Excel', onClick: unavailable }, { label: 'Download PDF', onClick: unavailable }]} /><button type="button" className="party-detail-button" onClick={unavailable}><Printer size={17} />{tab === 'ledger' ? 'Print PDF' : 'Print'}</button>{tab === 'ledger' && <ActionMenu label="Share" triggerClassName="party-detail-button" trigger={<><Share2 size={17} />Share</>} actions={[{ label: 'Share statement', onClick: unavailable }]} />}</div>}
+        <FormSelect aria-label="Transaction type" value={kind} onChange={(event) => setKind(event.target.value)}><option value="all">Select Transaction Type</option><option value="sales">Sales Invoices</option><option value="purchase">Purchase Invoices</option><option value="in">Payment In</option><option value="out">Payment Out</option><option value="return">Sales Return</option></FormSelect>
+        <FormSelect aria-label="Transaction status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">Select Status</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option><option value="partial">Partially Paid</option></FormSelect>
+      </> : <PartyDetailOutputActions tab={tab} />}
     </div>
     {tab === 'transactions' && <>
-      <Table headers={['Date', 'Transaction Type', 'Transaction Number', 'Amount', 'Status']} sort={sort} onSort={(key) => setSort((current) => ({ key, descending: current.key === key ? !current.descending : false }))} empty="No transactions yet" />
+      <PartyDetailTable headers={['Date', 'Transaction Type', 'Transaction Number', 'Amount', 'Status']} sort={sort} onSort={(key) => setSort((current) => ({ key, descending: current.key === key ? !current.descending : false }))} empty="No transactions yet" />
     </>}
-    {tab === 'items' && <Table headers={PARTY_ITEM_REPORT_COLUMNS} empty="No item transactions yet" />}
+    {tab === 'items' && <PartyDetailTable headers={PARTY_ITEM_REPORT_COLUMNS} empty="No item transactions yet" />}
     {tab === 'ledger' && <>
       <p className="party-report-note">Opening balance preview. Transaction history and overdue details are not available yet.</p>
-      <Table headers={['Date', 'Voucher', 'Sr No', 'Payment Mode', 'Credit', 'Debit', 'Balance', 'Due Date (Overdue by)']}>
+      <PartyDetailTable headers={['Date', 'Voucher', 'Sr No', 'Payment Mode', 'Credit', 'Debit', 'Balance', 'Due Date (Overdue by)']}>
         <tr><td>—</td><td>Opening Balance</td><td>—</td><td>—</td><td>{direction === 'pay' ? amount : '—'}</td><td>{direction === 'collect' ? amount : '—'}</td><td>{amount}{opening ? ` · ${direction === 'pay' ? 'To Pay' : 'To Collect'}` : ''}</td><td>—</td></tr>
-      </Table>
+      </PartyDetailTable>
     </>}
   </>
 }

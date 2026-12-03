@@ -10,6 +10,7 @@ import { Modal } from '../../components/Modal.tsx'
 import { PREVIEW_USER_ROLE_OPTIONS } from '../../referenceUserRoles.ts'
 import { UserRolesDialog } from '../../components/UserRolesDialog.tsx'
 import './add-user-dialog.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 /** Presentation labels only; these are not server authorization roles. */
 
@@ -54,10 +55,10 @@ export default function AddUserDialog({ businessName, onClose, onSave, editingUs
   return <><Modal title={editingUser ? 'Edit User' : 'Add User'} className="add-user-dialog" onClose={closeGuard.requestClose}>
     <form noValidate inert={action.pending} ref={formRef} className="add-user-form" onSubmit={(event) => { event.preventDefault(); saveUser() }}>
       <div className="add-user-fields">
-        <label><span className="outlined-field-caption">Name</span><input disabled={Boolean(editingUser)} autoFocus={!editingUser} required maxLength={200} autoComplete="name" placeholder="Enter user's name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value) }} /></label>
-        <label><span className="outlined-field-caption">Mobile Number</span><input disabled={Boolean(editingUser)} required type="tel" autoComplete="tel" placeholder="Enter user's mobile number" value={phone} onChange={(event) => { if (isPhoneInputEdit(event.target.value)) setPhone(event.target.value) }} aria-invalid={!editingUser && submitted && !parsedPhone.success} aria-describedby={!editingUser && submitted && !parsedPhone.success ? 'add-user-phone-error' : undefined} />{!editingUser && submitted && !parsedPhone.success && <small id="add-user-phone-error" className="add-user-error">{parsedPhone.error.issues[0]?.message}</small>}</label>
+        <label><span className="outlined-field-caption">Name</span><FormInput disabled={Boolean(editingUser)} autoFocus={!editingUser} required maxLength={200} autoComplete="name" placeholder="Enter user's name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value) }} /></label>
+        <label><span className="outlined-field-caption">Mobile Number</span><FormInput disabled={Boolean(editingUser)} required type="tel" autoComplete="tel" placeholder="Enter user's mobile number" value={phone} onChange={(event) => { if (isPhoneInputEdit(event.target.value)) setPhone(event.target.value) }} aria-invalid={!editingUser && submitted && !parsedPhone.success} aria-describedby={!editingUser && submitted && !parsedPhone.success ? 'add-user-phone-error' : undefined} />{!editingUser && submitted && !parsedPhone.success && <small id="add-user-phone-error" className="add-user-error">{parsedPhone.error.issues[0]?.message}</small>}</label>
         <div className="add-user-role-field"><DescriptionSelect outlined label="User Role" error={roleError ? 'Select a user role.' : undefined} value={role} onChange={(value) => { setRole(value); setRoleError(false) }} options={roleOptions} /></div>
-        {!editingUser && <label><span className="outlined-field-caption">Business</span><select disabled aria-label="Business" value="current"><option value="current">{businessName}</option></select></label>}
+        {!editingUser && <label><span className="outlined-field-caption">Business</span><FormSelect disabled aria-label="Business" value="current"><option value="current">{businessName}</option></FormSelect></label>}
       </div>
       {editingUser && role === 'Partner' && <div className="edit-user-permission">Access to all features except settings <Check size={16} aria-hidden="true" /></div>}
       <div className="add-user-role-note">To know more about {role || 'Admin'}’s permissions click <button type="button" aria-expanded={showRoleHelp} aria-haspopup="dialog" onClick={() => setShowRoleHelp((current) => !current)}>User Roles <CircleHelp size={15} /></button></div>

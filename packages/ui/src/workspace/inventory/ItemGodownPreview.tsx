@@ -7,6 +7,7 @@ import { TransferBatchPreview, type BatchRowPreview } from './BatchDialogPreview
 import type { ItemBatchPreview } from './CreateItemPreview.tsx'
 import type { InventoryIntegration } from './InventoryIntegration.ts'
 import { AsyncError, ContentSkeleton, RefreshIndicator } from '../../components/AsyncState.tsx'
+import { FormInput } from '../../components/FormControls.tsx'
 
 const location = 'Main Godown'
 
@@ -41,7 +42,7 @@ export function ItemGodownPreview({ name, unit, quantity, batch, extraBatches, i
           {selectedBatch && <button type="button" aria-label="Clear batch filter" title="Clear batch filter" onClick={() => setSearch('')}><X size={15} /></button>}
         </div> : <div className="inventory-godown-search">
           <Search size={15} aria-hidden="true" />
-          <input aria-label="Search godown" placeholder="Search godown" value={search} onChange={event => setSearch(event.target.value)} />
+          <FormInput aria-label="Search godown" placeholder="Search godown" value={search} onChange={event => setSearch(event.target.value)} />
           {search && <button type="button" aria-label="Clear search" title="Clear search" onClick={() => setSearch('')}><X size={15} /></button>}
         </div>}
         <button type="button" className="party-detail-button inventory-actions" disabled={inventory && (!inventory.canWrite || (inventory.godowns.data?.filter(row => !row.archived).length ?? 0) < 2)} onClick={() => { if (inventory) onTransfer?.(); else setTransfer(true) }}>Transfer Stock</button>

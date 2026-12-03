@@ -34,6 +34,7 @@ import { CreateSalesInvoiceView } from "../sales/CreateSalesInvoice.tsx";
 import { WorkspaceUIProvider } from "../WorkspaceUI.tsx";
 import { useUnconnectedWorkspace } from "../useUnconnectedWorkspace.ts";
 import "./online-orders.css";
+import { FormTextarea } from "../../components/FormControls.tsx";
 
 export function OnlineOrderQuotationView({
   client,
@@ -480,7 +481,7 @@ function CancelOnlineOrder({
         </p>
         <label>
           Reason
-          <textarea
+          <FormTextarea
             id="online-cancel-reason"
             name="reason"
             autoFocus

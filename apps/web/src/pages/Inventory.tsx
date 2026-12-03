@@ -16,6 +16,7 @@ export default function Inventory({ showGodowns = false }: { showGodowns?: boole
   return <InventoryWorkspaceView key={userId + ':' + businessId}
     userId={userId} businessId={businessId} businessName={businessName} canWrite={role === 'owner'}
     showGodowns={showGodowns} request={runWebInventoryWorkspace} invoiceSettingsHref="/app/settings/invoice"
+    showListRefreshIndicator={false} enableItemManagement
     barcodePrint={{
       settings: readBarcodePrintSettings(businessId),
       href: barcodePrintHref,

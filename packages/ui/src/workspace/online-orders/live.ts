@@ -370,7 +370,22 @@ export function createLiveStorefront(
         },
       };
     },
-    orders: async () => unavailable("Account-wide Past Orders"),
+    orders: async (token, query) => {
+      valid(token);
+      const page = await api.storefront.orders(slug, token, query);
+      return {
+        ...page,
+        orders: page.orders.map(({ id, quotationNumber, createdAt, status, paymentMethod, itemCount, totalPaise }) => ({
+          id,
+          number: quotationNumber,
+          createdAt,
+          status,
+          payment: paymentMethod === "cod" ? "cash-on-delivery" : "upi",
+          itemCount,
+          totalPaise,
+        })),
+      };
+    },
     logout: async () => {
       session.save(null);
       profile = null;

@@ -2,6 +2,7 @@ import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { PARTY_STATE_OPTIONS, GST_STATES, type PartyAddressDraft } from "@pos/contracts";
 import { useWorkspaceUI } from "../useWorkspaceUI.ts";
 import { SearchSelect } from "../../components/SearchSelect.tsx";
+import { FormInput, FormTextarea } from "../../components/FormControls.tsx";
 
 export function PartyField({
   label,
@@ -42,7 +43,7 @@ export function PartyInput({
         {label}
         {required && <em aria-hidden="true">*</em>}
       </label>
-      <input
+      <FormInput
         {...props}
         id={id}
         required={required}
@@ -83,7 +84,7 @@ export function PartyAddressFields({
           {shipping ? "Shipping Address" : "Billing Address"}
           {shipping && <em>*</em>}
         </label>
-        <textarea
+        <FormTextarea
           id={id}
           name={`${prefix}.address`}
           aria-invalid={Boolean(errors[`${prefix}.address`])}

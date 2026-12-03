@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button.tsx";
+import { LoadingSpinner } from "../../components/AsyncState.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Plus, Settings, Trash2 } from "lucide-react";
 import { uuidv7 } from "uuidv7";
@@ -23,6 +24,7 @@ import { ExpenseField, ExpenseItemPicker } from "./ExpenseDialogs.tsx";
 import { expensePreviewTotals } from "./expensePreview.ts";
 import { PartySelector } from "../parties/PartySelector.tsx";
 import { workspaceReadPolicy } from "../readPolicy.ts";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 export function ExpenseEditor({
   initial,
@@ -182,7 +184,7 @@ export function ExpenseEditor({
               <section className="expense-form-card">
                 <label className="expense-toggle">
                   Expense With GST
-                  <input
+                  <FormInput
                     type="checkbox"
                     role="switch"
                     checked={draft.withGst}
@@ -204,7 +206,7 @@ export function ExpenseEditor({
                   />
                 )}
                 <ExpenseField label="Expense Category *" error={validation.errors.categoryId}>
-                  <select
+                  <FormSelect
                     aria-label="Expense Category"
                     aria-invalid={!!validation.errors.categoryId}
                     value={draft.categoryId}
@@ -216,7 +218,7 @@ export function ExpenseEditor({
                         {category.name}
                       </option>
                     ))}
-                  </select>
+                  </FormSelect>
                 </ExpenseField>
                 <Button type="button" className="expense-link" onClick={onCategories}>
                   Add/Manage Category
@@ -224,7 +226,7 @@ export function ExpenseEditor({
                 <div className="expense-fields">
                   {customNumbering && (
                     <ExpenseField label="Expense Prefix" error={validation.errors.prefix}>
-                      <input
+                      <FormInput
                         aria-label="Expense Prefix"
                         maxLength={40}
                         value={draft.prefix}
@@ -233,7 +235,7 @@ export function ExpenseEditor({
                     </ExpenseField>
                   )}
                   <ExpenseField label="Expense Number *" error={validation.errors.sequence}>
-                    <input
+                    <FormInput
                       aria-label="Expense Number"
                       inputMode="numeric"
                       aria-invalid={!!validation.errors.sequence}
@@ -249,7 +251,7 @@ export function ExpenseEditor({
                     label="Original Invoice Number"
                     error={validation.errors.originalNumber}
                   >
-                    <input
+                    <FormInput
                       aria-label="Original Invoice Number"
                       maxLength={200}
                       value={draft.originalNumber}
@@ -257,7 +259,7 @@ export function ExpenseEditor({
                     />
                   </ExpenseField>
                   <ExpenseField label="Date *" error={validation.errors.date}>
-                    <input
+                    <FormInput
                       aria-label="Expense Date"
                       type="date"
                       aria-invalid={!!validation.errors.date}
@@ -266,7 +268,7 @@ export function ExpenseEditor({
                     />
                   </ExpenseField>
                   <ExpenseField label="Payment Mode">
-                    <select
+                    <FormSelect
                       aria-label="Payment Mode"
                       value={draft.paymentMode}
                       onChange={(event) =>
@@ -282,7 +284,7 @@ export function ExpenseEditor({
                       {EXPENSE_PAYMENT_MODES.map((mode) => (
                         <option key={mode}>{mode}</option>
                       ))}
-                    </select>
+                    </FormSelect>
                   </ExpenseField>
                   {bankPayment && (
                     <div>
@@ -290,7 +292,7 @@ export function ExpenseEditor({
                         label="Payment Made From"
                         error={validation.errors.bankAccountId}
                       >
-                        <select
+                        <FormSelect
                           value={draft.bankAccountId ?? ""}
                           onChange={(event) => {
                             const bank = activeBanks.find((row) => row.id === event.target.value);
@@ -308,13 +310,9 @@ export function ExpenseEditor({
                               {bank.name}
                             </option>
                           ))}
-                        </select>
+                        </FormSelect>
                       </ExpenseField>
-                      {banks.isFetching && (
-                        <p role="status" className="expense-muted">
-                          Loading bank accounts…
-                        </p>
-                      )}
+                      {banks.isFetching && !banks.data && <LoadingSpinner compact label="Loading bank accounts" />}
                       {!loadBankAccounts && (
                         <p className="expense-muted">Bank account list is not connected.</p>
                       )}
@@ -333,7 +331,7 @@ export function ExpenseEditor({
                   )}
                 </div>
                 <ExpenseField label="Note" error={validation.errors.note}>
-                  <textarea
+                  <FormTextarea
                     aria-label="Expense Note"
                     maxLength={2000}
                     rows={3}
@@ -372,7 +370,7 @@ export function ExpenseEditor({
                           </small>
                         </td>
                         <td>
-                          <input
+                          <FormInput
                             aria-label={`Quantity for ${line.name}`}
                             aria-invalid={!!validation.errors[`lines.${index}.qty`]}
                             inputMode="decimal"
@@ -381,7 +379,7 @@ export function ExpenseEditor({
                           />
                         </td>
                         <td>
-                          <input
+                          <FormInput
                             aria-label={`Price for ${line.name}`}
                             aria-invalid={!!validation.errors[`lines.${index}.price`]}
                             inputMode="decimal"
@@ -393,7 +391,7 @@ export function ExpenseEditor({
                         </td>
                         {draft.withGst && (
                           <td>
-                            <select
+                            <FormSelect
                               aria-label={`GST for ${line.name}`}
                               value={line.gstRateBp}
                               onChange={(event) =>
@@ -405,7 +403,7 @@ export function ExpenseEditor({
                                   {rate / 100}%
                                 </option>
                               ))}
-                            </select>
+                            </FormSelect>
                           </td>
                         )}
                         <td>
@@ -450,7 +448,7 @@ export function ExpenseEditor({
               ))}
             {!draft.lines.length && !draft.withGst && (
               <ExpenseField label="Total Expense Amount (₹) *" error={validation.errors.amount}>
-                <input
+                <FormInput
                   aria-label="Total Expense Amount"
                   inputMode="decimal"
                   aria-invalid={!!validation.errors.amount}
@@ -467,7 +465,7 @@ export function ExpenseEditor({
                       label="Charge name"
                       error={validation.errors[`charges.${index}.name`]}
                     >
-                      <input
+                      <FormInput
                         aria-label={`Charge name ${index + 1}`}
                         aria-invalid={!!validation.errors[`charges.${index}.name`]}
                         value={charge.name}
@@ -487,7 +485,7 @@ export function ExpenseEditor({
                       label="Amount (₹)"
                       error={validation.errors[`charges.${index}.amount`]}
                     >
-                      <input
+                      <FormInput
                         aria-label={`Charge amount ${index + 1}`}
                         inputMode="decimal"
                         aria-invalid={!!validation.errors[`charges.${index}.amount`]}
@@ -504,7 +502,7 @@ export function ExpenseEditor({
                         }
                       />
                     </ExpenseField>
-                    <select
+                    <FormSelect
                       aria-label={`Charge GST ${index + 1}`}
                       value={charge.gstRateBp}
                       onChange={(event) =>
@@ -523,7 +521,7 @@ export function ExpenseEditor({
                           {rate / 100}% GST
                         </option>
                       ))}
-                    </select>
+                    </FormSelect>
                     <Button
                       type="button"
                       aria-label={`Remove charge ${index + 1}`}
@@ -552,7 +550,7 @@ export function ExpenseEditor({
                 </Button>
                 <div className="expense-fields">
                   <ExpenseField label="Discount type">
-                    <select
+                    <FormSelect
                       aria-label="Discount type"
                       value={draft.discountType}
                       onChange={(event) =>
@@ -564,10 +562,10 @@ export function ExpenseEditor({
                     >
                       <option value="amount">Amount (₹)</option>
                       <option value="percentage">Percentage (%)</option>
-                    </select>
+                    </FormSelect>
                   </ExpenseField>
                   <ExpenseField label="Discount" error={validation.errors.discount}>
-                    <input
+                    <FormInput
                       aria-label="Discount"
                       inputMode="decimal"
                       aria-invalid={!!validation.errors.discount}

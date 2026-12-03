@@ -26,6 +26,7 @@ import {
   StaffOvertimeDialog,
 } from "./StaffDialogs.tsx";
 import "./staff-attendance.css";
+import { FormInput, FormSelect } from "../../components/FormControls.tsx";
 
 type StaffRow = StaffPreviewDraft & { id: string; active: boolean; added: string };
 type Attendance = StaffTimePreview & { status?: StaffAttendanceCode; overtime: number };
@@ -174,7 +175,7 @@ export function StaffAttendanceView() {
               </span>
               <label className="staff-toolbar-select">
                 <span className="sr-only">Attendance date range</span>
-                <select
+                <FormSelect
                   value={period}
                   onChange={(event) => {
                     const next = event.target.value;
@@ -190,12 +191,12 @@ export function StaffAttendanceView() {
                   <option value="today">Today</option>
                   <option value="yesterday">Yesterday</option>
                   <option value="custom">Choose date</option>
-                </select>
+                </FormSelect>
               </label>
               {period === "custom" && (
                 <label>
                   <span className="sr-only">Attendance date</span>
-                  <input
+                  <FormInput
                     type="date"
                     aria-label="Attendance date"
                     required
@@ -209,7 +210,7 @@ export function StaffAttendanceView() {
               )}
               <label>
                 <span className="sr-only">Staff type</span>
-                <select
+                <FormSelect
                   aria-label="Staff type"
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
@@ -219,7 +220,7 @@ export function StaffAttendanceView() {
                     <option key={type}>{type}</option>
                   ))}
                   <option>Deactivated Staff</option>
-                </select>
+                </FormSelect>
               </label>
               <div className="staff-toolbar-actions">
                 <Button type="button" className="staff-primary" onClick={() => setEditor("new")}>

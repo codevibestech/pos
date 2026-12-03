@@ -4,6 +4,7 @@ import { DescriptionSelect } from "../../components/DescriptionSelect.tsx";
 import { type ReactNode, useState } from "react";
 import { CalendarDays, ArrowDownUp } from "lucide-react";
 import { formatINR } from "@pos/domain";
+import { FormSelect } from "../../components/FormControls.tsx";
 
 const TRANSACTION_FILTERS = [
   { id: "all", label: "All Transactions" },
@@ -68,7 +69,7 @@ export default function UserActivities({
     <>
       <div className="manage-users-activity-filters">
         {searchControl}
-        <select
+        <FormSelect
           aria-label="Filter activities by user"
           value={userId}
           onChange={(event) => setUserId(event.target.value)}
@@ -79,7 +80,7 @@ export default function UserActivities({
               {user.name}
             </option>
           ))}
-        </select>
+        </FormSelect>
         <DescriptionSelect
           label="Filter activities by transaction"
           value={kind}
@@ -88,7 +89,7 @@ export default function UserActivities({
         />
         <div className="manage-users-period">
           <CalendarDays size={16} aria-hidden="true" />
-          <select
+          <FormSelect
             aria-label="Filter activities by date"
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
@@ -96,7 +97,7 @@ export default function UserActivities({
             <option value="30">Last 30 Days</option>
             <option value="7">Last 7 Days</option>
             <option value="all">All Time</option>
-          </select>
+          </FormSelect>
         </div>
       </div>
       <div

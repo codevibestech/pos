@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 const MAX_KEY_INTERVAL_MS = 35
 
-export function useBarcodeScanner(onScan: (barcode: string) => void, enabled = true): void {
+export function useBarcodeScanner(onScan: (barcode: string) => void, enabled = true, input?: RefObject<HTMLInputElement | null>): void {
   const onScanRef = useRef(onScan)
 
   useEffect(() => {
@@ -15,6 +15,11 @@ export function useBarcodeScanner(onScan: (barcode: string) => void, enabled = t
     let lastKeyTime = 0
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (input && event.target !== input.current) {
+        buffer = ''
+        lastKeyTime = 0
+        return
+      }
       const now = performance.now()
 
       if (event.key === 'Enter') {
@@ -40,5 +45,5 @@ export function useBarcodeScanner(onScan: (barcode: string) => void, enabled = t
 
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [enabled])
+  }, [enabled, input])
 }

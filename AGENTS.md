@@ -138,6 +138,27 @@ to another team member. Infer public types from shared schemas.
   respect team review; raise breaking public/financial/security changes beyond
   the authorized scope. Run `pnpm check:shared` and affected consumer checks.
 
+## Mandatory UI component composition
+
+Build screens by composing components. Compose larger components from smaller
+ones when a control, layout region or loading state appears in more than one
+place. Search the shared UI first. Put reusable DOM components in `@pos/ui` for
+web and desktop and keep React Native components in mobile's shared `components`
+directory. A plain layout wrapper or one-off text can stay in its parent.
+
+Use `FormInput`, `FormSelect`, `FormTextarea` and `FilePicker` for native web
+and desktop form controls. Use `NativeTextInput` in React Native. Native HTML
+form elements belong inside the shared primitives. Keep common styling and
+interaction in the component and shared theme. Compose field labels and errors
+where needed. File pickers handle selection and the caller owns validation,
+previews and storage. `pnpm check:shared` enforces the control boundary.
+
+Use the shared pagination, spinner and skeleton components. Screen components
+own data fetching, paging state, navigation and business behavior. Pass display
+options and callbacks to shared components. Preserve the existing visual layout,
+keyboard behavior, accessible status labels and responsive behavior when
+extracting a component. See `packages/ui/CLAUDE.md` for the component contracts.
+
 ## Mandatory API documentation
 
 Every new or changed API endpoint must include documentation in the same change.

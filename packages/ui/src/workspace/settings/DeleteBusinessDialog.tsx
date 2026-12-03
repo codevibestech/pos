@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { Skull, TriangleAlert } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
 import './delete-business-dialog.css'
+import { FormInput } from '../../components/FormControls.tsx'
 
 export default function DeleteBusinessDialog({ businessName, onClose, onDelete, preview = false }: { preview?: boolean; businessName: string; onClose: () => void; onDelete: () => ActionResult }) {
   const action = useUIAction()
@@ -17,7 +18,7 @@ export default function DeleteBusinessDialog({ businessName, onClose, onDelete, 
       <div className="delete-business-content">
         <p>If you choose to proceed with this, <strong>all Transactions, Parties, Items associated to {businessName} will be deleted permanently and we will not be able to restore it</strong></p>
         <p className="delete-business-name">Business : {businessName}</p>
-        <label className="delete-business-agreement"><input type="checkbox" checked={agreed} onChange={(event) => { setAgreed(event.target.checked); setConfirmed(false) }} />I hereby agree to delete my business</label>
+        <label className="delete-business-agreement"><FormInput type="checkbox" checked={agreed} onChange={(event) => { setAgreed(event.target.checked); setConfirmed(false) }} />I hereby agree to delete my business</label>
         {confirmed && <p role="status" className="delete-business-status">{preview ? 'Preview only. Your business has not been deleted.' : 'Business deleted.'}</p>}
         <PendingButton pending={action.pending} className="delete-business-confirm" type="button" disabled={!agreed || confirmed || action.pending} onClick={() => { if (agreed) void action.run(async () => { if (await onDelete() === false) return false; setConfirmed(true); return true }, intent.current) }}><Skull size={20} aria-hidden="true" />Delete business</PendingButton>
       </div>

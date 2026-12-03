@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronDown, CircleX, Eye, FilePenLine, Keyboard, ScanBarcod
 import { formatShopperDeliveryAddress, type BankAccount, type PartyProfile, type PostedTransaction, type OnlineOrder } from '@pos/contracts'
 import { Link } from 'react-router-dom'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
+import { LoadingSpinner } from '../../components/AsyncState.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import { SALES_INVOICES_PATH } from './routes.ts'
 import CreatePartyDialog from '../parties/CreatePartyDialog.tsx'
@@ -20,6 +21,7 @@ import { useLiveInvoice, type LiveInvoiceActions } from './useLiveInvoice.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { OnlineInvoiceReview } from '../online-orders/OnlineInvoiceReview.tsx'
 import { invoiceUnitIssue } from './invoiceDraft.ts'
+import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
 
 const button = workspaceButton
 const add = 'rounded border border-dashed border-current text-sm text-primary-deep'
@@ -213,7 +215,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           }}>
             {pickerOpen ? <>
               <div className="flex items-center rounded border border-primary bg-white pr-3">
-                <input autoFocus className="min-h-9 min-w-0 flex-1 px-3 text-sm outline-none" aria-label="Search party by name or number"
+                <FormInput autoFocus className="min-h-9 min-w-0 flex-1 px-3 text-sm outline-none" aria-label="Search party by name or number"
                   placeholder="Search party by name or number" value={search} onChange={event => setSearch(event.target.value)} />
                 <ChevronDown size={16} aria-hidden="true" />
               </div>
@@ -221,7 +223,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
                 <div className="flex justify-between bg-surface-sunken px-3 py-2 text-xs"><span>Party Name</span><span>Balance</span></div>
                 <div className="max-h-64 overflow-y-auto">
                   {parties.isError ? <p className="p-3">Could not load parties. <button type="button" className="underline" onClick={() => { void parties.refetch() }}>Retry</button></p>
-                    : parties.isPending || query !== search.trim() ? <p className="p-3" role="status">Searching parties…</p>
+                    : parties.isPending || query !== search.trim() ? <LoadingSpinner compact label="Searching parties" />
                     : !parties.data?.length ? <p className="p-3">No parties found.</p>
                     : parties.data.map(row => <button type="button" key={row.id} className="flex w-full cursor-pointer items-center justify-between border-b border-border px-3 py-3 text-left hover:bg-primary/5 focus-visible:bg-primary/5"
                       onClick={() => { setParty(row); setShippingChoice(undefined); setChangingShipping(false); setPickerOpen(false) }}>
@@ -252,36 +254,36 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
             {party?.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
             {address && <p className="whitespace-pre-line text-sm">{[address.address, address.city, address.pincode].filter(Boolean).join(', ')}</p>}
             {!address && initialOrder && party?.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
-            {changingShipping && <select className={field} aria-label="Shipping address" value={address && 'id' in address ? address.id : ''} onChange={event => {
+            {changingShipping && <FormSelect className={field} aria-label="Shipping address" value={address && 'id' in address ? address.id : ''} onChange={event => {
               setShippingChoice(event.target.value)
               setChangingShipping(false)
-            }}><option value="">Use billing address</option>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</select>}
+            }}><option value="">Use billing address</option>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</FormSelect>}
           </div>
         </section>}
         <section>
           <header className={sectionHeader}>
             <span>Invoice Details</span>
             <div className="flex items-center gap-2">
-              {!creditNote && <label className="flex items-center gap-2 font-normal"><input type="checkbox" role="switch" disabled /> Repeat this Invoice</label>}
+              {!creditNote && <label className="flex items-center gap-2 font-normal"><FormInput type="checkbox" role="switch" disabled /> Repeat this Invoice</label>}
               <SettingsButton label="Invoice detail settings" onClick={() => setQuickSettingsSection('invoice')} />
             </div>
           </header>
           <div className="invoice-details-grid grid grid-cols-2 gap-3 p-3">
-            <label className="grid gap-1 text-sm">{documentLabel} No.{creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><input className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><input className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <input className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
-            <label className="grid gap-1 text-sm">{documentLabel} Date<input className={field} type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} aria-invalid={liveEnabled && live.attempted && !invoiceDate} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
+            <label className="grid gap-1 text-sm">{documentLabel} No.{creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><FormInput className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><FormInput className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <FormInput className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
+            <label className="grid gap-1 text-sm">{documentLabel} Date<FormInput className={field} type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} aria-invalid={liveEnabled && live.attempted && !invoiceDate} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
             {creditNote ? <label className="col-span-2 grid gap-1 text-sm">Link to Invoice
-              <input className={field} readOnly value={posted?.number ?? ''} /></label> : paymentTerms === null
+              <FormInput className={field} readOnly value={posted?.number ?? ''} /></label> : paymentTerms === null
               ? <button type="button" className={add + ' col-span-2 min-h-10 cursor-pointer'} onClick={() => setPaymentTerms('30')}>+ Add Due Date</button>
               : <div className="relative col-span-2 grid grid-cols-2 gap-3 rounded border border-dashed border-border p-2">
                 <button type="button" aria-label="Remove due date" className="absolute -top-2 -right-2 cursor-pointer rounded-full bg-white text-ink-muted" onClick={() => setPaymentTerms(null)}><CircleX size={17} /></button>
                 <label className="grid min-w-0 gap-1 text-sm">Payment Terms
                   <span className="flex overflow-hidden rounded border border-border">
-                    <input className="min-h-9 min-w-0 flex-1 px-3" inputMode="numeric" maxLength={4} value={paymentTerms} onChange={event => setPaymentTerms(event.target.value.replace(/\D/g, ''))} />
+                    <FormInput className="min-h-9 min-w-0 flex-1 px-3" inputMode="numeric" maxLength={4} value={paymentTerms} onChange={event => setPaymentTerms(event.target.value.replace(/\D/g, ''))} />
                     <span className="flex items-center bg-bg px-2">Days</span>
                   </span>
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">Due Date
-                  <input className={field} type="date" min={invoiceDate} value={dueDate} onChange={event => {
+                  <FormInput className={field} type="date" min={invoiceDate} value={dueDate} onChange={event => {
                     const value = event.target.value
                     if (!value) setPaymentTerms('')
                     else if (invoiceDate) {
@@ -302,17 +304,17 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           </thead>
           <tbody>{savedLines.map((line, index) => <tr key={line.id} className="border-b border-border text-sm [&>td]:border-r [&>td]:border-border [&>td]:p-2 [&>td]:align-top">
             <td className="text-center">{index + 1}</td>
-            <td>{line.name}{creditEditor?.lineDetails(line.id)}<textarea rows={2} className={field + ' mt-2 py-2'} aria-label={'Description for ' + line.name} placeholder="Enter Description (optional)"
+            <td>{line.name}{creditEditor?.lineDetails(line.id)}<FormTextarea rows={2} className={field + ' mt-2 py-2'} aria-label={'Description for ' + line.name} placeholder="Enter Description (optional)"
               disabled={liveEnabled || !!creditEditor} title={liveEnabled || creditEditor ? 'Line descriptions are not supported by the posting API' : undefined} value={lineDetails[line.id]?.description ?? ''} onChange={event => {
                 const description = event.target.value
                 setLineDetails(details => ({ ...details, [line.id]: { ...details[line.id], description } }))
               }} /></td>
-            <td><input className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + line.name} value={lineDetails[line.id]?.hsn ?? line.hsn ?? ''} onChange={event => {
+            <td><FormInput className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + line.name} value={lineDetails[line.id]?.hsn ?? line.hsn ?? ''} onChange={event => {
               const hsn = event.target.value
               setLineDetails(details => ({ ...details, [line.id]: { ...details[line.id], hsn } }))
             }} /></td>
             <td /><td /><td />
-            <td>{creditEditor ? <label className="grid gap-1"><input aria-label={'Return quantity for ' + line.name} className={field} inputMode="decimal" value={creditEditor.quantities[line.id] ?? ''} onChange={event => creditEditor.setQuantity(line.id, event.target.value)} /><small>{line.unit} · Original: {formatQty(line.quantity)}</small></label> : <LineValue label="Quantity" value={formatQty(line.quantity)} suffix={line.unit} />}</td>
+            <td>{creditEditor ? <label className="grid gap-1"><FormInput aria-label={'Return quantity for ' + line.name} className={field} inputMode="decimal" value={creditEditor.quantities[line.id] ?? ''} onChange={event => creditEditor.setQuantity(line.id, event.target.value)} /><small>{line.unit} · Original: {formatQty(line.quantity)}</small></label> : <LineValue label="Quantity" value={formatQty(line.quantity)} suffix={line.unit} />}</td>
             <td><LineValue label="Price per item" prefix="₹" value={formatScaledInteger(line.price, 2)} /></td>
             <td><LineValue label="Discount amount" prefix="₹" value={formatScaledInteger(line.discount, 2)} /></td>
             <td><LineValue label="GST rate" value={line.rate ? `GST ${line.rate / 100}%` : 'None'} /></td>
@@ -321,18 +323,18 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
           </tr>)}{lines.map(({ item, quantity }, index) => <tr key={item.id} className="border-b border-border text-sm [&>td]:border-r [&>td]:border-border [&>td]:p-2 [&>td]:align-top">
             <td className="text-center">{savedLines.length + index + 1}</td>
             <td><div className="mb-2">{item.name}</div>
-              <textarea rows={2} className={field + ' py-2'} aria-label={'Description for ' + item.name} placeholder="Enter Description (optional)"
+              <FormTextarea rows={2} className={field + ' py-2'} aria-label={'Description for ' + item.name} placeholder="Enter Description (optional)"
                 disabled={liveEnabled || !!creditEditor} title={liveEnabled || creditEditor ? 'Line descriptions are not supported by the posting API' : undefined} value={lineDetails[item.id]?.description ?? ''} onChange={event => {
                   const description = event.target.value
                   setLineDetails(details => ({ ...details, [item.id]: { ...details[item.id], description } }))
                 }} /></td>
-            <td><input className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + item.name} value={lineDetails[item.id]?.hsn ?? item.hsn ?? ''} onChange={event => {
+            <td><FormInput className={field} disabled={liveEnabled || !!creditEditor} title="HSN is taken from the saved item" aria-label={'HSN for ' + item.name} value={lineDetails[item.id]?.hsn ?? item.hsn ?? ''} onChange={event => {
               const hsn = event.target.value
               setLineDetails(details => ({ ...details, [item.id]: { ...details[item.id], hsn } }))
             }} /></td>
             <td /><td /><td />
-            <td><LineValue label="Allocated primary quantity" value={formatQty(quantity)} suffix={item.unit} />{liveEnabled && item.alternativeUnit && <><label className="grid gap-1 text-xs">Selling unit<select className={field} aria-label={'Selling unit for ' + item.name} value={overrides[item.id]?.unit ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], unit: event.target.value, quantity: '' } }))}><option value="">{item.unit} (primary)</option><option value={item.alternativeUnit.unit}>{item.alternativeUnit.unit}</option></select></label>{overrides[item.id]?.unit && <label className="grid gap-1 text-xs">Selling quantity<input className={field} aria-label={'Selling quantity for ' + item.name} inputMode="decimal" value={overrides[item.id]?.quantity ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], quantity: event.target.value } }))} aria-invalid={live.attempted && !!invoiceUnitIssue(overrides[item.id]?.quantity ?? '', item.alternativeUnit.primaryQtyMilli, quantity, item.name)} /><small>Must match the allocated primary stock. Automatic prices convert on preview.</small></label>}</>}</td>
-            <td><LineValue validate={live.attempted} label={'Price per item for ' + item.name} prefix="₹" value={overrides[item.id]?.rate ?? formatScaledInteger(item.salePricePaise, 2)} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], rate: value } })) : undefined} />{liveEnabled && <><label className="text-xs">Price tax mode<select aria-label={'Price tax mode for ' + item.name} className={field} value={overrides[item.id]?.inclusive === undefined ? 'auto' : String(overrides[item.id]?.inclusive)} onChange={event => setOverrides(rows => { const { inclusive, ...rest } = rows[item.id] ?? {}; return { ...rows, [item.id]: event.target.value === 'auto' ? rest : { ...rest, inclusive: event.target.value === 'true' } } })}><option value="auto">Auto</option><option value="true">Tax inclusive</option><option value="false">Tax exclusive</option></select></label><button type="button" className="text-xs underline" onClick={() => setOverrides(rows => { const { rate, discount, gst, inclusive, ...selection } = rows[item.id] ?? {}; return { ...rows, [item.id]: selection } })}>Use automatic price</button></>}</td>
+            <td><LineValue label="Allocated primary quantity" value={formatQty(quantity)} suffix={item.unit} />{liveEnabled && item.alternativeUnit && <><label className="grid gap-1 text-xs">Selling unit<FormSelect className={field} aria-label={'Selling unit for ' + item.name} value={overrides[item.id]?.unit ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], unit: event.target.value, quantity: '' } }))}><option value="">{item.unit} (primary)</option><option value={item.alternativeUnit.unit}>{item.alternativeUnit.unit}</option></FormSelect></label>{overrides[item.id]?.unit && <label className="grid gap-1 text-xs">Selling quantity<FormInput className={field} aria-label={'Selling quantity for ' + item.name} inputMode="decimal" value={overrides[item.id]?.quantity ?? ''} onChange={event => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], quantity: event.target.value } }))} aria-invalid={live.attempted && !!invoiceUnitIssue(overrides[item.id]?.quantity ?? '', item.alternativeUnit.primaryQtyMilli, quantity, item.name)} /><small>Must match the allocated primary stock. Automatic prices convert on preview.</small></label>}</>}</td>
+            <td><LineValue validate={live.attempted} label={'Price per item for ' + item.name} prefix="₹" value={overrides[item.id]?.rate ?? formatScaledInteger(item.salePricePaise, 2)} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], rate: value } })) : undefined} />{liveEnabled && <><label className="text-xs">Price tax mode<FormSelect aria-label={'Price tax mode for ' + item.name} className={field} value={overrides[item.id]?.inclusive === undefined ? 'auto' : String(overrides[item.id]?.inclusive)} onChange={event => setOverrides(rows => { const { inclusive, ...rest } = rows[item.id] ?? {}; return { ...rows, [item.id]: event.target.value === 'auto' ? rest : { ...rest, inclusive: event.target.value === 'true' } } })}><option value="auto">Auto</option><option value="true">Tax inclusive</option><option value="false">Tax exclusive</option></FormSelect></label><button type="button" className="text-xs underline" onClick={() => setOverrides(rows => { const { rate, discount, gst, inclusive, ...selection } = rows[item.id] ?? {}; return { ...rows, [item.id]: selection } })}>Use automatic price</button></>}</td>
             <td><LineValue validate={live.attempted} label={'Discount amount for ' + item.name} prefix="₹" value={overrides[item.id]?.discount ?? '0'} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], discount: value } })) : undefined} /></td>
             <td><LineValue validate={live.attempted} label={'GST rate for ' + item.name} suffix="%" value={overrides[item.id]?.gst ?? formatScaledInteger(item.gstRateBp, 2)} onChange={liveEnabled ? value => setOverrides(rows => ({ ...rows, [item.id]: { ...rows[item.id], gst: value } })) : undefined} /></td>
             <td><LineValue label="Line amount" prefix="₹" value={safeLineEstimate(item.salePricePaise, quantity) === null ? 'Unavailable' : formatScaledInteger(safeLineEstimate(item.salePricePaise, quantity)!, 2)} /></td>
@@ -412,7 +414,7 @@ function LineValue({ label, value, prefix, suffix, onChange, validate = false }:
   const invalid = !!onChange && validate && (numeric === null || numeric < 0 || (suffix === '%' && numeric > 10000))
   return <><div className="flex min-h-9 min-w-0 items-stretch overflow-hidden rounded border border-border">
     {prefix && <span className="grid place-items-center bg-bg px-1.5">{prefix}</span>}
-    <input aria-label={label} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined} className="min-w-0 flex-1 px-1.5" inputMode="decimal" readOnly={!onChange} value={value} onChange={event => onChange?.(event.target.value)} />
+    <FormInput aria-label={label} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined} className="min-w-0 flex-1 px-1.5" inputMode="decimal" readOnly={!onChange} value={value} onChange={event => onChange?.(event.target.value)} />
     {suffix && <span className="grid place-items-center bg-bg px-1.5">{suffix}</span>}
   </div>{invalid && <small id={errorId} className="text-danger">Enter a non-negative value with at most 2 decimal places{suffix === '%' ? ' (maximum 100%)' : ''}.</small>}</>
 }

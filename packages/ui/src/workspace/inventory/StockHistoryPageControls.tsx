@@ -1,4 +1,4 @@
-import { Button } from "../../components/Button.tsx";
+import { PaginationControls } from "../../components/Pagination.tsx";
 
 export function StockHistoryPageControls({
   offset,
@@ -10,19 +10,9 @@ export function StockHistoryPageControls({
   onChange: (offset: number) => void;
 }) {
   return (
-    <>
-      <Button type="button" disabled={!offset} onClick={() => onChange(Math.max(0, offset - 50))}>
-        Previous
-      </Button>
-      <Button
-        type="button"
-        disabled={nextOffset == null}
-        onClick={() => {
-          if (nextOffset != null) onChange(nextOffset);
-        }}
-      >
-        Next
-      </Button>
-    </>
+    <PaginationControls
+      previous={offset ? () => onChange(Math.max(0, offset - 50)) : undefined}
+      next={nextOffset == null ? undefined : () => onChange(nextOffset)}
+    />
   );
 }

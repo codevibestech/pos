@@ -599,22 +599,23 @@ reference permission matrix lives in [Manage Users](manage-users.md).
 | ID      | Status                            | Remaining scope                                                                                                                                                                                                                                                                     |
 | ------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PART-02 | Verification                      | PLAN-018 delivered business-wide summaries, balance-direction filtering and numeric sorting. Verify performance with a large business and smoke test the packaged Windows app.                                                                                                      |
-| PART-03 | Reference verification            | Category duplicate/case/whitespace, archive/assignment/concurrency/platform behavior. POS category CRUD/counts and active-name uniqueness already exist.                                                                                                                            |
+| PART-03 | Reference verification            | Category duplicate/case/whitespace, archive/assignment/concurrency/platform behavior. POS category CRUD/counts and active-name uniqueness exist. Add Web archived-category restore controls over the existing API. |
 | PART-04 | Reference verification            | Shipping address edit/remove/limits and copy-versus-link behavior; POS versioned address replacement/defaults and invoice snapshots already exist.                                                                                                                                  |
 | PART-05 | Partial                           | Opening corrections/settlements after financial history. Opening create/one-time add, dated balance and sales credit enforcement exist. Reference month/week display conversion and edge cases still need acceptance.                                                               |
 | PART-06 | Reference / provider verification | Bank clear/create failure semantics, IFSC/UPI validation/ownership if required. POS private bank metadata read/save/clear exists; metadata is not a verified account.                                                                                                               |
-| PART-07 | Partial                           | Greeting scheduling/providers/consent/opt-out and reference custom-field limits/default visibility/rename wires. Stable POS definitions/values exist.                                                                                                                               |
+| PART-07 | Partial                           | Greeting scheduling/providers/consent/opt-out and reference custom-field limits/default visibility/rename wires. Stable POS definitions/values exist. Add Web archived-definition restore controls over the existing API. |
 | PART-08 | Research then build               | GST/pincode provider lookup: valid, invalid, not-found, outage and shared state mapping. Reference pincode 200/400 was observed; full provider integration is absent.                                                                                                               |
-| PART-09 | Adjacent workflows / verification | Quotation, order, challan, proforma and standalone note links; verify remaining type/status/date behavior. Sales/purchases/payments/linked returns, party history and balances already exist.                                                                                       |
-| PART-10 | Partial                           | Item reports and historical data backfill. Statements, outstanding and ageing for posted invoices already exist; reuse TXN-05/07.                                                                                                                                                   |
-| PART-11 | Pending                           | CSV/PDF exports and provider-backed reminders, delivery/retry/consent tracking. Reference manual WhatsApp test is not a POS notification service.                                                                                                                                   |
-| PART-12 | Research then build               | Nonempty bulk import jobs, row validation, duplicates, partial errors, limits, retries and commit/status. Empty reference job does not prove import behavior.                                                                                                                       |
+| PART-09 | Adjacent workflows / verification | Web Transactions reads posted documents with date/type/status filters, sort and paging. Sales invoices have detail links. Remaining source links, nonfinancial document coverage and party shortcuts for Payment In, quotation, proforma, returns, notes, challans and orders need integration and acceptance. |
+| PART-10 | Partial                           | Web Ledger and Outstanding/Ageing are connected. Build the item-by-party API and both report entry points. Ledger voucher number/payment mode/due metadata, myBillBook report parity (net balances, combined direction, due-tomorrow breakdown), and historical reconciliation remain open. Reuse TXN-05/07. |
+| PART-11 | Pending                           | Party list/ledger/report CSV or Excel export, PDF/print, authorised sharing and email, report favourite persistence, plus reminders with delivery/retry/consent tracking. Web Export Parties currently displays unavailable. |
+| PART-12 | Research then build               | Nonempty bulk import jobs, row validation, duplicates, partial errors, limits, retries and commit/status. Reference spreadsheet and pending-job Resume entry were observed. Nonempty commit remains unverified. |
 | PART-13 | Adjacent / unverified             | SharedLedger portal/link authorization, loyalty and virtual-account/collection workflows.                                                                                                                                                                                           |
 | PART-14 | Deferred / client verification    | Granular permissions, mobile offline synchronization and other-role/platform checks; coordinate USERS-05/08 and CLIENT-02.                                                                                                                                                          |
-| PART-15 | Cleanup / verification            | Reference Save & New, lifecycle/server-error checks and authorized fixture cleanup. Main synthetic party is already deleted; category, custom definition and reminder fixture remain. See fixture record in parties guide. No deletion is authorized by this documentation cleanup. |
+| PART-15 | Cleanup / verification            | Verify reference Save & New and lifecycle/server-error cases. POS Web now has browser coverage for Save & New, keyboard submission, and archive/restore after search. The main reference fixture was deleted earlier. Category, custom definition and reminder fixtures still require separately authorized cleanup. |
 | PART-16 | Client acceptance                 | Desktop adapter is wired; packaged Windows/live API financial views and retry/error acceptance remain unverified.                                                                                                                                                                   |
 
-See [Parties reference findings](parties.md#retained-mybillbook-reference-findings)
+See the [Web parity audit](parties.md#web-parity-audit-2026-12-02) for the
+December 2 click checks and [Parties reference findings](parties.md#retained-mybillbook-reference-findings)
 for confirmed vendor endpoints, report fields, sample exports and fixture status.
 
 ## Items, Inventory and Godowns
@@ -638,6 +639,60 @@ for confirmed vendor endpoints, report fields, sample exports and fixture status
 
 Reference observations and fixture provenance live in
 [Inventory reference findings](inventory.md#retained-mybillbook-reference-findings).
+
+December 2 POS Web check for INV-03/04/07/08 and INVENTORY-WEB-02: Stock Summary
+opens a development message. Stock Value and Items Expiring cards show dashes.
+Stock Details loads API movement pages, filters only the current page by date,
+and leaves invoice number and closing stock blank. Report exports are disabled,
+Party Wise Report has no data, Manage Offer is disabled, and the bulk menu is a
+preview. The generic adjustment dialog opens for a batched item, but the API
+rejects that tracking mode. The godown editor already shows separate address
+inputs and stores them in one address string. No writes were submitted.
+
+Follow-up for PLAN-098 and PLAN-139: POS Web's Low Stock card and Reports menu
+now open the paged Low Stock Summary using the existing catalogue API. It lists
+current stock and warning thresholds with an optional category filter.
+Location-scoped low stock, report exports, stock valuation and business-wide
+expiry counts remain open. The batch endpoint filters batches for a single item.
+Synthetic browser checks covered both report links, pagination, category
+filtering and a Web Items background refresh without a header indicator.
+
+Items-only Web handoff, excluding report routes: batch reads and
+save/transfer/archive actions, serial availability and opening stock,
+serial setup edits, wholesale and party-pricing management, and exact SKU
+lookup are wired to the existing APIs. The Web category restore entry and
+archived items menu entry were removed. The scanner stays in the search field
+following the reference icon check. The Web row menu omits stock conversion
+after verification on a stocked myBillBook item. Its Edit Item form showed an
+Enable Batching switch. The switch's save behavior was not tested. Stock Details shows known
+batch numbers. Server-side date range, closing quantity and display document
+numbers remain contract gaps for the item movement tab.
+Eight mocked browser scenarios covered the Web integrations and existing Items
+regressions. A physical barcode scanner and live database writes were outside
+this verification.
+The December 3 Add New Batch comparison found UI differences in field order,
+tax controls and the godown picker. The reference form also showed a batch
+custom value input, while the POS batch contract has no custom-value field.
+Verify the reference opening-stock destination and custom-value persistence
+before changing posting defaults or adding that field. See the inventory guide.
+
+INV-06: The December 3 myBillBook Web check showed manual serial Add and Reduce,
+Date Created and Invoice Number, and separate Sold and Reduced states. POS Web
+already posts serial opening stock. The POS serial read contract still needs
+dates, invoice references and removal reasons for those display states, and the
+API still needs manual serial adjustment. Verify sold-serial edit persistence
+and its effect on history before adapting the POS edit workflow.
+INVENTORY-WEB-02: Create Item skips blank serial-entry rows when saving.
+An item can be set up with serial tracking and zero opening stock.
+
+INV-03 / INVENTORY-WEB-02: The Items row menu and item detail now disable
+generic Adjust Stock for batched and serialized products and explain why.
+Untracked product adjustments use the existing endpoint. A generic tracked-stock
+adjustment workflow remains pending.
+UX-LOAD-01: Replaced visible loading placeholders in the Web inventory,
+party, invoice, expense, report and print-settings flows with shared skeletons
+or spinners. The shared-code check flags direct JSX loading labels unless they
+are screen-reader-only. Item detail keeps the adjustment reason in a tooltip.
 
 ## Sales, purchases and financial transactions
 
@@ -855,7 +910,7 @@ services and existing test source were reviewed. That assessment did not perform
 | [ ] | ONORD-10 — Backend + frontend | Add requested ascending/descending inbox sorting and truthful totals for existing page/count controls. Map search to q, pages to offset/limit with Previous recovery, and render actual string quotation number/status/payment/invoice link. No per-row detail fan-out or client sorting of only a page. |
 | [x] | ONORD-11 — Frontend/shared | Preserve Cart → Delivery Address → Payment, with an agreed early estimate stage. Authoritative quote requires shopper auth plus full shipping and selected payment. Add city/PIN to the existing address dialog and review token/expiry/stale-terms handling. New pending schema must retain the exact live submission; do not reuse client-order-ID/expectedQuote preview payloads. Integrate COD and existing UPI instructions without recording money received. Implemented 2026-12-01 with labelled estimates, matching quote identity, expiry/stale-term review, checkout-only address and exact durable replay; synthetic browser tests passed. This does not complete account-saved addresses (ONORD-12). |
 | [ ] | ONORD-12 — Backend + frontend | Add shopper self/profile/address persistence needed by Profile and saved-address selection/edit, including session identity on restore. Replace live OTP UI with explicit password registration/login using shared schemas, one-hour expiry and store isolation. Decide local sign-out versus server revocation and password recovery; no such shopper endpoints exist now. No mock OTP, merchant refresh/session reuse or false phone-verification claim. |
-| [ ] | ONORD-13 — Backend + frontend | The API lists paged order summaries for the signed-in shopper in the published store, including cancelled orders. Wire it to live Past Orders and verify signing in on another device. GET by known ID supplies summary/status/UPI only. Add full shopper-safe item and address snapshots and define any future merchant hide/remove semantics while retaining immutable facts. |
+| [ ] | ONORD-13 — Backend + frontend | Live web Past Orders shows paged summaries for the signed-in shopper in the published store, including cancelled orders. It opens each order on demand using the shopper detail endpoint, which supplies summary/status/UPI. Add full shopper-safe item and address snapshots and define any future merchant hide/remove semantics while retaining immutable facts. |
 | [ ] | ONORD-14 — Backend/product + frontend | Resolve functional preview Delete/hide versus backend cancel-and-retain semantics and add authorized lifecycle/history reads for Edit History. Define eligibility for open/invoiced/cancelled records and shopper visibility. Keep Delete and History visible; never substitute cancellation or fabricate history without an agreed contract. Cancellation already has owner/version/reason/replay enforcement. |
 | [x] | ONORD-15 — Frontend/shared | Build a source-linked conversion adapter around existing online-order preview/post and real Parties/inventory/device services. Seed original lines, price/tax/delivery/shipping into actual editable/live state; remove fake order-ID-as-party-ID. Show original/proposed comparison, real allocation issues and explicit review. Retain order version/review token/number/mutation body for replay. Never route posting through generic transaction create; initial payments must be empty, with later actual collection through Payment In/allocations. Guard repeated submits and retain source version, token, numbering and the exact reviewed draft after lost responses. Implemented 2026-12-01; synthetic conversion/reload/stale-review tests passed. Actual database races/stock/ledger were verified by the earlier backend suite, not rerun in this frontend pass. Unavailable original inventory items currently block conversion rather than being silently omitted. |
 | [ ] | ONORD-16 — Frontend + future contracts | Preserve currently placeholder Edit/Duplicate/PDF/Print/Share actions and document capability boundaries. Quotation edit/duplicate/history/delivery contracts are absent; PDF/print can use an agreed renderer rather than necessarily requiring new endpoints. Do not advertise a protected merchant URL as a public customer document link. These are existing unfinished UI actions, not regressions caused by API integration. Original quotation HSN, batch/manufacture/expiry fields and policy snapshots are absent from the checkout API; do not backfill them from current inventory/settings as historical facts. Live policy is labelled current. |
@@ -864,7 +919,14 @@ services and existing test source were reviewed. That assessment did not perform
 | [x] | ONORD-19 — Store sign-in layout | Fixed 2026-12-01 after the user's screenshot: generic Online Orders label rules applied column flex to outlined captions, putting required stars on a second line over input values. Exclude outlined captions without increasing selector specificity, reuse shared inline caption/42px field styling, compact the modal and account-switch action, and remove redundant session/recovery footer copy. Geometry tests reproduce the old defect and verify empty, focused, filled and invalid sign-in/registration at desktop, mobile and short heights. |
 | [x] | ONORD-20 — Delivery address layout | Fixed 2026-12-01 after the user's second screenshot: fieldset overflow let address content paint beneath footer buttons. Put the hint/fieldset in a normal scroll container, constrain the flex form and keep Cancel/Use address in a separate footer. Preserve checkout-only address behavior and unsaved/validation guards. Add/edit, invalid PIN focus, complete textarea visibility after scrolling and reachable aligned actions verified at 1280×900, 390×620 and 684×410. |
 
-Current partial work: ONORD-08 retains read-only business phone and unsupported branding/MRP feedback while preserving delivery tax; ONORD-09 has real server category/name search, paging and tiers but still lacks global counts/description search/exact availability; ONORD-10 has truthful list summaries/pages but lacks API sort/total support. ONORD-12 password auth and local sign-out are connected, while address/profile persistence, account recovery and server logout remain missing. ONORD-13 known-order summary/status/UPI reload is connected. The store-scoped list API is available, with live UI wiring and full shopper detail still pending. ONORD-14 has a separate versioned owner cancellation, with Delete/history still unavailable. ONORD-16 preserves placeholders and labels the protected merchant share URL honestly.
+Current partial work: ONORD-08 retains read-only business phone and unsupported branding/MRP feedback while preserving delivery tax; ONORD-09 has real server category/name search, paging and tiers but still lacks global counts/description search/exact availability; ONORD-10 has truthful list summaries/pages but lacks API sort/total support. ONORD-12 password auth and local sign-out are connected, while address/profile persistence, account recovery and server logout remain missing. ONORD-13 live Past Orders and on-demand summary/status/UPI are connected. A full shopper detail contract remains pending. ONORD-14 has a separate versioned owner cancellation, with Delete/history still unavailable. ONORD-16 preserves placeholders and labels the protected merchant share URL honestly.
+
+2026-12-02 Past Orders verification passed all 26 Online Orders and preview
+storefront browser cases. Against disposable PostgreSQL, the ordering shopper
+could sign in from a fresh browser context, reload and open details. A separate
+shopper in the same store saw an empty list. Synthetic cases covered paging,
+retry and expiry. Shared checks, all 18 workspace tasks and web/desktop builds
+passed. Full Online Orders acceptance remains tracked in ONORD-18.
 
 Verification: 32 synthetic browser scenarios passed, including the 10 new Online Orders cases, existing invoice allocation/payment/return coverage and preview storefront address compatibility. Shared checks, all 18 workspace typecheck/test tasks and web/desktop builds passed. API DB cases skipped; Docker was unavailable, so no new database-backed UI acceptance is claimed. ONORD-18 remains open for the missing contracts and full disposable-DB/reference lifecycle checks. Narrow screenshots were visually reviewed. Task screenshots and Playwright outputs remain ignored under apps/web/test-results under the previously recorded execution-policy cleanup block; it was not retried through another mechanism. No API source/schema/migration or shared database writes, commit or push.
 
@@ -1025,7 +1087,7 @@ teammate edits were preserved.
 | [ ] | WAPI-14 | **Existing master/settings APIs without web adapters.** Manage Users (14 operations), Invoice Settings (3), bank metadata mutation/detail/QR (6), advanced item pricing (4), Party category/custom-field restore (2) and serial opening POST exist. Respect teammate settings ownership and existing module tasks; distinguish these integration gaps from genuine missing bank-ledger/accounting/provider contracts. |
 | [ ] | WAPI-15 | **Partial transaction capability.** Existing web uses sales posting, sales returns and invoice-linked Payment In. API support for purchases, Payment Out, standalone advances and advance allocations does not mean those UI flows are integrated. Complete using the existing module plan and original mutation/device/stock rules. |
 | [ ] | WAPI-16 | **Backend Swagger refinements/docs follow-up.** Generated party creditLimitPaise advertises signed safe minimum although shared validator rejects negative input; catalogue/voucher bounds remain PLAN-008/142. Inventory movement description mentions dates but query has itemId/godownId/limit/offset only. Backend owner should reconcile descriptions/generated bounds/refinements without silently narrowing client contracts. Backend left unchanged in frontend audit. |
-| [ ] | WAPI-17 | **Remaining online-store capability mapping.** Merchant status filtering exists without an inbox control; delivery GST is preserved read-only; explicit null slug release needs a deliberate UI action. Shopper Past Orders has a store-scoped list API and still needs a web adapter. Full shopper detail, profile/address persistence and account recovery remain backend gaps. See ONORD-12 and ONORD-13. |
+| [ ] | WAPI-17 | **Remaining online-store capability mapping.** Merchant status filtering exists without an inbox control; delivery GST is preserved read-only; explicit null slug release needs a deliberate UI action. Live web Past Orders uses the store-scoped list. Full shopper detail, profile/address persistence and account recovery remain backend gaps. See ONORD-12 and ONORD-13. |
 | [ ] | WAPI-18 | **Audit acceptance boundary.** Shared checks, all 18 workspace typecheck/test tasks and web build pass. 24 online/storefront browser cases passed, including two delayed-response skeleton regressions; the subsequent 15 API/navigation/inventory cases completed with passed last-run marker and zero failed test IDs (process output handle expired before final collection). These are synthetic fixtures, not shared Neon writes or backend tenant/concurrency acceptance. Exhaustive nested-field/lifecycle/role tests remain PLAN-142 and module acceptance work. |
 
 2026-12-02 merge verification used commit `9b896cc`. Shared checks, all 18
@@ -1268,6 +1330,9 @@ Compact-card verification: web build/shared checks and both desktop/mobile catal
 - [ ] UI-06 — Continue module rollout. The remaining Web/shared UI scan found 416 native button tags, including the shared native implementation and controls with local variants. Prioritize grouping equivalent visual variants in Inventory, Parties and reports. Coordinate active Online Orders/Storefront and Sales files and teammate-owned settings before their rollout. Party field and invoice designer variants, specialized native choice groups and the remaining table families still need coverage.
 - [x] UI-06A — Migrate 82 native button tags across Cash & Bank, Expenses and Staff to the shared Button. Existing CSS classes and behavior are preserved, including icon-like and row actions. Staff attendance/history uses TableRegion; shared description/multi-select, staff download, category filters and workspace navigation use PopoverPanel. The existing shared check rejects reintroduced native buttons in the three migrated workspaces, direct native dialogs outside their shared surface, literal manual popovers outside the named owners, and raw divs with migrated table wrapper classes. Toaster uses a separate notification lifecycle and InvoiceAssetSelect remains a settings-owned exception.
 - [ ] UI-06-F1 — Existing workspace split action returns focus to the adjacent Create Sales Invoice button when Escape closes More create actions. The rollout preserves that baseline. Confirm the intended focus target before changing it.
+- [x] UI-07 — Compose numbered, offset and Load more controls from shared pagination components. Use shared spinner and skeleton primitives across web and desktop, including pending buttons, table rows and the invoice preview. Use the shared native spinner in mobile login. Screens retain request state and layout. The repository instructions require component composition and the shared check covers common inline pagination and loading markup.
+- [ ] UI-07-F1 — Two existing auth browser assertions fail on both the pre-change and updated web builds. Signup expects a Manage Business shortcut and rapid business switching expects visible text with an ellipsis. Review the assertions against the current sidebar and announced spinner label in the auth workstream.
+- [x] UI-08 — Migrate native inputs, radio and checkbox inputs, basic dropdowns and textareas to `FormInput`, `FormSelect` and `FormTextarea` across the shared web and desktop UI. Use `FilePicker` for the three logo and signature selectors and `NativeTextInput` for mobile entry fields. Preserve labels, refs, native form behavior, existing style variants and local image-preview policies. The shared check rejects raw form controls in consumers and direct file input use outside `FilePicker`.
 
 Pilot verification: all three synthetic Cash & Bank browser scenarios passed before and after the change, including keyboard activation, rapid saves, dirty dialogs and CSV download. The desktop-width, 390×600, bank form and adjustment detail screenshots were byte-identical. All 21 synthetic Online Orders/Storefront regression cases passed. Web and Desktop builds, all 18 workspace typecheck/test tasks, shared boundary checks and the shared UI TypeScript 6 check passed. Task screenshots and test output were removed after comparison. Desktop packaging and live database checks were outside pilot verification.
 
@@ -1280,3 +1345,26 @@ UI-04 verification: ten synthetic browser scenarios passed on the baseline and u
 UI-05 verification: seven Cash & Bank/Expenses baseline scenarios and the stock history offset baseline passed. All nine updated synthetic browser scenarios passed. The added checks cover sticky table headers, narrow horizontal table scrolling, expense date constraints and leaving/returning to the first stock history page with the expected disabled states. The two narrow captures were byte-identical; five desktop captures had 21–593 differing pixels each at the same dimensions, with matching layout on side-by-side review. Web and Desktop builds, shared checks and all 18 workspace tasks passed. Temporary screenshots and test output were removed. Packaged Windows execution and live database behavior were outside this verification.
 
 UI-06A verification: 28 synthetic baseline cases and 31 updated cases passed. Thirteen screenshot pairs were compared; seven were byte-identical and six differed by 10–510 pixels. The reviewed desktop and narrow examples retained their layouts. Web and Desktop builds, 18 workspace tasks and the shared check passed. Eight in-memory positive/negative AST cases exercised the new rules and explicit exceptions. Staff screenshots now use per-run output paths. Temporary screenshots and test output were removed. Packaged Windows execution and live database behavior were outside this verification.
+
+UI-07 verification (2026-12-02): All six targeted pre-change browser cases
+passed. The updated browser run passed 88 of 90 cases, including paging and
+loading flows tested with synthetic responses and disposable PostgreSQL. Both
+auth failures in UI-07-F1 reproduced on a separately built pre-change frontend.
+At 1280 px and 390 px, spinner and invoice skeleton screenshots were byte-identical.
+The Parties pagination captures had identical dimensions and differed by 58
+pixels within the Next label in each comparison. The shared check, eight AST
+guard cases, all 18 workspace typecheck/test tasks and web, desktop and mobile
+builds passed. Native device and packaged Windows runtime checks remain part of
+platform acceptance.
+
+UI-08 visual verification (2026-12-02): Compared focused Sales Invoice status
+select, search text input and checked filter at 1280 px and 390 px. Five of six
+captures were byte-identical. The 1280 px select retained its 133 × 41 px size
+with 11 changed pixels at the top edge. All ten form-control guard cases passed.
+Shared checks, 18 workspace typecheck/test tasks and web, desktop and mobile
+builds passed. The browser run passed 112 of 114 cases. The two Business Settings
+cases passed on rerun after correcting their starting page and selected business.
+The two known auth assertions in UI-07-F1 were excluded from the browser run.
+The new file-picker test covered logo and signature triggers, preview and removal,
+and selecting the same file again. Browser tests used disposable PostgreSQL and
+synthetic responses. Native device runtime was outside this verification.

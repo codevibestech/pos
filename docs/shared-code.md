@@ -113,6 +113,12 @@ agent is still responsible for finding equivalent rules with different names,
 choosing the right package, and keeping all consumers aligned. Passing CI does
 not authorize changing financial calculations, public contracts or security policy.
 
+Compose web and desktop screens from shared UI components. Use the pagination,
+loading and form primitives documented in [packages/ui](../packages/ui/CLAUDE.md).
+Keep API state and layout wrappers with the caller. The shared check flags direct
+use of loading classes, common inline pagination patterns and raw web form
+controls. Mobile uses reusable native spinners and text inputs.
+
 ## Existing web scaffold discovered during PR integration
 
 New main-branch work contains `apps/web/src/utils/taxCalculator.ts`, a decimal

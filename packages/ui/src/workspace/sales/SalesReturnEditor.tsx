@@ -9,6 +9,7 @@ import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { workspaceField } from '../workspaceControls.ts'
 import { CreateSalesInvoiceView } from './CreateSalesInvoice.tsx'
 import { toast } from '../../store/toastStore.ts'
+import { FormInput } from '../../components/FormControls.tsx'
 
 export function SalesReturnEditor({ source, canWrite, prefix, register, save, onSaved, initialAttempt, businessName = 'My Business', partyScope = source.businessId }: {
   businessName?: string; partyScope?: string
@@ -91,8 +92,8 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
           lineDetails: id => {
             const line = source.lines.find(row => row.id === id)!
             return <div className="mt-2 grid gap-2 text-xs">
-              {line.serialSelections?.map(serial => <label key={serial.serialId} className="flex items-center gap-2"><input type="checkbox" checked={selectedSerials.has(serial.serialId)} onChange={event => setSelectedSerials(previous => { const next = new Set(previous); if (event.target.checked) next.add(serial.serialId); else next.delete(serial.serialId); return next })} />{line.serialNumbersSnapshot?.find(row => row.serialId === serial.serialId)?.number ?? serial.serialId}</label>)}
-              {line.stockAllocations && line.stockAllocations.length > 1 && line.stockAllocations.map((allocation, index) => <label key={index} className="grid gap-1">Return allocation {allocation.godownId} / {allocation.batchId ?? 'unbatched'} (primary unit)<input className={workspaceField + ' w-full'} inputMode="decimal" value={allocations[line.id + ':' + index] ?? formatScaledInteger(allocation.qtyMilli, 3)} onChange={event => setAllocations(previous => ({ ...previous, [line.id + ':' + index]: event.target.value }))} /></label>)}
+              {line.serialSelections?.map(serial => <label key={serial.serialId} className="flex items-center gap-2"><FormInput type="checkbox" checked={selectedSerials.has(serial.serialId)} onChange={event => setSelectedSerials(previous => { const next = new Set(previous); if (event.target.checked) next.add(serial.serialId); else next.delete(serial.serialId); return next })} />{line.serialNumbersSnapshot?.find(row => row.serialId === serial.serialId)?.number ?? serial.serialId}</label>)}
+              {line.stockAllocations && line.stockAllocations.length > 1 && line.stockAllocations.map((allocation, index) => <label key={index} className="grid gap-1">Return allocation {allocation.godownId} / {allocation.batchId ?? 'unbatched'} (primary unit)<FormInput className={workspaceField + ' w-full'} inputMode="decimal" value={allocations[line.id + ':' + index] ?? formatScaledInteger(allocation.qtyMilli, 3)} onChange={event => setAllocations(previous => ({ ...previous, [line.id + ':' + index]: event.target.value }))} /></label>)}
             </div>
           },
         }} />

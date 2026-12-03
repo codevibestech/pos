@@ -3,6 +3,7 @@ import {
   onlineStorePreviewCollectionSchema,
   onlineOrdersQuerySchema,
   saveStoreSettingsSchema,
+  shopperOrdersQuerySchema,
   shopperProfileSchema,
   storeCartSchema,
   storeOtpRequestSchema,
@@ -356,10 +357,18 @@ export function createOnlineOrdersPreview(storage: {
       orders: async (token, input) => {
         const { store } = findStore(slug),
           s = session(store, token);
-        return pageOrders(
+        const page = pageOrders(
           store.orders.filter((order) => order.phone === s.phone && !store.deletedOrders[order.id]),
-          input,
+          shopperOrdersQuerySchema.parse(input ?? {}),
         );
+        return {
+          ...page,
+          orders: page.orders.map(({ id, number, createdAt, status, payment, quote }) => ({
+            id, number, createdAt, status, payment,
+            itemCount: quote.lines.length,
+            totalPaise: quote.totalPaise,
+          })),
+        };
       },
       order: async (token, id) => {
         const { store } = findStore(slug),
