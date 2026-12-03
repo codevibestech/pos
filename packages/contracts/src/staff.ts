@@ -56,7 +56,17 @@ export const staffMemberSchema = identity
     inactiveOn: day
       .nullable()
       .describe("India date the staff member was deactivated, or null when active."),
-    pay: pay.describe("Agreed payroll terms and opening balance."),
+    source: z
+      .enum(["manual", "manage_users", "linked"])
+      .default("manual")
+      .describe(
+        "manual is an independent Add Staff record, manage_users is a membership with no payroll setup, and linked is a membership with configured payroll terms. The server returns this field.",
+      ),
+    pay: pay
+      .nullable()
+      .describe(
+        "Agreed payroll terms and opening balance, or null until the owner sets them up for a Manage Users staff member.",
+      ),
     version: version.describe("Current staff version. Send as baseVersion on updates."),
   })
   .strict();
@@ -73,11 +83,19 @@ export const updateStaffSchema = z
     mutationId,
     baseVersion,
     changes: identity
-      .extend({ phone: loginPhoneInputSchema, status })
+      .extend({
+        phone: loginPhoneInputSchema,
+        status,
+        pay: pay.describe(
+          "Initial payroll terms for a Manage Users staff member whose current pay is null.",
+        ),
+      })
       .partial()
       .strict()
       .refine((value) => Object.keys(value).length > 0, "Send at least one change.")
-      .describe("Only send fields to change. Payroll terms are set at enrollment."),
+      .describe(
+        "Only send fields to change. Use pay for the initial setup of an attendance-only staff member.",
+      ),
   })
   .strict();
 export const staffListQuerySchema = z

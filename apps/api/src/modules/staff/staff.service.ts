@@ -16,7 +16,11 @@ import {
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Tx } from "../../db/client.ts";
-import { lockManagedBusiness, requireCurrentMember } from "../../db/queries/manage-users.ts";
+import {
+  activeMembership,
+  lockManagedBusiness,
+  requireCurrentMember,
+} from "../../db/queries/manage-users.ts";
 import { writeTenantResource } from "../../db/resource-mutations.ts";
 import { payrollStaff, staffAttendance, staffAttendanceSettings } from "../../db/schema/staff.ts";
 import { withTenant } from "../../db/tenant.ts";
@@ -56,7 +60,7 @@ function assertVersion(current: number, base: number) {
 }
 
 function staffView(row: typeof payrollStaff.$inferSelect) {
-  const { id, name, staffType, phone, enrolledOn, inactiveOn, pay, version } = row;
+  const { id, name, staffType, phone, enrolledOn, inactiveOn, pay, version, managedUserId } = row;
   return staffMemberSchema.parse({
     id,
     name,
@@ -66,6 +70,7 @@ function staffView(row: typeof payrollStaff.$inferSelect) {
     inactiveOn,
     pay,
     version,
+    source: managedUserId === null ? "manual" : pay === null ? "manage_users" : "linked",
     status: inactiveOn === null ? "active" : "inactive",
   });
 }
@@ -78,11 +83,16 @@ async function findStaff(tx: Tx, ctx: RequestContext, staffId: string) {
 
 async function ensurePhoneAvailable(tx: Tx, ctx: RequestContext, phone: string, staffId: string) {
   const [row] = await tx
-    .select({ id: payrollStaff.id })
+    .select({ id: payrollStaff.id, managedUserId: payrollStaff.managedUserId })
     .from(payrollStaff)
     .where(and(eq(payrollStaff.businessId, ctx.businessId), eq(payrollStaff.phone, phone)));
-  if (row && row.id !== staffId)
-    throw conflict("This mobile number already belongs to a staff member");
+  if (row && row.id !== staffId) {
+    throw conflict(
+      row.managedUserId
+        ? "This staff member already comes from Manage Users. Open the existing staff profile."
+        : "This mobile number already belongs to a staff member",
+    );
+  }
 }
 
 function staffFilter(ctx: RequestContext, query: z.output<typeof staffListQuerySchema>) {
@@ -172,6 +182,17 @@ export function updateStaff(
       const current = await findStaff(tx, ctx, staffId);
       assertVersion(current.version, request.baseVersion);
       const { status, ...changes } = request.changes;
+      if (changes.pay && current.pay !== null)
+        throw conflict("Payroll terms are already configured for this staff member");
+      if (current.managedUserId) {
+        if (changes.phone && changes.phone !== current.phone)
+          throw conflict("The mobile number is linked to Manage Users");
+        if (status && status !== (current.inactiveOn === null ? "active" : "inactive")) {
+          const member = await activeMembership(tx, ctx.businessId, current.managedUserId);
+          if (member?.role === "staff" || (current.pay === null && changes.pay === undefined))
+            throw conflict("Change this staff member's attendance status through Manage Users");
+        }
+      }
       if (changes.phone) await ensurePhoneAvailable(tx, ctx, changes.phone, staffId);
       const [row] = await tx
         .update(payrollStaff)

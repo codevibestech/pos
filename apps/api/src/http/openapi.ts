@@ -308,7 +308,10 @@ for (const route of [
     security: secured,
     summary: route.summary,
     description:
-      "Current owner only, rechecked under the business lock. Strict shared schemas; client UUID mutationId, optimistic baseVersion on updates. Identical actor/request retries return the original response. Owner memberships cannot be edited/revoked/promoted through these endpoints. Writes, immutable audit, replay and sanitized sync invalidation commit together. Invitation token is returned only for create/resend, never stored in replay/sync/audit. Manual delivery; no SMS/email is sent. Role labels do not implement granular restrictions yet.",
+      "Current owner only, rechecked under the business lock. Strict shared schemas; client UUID mutationId, optimistic baseVersion on updates. Identical actor/request retries return the original response. Owner memberships cannot be edited/revoked/promoted through these endpoints. Writes, immutable audit, replay and sanitized sync invalidation commit together. Invitation token is returned only for create/resend, never stored in replay/sync/audit. Manual delivery; no SMS/email is sent. Role labels do not implement granular restrictions yet." +
+      (route.key === "member" || route.key === "revoke"
+        ? " Assigning the Staff role adds or links a Staff Attendance record for this business. Removing the role or revoking access deactivates attendance-only records. Existing attendance and staff with configured payroll are retained."
+        : ""),
     request: {
       body: body(route.input),
       ...(route.key === "invitations" ? {} : { params: memberIdParamsSchema }),
@@ -328,7 +331,7 @@ registry.registerPath({
   security: secured,
   summary: "Accept a signed invitation as its authenticated phone account",
   description:
-    "Account authentication, including biz=null, plus a valid capability bound to invitation ID/business/version. No caller-selected tenant. Does not register accounts or change credentials. New users use the configured auth enrollment first. Re-add reuses a revoked membership; old access/refresh tokens remain invalid. Switch business after accepting to obtain its session.",
+    "Account authentication, including biz=null, plus a valid capability bound to invitation ID/business/version. No caller-selected tenant. Does not register accounts or change credentials. New users use the configured auth enrollment first. Re-add reuses a revoked membership; old access/refresh tokens remain invalid. Switch business after accepting to obtain its session. Accepting with the Staff role adds or links a Staff Attendance record in that business even when pay is not configured.",
   request: { params: memberIdParamsSchema, body: body(acceptUserInvitationSchema) },
   responses: {
     200: {

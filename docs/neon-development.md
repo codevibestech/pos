@@ -212,6 +212,14 @@ the same migration checksum once and retained the earlier journal entries. The
 three Staff tables have forced row-level security and tenantless reads returned
 zero rows. The isolated branch was removed.
 
+On 2026-12-03, migration `0029_staff_manage_users` passed two runs and the
+staff membership HTTP test on an isolated Neon branch. Shared Neon recorded the
+checksum once, preserved prior entries, and passed the membership trigger,
+forced RLS and tenantless read checks. There were zero active Staff memberships
+to backfill in shared Neon at rollout. A populated disposable PostgreSQL upgrade
+verified backfilling existing staff and preserving an existing Staff ID, pay and
+attendance. The temporary Neon branch was removed.
+
 ## Connection loss and safe recovery
 
 The API handles idle `pg.Pool` errors so a disconnected idle client does not crash

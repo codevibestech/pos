@@ -43,7 +43,9 @@ test(
       });
     const phone = () => `+91${randomInt(6_000_000_000, 9_999_999_999)}`;
     const root = await createLegacyTestAccount(baseUrl, phone(), "staff test password");
-    const manager = await createLegacyTestAccount(baseUrl, phone(), "manager test password");
+    const managerPhone = phone();
+    const manager = await createLegacyTestAccount(baseUrl, managerPhone, "manager test password");
+    const managerMembershipId = uuidv7();
     const businessId = uuidv7();
     const otherId = uuidv7();
     for (const id of [businessId, otherId]) {
@@ -55,7 +57,7 @@ test(
     }
     await pool.query(
       "insert into memberships(id,user_id,business_id,role) values($1,$2,$3,'manager')",
-      [uuidv7(), manager.userId, businessId],
+      [managerMembershipId, manager.userId, businessId],
     );
     const ownerToken = await signAccessToken({
       sub: root.userId,
@@ -147,6 +149,97 @@ test(
     assert.equal((await owner.saveSettings(settings)).version, 1);
     assert.deepEqual((await owner.settings()).settings, settings.settings);
     assert.equal((await other.settings()).version, 0);
+    const manage = client(ownerToken).manageUsers;
+    assert.equal((await owner.list({ q: managerPhone })).staff.length, 0);
+    const { member: asStaff } = await manage.patch(managerMembershipId, {
+      mutationId: uuidv7(),
+      baseVersion: 1,
+      changes: { role: "staff" },
+    });
+    const managed = (await owner.list({ q: managerPhone })).staff[0]!;
+    assert.equal(managed.source, "manage_users");
+    assert.equal(managed.pay, null);
+    assert.equal(managed.status, "active");
+    assert.equal((await other.list({ q: managerPhone })).staff.length, 0);
+    await assert.rejects(() => managerClient.list(), apiError(403));
+    await assert.rejects(
+      () => owner.create({ ...input, id: uuidv7(), mutationId: uuidv7(), phone: managerPhone }),
+      apiError(409),
+    );
+    await assert.rejects(
+      () =>
+        owner.update(managed.id, {
+          mutationId: uuidv7(),
+          baseVersion: managed.version,
+          changes: { status: "inactive" },
+        }),
+      apiError(409),
+    );
+
+    const managedDay = await owner.saveAttendance(managed.id, managed.enrolledOn, {
+      ...present,
+      mutationId: uuidv7(),
+    });
+    const managedMonth = managed.enrolledOn.slice(0, 7);
+    assert.equal((await owner.daily({ date: managed.enrolledOn, q: managerPhone })).totals.P, 1);
+    const { member: demoted } = await manage.patch(asStaff.id, {
+      mutationId: uuidv7(),
+      baseVersion: asStaff.version,
+      changes: { role: "manager" },
+    });
+    assert.equal((await owner.list({ q: managerPhone })).staff.length, 0);
+    await assert.rejects(
+      () =>
+        owner.saveAttendance(managed.id, managed.enrolledOn, {
+          ...present,
+          mutationId: uuidv7(),
+          baseVersion: managedDay.version,
+        }),
+      apiError(409),
+    );
+    assert.deepEqual((await owner.attendance(managed.id, managedMonth)).entries, [managedDay]);
+    const { member: reactivated } = await manage.patch(demoted.id, {
+      mutationId: uuidv7(),
+      baseVersion: demoted.version,
+      changes: { role: "staff" },
+    });
+    const restored = (await owner.list({ q: managerPhone })).staff[0]!;
+    assert.equal(restored.id, managed.id);
+    const configured = await owner.update(restored.id, {
+      mutationId: uuidv7(),
+      baseVersion: restored.version,
+      changes: { pay: input.pay },
+    });
+    assert.equal(configured.source, "linked");
+    await manage.revoke(reactivated.id, { mutationId: uuidv7(), baseVersion: reactivated.version });
+    assert.deepEqual((await owner.list({ q: managerPhone })).staff, [configured]);
+
+    const preexistingStaff = await createLegacyTestAccount(
+      baseUrl,
+      input.phone,
+      "existing staff test password",
+    );
+    const invitation = await manage.invite({
+      id: uuidv7(),
+      membershipId: uuidv7(),
+      mutationId: uuidv7(),
+      phone: input.phone,
+      role: "staff",
+      displayName: "Manage Users name",
+    });
+    assert.equal((await owner.list({ q: input.phone })).staff.length, 0);
+    await client(preexistingStaff.accessToken).manageUsers.accept(invitation.invitation.id, {
+      mutationId: uuidv7(),
+      token: invitation.delivery.token,
+    });
+    const linked = (await owner.list({ status: "all", q: input.phone })).staff;
+    assert.equal(linked.length, 1);
+    assert.equal(linked[0]?.id, staff.id);
+    assert.equal(linked[0]?.source, "linked");
+    assert.equal(linked[0]?.status, "active");
+    assert.equal(linked[0]?.name, staff.name);
+    assert.deepEqual(linked[0]?.pay, input.pay);
+    assert.deepEqual((await owner.attendance(staff.id, month)).entries, [cleared]);
     assert.equal((await pool.query("select id from payroll_staff")).rowCount, 0);
   },
 );

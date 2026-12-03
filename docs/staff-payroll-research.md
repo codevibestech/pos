@@ -96,7 +96,7 @@ During this browser walkthrough the forms were inspected without submitting writ
 - [ ] Connect the existing shared Staff UI to the live API. The daily roster currently supplies manual attendance and counts. Payroll dues, generated marks, geo-tracking, and staff access are later work.
 - [ ] Verify attendance defaults, employment periods, audit history requirements, effective salary changes, and payroll/ledger behavior before expanding the backend.
 
-The first slice stores the enrollment date from the India calendar and the current lifecycle state. Reactivation keeps previously saved attendance. Salary terms and opening balance are captured on enrollment. Current settings save preferences without generating attendance or retroactively changing marks. Staff creation does not provision a Manage Users account.
+The first slice stores the enrollment date from the India calendar and the current lifecycle state. Reactivation keeps previously saved attendance. Salary terms and opening balance are captured on enrollment. Current settings save preferences without generating attendance or retroactively changing marks. Creating an independent Staff record does not provision a Manage Users account. See Manage Users staff in Attendance below for automatic roster enrollment.
 
 ### Frontend workflow
 
@@ -107,3 +107,15 @@ The first slice stores the enrollment date from the India calendar and the curre
 5. Load `GET /staff/attendance-settings`, then use `PUT /staff/attendance-settings` with the current version to replace the preferences. Keep the same mutation ID and payload when retrying an uncertain write. On a stale version, reload and review the current record before submitting a new write.
 
 Swagger lists method-specific examples and the common error envelope. `error.code` is the machine-readable string. `error.message` is optional display text. For validation errors, `error.issues` is an array of validator issue objects with an error code, input path, message, and optional rule details.
+
+## Manage Users staff in Attendance
+
+- [x] Include members with the active `staff` role in the Staff directory and daily/monthly attendance APIs. Existing members are imported by migration `0029_staff_manage_users`. Invitation acceptance and role changes update attendance enrollment in the same database transaction. Pending invitations, revoked memberships and other roles do not create an active attendance-only record.
+- [x] Reuse the existing Staff record where the normalized login mobile matches an Add Staff record in the same business. The link keeps the staff ID, directory name, salary terms and attendance history. The link does not grant membership or staff self-service to a manually added phone.
+- [x] Return `source` as `manual`, `manage_users` or `linked`. A Manage Users staff member can receive attendance with `pay: null`. Open that profile by its returned Staff ID and send `PATCH /staff/{staffId}` with the latest `baseVersion`, a new `mutationId` and `changes.pay` to add the initial salary terms. Use the returned same staff ID for attendance.
+- [x] Stop showing attendance-only staff in the default active roster when their membership is revoked or their role changes. Keep their record and prior marks readable via inactive/all filters. Restoring the Staff role reuses the same ID. Staff whose payroll is configured remain available as payroll staff after Manage Users access is removed.
+- [x] Update Staff and Manage Users OpenAPI. Verified all 160 API integration tests, Staff Swagger examples, typechecks and migration lineage. Also verified a populated upgrade from `0028` to `0029` with an existing staff membership, a revoked membership and a matching manual Staff record that already had pay and attendance.
+- [x] Run migration `0029` twice and verify Staff HTTP on an isolated Neon branch, then apply and verify it on shared Neon. The journal checksum matched once, the membership trigger and forced RLS were active, and the temporary branch was removed. Shared Neon had no active Staff memberships to link at rollout. Synthetic upgrade and HTTP fixtures verified the linking paths separately.
+- [ ] Deploy the updated API and connect the live Staff UI to the server roster and salary setup for `pay: null`.
+
+The managed record's roster name is seeded from the business display name, then account name, then phone. The Staff Directory continues to own its display name afterward. The backfill uses the membership creation date for newly imported records. New Staff role assignments use the date of the change in India. Linked mobile numbers are controlled by the Manage Users identity. Only the existing business owner access can read and mark Staff Attendance through these endpoints.

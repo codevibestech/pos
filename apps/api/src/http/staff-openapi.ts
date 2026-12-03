@@ -61,10 +61,18 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
     phone: "+919000000001",
     staffType: "Staff",
     status: "active",
+    source: "manual",
     enrolledOn: date,
     inactiveOn: null,
     version: 1,
     pay: { payout: "Monthly", salaryPaise: 900000, cycleDay: 1, openingBalancePaise: 0 },
+  };
+  const managedStaff = {
+    ...staff,
+    id: "01900000-0000-7000-8000-000000000007",
+    phone: "+919000000002",
+    source: "manage_users",
+    pay: null,
   };
   const day = {
     date,
@@ -155,7 +163,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
     ),
   };
   const conflict = error(
-    "Version changed, staff is inactive, staff ID or mobile already exists, or the mutation ID was used for a different write. Reload on stale version, reactivate before marking attendance, or correct duplicate inputs. Reuse a mutation ID only for the exact original request.",
+    "Version changed, staff is inactive, staff ID or mobile already exists, payroll terms are already configured, a membership controls the mobile or status, or the mutation ID was used for a different write. Reload on stale version, reactivate before marking attendance, or correct duplicate inputs. Reuse a mutation ID only for the exact original request.",
     "conflict",
     "Reload the record before editing. Current version is 1.",
   );
@@ -165,16 +173,18 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       path: path("collection"),
       summary: "List staff in the selected business",
       description:
-        "Use on the staff directory. Send filters and keep them unchanged when following nextOffset. Returns current staff terms and lifecycle status.",
+        "Use on the staff directory. Send filters and keep them unchanged when following nextOffset. Returns manually added staff and active Staff memberships by default. A membership-only record has pay: null. Use its id for attendance and opening its profile.",
       request: { query: staffListQuerySchema },
-      responses: { 200: response(staffListResponseSchema, { staff: [staff], nextOffset: null }) },
+      responses: {
+        200: response(staffListResponseSchema, { staff: [staff, managedStaff], nextOffset: null }),
+      },
     },
     {
       method: "post",
       path: path("collection"),
       summary: "Enroll a staff member",
       description:
-        "Create a payroll staff record. Use the returned id and version for edits and attendance. Enrollment takes effect today in India.",
+        "Create a payroll staff record. Use the returned id and version for edits and attendance. Enrollment takes effect today in India. If the mobile already appears from Manage Users, open that record and use PATCH to set initial payroll terms.",
       request: {
         body: body(createStaffSchema, {
           id: staffId,
@@ -192,7 +202,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       path: path("daily"),
       summary: "Read the daily attendance roster",
       description:
-        "Returns staff enrolled by the selected date, their saved marks, and counts across all matching staff before pagination. Status filters use current staff status. No payroll balance is calculated. Keep filters and date when following nextOffset.",
+        "Returns staff enrolled by the selected date, their saved marks, and counts across all matching staff before pagination. Status filters use current staff status. Staff from Manage Users appear even before pay is configured. No payroll balance is calculated. Keep filters and date when following nextOffset.",
       request: { query: staffDailyQuerySchema },
       responses: {
         200: response(staffDailyResponseSchema, {
@@ -207,7 +217,8 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       method: "get",
       path: path("member"),
       summary: "Read one staff profile",
-      description: "Call before editing to get baseVersion and current lifecycle status.",
+      description:
+        "Call before editing to get baseVersion, current lifecycle status and whether pay needs setup.",
       request: { params: staffIdParamsSchema },
       responses: { 200: response(staffMemberSchema, staff) },
     },
@@ -216,22 +227,51 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       path: path("member"),
       summary: "Edit, deactivate or reactivate staff",
       description:
-        "Send changed directory fields or set status to inactive or active. Inactive staff retain attendance history. Salary and opening balance are captured at enrollment.",
+        "Send changed directory fields or set status to inactive or active for manual staff. Use Manage Users to remove an active Staff membership from attendance. Mobile is fixed for linked records. Send changes.pay only to set initial pay for a record whose pay is null. Attendance history is retained.",
       request: {
         params: staffIdParamsSchema,
-        body: body(updateStaffSchema, {
-          mutationId: deactivateMutation,
-          baseVersion: 1,
-          changes: { status: "inactive" },
-        }),
+        body: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: updateStaffSchema,
+              examples: {
+                deactivateManualStaff: {
+                  value: {
+                    mutationId: deactivateMutation,
+                    baseVersion: 1,
+                    changes: { status: "inactive" },
+                  },
+                },
+                setUpPayroll: {
+                  value: {
+                    mutationId: "01900000-0000-7000-8000-000000000008",
+                    baseVersion: 1,
+                    changes: { pay: staff.pay },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       responses: {
-        200: response(staffMemberSchema, {
-          ...staff,
-          status: "inactive",
-          inactiveOn: date,
-          version: 2,
-        }),
+        200: {
+          description: "Updated staff profile",
+          content: {
+            "application/json": {
+              schema: staffMemberSchema,
+              examples: {
+                deactivated: {
+                  value: { ...staff, status: "inactive", inactiveOn: date, version: 2 },
+                },
+                payrollConfigured: {
+                  value: { ...managedStaff, source: "linked", pay: staff.pay, version: 2 },
+                },
+              },
+            },
+          },
+        },
         409: conflict,
       },
     },
@@ -249,7 +289,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       path: path("day"),
       summary: "Save or clear one manual attendance day",
       description:
-        "Replace the complete day for an active staff member from enrollment through today. Time and overtime require Present or Half Day. Check-out must be later than check-in on the same day. Clear by sending null for code and both times and zero overtime. Use the returned version for the next edit.",
+        "Replace the complete day for an active staff member from enrollment through today. Time and overtime require Present or Half Day. Check-out must be later than check-in on the same day. Clear by sending null for code and both times and zero overtime. Managed staff can receive attendance before salary setup. Use the returned version for the next edit.",
       request: {
         params: staffAttendanceParamsSchema,
         body: {
