@@ -1,4 +1,10 @@
 import {
+  createStaffSchema, putStaffAttendanceSchema, putStaffSettingsSchema, staffAttendanceEntrySchema,
+  staffAttendanceParamsSchema, staffAttendanceQuerySchema, staffAttendanceResponseSchema,
+  staffListQuerySchema, staffListResponseSchema, staffMemberSchema, staffPath,
+  staffSettingsResponseSchema, updateStaffSchema, staffDailyQuerySchema, staffDailyResponseSchema,
+  type CreateStaffInput, type UpdateStaffInput, type StaffListInput, type StaffDailyInput,
+  type PutStaffAttendanceInput, type PutStaffSettingsInput,
   itemSerialQuerySchema,
   itemSerialOpeningSchema,
   itemSerialListResponseSchema,
@@ -521,6 +527,34 @@ export function createApiClient(options: {
           patchItemSettingsSchema.parse(input),
           itemSettingsResponseSchema,
         ),
+    },
+    staff: {
+      list: (input: StaffListInput = {}) =>
+        api(apiPath(apiRoutes.staff, "collection") + queryString(staffListQuerySchema.parse(input)), {
+          responseSchema: staffListResponseSchema,
+        }),
+      create: (input: CreateStaffInput) =>
+        jsonRequest(apiPath(apiRoutes.staff, "collection"), "POST", createStaffSchema.parse(input), staffMemberSchema),
+      get: (staffId: string) =>
+        api(staffPath("member", staffId), { responseSchema: staffMemberSchema }),
+      update: (staffId: string, input: UpdateStaffInput) =>
+        jsonRequest(staffPath("member", staffId), "PATCH", updateStaffSchema.parse(input), staffMemberSchema),
+      daily: (input: StaffDailyInput) =>
+        api(apiPath(apiRoutes.staff, "daily") + queryString(staffDailyQuerySchema.parse(input)), {
+          responseSchema: staffDailyResponseSchema,
+        }),
+      attendance: (staffId: string, month: string) =>
+        api(staffPath("attendance", staffId) + queryString(staffAttendanceQuerySchema.parse({ month })), {
+          responseSchema: staffAttendanceResponseSchema,
+        }),
+      saveAttendance: (staffId: string, date: string, input: PutStaffAttendanceInput) => {
+        const params = staffAttendanceParamsSchema.parse({ staffId, date });
+        return jsonRequest(staffPath("day", params.staffId, params.date), "PUT", putStaffAttendanceSchema.parse(input), staffAttendanceEntrySchema);
+      },
+      settings: () =>
+        api(apiPath(apiRoutes.staff, "settings"), { responseSchema: staffSettingsResponseSchema }),
+      saveSettings: (input: PutStaffSettingsInput) =>
+        jsonRequest(apiPath(apiRoutes.staff, "settings"), "PUT", putStaffSettingsSchema.parse(input), staffSettingsResponseSchema),
     },
     onlineStore: {
       current: () =>

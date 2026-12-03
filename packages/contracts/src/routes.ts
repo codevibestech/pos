@@ -3,6 +3,7 @@ import { uuidSchema } from "./primitives.ts";
 
 /** Relative router paths and base paths used by Express, docs and clients. */
 export const apiRoutes = {
+  staff: { base: "/staff", collection: "/", member: "/:staffId", attendance: "/:staffId/attendance", day: "/:staffId/attendance/:date", settings: "/attendance-settings", daily: "/daily-attendance" },
   ops: { base: "", health: "/health" },
   auth: {
     base: "/auth",
@@ -236,4 +237,14 @@ export function itemCategoryPath(id: string): string {
     ":id",
     encodeURIComponent(uuidSchema.parse(id)),
   );
+}
+
+export function staffPath(
+  operation: "member" | "attendance" | "day",
+  staffId: string,
+  date?: string,
+): string {
+  return apiPath(apiRoutes.staff, operation)
+    .replace(":staffId", encodeURIComponent(uuidSchema.parse(staffId)))
+    .replace(":date", encodeURIComponent(date ?? ""));
 }

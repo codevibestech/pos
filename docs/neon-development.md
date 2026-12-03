@@ -205,6 +205,13 @@ business records were posted for smoke testing. All 140 local database tests
 passed with zero skips and all 22 workspace tasks passed. The temporary clone
 was deleted after verification.
 
+On 2026-12-03, migration `0028_staff_attendance` ran twice on an isolated Neon
+branch. Staff HTTP checks passed for role and business isolation, enrollment,
+attendance save and clear, settings and retry behavior. Shared Neon then recorded
+the same migration checksum once and retained the earlier journal entries. The
+three Staff tables have forced row-level security and tenantless reads returned
+zero rows. The isolated branch was removed.
+
 ## Connection loss and safe recovery
 
 The API handles idle `pg.Pool` errors so a disconnected idle client does not crash

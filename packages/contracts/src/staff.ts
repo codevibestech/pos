@@ -1,0 +1,245 @@
+import { z } from "zod";
+import { calendarDaySchema } from "./payment-preview.ts";
+import { loginPhoneInputSchema, phoneSchema, uuidSchema } from "./primitives.ts";
+import { STAFF_PREVIEW_TYPES } from "./staff-preview.ts";
+
+const id = uuidSchema.toLowerCase();
+const version = z.number().int().min(0).max(2147483646);
+const baseVersion = version.describe(
+  "Version from the last read. Use zero for a record that has never been saved.",
+);
+const mutationId = id.describe(
+  "New client-generated UUID for a write. Retry the same payload with the same UUID.",
+);
+const day = calendarDaySchema
+  .refine((value) => !value.startsWith("0000"), "Use a positive year")
+  .describe("India calendar date in YYYY-MM-DD.");
+const name = z.string().trim().min(1).max(200).describe("Staff display name, 1 to 200 characters.");
+const staffType = z
+  .enum(STAFF_PREVIEW_TYPES)
+  .describe("Staff directory category. It grants no sign-in or business permissions.");
+const status = z
+  .enum(["active", "inactive"])
+  .describe("Active staff can receive attendance marks. Inactive staff retain their history.");
+const pay = z
+  .object({
+    payout: z
+      .enum(["Monthly", "Daily"])
+      .describe("Whether the agreed rate is per month or per day."),
+    salaryPaise: z
+      .number()
+      .int()
+      .min(1)
+      .max(99999999999)
+      .describe("Agreed salary in paise per payout unit."),
+    cycleDay: z.number().int().min(1).max(28).describe("Day each monthly salary cycle starts."),
+    openingBalancePaise: z
+      .number()
+      .int()
+      .min(-99999999999)
+      .max(99999999999)
+      .describe(
+        "Opening balance in paise. Positive means payable, negative means receivable, zero means neither.",
+      ),
+  })
+  .strict();
+const identity = z.object({ name, staffType });
+export const staffIdParamsSchema = z
+  .object({ staffId: id.describe("Staff ID from the staff directory.") })
+  .strict();
+export const staffMemberSchema = identity
+  .extend({
+    id: id.describe("Stable staff ID."),
+    phone: phoneSchema.describe("Staff mobile in normalized international format."),
+    status,
+    enrolledOn: day.describe("Server-assigned India enrollment date."),
+    inactiveOn: day
+      .nullable()
+      .describe("India date the staff member was deactivated, or null when active."),
+    pay: pay.describe("Agreed payroll terms and opening balance."),
+    version: version.describe("Current staff version. Send as baseVersion on updates."),
+  })
+  .strict();
+export const createStaffSchema = identity
+  .extend({
+    id: id.describe("New client-generated UUID for the staff record."),
+    mutationId,
+    phone: loginPhoneInputSchema.describe("Indian mobile. Ten digits are normalized with +91."),
+    pay,
+  })
+  .strict();
+export const updateStaffSchema = z
+  .object({
+    mutationId,
+    baseVersion,
+    changes: identity
+      .extend({ phone: loginPhoneInputSchema, status })
+      .partial()
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, "Send at least one change.")
+      .describe("Only send fields to change. Payroll terms are set at enrollment."),
+  })
+  .strict();
+export const staffListQuerySchema = z
+  .object({
+    status: z
+      .enum(["active", "inactive", "all"])
+      .default("active")
+      .describe("Filter staff by lifecycle status."),
+    staffType: staffType.optional(),
+    q: z.string().trim().max(100).optional().describe("Literal substring of staff name or mobile."),
+    offset: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(100000)
+      .default(0)
+      .describe("Count of matching records to skip."),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(25)
+      .describe("Maximum records returned."),
+  })
+  .strict();
+export const staffListResponseSchema = z
+  .object({
+    staff: z.array(staffMemberSchema).describe("Matching staff, sorted by name and then ID."),
+    nextOffset: z
+      .number()
+      .int()
+      .nonnegative()
+      .nullable()
+      .describe("Offset for the next page, or null on the final page."),
+  })
+  .strict();
+
+const code = z
+  .enum(["P", "A", "HD", "PL", "WO"])
+  .describe("P present, A absent, HD half day, PL paid leave, WO weekly off.");
+const time = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+  .nullable()
+  .describe("Local India time HH:mm, or null when omitted.");
+const attendance = z
+  .object({
+    code: code.nullable().describe("Manual attendance mark, or null after clearing it."),
+    checkIn: time,
+    checkOut: time,
+    overtimeMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(1440)
+      .describe("Manually recorded overtime in whole minutes."),
+  })
+  .strict();
+export const staffAttendanceParamsSchema = staffIdParamsSchema.extend({ date: day });
+export const staffAttendanceEntrySchema = attendance.extend({
+  date: day,
+  version: version.describe("Saved day version. Send as baseVersion when editing."),
+});
+export const putStaffAttendanceSchema = attendance
+  .extend({ mutationId, baseVersion })
+  .superRefine((value, ctx) => {
+    if (
+      value.code !== "P" &&
+      value.code !== "HD" &&
+      (value.checkIn || value.checkOut || value.overtimeMinutes)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["code"],
+        message: "Time and overtime require Present or Half Day.",
+      });
+    }
+    if (value.checkOut && (!value.checkIn || value.checkOut <= value.checkIn)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["checkOut"],
+        message: "Check out must follow check in on the same day.",
+      });
+    }
+  });
+export const staffAttendanceQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/)
+      .describe("India calendar month in YYYY-MM."),
+  })
+  .strict();
+export const staffDailyQuerySchema = staffListQuerySchema.extend({ date: day });
+export const staffDailyResponseSchema = z
+  .object({
+    date: day,
+    rows: z
+      .array(
+        z
+          .object({
+            staff: staffMemberSchema,
+            attendance: staffAttendanceEntrySchema
+              .nullable()
+              .describe("Saved entry or null when this day was never saved."),
+          })
+          .strict(),
+      )
+      .describe("Page of matching staff and day entries."),
+    totals: z
+      .object({
+        P: z.number().int().nonnegative().describe("Present count."),
+        A: z.number().int().nonnegative().describe("Absent count."),
+        HD: z.number().int().nonnegative().describe("Half Day count."),
+        PL: z.number().int().nonnegative().describe("Paid Leave count."),
+        WO: z.number().int().nonnegative().describe("Weekly Off count."),
+      })
+      .strict()
+      .describe("Counts across all matching staff before pagination. Excludes unmarked days."),
+    nextOffset: staffListResponseSchema.shape.nextOffset,
+  })
+  .strict();
+export const staffAttendanceResponseSchema = z
+  .object({
+    entries: z
+      .array(staffAttendanceEntrySchema)
+      .describe(
+        "Saved manual day entries, including clears, ordered by date. Missing dates have no saved entry.",
+      ),
+  })
+  .strict();
+
+export const staffSettingsValuesSchema = z
+  .object({
+    presentDefault: z
+      .boolean()
+      .describe("Saved preference for presence defaults. This API does not generate attendance."),
+    shiftMinutes: z.number().int().min(1).max(1439).describe("Working minutes in one shift."),
+    weeklyOff: z
+      .array(z.number().int().min(0).max(6))
+      .max(7)
+      .refine((value) => new Set(value).size === value.length, "Weekdays must be unique.")
+      .describe("Weekly rest days, Sunday 0 through Saturday 6."),
+  })
+  .strict();
+export const defaultStaffSettings = { presentDefault: false, shiftMinutes: 480, weeklyOff: [0] };
+export const staffSettingsResponseSchema = z
+  .object({
+    version: version.describe(
+      "Settings version. Zero means business defaults have not been saved.",
+    ),
+    settings: staffSettingsValuesSchema,
+  })
+  .strict();
+export const putStaffSettingsSchema = z
+  .object({ mutationId, baseVersion, settings: staffSettingsValuesSchema })
+  .strict();
+
+export type StaffListInput = z.input<typeof staffListQuerySchema>;
+export type StaffDailyInput = z.input<typeof staffDailyQuerySchema>;
+export type CreateStaffInput = z.input<typeof createStaffSchema>;
+export type UpdateStaffInput = z.input<typeof updateStaffSchema>;
+export type PutStaffAttendanceInput = z.input<typeof putStaffAttendanceSchema>;
+export type PutStaffSettingsInput = z.input<typeof putStaffSettingsSchema>;

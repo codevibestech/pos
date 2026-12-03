@@ -1,3 +1,4 @@
+import { registerStaffPaths } from "./staff-openapi.ts";
 import { registerOnlineOrderPaths } from "./online-orders-openapi.ts";
 import {
   itemSerialQuerySchema,
@@ -1053,6 +1054,7 @@ registry.registerPath({
   },
 });
 
+registerStaffPaths(registry);
 registerOnlineOrderPaths(registry, invoiceExample, invoiceExampleResponses.intraState!.value);
 
 const unsavedStoreExample = {
