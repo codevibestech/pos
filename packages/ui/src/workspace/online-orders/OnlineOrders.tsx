@@ -23,7 +23,9 @@ import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { UnsavedNavigation } from "../../components/UnsavedNavigation.tsx";
 import { Modal } from "../../components/Modal.tsx";
 import { ContentSkeleton } from "../../components/AsyncState.tsx";
+import { PagePagination } from "../../components/Pagination.tsx";
 import "./online-orders.css";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 export function OrderDetails({ order }: { order: OnlineOrderViewModel }) {
   if (!order.quote || !order.recipient)
@@ -214,7 +216,7 @@ export function OnlineOrdersView({
         )}
         {settings && settings.version > 0 && (
           <div className="oo-toolbar">
-            <input
+            <FormInput
               aria-label="Store URL"
               readOnly
               value={new URL(href, window.location.origin).href}
@@ -250,7 +252,7 @@ export function OnlineOrdersView({
       <div className="oo-toolbar oo-filters">
         <label>
           Search
-          <input
+          <FormInput
             type="search"
             placeholder="Party name or order number"
             value={query.search}
@@ -259,7 +261,7 @@ export function OnlineOrdersView({
         </label>
         <label>
           From
-          <input
+          <FormInput
             type="date"
             value={query.startDate}
             onChange={(e) => setQuery({ ...query, page: 1, startDate: e.target.value })}
@@ -267,7 +269,7 @@ export function OnlineOrdersView({
         </label>
         <label>
           To
-          <input
+          <FormInput
             type="date"
             value={query.endDate}
             onChange={(e) => setQuery({ ...query, page: 1, endDate: e.target.value })}
@@ -357,22 +359,11 @@ export function OnlineOrdersView({
         </table>
       </div>
       <div className="oo-toolbar">
-        <button
-          disabled={query.page === 1 || loading}
-          onClick={() => setQuery({ ...query, page: query.page - 1 })}
-        >
-          Previous
-        </button>
-        <span>
-          Page {query.page}
-          {total !== null ? ` · ${total} orders` : " · Total unavailable"}
-        </span>
-        <button
-          disabled={!hasMore || loading}
-          onClick={() => setQuery({ ...query, page: query.page + 1 })}
-        >
-          Next
-        </button>
+        <PagePagination
+          page={query.page} hasNextPage={hasMore} pending={loading}
+          onPageChange={(page) => setQuery({ ...query, page })}
+          status={`Page ${query.page} · ${total !== null ? `${total} orders` : "Total unavailable"}`}
+        />
       </div>
       {creationOpen && settings?.version === 0 && (
         <Modal
@@ -527,7 +518,7 @@ function StoreSettingsEditor({
           hint && <small>{hint}</small>
         )}
       </span>
-      <input
+      <FormInput
         disabled={client.mode === "live" && ["branding", "showMrp"].includes(key)}
         role="switch"
         type="checkbox"
@@ -540,7 +531,7 @@ function StoreSettingsEditor({
     <label>
       {label}
       {key === "policy" ? (
-        <textarea
+        <FormTextarea
           id={"store-setting-" + key}
           maxLength={4000}
           aria-invalid={!!validation.errors[key]}
@@ -548,7 +539,7 @@ function StoreSettingsEditor({
           onChange={(e) => update(key, e.target.value)}
         />
       ) : (
-        <input
+        <FormInput
           readOnly={client.mode === "live" && key === "phone"}
           maxLength={key === "tagline" && client.mode === "live" ? 160 : undefined}
           value={draft[key] ?? ""}
@@ -669,7 +660,7 @@ function StoreSettingsEditor({
                 {client.mode === "live" && draft.upiEnabled && (
                   <label>
                     UPI bank account
-                    <select
+                    <FormSelect
                       aria-label="UPI bank account"
                       value={draft.upiBankAccountId ?? ""}
                       onChange={(e) => update("upiBankAccountId", e.target.value || null)}
@@ -682,7 +673,7 @@ function StoreSettingsEditor({
                             {b.name}
                           </option>
                         ))}
-                    </select>
+                    </FormSelect>
                     {bankError && <small role="alert">{bankError}</small>}
                   </label>
                 )}
@@ -755,7 +746,7 @@ function MoneyField({
 }) {
   const [text, setText] = useState(formatScaledInteger(value, 2));
   return (
-    <input
+    <FormInput
       inputMode="decimal"
       id={id}
       aria-invalid={invalid}

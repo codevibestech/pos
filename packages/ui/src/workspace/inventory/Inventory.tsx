@@ -17,6 +17,7 @@ import {
   Plus,
   Printer,
   RotateCw,
+  ScanBarcode,
   Search,
   Settings,
   SquarePen,
@@ -24,9 +25,12 @@ import {
   TrendingUp,
   TriangleAlert,
 } from "lucide-react";
-import { AsyncError, RefreshIndicator, SkeletonBlock } from "../../components/AsyncState.tsx";
+import { AsyncError, ContentSkeleton, RefreshIndicator, TableSkeletonRows } from "../../components/AsyncState.tsx";
+import { PagePagination } from "../../components/Pagination.tsx";
+import { IconButton } from "../../components/Button.tsx";
 import { BatchConversionEditor, InventoryForm, StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
+import { useBarcodeScanner } from "../../hooks/useBarcodeScanner.ts";
 import type {
   InventoryCategory,
   InventoryIntegration,
@@ -41,13 +45,15 @@ import type { StockMovementPreview } from "./StockDetailsPreview.tsx";
 import type { BatchRowPreview } from "./BatchDialogPreview.tsx";
 import type { SerialPreview } from "./ItemTrackingPreview.tsx";
 import { ItemDetailsPreview } from "./ItemDetailsPreview.tsx";
-import type { BarcodePrintSettings } from "@pos/contracts";
+import { inventorySearchQuerySchema, type BarcodePrintSettings } from "@pos/contracts";
 import { ViewBarcodePreview } from "./ViewBarcodePreview.tsx";
 import { AdjustStockPreview } from "./AdjustStockPreview.tsx";
+import { StockAdjustmentAction, stockAdjustmentBlockReason } from "./StockAdjustmentAction.tsx";
 import { formatINR, formatQty } from "@pos/domain";
 import { ItemSettingsPreview } from "./ItemSettingsPreview.tsx";
 import "../parties.css";
 import "./inventory.css";
+import { FormInput } from "../../components/FormControls.tsx";
 
 const reports = [
   ["Rate List", "/app/reports/show?report_type=rate%20list"],
@@ -132,12 +138,14 @@ export default function InventoryView({
   onPrintBarcode,
   barcodePrintHref,
   barcodePrintSettings,
+  showListRefreshIndicator = true,
 }: {
   businessName?: string;
   inventory?: InventoryIntegration;
   onPrintBarcode?: (itemId: string) => void;
   barcodePrintSettings?: BarcodePrintSettings | undefined;
   barcodePrintHref?: (itemId: string) => string;
+  showListRefreshIndicator?: boolean | undefined;
 }) {
   const createButton = useRef<HTMLButtonElement>(null);
   const [previewDetail, setPreviewDetail] = useState<string>();
@@ -165,13 +173,24 @@ export default function InventoryView({
   const [sort, setSort] = useState({ field: "name", direction: 1 });
   const [page, setPage] = useState(1);
   const [showArchived, setShowArchived] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [scannedSku, setScannedSku] = useState<string>();
+  const inlineScanner = Boolean(inventory?.pagedCatalog && inventory.itemManagement);
+  useBarcodeScanner((input) => {
+    const result = inventorySearchQuerySchema.safeParse({ sku: input });
+    if (!result.success || !result.data.sku) return;
+    setSearch(result.data.sku);
+    setScannedSku(result.data.sku);
+    setPage(1);
+  }, inlineScanner && !detailCode, searchInput);
   const [restoreItem, setRestoreItem] = useState<InventoryItem>();
   const [batchConversion, setBatchConversion] = useState<InventoryItem>();
   const searchTerm = useDebouncedItemSearch(search);
   const pageQuery = {
     page,
     status: showArchived ? "archived" : undefined,
-    search: searchTerm,
+    search: scannedSku ? undefined : searchTerm,
+    sku: scannedSku,
     categoryId: category || undefined,
     lowStock: lowOnly ? "true" : undefined,
     sortBy: sort.field === "quantity" ? "stock" : "name",
@@ -310,7 +329,12 @@ export default function InventoryView({
   const detailItem = items.find((item) => item.code === detailCode);
   const barcodeItem = items.find((item) => item.code === barcodeCode);
   const deletedItem = items.find((item) => item.code === deleteCode);
-  const adjustedItem = items.find((item) => item.code === adjustCode);
+  const adjustmentBlockReason = (item: (typeof items)[number]) => stockAdjustmentBlockReason(
+    item.live?.type,
+    item.live?.tracking.mode ?? (item.serials ? "serial" : undefined),
+    inventory?.canWrite,
+  );
+  const adjustedItem = items.find((item) => item.code === adjustCode && !adjustmentBlockReason(item));
   const editedItem = items.find((item) => item.code === editCode);
   const query = search.trim().toLowerCase();
   const visible = paged
@@ -343,11 +367,8 @@ export default function InventoryView({
     <>
       {paged && detailCode && !detailItem ? (
         <section className="inventory-page">
-          <button type="button" onClick={() => setDetailCode(undefined)}>
-            Back to Inventory
-          </button>
           {inventory?.selectedItem?.pending ? (
-            <p role="status">Loading item…</p>
+            <ContentSkeleton label="Loading item details" cards={2} />
           ) : inventory?.selectedItem?.error ? (
             <AsyncError title="Could not load item." onRetry={inventory.selectedItem.retry} />
           ) : (
@@ -370,6 +391,7 @@ export default function InventoryView({
           }}
           onBarcode={() => openBarcode(detailItem.code)}
           onAdjust={() => selectAdjustment(detailItem.code)}
+          adjustmentBlockReason={adjustmentBlockReason(detailItem)}
           onEdit={() => {
             setItemCategory(inventory ? (detailItem.live?.categoryId ?? "") : detailItem.category);
             setEditCode(detailItem.code);
@@ -454,7 +476,7 @@ export default function InventoryView({
             <div>
               <h1 id="inventory-title">Items</h1>
               {inventory ? (
-                inventoryRefreshing && <RefreshIndicator />
+                showListRefreshIndicator && inventoryRefreshing && <RefreshIndicator />
               ) : (
                 <span className="inventory-preview">Preview</span>
               )}
@@ -572,34 +594,36 @@ export default function InventoryView({
             </div>
           </div>
           <div className="inventory-toolbar">
-            <label>
-              <Search size={17} />
-              <input
+            <div className="inventory-search">
+              <Search size={17} aria-hidden="true" />
+              <FormInput
+                ref={searchInput}
                 aria-label="Search items"
                 title={
                   inventory
-                    ? "Search by name, SKU, HSN, category, batch or serial number"
+                    ? "Search by name, SKU, HSN, category, batch, serial or custom field value"
                     : undefined
                 }
-                placeholder="Search by item name or code"
+                placeholder="Search name, HSN, SKU or serial"
                 maxLength={200}
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
+                  setScannedSku(undefined);
                   setPage(1);
                 }}
               />
-            </label>
-            {paged && (
-              <button type="button" aria-pressed={showArchived} onClick={() => {
-                setShowArchived(value => !value);
-                setSelected([]);
-                setLowOnly(false);
-                setPage(1);
-              }}>
-                {showArchived ? "Show Active Items" : "Show Archived Items"}
-              </button>
-            )}
+              {inlineScanner && <IconButton type="button" aria-label="Scan Barcode" title="Focus item search for a barcode scanner" onClick={() => {
+                searchInput.current?.focus();
+                searchInput.current?.select();
+              }}><ScanBarcode size={17} aria-hidden="true" /></IconButton>}
+            </div>
+            {paged && !inventory?.itemManagement && <button type="button" aria-pressed={showArchived} onClick={() => {
+              setShowArchived(value => !value);
+              setSelected([]);
+              setLowOnly(false);
+              setPage(1);
+            }}>{showArchived ? 'Show Active Items' : 'Show Archived Items'}</button>}
             <CategorySelect
               label="Item category"
               itemCategories
@@ -764,7 +788,7 @@ export default function InventoryView({
               <thead>
                 <tr>
                   <th scope="col">
-                    <input
+                    <FormInput
                       type="checkbox"
                       aria-label="Select all visible items"
                       title="Select all visible items"
@@ -812,16 +836,7 @@ export default function InventoryView({
                 </tr>
               </thead>
               <tbody>
-                {inventoryPending &&
-                  Array.from({ length: 6 }, (_, row) => (
-                    <tr key={row} aria-hidden="true">
-                      {Array.from({ length: 7 }, (_, cell) => (
-                        <td key={cell}>
-                          <SkeletonBlock />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                {inventoryPending && <TableSkeletonRows columns={7} />}
                 {visible.map((item) => item.live?.deletedAt ? (
                   <tr key={item.code}>
                     <td />
@@ -847,7 +862,7 @@ export default function InventoryView({
                     }}
                   >
                     <td>
-                      <input
+                      <FormInput
                         type="checkbox"
                         aria-label={`Select ${item.name}`}
                         checked={selected.includes(item.code)}
@@ -905,22 +920,14 @@ export default function InventoryView({
                         >
                           Edit
                         </button>
-                        <button
-                          type="button"
+                        <StockAdjustmentAction
+                          reason={adjustmentBlockReason(item)}
                           onClick={(event) => {
                             event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
                             selectAdjustment(item.code);
                           }}
-                          disabled={!!item.serials || Boolean(inventory && !inventory.canWrite)}
-                          title={
-                            item.serials
-                              ? "Serial adjustments are unavailable in preview"
-                              : undefined
-                          }
-                        >
-                          Adjust Stock
-                        </button>
-                        {inventory?.canWrite && inventory.convertToBatch && item.live?.type === "product" &&
+                        />
+                        {inventory?.canWrite && !inventory.itemManagement && inventory.convertToBatch && item.live?.type === "product" &&
                           item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
                           <button type="button" onClick={(event) => {
                             event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
@@ -968,20 +975,10 @@ export default function InventoryView({
           </div>
           {paged && pageData && pageData.totalCount > 0 && (
             <div className="inventory-toolbar" aria-label="Item pages">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                Previous
-              </button>
-              <span>
-                Page {page} of {Math.ceil(pageData.totalCount / pageData.perPage)} ·{" "}
-                {pageData.totalCount} items
-              </span>
-              <button
-                type="button"
-                disabled={page >= 10000 || page * pageData.perPage >= pageData.totalCount}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </button>
+              <PagePagination
+                page={page} pageInfo={pageData} maxPage={10000} onPageChange={setPage}
+                status={`Page ${page} of ${Math.ceil(pageData.totalCount / pageData.perPage)} · ${pageData.totalCount} items`}
+              />
             </div>
           )}
         </section>

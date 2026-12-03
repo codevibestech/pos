@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AsyncError } from '../../components/AsyncState.tsx'
+import { AsyncError, ContentSkeleton } from '../../components/AsyncState.tsx'
+import { PagePagination } from '../../components/Pagination.tsx'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import { useDebouncedItemSearch } from './useItemSearch.ts'
 import { ReceiptText, Search } from 'lucide-react'
 import { Drawer } from '../../components/Drawer.tsx'
 import type { InventoryIntegration, InventoryItem } from './InventoryIntegration.ts'
+import { FormInput } from '../../components/FormControls.tsx'
 
 export function HsnFinder({ items, pagedCatalog, onSelect, onClose }: {
   items: readonly InventoryItem[]
@@ -32,11 +34,11 @@ export function HsnFinder({ items, pagedCatalog, onSelect, onClose }: {
     <div className="flex min-h-full flex-col gap-3">
       <label className="flex h-9 shrink-0 items-center gap-2 rounded border border-border-strong px-2.5 text-ink-muted focus-within:border-primary-deep focus-within:ring-1 focus-within:ring-primary-deep">
         <Search size={15} className="shrink-0" aria-hidden="true" />
-        <input autoFocus aria-label="Search by HSN Code or Item Name" placeholder="Search by HSN Code or Item Name"
+        <FormInput autoFocus aria-label="Search by HSN Code or Item Name" placeholder="Search by HSN Code or Item Name"
           className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-ink-body outline-none focus:outline-none" value={search} maxLength={200} onChange={event => { setSearch(event.target.value); setPage(1) }} />
       </label>
       {failed && <AsyncError title="Could not load HSN codes." onRetry={() => { void searchPage.refetch() }} />}
-      {loading && <p role="status">Loading saved HSN codes…</p>}
+      {loading && <ContentSkeleton label="Loading saved HSN codes" cards={1} />}
       {!loading && !failed && !results.length && <div className="grid flex-1 place-content-center justify-items-center gap-2 px-3 py-10 text-center text-ink-muted" role="status">
         <ReceiptText size={32} strokeWidth={1.5} aria-hidden="true" />
         <p className="text-sm">{query ? 'No matching saved HSN codes on this page' : 'Search by HSN Code or Item Name'}</p>
@@ -51,9 +53,7 @@ export function HsnFinder({ items, pagedCatalog, onSelect, onClose }: {
         </li>)}
       </ul>
       {pagedCatalog && data && (page > 1 || data.totalCount > data.perPage) && <div className="inventory-toolbar" aria-label="HSN result pages">
-        <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page}</span>
-        <button type="button" disabled={page >= 10000 || page * data.perPage >= data.totalCount} onClick={() => setPage(page + 1)}>Next</button>
+        <PagePagination page={page} pageInfo={data} maxPage={10000} onPageChange={setPage} status={`Page ${page}`} />
       </div>}
     </div>
   </Drawer>

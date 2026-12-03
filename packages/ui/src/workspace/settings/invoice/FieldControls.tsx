@@ -3,6 +3,7 @@ import type { InvoiceSettingField, InvoiceDesignerSettings, InvoiceSettingsSecti
 import { useState } from 'react'
 import { uuidv7 } from 'uuidv7'
 import { ConfirmationDialog } from '../../../components/ConfirmationDialog.tsx'
+import { FormInput, FormSelect } from '../../../components/FormControls.tsx'
 
 export function FieldControls({ draft, section, change, errors, basic = false, visibleIds }: {
   draft: InvoiceDesignerSettings; section: InvoiceSettingsSection; change: (value: InvoiceDesignerSettings) => void; errors: Record<string, string>; basic?: boolean; visibleIds?: readonly string[]
@@ -27,8 +28,8 @@ export function FieldControls({ draft, section, change, errors, basic = false, v
       const error = errors[path]
       return <div className="invoice-field" key={field.id}>
         <div className="invoice-field-row">
-          <input type="checkbox" aria-label={`Show ${field.label}`} checked={field.visible} disabled={field.id === 'items.name'} onChange={(e) => update(field.id, { visible: e.target.checked })} />
-          {basic && !field.custom ? <span>{field.id === 'miscellaneous.receiver' ? "Enable receiver's signature field on invoice" : field.label}</span> : <input aria-label={`Label for ${field.id}`} name={path} maxLength={50} value={field.label} aria-invalid={Boolean(error)} aria-describedby={error ? `error-${field.id}` : undefined} onChange={(e) => update(field.id, { label: e.target.value })} />}
+          <FormInput type="checkbox" aria-label={`Show ${field.label}`} checked={field.visible} disabled={field.id === 'items.name'} onChange={(e) => update(field.id, { visible: e.target.checked })} />
+          {basic && !field.custom ? <span>{field.id === 'miscellaneous.receiver' ? "Enable receiver's signature field on invoice" : field.label}</span> : <FormInput aria-label={`Label for ${field.id}`} name={path} maxLength={50} value={field.label} aria-invalid={Boolean(error)} aria-describedby={error ? `error-${field.id}` : undefined} onChange={(e) => update(field.id, { label: e.target.value })} />}
           {!basic && <>
           <button type="button" aria-label={`Move ${field.label} up`} disabled={index === 0} onClick={() => move(field, -1)}><ArrowUp size={14} /></button>
           <button type="button" aria-label={`Move ${field.label} down`} disabled={index === fields.length - 1} onClick={() => move(field, 1)}><ArrowDown size={14} /></button>
@@ -38,13 +39,13 @@ export function FieldControls({ draft, section, change, errors, basic = false, v
         </div>
         {error && <p className="invoice-error" id={`error-${field.id}`}>{error}</p>}
         {(expanded === field.id || Object.keys(errors).some((key) => key.startsWith(`fields.${draft.fields.indexOf(field)}.style.`))) && <div className="invoice-field-style">
-          {section === 'items' && <label>Column width weight (1–4)<input type="range" min={1} max={4} value={field.width} onChange={(e) => update(field.id, { width: e.target.valueAsNumber })} /></label>}
-          <label className="invoice-check"><input type="checkbox" checked={field.style !== null} onChange={(e) => update(field.id, { style: e.target.checked ? { size: draft.textSize, color: draft.color, bold: false, align: 'left' } : null })} />Override global style</label>
+          {section === 'items' && <label>Column width weight (1–4)<FormInput type="range" min={1} max={4} value={field.width} onChange={(e) => update(field.id, { width: e.target.valueAsNumber })} /></label>}
+          <label className="invoice-check"><FormInput type="checkbox" checked={field.style !== null} onChange={(e) => update(field.id, { style: e.target.checked ? { size: draft.textSize, color: draft.color, bold: false, align: 'left' } : null })} />Override global style</label>
           {field.style && <div className="invoice-control-grid">
-            <label><span className="outlined-field-caption">Size (pt)</span><input type="number" aria-invalid={Boolean(errors[`fields.${draft.fields.indexOf(field)}.style.size`])} name={`fields.${draft.fields.indexOf(field)}.style.size`} min={8} max={18} value={Number.isFinite(field.style.size) ? field.style.size : ''} onChange={(e) => update(field.id, { style: { ...field.style!, size: e.target.valueAsNumber } })} /></label>
-            <label><span className="outlined-field-caption">Alignment</span><select value={field.style.align} onChange={(e) => update(field.id, { style: { ...field.style!, align: e.target.value as 'left' | 'center' | 'right' } })}><option>left</option><option>center</option><option>right</option></select></label>
-            <label>Color<input type="color" value={field.style.color} onChange={(e) => update(field.id, { style: { ...field.style!, color: e.target.value } })} /></label>
-            <label className="invoice-check"><input type="checkbox" checked={field.style.bold} onChange={(e) => update(field.id, { style: { ...field.style!, bold: e.target.checked } })} />Bold</label>
+            <label><span className="outlined-field-caption">Size (pt)</span><FormInput type="number" aria-invalid={Boolean(errors[`fields.${draft.fields.indexOf(field)}.style.size`])} name={`fields.${draft.fields.indexOf(field)}.style.size`} min={8} max={18} value={Number.isFinite(field.style.size) ? field.style.size : ''} onChange={(e) => update(field.id, { style: { ...field.style!, size: e.target.valueAsNumber } })} /></label>
+            <label><span className="outlined-field-caption">Alignment</span><FormSelect value={field.style.align} onChange={(e) => update(field.id, { style: { ...field.style!, align: e.target.value as 'left' | 'center' | 'right' } })}><option>left</option><option>center</option><option>right</option></FormSelect></label>
+            <label>Color<FormInput type="color" value={field.style.color} onChange={(e) => update(field.id, { style: { ...field.style!, color: e.target.value } })} /></label>
+            <label className="invoice-check"><FormInput type="checkbox" checked={field.style.bold} onChange={(e) => update(field.id, { style: { ...field.style!, bold: e.target.checked } })} />Bold</label>
           </div>}
         </div>}
       </div>
@@ -55,7 +56,7 @@ export function FieldControls({ draft, section, change, errors, basic = false, v
       while (fields.some((f) => f.label.toLowerCase() === `custom field ${number}`)) number++
       change({ ...draft, fields: [...draft.fields, { id: uuidv7(), section, label: `Custom field ${number}`, custom: true, kind: 'text', visible: true, style: null, width: 1 }] })
     }}>+ Add custom {section === 'items' ? 'column' : 'field'}</button>}
-    {fields.filter((f) => f.custom).map((field) => <label key={field.id} className="invoice-custom-kind"><span className="outlined-field-caption">{field.label} value type</span><select aria-label={`Value type for ${field.label}`} value={field.kind} onChange={(e) => update(field.id, { kind: e.target.value as InvoiceSettingField['kind'] })}><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label>)}
+    {fields.filter((f) => f.custom).map((field) => <label key={field.id} className="invoice-custom-kind"><span className="outlined-field-caption">{field.label} value type</span><FormSelect aria-label={`Value type for ${field.label}`} value={field.kind} onChange={(e) => update(field.id, { kind: e.target.value as InvoiceSettingField['kind'] })}><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></FormSelect></label>)}
     {removing && <ConfirmationDialog title="Remove custom field?" description={`Remove “${removing.label}” from this draft? Master records are unchanged. You can undo this edit.`} confirmLabel="Remove field" onClose={() => setRemoving(null)} onConfirm={() => { change({ ...draft, fields: draft.fields.filter((f) => f.id !== removing.id) }); setRemoving(null) }} />}
   </div>
 }

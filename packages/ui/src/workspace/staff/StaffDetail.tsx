@@ -22,6 +22,7 @@ import { PopoverPanel } from "../../components/PopoverPanel.tsx";
 import { TableRegion } from "../../components/TableRegion.tsx";
 import { useDropdownPopover } from "../../hooks/useDropdownPopover.ts";
 import { useUIAction } from "../../hooks/useUIAction.ts";
+import { FormInput, FormSelect } from "../../components/FormControls.tsx";
 
 type Row = StaffPreviewDraft & { id: string; active: boolean; added: string };
 type Record = StaffTimePreview & { status?: StaffAttendanceCode; overtime: number };
@@ -215,7 +216,7 @@ export function StaffDetail({
                 >
                   <label>
                     Attendance month
-                    <input
+                    <FormInput
                       aria-label="Download month"
                       type="month"
                       value={downloadMonth}
@@ -594,7 +595,7 @@ export function StaffDetail({
                 <div className="staff-transaction-filters">
                   <label>
                     <span className="sr-only">Transaction date range</span>
-                    <select
+                    <FormSelect
                       aria-label="Transaction date range"
                       value={transactionRange}
                       onChange={(event) => setTransactionRange(event.target.value)}
@@ -604,11 +605,11 @@ export function StaffDetail({
                       <option value="month">This Month</option>
                       <option value="all">All Dates</option>
                       <option value="custom">Custom Range</option>
-                    </select>
+                    </FormSelect>
                   </label>
                   <label>
                     <span className="sr-only">Transaction type</span>
-                    <select
+                    <FormSelect
                       aria-label="Transaction type"
                       value={transactionType}
                       onChange={(event) => setTransactionType(event.target.value)}
@@ -618,13 +619,13 @@ export function StaffDetail({
                           {value === "All" ? "All Types" : value}
                         </option>
                       ))}
-                    </select>
+                    </FormSelect>
                   </label>
                   {transactionRange === "custom" && (
                     <>
                       <label>
                         From
-                        <input
+                        <FormInput
                           aria-label="Transactions from date"
                           type="date"
                           max={toDate || today}
@@ -634,7 +635,7 @@ export function StaffDetail({
                       </label>
                       <label>
                         To
-                        <input
+                        <FormInput
                           aria-label="Transactions to date"
                           type="date"
                           min={fromDate}

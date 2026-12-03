@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import './invoice-item-picker.css'
+import { FormSelect, FormTextarea } from '../../components/FormControls.tsx'
 
 export type CancelInvoice = (id: string, input: CancelTransactionInput) => Promise<void>
 const reasons = ['Order Cancelled', 'Duplicate entry', 'Wrong entry', 'Other']
@@ -60,10 +61,10 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
     }}>
       <div className="grid gap-4 p-4">
         <p className="text-ink-muted">Cancellation is irreversible.</p>
-        <label className="grid gap-1">Reason for cancellation <select className={workspaceField} required disabled={action.pending || uncertain} value={reason} onChange={event => setReason(event.target.value)}>
+        <label className="grid gap-1">Reason for cancellation <FormSelect className={workspaceField} required disabled={action.pending || uncertain} value={reason} onChange={event => setReason(event.target.value)}>
           <option value="">Select</option>{reasons.map(value => <option key={value}>{value}</option>)}
-        </select></label>
-        {reason === 'Other' && <label className="grid gap-1">Describe the reason<textarea className="rounded border border-border p-2" required maxLength={1000} disabled={action.pending || uncertain} value={other} onChange={event => setOther(event.target.value)} /></label>}
+        </FormSelect></label>
+        {reason === 'Other' && <label className="grid gap-1">Describe the reason<FormTextarea className="rounded border border-border p-2" required maxLength={1000} disabled={action.pending || uncertain} value={other} onChange={event => setOther(event.target.value)} /></label>}
         <p className="flex items-start gap-2 rounded bg-amber-50 p-3"><Info size={17} className="shrink-0" />Cancel any linked returns and allocated payments first. Cancelling the invoice may change the party balance.</p>
         {!canCancel && <p className="text-ink-muted">Cancellation is unavailable for this invoice.</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}

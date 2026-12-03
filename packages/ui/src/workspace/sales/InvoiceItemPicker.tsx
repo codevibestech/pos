@@ -5,11 +5,14 @@ import { useBarcodeScanner } from '../../hooks/useBarcodeScanner.ts'
 import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE } from '@pos/domain'
 import type { InventorySearchQuery, PreviewInvoiceInput } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
+import { ContentSkeleton, TableSkeletonRows } from '../../components/AsyncState.tsx'
+import { PagePagination } from '../../components/Pagination.tsx'
 import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
 import { workspaceButton } from '../workspaceControls.ts'
 import { useDebouncedItemSearch } from '../inventory/useItemSearch.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[]; totalCount?: number }
 export type InvoiceGodown = { id: string; name: string; stock: number; godownId?: string; batchId?: string; serialId?: string }
@@ -51,6 +54,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
     queryFn: () => pagedItems ? loadItems(pageQuery) : loadItems(),
     retry: false,
   })
+  const totalCount = catalog.data?.totalCount ?? 0
   const matchesLocal = (item: InventoryItem) => {
     const categoryName = catalog.data?.categories.find(entry => entry.id === item.categoryId)?.name
     return (!category || item.categoryId === category) &&
@@ -110,29 +114,31 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
     return () => document.removeEventListener('keydown', handleKey)
   }, [editing, creatingItem, canConfirm, onConfirm, selected])
 
+  const loadingItems = !ready && !catalog.isError && !catalog.isPaused
+
   return <>
     <Modal title="Add Items to Bill" className="invoice-picker invoice-picker-wide" onClose={onClose}>
       <div className="flex flex-wrap items-center gap-2 p-3">
         <label className="invoice-picker-search flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3 focus-within:border-primary">
           <Search size={16} aria-hidden="true" />
-          <input autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search} maxLength={200}
+          <FormInput autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search} maxLength={200}
             onChange={event => { scanRequest.current++; setSearch(event.target.value); setScanMessage(''); setPage(1) }}
             onKeyDown={event => { if (scanMode && event.key === 'Enter') { event.preventDefault(); scan(search) } }} />
           {scanMode && <ScanBarcode size={16} aria-hidden="true" />}
         </label>
-        <select aria-label="Category" className={action} value={category} onChange={event => { scanRequest.current++; setCategory(event.target.value); setPage(1) }}>
+        <FormSelect aria-label="Category" className={action} value={category} onChange={event => { scanRequest.current++; setCategory(event.target.value); setPage(1) }}>
           <option value="">Select Category</option>{catalog.data?.categories.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select>
+        </FormSelect>
         <button type="button" className={primary} disabled={!renderCreateItem} onClick={() => setCreatingItem(true)}>Create New Item</button>
       </div>
       {scanMessage && <p className="px-3 pb-2 text-ink-muted" role="status">{scanMessage}</p>}
       <div className="mx-3 overflow-auto rounded border border-border">
         <table className="w-full min-w-[600px] text-left [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
           <thead className="sticky top-0 bg-surface-sunken"><tr><th>Item Name</th><th>Item Code</th><th>Stock</th><th>Sales Price</th>{showPurchasePrice && <th>Purchase Price</th>}<th>Quantity</th></tr></thead>
-          <tbody>{!ready || !rows.length ? <tr><td colSpan={showPurchasePrice ? 6 : 5}>
-            {catalog.isError || catalog.isPaused ? <>Could not load items. <button type="button" className="cursor-pointer underline" onClick={() => { void catalog.refetch() }}>Retry</button></> : ready ? scanMode && !search.trim()
+          <tbody aria-busy={loadingItems || undefined}>{loadingItems ? <TableSkeletonRows columns={showPurchasePrice ? 6 : 5} /> : !ready || !rows.length ? <tr><td colSpan={showPurchasePrice ? 6 : 5}>
+            {catalog.isError || catalog.isPaused ? <>Could not load items. <button type="button" className="cursor-pointer underline" onClick={() => { void catalog.refetch() }}>Retry</button></> : scanMode && !search.trim()
               ? <div className="grid min-h-64 place-items-center text-ink-muted">Scan items to add them to your invoice</div>
-              : 'No items found.' : 'Loading items…'}
+              : 'No items found.'}
           </td></tr> : rows.map(item => {
             const quantity = selected.find(entry => entry.item.id === item.id)?.quantity
             return <tr key={item.id}>
@@ -142,11 +148,11 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
             </tr>
           })}</tbody>
         </table>
+        {loadingItems && <span className="sr-only" role="status">Loading items</span>}
       </div>
-      {pagedItems && !showSelected && (catalog.data?.totalCount ?? 0) > pageSize && <div className="mx-3 flex items-center justify-between gap-2 py-2" aria-label="Item pages">
-        <button type="button" className={action} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {Math.ceil(catalog.data!.totalCount! / pageSize)}</span>
-        <button type="button" className={action} disabled={page >= 10000 || page * pageSize >= catalog.data!.totalCount!} onClick={() => setPage(page + 1)}>Next</button>
+      {pagedItems && !showSelected && totalCount > pageSize && <div className="mx-3 flex items-center justify-between gap-2 py-2" aria-label="Item pages">
+        <PagePagination page={page} pageInfo={{ perPage: pageSize, totalCount }} maxPage={10000}
+          onPageChange={setPage} status={`Page ${page} of ${Math.ceil(totalCount / pageSize)}`} buttonClassName={action} />
       </div>}
       <div className="mx-3 flex items-center justify-between gap-2 border border-t-0 border-border bg-bg px-3 py-2">
         <button type="button" className="cursor-pointer text-primary-deep" aria-pressed={selectedOnly} onClick={() => setSelectedOnly(value => !value)}>{selectedOnly ? 'Show all items' : `Show ${selected.length} item(s) selected`}</button>
@@ -195,7 +201,7 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
     <div className="flex justify-between border-b border-border px-3 py-2 text-ink-muted"><span>Godown</span><span>Stock Quantity</span></div>
     <div className="min-h-0 overflow-auto">
       {godowns.isError || godowns.isPaused ? <p className="p-3">Could not load stock. <button type="button" className="cursor-pointer underline" onClick={() => { void godowns.refetch() }}>Retry</button></p>
-        : godowns.isPending ? <p className="p-3">Loading stock…</p>
+        : godowns.isPending ? <ContentSkeleton label="Loading stock" cards={1} />
         : !showAll && !rows.some(row => row.stock > 0 || quantities[row.id]) ? <p className="p-3">No godowns with available stock.</p> : null}
       {rows.filter(row => showAll || row.stock > 0 || quantities[row.id]).map(row => {
         const quantity = quantities[row.id] ?? 0
@@ -203,7 +209,7 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
           <div>{row.name}<small className="mt-1 block text-ink-muted">Stock: {formatQty(row.stock)} {item.unit}</small></div>
           {quantity > 0 || Object.hasOwn(quantityText, row.id) ? <div className="flex items-center gap-2 rounded border border-border p-1">
             <button type="button" className={add} aria-label={'Decrease quantity in ' + row.name} onClick={() => update(row.id, Math.max(0, quantity - QTY_SCALE))}>−</button>
-            <input className="w-20 rounded border border-border px-2 py-1" aria-label={'Quantity in ' + row.name} inputMode="decimal" value={quantityText[row.id] ?? formatScaledInteger(quantity, 3)} aria-invalid={!validText} onChange={event => { const text = event.target.value; setQuantityText(current => ({ ...current, [row.id]: text })); const parsed = parseExactScaledDecimal(text, 3); if (parsed !== null && parsed >= 0) setQuantities(current => ({ ...current, [row.id]: parsed })) }} />
+            <FormInput className="w-20 rounded border border-border px-2 py-1" aria-label={'Quantity in ' + row.name} inputMode="decimal" value={quantityText[row.id] ?? formatScaledInteger(quantity, 3)} aria-invalid={!validText} onChange={event => { const text = event.target.value; setQuantityText(current => ({ ...current, [row.id]: text })); const parsed = parseExactScaledDecimal(text, 3); if (parsed !== null && parsed >= 0) setQuantities(current => ({ ...current, [row.id]: parsed })) }} />
             <button type="button" className={add} disabled={quantity >= row.stock} aria-label={'Increase quantity in ' + row.name} onClick={() => update(row.id, Math.min(row.stock, quantity + QTY_SCALE))}>+</button>
             <span className="bg-bg px-2">{item.unit}</span>
           </div> : <button type="button" className={add + ' min-w-24'} disabled={row.stock <= 0} onClick={() => update(row.id, Math.min(row.stock, QTY_SCALE))}>+ Add</button>}
@@ -218,5 +224,5 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
 function ServiceQuantity({ item, initial, onSave, onClose }: { item: InventoryItem; initial: number; onSave: (quantity: number) => void; onClose: () => void }) {
   const [text, setText] = useState(() => formatScaledInteger(initial, 3))
   const quantity = parseExactScaledDecimal(text, 3)
-  return <Modal title={'Quantity: ' + item.name} onClose={onClose} className="invoice-picker"><label className="grid gap-2 p-3">Service quantity<input autoFocus className="rounded border border-border p-2" inputMode="decimal" value={text} aria-invalid={quantity === null || quantity < 0} onChange={event => setText(event.target.value)} /></label><footer className="invoice-picker-footer"><button type="button" onClick={onClose}>Cancel</button><button type="button" disabled={quantity === null || quantity < 0} onClick={() => { if (quantity !== null && quantity >= 0) onSave(quantity) }}>Save</button></footer></Modal>
+  return <Modal title={'Quantity: ' + item.name} onClose={onClose} className="invoice-picker"><label className="grid gap-2 p-3">Service quantity<FormInput autoFocus className="rounded border border-border p-2" inputMode="decimal" value={text} aria-invalid={quantity === null || quantity < 0} onChange={event => setText(event.target.value)} /></label><footer className="invoice-picker-footer"><button type="button" onClick={onClose}>Cancel</button><button type="button" disabled={quantity === null || quantity < 0} onClick={() => { if (quantity !== null && quantity >= 0) onSave(quantity) }}>Save</button></footer></Modal>
 }

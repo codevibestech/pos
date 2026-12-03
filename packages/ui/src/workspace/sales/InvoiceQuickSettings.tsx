@@ -5,6 +5,7 @@ import { Modal } from '../../components/Modal.tsx'
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import '../parties/party-dialog.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 const sections = [
   { id: 'invoice', label: 'Invoice Details', icon: FileText },
@@ -38,7 +39,7 @@ export function InvoiceQuickSettings({ initialSection, onClose }: { initialSecti
     items: [] as { id: string; name: string }[],
   }))
   const checkbox = (id: string, label: string, visible = false) => <label key={id} className="flex cursor-pointer items-center gap-2 rounded border border-border px-3 py-2.5">
-    <input className="accent-primary" type="checkbox" checked={checked[id] ?? visible}
+    <FormInput className="accent-primary" type="checkbox" checked={checked[id] ?? visible}
       onChange={event => { const value = event.target.checked; setChecked(current => ({ ...current, [id]: value })) }} />{label}
   </label>
 
@@ -53,23 +54,23 @@ export function InvoiceQuickSettings({ initialSection, onClose }: { initialSecti
         {section === 'invoice' && <div className="rounded-lg border border-border p-3">
           <label className="flex items-center justify-between gap-3">
             <span><strong className="block">Invoice Prefix &amp; Sequence Number</strong><small className="text-ink-muted">Add a custom prefix and sequence for the invoice number</small></span>
-            <input className="cursor-pointer accent-primary" type="checkbox" role="switch" checked={numbering} onChange={event => setNumbering(event.target.checked)} />
+            <FormInput className="cursor-pointer accent-primary" type="checkbox" role="switch" checked={numbering} onChange={event => setNumbering(event.target.checked)} />
           </label>
           {numbering && <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <label className="grid gap-1">Prefix<input className={field} value={prefix} onChange={event => setPrefix(event.target.value)} /></label>
-            <label className="grid gap-1">Sequence Number<input className={field} inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value.replace(/\D/g, ''))} /></label>
+            <label className="grid gap-1">Prefix<FormInput className={field} value={prefix} onChange={event => setPrefix(event.target.value)} /></label>
+            <label className="grid gap-1">Sequence Number<FormInput className={field} inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value.replace(/\D/g, ''))} /></label>
           </div>}
         </div>}
         {section === 'items' && itemOptions.map(([label, description, enabled]) => <label key={label} className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border p-3">
           <span><strong className="block">{label}</strong><small className="text-ink-muted">{description}</small></span>
-          <input className="accent-primary" type="checkbox" role="switch" checked={checked[label] ?? enabled}
+          <FormInput className="accent-primary" type="checkbox" role="switch" checked={checked[label] ?? enabled}
             onChange={event => { const value = event.target.checked; setChecked(current => ({ ...current, [label]: value })) }} />
         </label>)}
         <section className="grid gap-2 rounded-lg border border-border p-3">
           <h3 className="text-base font-semibold">{section === 'invoice' ? 'Show or Hide Invoice Custom Fields' : section === 'party' ? 'Add party custom fields' : 'Show or Hide Item Table Columns'}</h3>
           {section === 'invoice' && <>
             <label className="my-2 flex items-center justify-between gap-2">Industry Type
-              <select className={field} value={industry} onChange={event => setIndustry(event.target.value)}><option value="">Select Industry</option>{INDUSTRY_TYPES.map(industry => <option key={industry.id} value={industry.id}>{industry.label}</option>)}</select>
+              <FormSelect className={field} value={industry} onChange={event => setIndustry(event.target.value)}><option value="">Select Industry</option>{INDUSTRY_TYPES.map(industry => <option key={industry.id} value={industry.id}>{industry.label}</option>)}</FormSelect>
             </label>
             <p className="text-xs text-ink-muted">Suggested Custom Fields</p>
             {suggestions.map(label => checkbox('suggested-' + label, label))}
@@ -77,9 +78,9 @@ export function InvoiceQuickSettings({ initialSection, onClose }: { initialSecti
           {section === 'items' && <><p className="mt-2 text-xs text-ink-muted">Fixed Columns</p>{fixedColumns.map(label => checkbox(label, label, true))}</>}
           <p className="mt-2 text-xs text-ink-muted">Your Custom Fields</p>
           {custom[section].map(({ id, name }, index) => <div key={id} className="flex gap-2">
-            {section === 'items' && <input type="checkbox" className="accent-primary" aria-label={'Show custom field ' + (index + 1)}
+            {section === 'items' && <FormInput type="checkbox" className="accent-primary" aria-label={'Show custom field ' + (index + 1)}
               checked={checked[id] ?? false} onChange={event => { const value = event.target.checked; setChecked(current => ({ ...current, [id]: value })) }} />}
-            <input className={field + ' min-w-0 flex-1'} aria-label={'Custom field ' + (index + 1)} placeholder="Enter field name" value={name}
+            <FormInput className={field + ' min-w-0 flex-1'} aria-label={'Custom field ' + (index + 1)} placeholder="Enter field name" value={name}
               onChange={event => { const value = event.target.value; setCustom(current => ({ ...current, [section]: current[section].map(row => row.id === id ? { ...row, name: value } : row) })) }} />
             <button type="button" className={button + ' cursor-pointer text-danger'} aria-label={'Remove custom field ' + (index + 1)}
               onClick={() => setCustom(current => ({ ...current, [section]: current[section].filter(row => row.id !== id) }))}><Trash2 size={16} /></button>

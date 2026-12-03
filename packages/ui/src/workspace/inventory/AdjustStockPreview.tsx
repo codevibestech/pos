@@ -12,6 +12,7 @@ import { Calculator } from "lucide-react";
 import { formatQty, parseScaledDecimal } from "@pos/domain";
 import { Modal } from "../../components/Modal.tsx";
 import "../parties/party-dialog.css";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 const adjustmentFields = adjustStockSchema.pick({
   date: true,
@@ -112,7 +113,7 @@ export function AdjustStockPreview({
           <div className="inventory-adjust-fields party-form-grid">
             <label className="party-form-field party-form-wide">
               Date
-              <input
+              <FormInput
                 type="date"
                 required
                 max={today}
@@ -122,7 +123,7 @@ export function AdjustStockPreview({
             </label>
             <label className="party-form-field party-form-wide">
               Godown *
-              <select
+              <FormSelect
                 required
                 value={godownId}
                 onChange={(event) => setGodownId(event.target.value)}
@@ -139,19 +140,19 @@ export function AdjustStockPreview({
                 ) : (
                   <option value={MAIN_GODOWN}>Main Godown</option>
                 )}
-              </select>
+              </FormSelect>
             </label>
             <label className="party-form-field">
               Add or Reduce Stock
-              <select value={direction} onChange={(event) => setDirection(event.target.value)}>
+              <FormSelect value={direction} onChange={(event) => setDirection(event.target.value)}>
                 <option value="add">Add (+)</option>
                 <option value="reduce">Reduce (−)</option>
-              </select>
+              </FormSelect>
             </label>
             <label className="party-form-field">
               Adjust quantity
               <span className="party-input-group">
-                <input
+                <FormInput
                   inputMode="decimal"
                   maxLength={80}
                   placeholder="0"
@@ -168,7 +169,7 @@ export function AdjustStockPreview({
             </label>
             <label className="party-form-field party-form-wide">
               Remarks (optional)
-              <textarea
+              <FormTextarea
                 maxLength={1000}
                 placeholder="Enter remarks"
                 value={note}

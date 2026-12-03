@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { Spinner } from "./Spinner.tsx";
 import "./button.css";
 
 type ButtonProps = ComponentProps<"button"> & {
@@ -31,7 +32,7 @@ export function Button({ variant, pending, className, disabled, children, ...pro
       aria-busy={pending || undefined}
     >
       <span className="pos-pending-label">{children}</span>
-      {pending && <span className="pos-spinner" aria-hidden="true" />}
+      {pending && <Spinner />}
     </button>
   );
 }

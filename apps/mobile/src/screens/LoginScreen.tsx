@@ -4,10 +4,12 @@ import {
   passwordSchema, stateCodeInputSchema, type AuthMethod, type SessionResponse,
 } from "@pos/contracts";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { createFirstBusiness, getAuthConfig, needsBusinessSetup, registerWithPassword, requestOtp, requestRegistrationOtp, signInWithPassword, signOut, verifyOtp } from "../auth/session";
+import { NativeSpinner } from "../components/NativeSpinner";
 import { newId } from "../lib/ids";
+import { NativeTextInput } from "../components/NativeTextInput";
 
 export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) {
   const [method, setMethod] = useState<AuthMethod>("password");
@@ -85,18 +87,18 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
           : method === "password" ? "Use your phone number and password." : "Request a sign-in code for your phone."}
       </Text>
       {stage === "code" ? (
-        <TextInput style={s.input} value={code} onChangeText={setCode} placeholder="6-digit code" keyboardType="number-pad" maxLength={OTP_LENGTH} accessibilityLabel="Sign-in code" />
+        <NativeTextInput style={s.input} value={code} onChangeText={setCode} placeholder="6-digit code" keyboardType="number-pad" maxLength={OTP_LENGTH} accessibilityLabel="Sign-in code" />
       ) : stage === "credentials" ? (
         <>
-          <TextInput style={[s.input, phoneError && s.invalidInput]} value={phone} onChangeText={(value) => { if (isPhoneInputEdit(value)) setPhone(value); }} placeholder="Mobile number" keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Mobile number" accessibilityHint={phoneError} />
+          <NativeTextInput style={[s.input, phoneError && s.invalidInput]} value={phone} onChangeText={(value) => { if (isPhoneInputEdit(value)) setPhone(value); }} placeholder="Mobile number" keyboardType="phone-pad" autoComplete="tel" accessibilityLabel="Mobile number" accessibilityHint={phoneError} />
           {phoneError ? <Text style={s.error} accessibilityLiveRegion="polite">{phoneError}</Text> : null}
-          {method === "password" ? <TextInput style={s.input} value={password} onChangeText={setPassword} placeholder={register ? `Password (at least ${PASSWORD_MIN_LENGTH} characters)` : "Password"} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={PASSWORD_MAX_LENGTH} accessibilityLabel="Password" /> : null}
+          {method === "password" ? <NativeTextInput style={s.input} value={password} onChangeText={setPassword} placeholder={register ? `Password (at least ${PASSWORD_MIN_LENGTH} characters)` : "Password"} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={PASSWORD_MAX_LENGTH} accessibilityLabel="Password" /> : null}
         </>
       ) : null}
       {showBusinessFields ? (
         <>
-          <TextInput style={s.input} value={businessName} onChangeText={setBusinessName} placeholder="Business name" maxLength={BUSINESS_NAME_MAX_LENGTH} accessibilityLabel="Business name" />
-          <TextInput style={s.input} value={stateCode} onChangeText={setStateCode} placeholder={signingUp ? "GST state code (optional)" : "GST state code, e.g. 29"} keyboardType="number-pad" maxLength={2} accessibilityLabel="GST state code" />
+          <NativeTextInput style={s.input} value={businessName} onChangeText={setBusinessName} placeholder="Business name" maxLength={BUSINESS_NAME_MAX_LENGTH} accessibilityLabel="Business name" />
+          <NativeTextInput style={s.input} value={stateCode} onChangeText={setStateCode} placeholder={signingUp ? "GST state code (optional)" : "GST state code, e.g. 29"} keyboardType="number-pad" maxLength={2} accessibilityLabel="GST state code" />
         </>
       ) : null}
       {submitted && [passwordError, businessNameError, stateError, codeError].map(message => message && (
@@ -104,6 +106,7 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
       ))}
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Pressable style={[s.button, busy && s.buttonOff]} disabled={busy}
+        accessibilityRole="button" accessibilityLabel={submitLabel} accessibilityState={{ busy, disabled: busy }}
         onPress={() => {
           setSubmitted(true);
           if (!ready) return;
@@ -119,7 +122,7 @@ export default function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) 
             else signedIn(await signInWithPassword(e164, password));
           });
         }}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>{submitLabel}</Text>}
+        {busy ? <NativeSpinner color="#fff" /> : <Text style={s.buttonText}>{submitLabel}</Text>}
       </Pressable>
       {stage === "credentials" && method === "password" && registrationEnabled ? (
         <Pressable disabled={busy} onPress={() => { setSubmitted(false); setRegister(!register); setPassword(""); setError(null); }}>

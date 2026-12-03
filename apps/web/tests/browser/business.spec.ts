@@ -39,6 +39,52 @@ test('real profile load, GST validation, guarded save, optional clearing and UUI
  await expect(page.getByRole('button',{name:'Close Financial Year',exact:true})).toBeDisabled();
  await expect(page.getByRole('button',{name:/Delete Business/})).toBeDisabled();
 });
+
+test('business image pickers preserve the native trigger and allow reselecting the same file', async ({ page, request }) => {
+  const identity = await account(request);
+  await login(page, identity.phone);
+  await page.goto('/app/settings/company');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 320;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#00703a';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  const image = { name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') };
+  const logo = page.getByLabel('Upload business logo', { exact: true });
+  await expect(logo).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp');
+
+  const [first] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Add business logo', exact: true }).click(),
+  ]);
+  await first.setFiles(image);
+  await expect(page.getByRole('img', { name: 'Business logo preview', exact: true })).toBeVisible();
+  await expect(logo).toHaveValue('');
+
+  await logo.evaluate((input) => {
+    input.addEventListener('change', () => input.setAttribute('data-file-reselected', 'true'), { once: true });
+  });
+  const [again] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Edit business logo', exact: true }).click(),
+  ]);
+  await again.setFiles(image);
+  await expect(logo).toHaveAttribute('data-file-reselected', 'true');
+  await expect(logo).toHaveValue('');
+
+  const [signature] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('.business-signature').click(),
+  ]);
+  await signature.setFiles(image);
+  await expect(page.getByRole('img', { name: 'Signature preview', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Upload signature', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Remove signature', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Signature preview', exact: true })).toHaveCount(0);
+});
 test('stale profile save preserves the draft until explicit discard and reload',async({page,request})=>{
  const identity=await account(request);await login(page,identity.phone);await createShop(page,'Conflict profile');await page.goto('/app/settings/company');
  await page.getByPlaceholder('Enter City').fill('Unsaved city');await page.getByRole('radio',{name:'No',exact:true}).check();
@@ -82,6 +128,7 @@ test('lost classification response retains checkpoint and reopens the same draft
 });
 test('narrow Manage Business modal keeps fields and Save reachable',async({page,request},info)=>{
  const identity=await account(request);await login(page,identity.phone);await page.setViewportSize({width:360,height:520});
+ await page.goto('/app/settings/company');
  const modal=await creation(page,'Narrow business');const save=modal.getByRole('button',{name:'Save',exact:true});await save.scrollIntoViewIfNeeded();await expect(save).toBeInViewport();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('business-mobile.png')});
@@ -96,7 +143,12 @@ test('non-owner sees the real profile but cannot edit or submit it',async({page,
  const invitation=await page.request.post(api+'/businesses/current/user-invitations',{headers:{authorization:'Bearer '+session.accessToken},data:{id,membershipId:crypto.randomUUID(),mutationId:crypto.randomUUID(),phone:member.phone,displayName:'Disposable manager',role:'manager'}});
  expect(invitation.status()).toBe(201);const data=await invitation.json();
  const accepted=await request.post(api+'/account/user-invitations/'+id+'/accept',{headers:{authorization:'Bearer '+member.session.accessToken},data:{mutationId:crypto.randomUUID(),token:data.delivery.token}});expect(accepted.status()).toBe(200);
- await logout(page);await login(page,member.phone);await page.goto('/app/settings/company');
+ await logout(page);await login(page,member.phone);
+ const switcher=page.getByRole('button',{name:/^Switch business:/});
+ await switcher.click();
+ await page.getByRole('group',{name:'Switch Business',exact:true}).getByRole('button',{name:'Read-only shop',exact:true}).click();
+ await expect(switcher).toHaveAccessibleName('Switch business: Read-only shop');
+ await page.goto('/app/settings/company');
  await expect(page.getByPlaceholder('Enter business name')).toHaveValue('Read-only shop');await expect(page.getByPlaceholder('Enter business name')).toBeDisabled();
  await expect(page.getByRole('button',{name:'Save Changes',exact:true})).toBeDisabled();
  await expect(page.getByText('Only the current business owner can edit these details.')).toBeVisible();

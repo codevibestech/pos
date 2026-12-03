@@ -73,6 +73,8 @@ test('parties create, edit and direct profile reload use real data without mock 
   await expect(edit).toHaveCount(0); await page.reload();
   await expect(page.getByRole('heading', { name: 'Updated customer', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Transactions', exact: true }).click();
+  await expect(page.getByText('No transactions match this selection')).toBeVisible();
+  await page.getByRole('tab', { name: 'Item Wise Report', exact: true }).click();
   await expect(page.getByText('Financial data is not connected to this view yet.')).toBeVisible();
 });
 
@@ -119,6 +121,27 @@ test('party server search, pagination, archive and restore', async ({ page, requ
   await archived.click();
   await expect(archived).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toBeVisible();
+});
+
+test('Save & New resets the party form and Enter saves the next party once', async ({ page, request }) => {
+  const headers = await setup(page, request);
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Create Party', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create New Party', exact: true });
+  const name = dialog.getByLabel('Party Name');
+  await name.fill('First party');
+  await dialog.getByRole('button', { name: 'Save & New', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue('');
+  await name.fill('Second party');
+  await name.press('Enter');
+  await expect(dialog).toHaveCount(0);
+
+  const response = await request.get(api + '/parties', { headers });
+  expect(response.status()).toBe(200);
+  const { parties } = await response.json();
+  expect(parties).toMatchObject([{ name: 'First party' }, { name: 'Second party' }]);
+  expect(parties[0].id).not.toBe(parties[1].id);
 });
 
 test('party bank lost response retries without a duplicate profile', async ({ page, request }) => {

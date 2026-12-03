@@ -135,6 +135,11 @@ function readOperations(api: Api) {
     history: api.inventory.history,
     itemActivity: api.items.activity,
     itemSettings: api.itemSettings.current,
+    listBatches: api.inventory.listBatches,
+    listSerials: api.inventory.listSerials,
+    itemPricing: api.items.pricing,
+    listPricingParties: api.parties.list,
+    pricingParty: api.parties.get,
     loadGodownStock: (godownId: string, items: readonly StockItem[]) =>
       loadGodownStock(api, godownId, items),
   };
@@ -158,6 +163,11 @@ function writeOperations(api: Api) {
     openingStock: api.inventory.openingStock,
     adjustStock: api.inventory.adjustStock,
     transfer: api.inventory.transfer,
+    mutateBatch: api.inventory.mutateBatch,
+    postSerialOpening: api.inventory.postSerialOpening,
+    patchItemPricing: api.items.patchPricing,
+    putItemPartyPrice: api.items.putPartyPrice,
+    deleteItemPartyPrice: api.items.deletePartyPrice,
     convertToBatch: (input: Extract<ItemBatchMutation, { action: "convert" }>) => {
       if (input?.action !== "convert")
         throw new ApiError(400, "invalid_batch_conversion", "Choose a batch conversion.");
@@ -209,6 +219,11 @@ export function createBatchedInventoryTransport(
     "history",
     "itemActivity",
     "itemSettings",
+    "listBatches",
+    "listSerials",
+    "itemPricing",
+    "listPricingParties",
+    "pricingParty",
     "loadGodownStock",
   ]);
   return (scope, operation, args) => {

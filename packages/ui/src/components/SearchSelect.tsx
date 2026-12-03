@@ -2,6 +2,9 @@ import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
 import { PopoverPanel } from "./PopoverPanel.tsx";
+import { LoadMoreButton } from "./Pagination.tsx";
+import { FormInput } from "./FormControls.tsx";
+import { LoadingSpinner } from "./AsyncState.tsx";
 
 interface SearchSelectProps {
   label: string;
@@ -93,7 +96,7 @@ export function SearchSelect({
           size={15}
           className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
         />
-        <input
+        <FormInput
           name={name}
           aria-invalid={invalid}
           ref={inputRef}
@@ -171,11 +174,7 @@ export function SearchSelect({
           style={position}
           className="overflow-y-auto rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg"
         >
-          {loading && (
-            <p role="status" className="px-3 py-2 text-xs text-ink-muted">
-              Loading…
-            </p>
-          )}
+          {loading && <LoadingSpinner compact label={`Loading ${label} options`} />}
           {error && (
             <div role="alert" className="px-3 py-2 text-xs text-danger">
               {error}
@@ -208,13 +207,10 @@ export function SearchSelect({
               <p className="px-3 py-2 text-xs text-ink-muted">No matching options</p>
             ))}
           {onLoadMore && !loading && !error && (
-            <button
-              type="button"
+            <LoadMoreButton
               className="w-full px-3 py-2 text-xs text-primary-deep"
               onClick={onLoadMore}
-            >
-              Load more
-            </button>
+            />
           )}
         </PopoverPanel>
       )}

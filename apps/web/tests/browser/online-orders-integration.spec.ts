@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createApiClient } from "@pos/api-client";
 import {
   businessProfileSchema,
   defaultInvoiceSettingsValues,
@@ -10,13 +11,16 @@ import {
   onlineOrderSubmitSchema,
   onlineQuoteSchema,
   onlineStoreSettingsResponseSchema,
+  type OnlineShopperProfile,
   postedTransactionSchema,
   previewInvoiceResponseSchema,
+  saveOnlineShopperProfileSchema,
   storefrontCatalogResponseSchema,
   createTransactionSchema,
 } from "@pos/contracts";
 import { calcInvoiceWithPricing } from "@pos/domain";
 import { auditBusinessId, auditUserId, mockEditableParty } from "./api-request-fixture";
+import { account, api, origin, phone } from "./fixtures";
 
 const orderId = "01900000-0000-7000-8000-000000000030";
 const itemId = "01900000-0000-7000-8000-000000000031";
@@ -72,7 +76,11 @@ async function fixture(page: Page) {
     rejectInvoice: false,
     unavailable: false,
     settingsConflict: false,
+    historyFailure: 0,
+    historyPaged: false,
+    profileReadFailure: false,
   };
+  let shopperProfile: OnlineShopperProfile | null = null;
   const calls: { path: string; method: string; body: any; authorization: string | undefined }[] =
     [];
   const quote = onlineQuoteSchema.parse({
@@ -452,6 +460,18 @@ async function fixture(page: Page) {
         });
       if (path.endsWith("/auth/login") || path.endsWith("/auth/register"))
         return ok({ accessToken: token, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      if (path.endsWith("/profile")) {
+        expect(tracked.authorization).toBe("Bearer " + token);
+        if (method === "PUT") {
+          shopperProfile = saveOnlineShopperProfileSchema.parse(body).profile;
+        } else if (control.profileReadFailure) {
+          return route.fulfill({
+            status: 503,
+            json: { error: { code: "unavailable", message: "Profile unavailable" } },
+          });
+        }
+        return ok({ phone: order.customerPhone, profile: shopperProfile });
+      }
       if (path.endsWith("/checkout/quote")) {
         quoteCount++;
         return ok({
@@ -480,6 +500,18 @@ async function fixture(page: Page) {
           });
         return ok(shopperResult());
       }
+      if (path.endsWith("/orders")) {
+        if (control.historyFailure)
+          return route.fulfill({ status: control.historyFailure, json: { error: { code: "unavailable", message: "History unavailable" } } });
+        const page = Number(url.searchParams.get("page"));
+        const perPage = Number(url.searchParams.get("perPage"));
+        const { upi, ...summary } = shopperResult().order;
+        const row = { ...summary, itemCount: order.quote.lines.length };
+        const orders = control.historyPaged && page === 1
+          ? Array.from({ length: perPage }, (_, index) => ({ ...row, id: crypto.randomUUID(), quotationNumber: `ON-PAGED-${index + 1}` }))
+          : [row];
+        return ok({ orders, page, perPage, total: control.historyPaged ? perPage + 1 : 1 });
+      }
       if (path.endsWith("/orders/" + orderId)) return ok(shopperResult());
     }
     return route.fallback();
@@ -502,7 +534,7 @@ async function fixture(page: Page) {
     const address = page.getByRole("dialog", { name: "Add Delivery Address", exact: true });
     await expect(address).toBeVisible();
     if (stopAtAddress) return;
-    await address.getByRole("button", { name: "Use address", exact: true }).click();
+    await address.getByRole("button", { name: "Save address", exact: true }).click();
     await expect(address.getByRole("textbox", { name: "Your name", exact: true })).toBeFocused();
     await address.getByRole("textbox", { name: "Your name", exact: true }).fill(shipping.name);
     await address.getByRole("combobox", { name: "State", exact: true }).selectOption("27");
@@ -511,7 +543,7 @@ async function fixture(page: Page) {
     await address
       .getByRole("textbox", { name: "Address details", exact: true })
       .fill(shipping.address);
-    await address.getByRole("button", { name: "Use address", exact: true }).click();
+    await address.getByRole("button", { name: "Save address", exact: true }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
   async function conversion() {
@@ -629,7 +661,118 @@ test("password checkout reviews server totals and replays the exact order after 
     ),
   ).toBeVisible();
   await page.goto(shop + "/account/past-orders");
-  await expect(page.getByText(/full order history is not available/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Order #ON-000007" })).toBeVisible();
+});
+
+test("Profile retries a failed read and restores the address saved at checkout", async ({ page }) => {
+  const state = await fixture(page);
+  await state.checkout();
+  state.control.profileReadFailure = true;
+  await page.goto(shop + "/account/profile");
+  await expect(page.getByRole("alert")).toHaveText("Profile unavailable");
+  await expect(page.getByRole("textbox", { name: "Your name", exact: true })).toHaveCount(0);
+  state.control.profileReadFailure = false;
+  await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Address details", exact: true })).toHaveValue(shipping.address);
+  await expect(page.getByRole("textbox", { name: "Mobile number", exact: true })).toHaveAttribute("readonly", "");
+});
+
+async function signInForOrders(page: Page, credentials: { phone: string; password: string }) {
+  await page.getByRole("button", { name: "Sign in with mobile", exact: true }).click();
+  const login = page.getByRole("dialog", { name: "Sign in to store", exact: true });
+  await login.getByRole("textbox", { name: "Mobile number", exact: true }).fill(credentials.phone.slice(-10));
+  await login.locator('input[name="password"]').fill(credentials.password);
+  await login.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+test("Past Orders retries failed reads, pages on the server and clears an expired shopper session", async ({ page }) => {
+  const state = await fixture(page);
+  state.control.historyPaged = true;
+  state.control.historyFailure = 503;
+  await page.goto(shop + "/account/past-orders");
+  await expect(page.getByText("Sign in to view your orders from this store.")).toBeVisible();
+  await signInForOrders(page, { phone: "+919000000003", password: "Synthetic password" });
+  await expect(page.getByRole("alert")).toHaveText("Could not load past orders.");
+  await expect(page.getByText("No orders yet.")).toHaveCount(0);
+
+  state.control.historyFailure = 0;
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Order #ON-PAGED-1", exact: true })).toBeVisible();
+  await expect(page.getByText("Page 1 of 2", { exact: true })).toBeVisible();
+  let releasePage!: () => void;
+  const pageResponse = new Promise<void>((resolve) => { releasePage = resolve; });
+  await page.route(/\/orders\?page=2&/, async (route) => { await pageResponse; await route.fallback(); });
+  try {
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByText("Loading past orders", { exact: true })).toHaveClass("sr-only");
+    await expect(page.getByRole("heading", { name: "Order #ON-PAGED-1", exact: true })).toHaveCount(0);
+  } finally {
+    releasePage();
+  }
+  await expect(page.getByRole("heading", { name: "Order #ON-000007", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Order Details", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "Order details", exact: true });
+  await expect(details.getByText("Status: open", { exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Close order details", exact: true }).click();
+
+  state.control.historyFailure = 401;
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in to store", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Order #ON-000007", exact: true })).toHaveCount(0);
+  const historyCalls = state.calls.filter(({ path }) => path.startsWith(`/api/storefronts/${slug}/orders?`));
+  expect(historyCalls.map(({ path }) => new URL(path, origin).searchParams.get("page"))).toEqual(["1", "1", "2", "1"]);
+  expect(historyCalls.map(({ authorization }) => authorization)).toEqual(Array(4).fill(`Bearer ${token}`));
+  expect(state.calls.filter(({ path }) => path === `/api/storefronts/${slug}/orders/${orderId}`)).toHaveLength(1);
+});
+
+test("Past Orders loads the original shopper's real orders in a fresh browser session", async ({ page, browser, request }) => {
+  const { session } = await account(request);
+  const connect = (accessToken: string | null) => createApiClient({
+    baseUrl: api,
+    tokens: {
+      getAccessToken: async () => accessToken,
+      getRefreshToken: async () => null,
+      saveTokens: async () => {},
+      clearTokens: async () => {},
+    },
+  });
+  const owner = connect(session.accessToken);
+  const { business } = await owner.businesses.current();
+  await owner.businesses.patch({ mutationId: crypto.randomUUID(), baseVersion: business.version, changes: { stateCode: 27 } });
+  const realSlug = `past-orders-${crypto.randomUUID()}`;
+  await owner.onlineStore.patch({ mutationId: crypto.randomUUID(), baseVersion: 0, changes: { slug: realSlug, published: true } });
+  const serviceId = crypto.randomUUID();
+  await owner.items.create({ id: serviceId, name: "Past Orders test service", type: "service", showInOnlineStore: true, salePricePaise: 12500 });
+  const shopper = connect(null);
+  const credentials = { phone: phone(), password: "Disposable shopper password" };
+  const { accessToken } = await shopper.storefront.register(realSlug, credentials);
+  const checkout = { shipping, paymentMethod: "cod" as const, lines: [{ itemId: serviceId, qtyMilli: 1000 }] };
+  const { quoteToken } = await shopper.storefront.quote(realSlug, accessToken, checkout);
+  const { order } = await shopper.storefront.submit(realSlug, accessToken, { ...checkout, quoteToken, mutationId: crypto.randomUUID() });
+  const historyPath = `/store/${realSlug}/account/past-orders`;
+
+  const otherAccount = { ...credentials, phone: phone() };
+  await shopper.storefront.register(realSlug, otherAccount);
+  await page.goto(historyPath);
+  await signInForOrders(page, otherAccount);
+  await expect(page.getByText("No orders yet.", { exact: true })).toBeVisible();
+
+  const freshContext = await browser.newContext({ viewport: { width: 390, height: 620 } });
+  try {
+    const freshPage = await freshContext.newPage();
+    await freshPage.goto(origin + historyPath);
+    await signInForOrders(freshPage, credentials);
+    const heading = freshPage.getByRole("heading", { name: `Order #${order.quotationNumber}`, exact: true });
+    await expect(heading).toBeVisible();
+    await freshPage.reload();
+    await expect(heading).toBeVisible();
+    await freshPage.getByRole("button", { name: "Order Details", exact: true }).click();
+    await expect(freshPage.getByRole("dialog", { name: "Order details", exact: true })).toContainText("Status: open");
+  } finally {
+    await freshContext.close();
+  }
 });
 
 test("changed checkout requires a fresh explicit payment review and UPI instructions never indicate paid", async ({
@@ -918,7 +1061,7 @@ for (const viewport of [
       const state = await fixture(page);
       await state.checkout(true, true);
       const dialog = page.getByRole("dialog", { name: "Add Delivery Address", exact: true });
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog.getByRole("textbox", { name: "Your name", exact: true })).toBeFocused();
       await dialog.getByRole("textbox", { name: "Your name", exact: true }).fill(shipping.name);
       await dialog.getByRole("combobox", { name: "State", exact: true }).selectOption("27");
@@ -946,11 +1089,11 @@ for (const viewport of [
       });
       expect(layout).toEqual({ separate: true, inside: true, aligned: true });
       await page.screenshot({ path: info.outputPath("address-add.png") });
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog.getByRole("textbox", { name: "PIN code", exact: true })).toBeFocused();
       expect(state.orderPosts).toHaveLength(0);
       await dialog.getByRole("textbox", { name: "PIN code", exact: true }).fill(shipping.pincode);
-      await dialog.getByRole("button", { name: "Use address", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save address", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       await page
         .locator(".store-address-option")

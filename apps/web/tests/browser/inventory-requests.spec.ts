@@ -61,6 +61,153 @@ test('Items shares one scope check across initial reads and does not reload on t
   expect(requests.slice(beforeSave)).toEqual(['/api/account/me', '/api/items/categories']);
 });
 
+test('the Items card and Reports menu open the API-backed Low Stock Summary', async ({ page }) => {
+  const categoryId = '01900000-0000-7000-8000-000000000003';
+  const createdAt = '2026-11-30T12:00:00.000Z';
+  await mockWorkspaceRequests(page, {
+    '/api/items/categories': { categories: [{ id: categoryId, name: 'Supplies', version: 1, archived: false }] },
+  });
+  const requests: URLSearchParams[] = [];
+  const inventoryRefresh = Promise.withResolvers<void>();
+  let holdInventoryRefresh = false;
+  await page.route('**/api/inventory/items/search?*', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(query);
+    if (holdInventoryRefresh && query.get('includeSummary') === 'true') await inventoryRefresh.promise;
+    const currentPage = Number(query.get('page') ?? 1);
+    const totalCount = query.get('categoryId') ? 0 : 26;
+    const rowCount = totalCount === 0 ? 0 : currentPage === 1 ? 25 : 1;
+    const items = Array.from({ length: rowCount }, (_, index) => {
+      const number = (currentPage - 1) * 25 + index + 1;
+      return {
+        id: `01900000-0000-7000-8000-${String(number).padStart(12, '0')}`, businessId: auditBusinessId,
+        name: `Low-stock fixture ${number}`, sku: `LOW-${number}`, hsn: null, unit: 'PCS',
+        salePricePaise: 100, purchasePricePaise: 50, gstRateBp: 0, cessRateBp: 0, priceIsInclusive: 0,
+        lowStockAtMilli: 2000, version: 1, createdAt, updatedAt: createdAt, deletedAt: null,
+        stockQtyMilli: 1000, lowStock: true,
+      };
+    });
+    await route.fulfill({ json: {
+      items, totalCount, page: currentPage, perPage: 25,
+      ...(query.get('includeSummary') === 'true' && { summary: { lowStockCount: 26, categoryCounts: [] } }),
+    } });
+  });
+
+  await page.clock.install();
+  await page.goto('/app/home/items');
+  await page.getByRole('link', { name: 'Low Stock 26', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Low Stock Summary' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Low-stock fixture 1', exact: true })).toBeVisible();
+  const firstRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Low-stock fixture 1', exact: true }) });
+  await expect(firstRow.getByRole('cell', { name: '1 PCS', exact: true })).toBeVisible();
+  await expect(firstRow.getByRole('cell', { name: '2 PCS', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '26 items' })).toBeVisible();
+  expect(requests.at(-1)?.get('lowStock')).toBe('true');
+
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const lastItem = page.getByRole('link', { name: 'Low-stock fixture 26', exact: true });
+  await expect(lastItem).toHaveAttribute('href', '/app/home/items?item=01900000-0000-7000-8000-000000000026');
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+  expect(requests.at(-1)?.get('page')).toBe('2');
+
+  await page.getByRole('combobox', { name: 'Filter by item category' }).selectOption(categoryId);
+  await expect(page.getByText('No low-stock items match this filter.')).toBeVisible();
+  expect(requests.at(-1)?.get('page')).toBe('1');
+  expect(requests.at(-1)?.get('categoryId')).toBe(categoryId);
+
+  await page.clock.fastForward(31_000);
+  holdInventoryRefresh = true;
+  try {
+    const refreshRequest = page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === '/api/inventory/items/search' && url.searchParams.get('includeSummary') === 'true';
+    });
+    await page.getByRole('link', { name: 'Back to Items' }).click();
+    await refreshRequest;
+    await expect(page.getByRole('button', { name: 'Low-stock fixture 1', exact: true })).toBeVisible();
+    await expect(page.getByText('Refreshing', { exact: true })).toHaveCount(0);
+  } finally {
+    inventoryRefresh.resolve();
+  }
+  await page.getByTitle('Open inventory reports', { exact: true }).click();
+  await page.getByRole('link', { name: 'Low Stock Summary', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Low-stock fixture 1', exact: true })).toBeVisible();
+});
+
+test('stock adjustment blocks batched items from both entry points and saves for untracked items', async ({ page }) => {
+  const batchId = '01900000-0000-7000-8000-000000000041';
+  const plainId = '01900000-0000-7000-8000-000000000042';
+  const createdAt = '2026-11-30T12:00:00.000Z';
+  const baseItem = {
+    businessId: auditBusinessId, type: 'product', hsn: null, unit: 'PCS', salePricePaise: 100,
+    purchasePricePaise: 50, gstRateBp: 0, cessRateBp: 0, priceIsInclusive: 0,
+    lowStockAtMilli: null, version: 1, createdAt, updatedAt: createdAt, deletedAt: null,
+    stockQtyMilli: 1000, lowStock: false,
+  };
+  const items = [
+    { ...baseItem, id: batchId, name: 'Batched fixture', tracking: { mode: 'batch', batches: [] } },
+    { ...baseItem, id: plainId, name: 'Untracked fixture', tracking: { mode: 'none' } },
+  ];
+  await mockWorkspaceRequests(page, {
+    '/api/inventory/balances': { itemId: plainId, totalQtyMilli: 1000, balances: [{ godownId: 'main', qtyMilli: 1000 }] },
+    '/api/inventory/movements': { movements: [], nextOffset: null },
+  });
+  const batchedDetail = Promise.withResolvers<void>();
+  await page.route('**/api/inventory/items/search?*', async route => {
+    const id = new URL(route.request().url()).searchParams.get('itemId');
+    if (id === batchId) await batchedDetail.promise;
+    const rows = id ? items.filter(item => item.id === id) : items;
+    await route.fulfill({ json: { items: rows, totalCount: rows.length, page: 1, perPage: 25 } });
+  });
+  const adjustments: unknown[] = [];
+  await page.route('**/api/inventory/adjustments', async route => {
+    adjustments.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { movements: [] } });
+  });
+
+  await page.goto('/app/home/items');
+  await page.getByRole('button', { name: 'Actions for Batched fixture', exact: true }).click();
+  const adjust = page.getByRole('button', { name: 'Adjust Stock', exact: true });
+  const adjustmentDialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Adjust Stock Quantity', exact: true }) });
+  const batchHint = 'Stock adjustments are unavailable for batched items.';
+  await expect(adjust).toBeDisabled();
+  await expect(adjust).toHaveAccessibleDescription(batchHint);
+  const hintButton = page.getByRole('button', { name: 'About Adjust Stock' });
+  await expect(page.getByText(batchHint, { exact: true })).toBeHidden();
+  await hintButton.focus();
+  await expect(page.getByRole('tooltip', { name: batchHint, exact: true })).toBeVisible();
+  await expect(adjustmentDialog).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  try {
+    await page.getByRole('button', { name: 'Batched fixture', exact: true }).click();
+    const loading = page.getByRole('status').filter({ hasText: 'Loading item details' });
+    await expect(loading.locator('.pos-skeleton-card').first()).toBeVisible();
+    await expect(loading.getByText('Loading item details')).toHaveClass('sr-only');
+    await expect(page.getByRole('button', { name: 'Back to Inventory', exact: true })).toHaveCount(0);
+  } finally {
+    batchedDetail.resolve();
+  }
+  await expect(page.getByRole('heading', { name: 'Batched fixture', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to Inventory', exact: true })).toBeVisible();
+  await expect(adjust).toBeDisabled();
+  await expect(adjust).toHaveAccessibleDescription(batchHint);
+  await expect(page.getByText(batchHint, { exact: true })).toBeHidden();
+  await expect(page.getByText('Preview', { exact: true })).toHaveCount(0);
+  await expect(adjustmentDialog).toHaveCount(0);
+  expect(adjustments).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Untracked fixture', exact: false }).click();
+  await expect(adjust).toBeEnabled();
+  await adjust.click();
+  await expect(adjustmentDialog).toBeVisible();
+  await adjustmentDialog.getByRole('combobox', { name: /^Godown/ }).selectOption('main', { timeout: 5000 });
+  await adjustmentDialog.getByRole('textbox', { name: /Adjust quantity/ }).fill('2');
+  await adjustmentDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(adjustmentDialog).toHaveCount(0);
+  expect(adjustments).toEqual([expect.objectContaining({ itemId: plainId, godownId: 'main', qtyMilli: 2000 })]);
+});
+
 test("stock history advances and goes back using the server offset", async ({ page }) => {
   const id = "01900000-0000-7000-8000-000000000044";
   const createdAt = "2026-11-30T12:00:00.000Z";
@@ -310,7 +457,7 @@ test('service fields reopen correctly and the invoice picker reads the saved ite
   await expect(page.getByRole('dialog', { name: 'Quantity: ' + name, exact: true })).toBeVisible();
 });
 
-test('Inventory restores archived items, changes unused types and converts stocked products', async ({ page, request }) => {
+test('Inventory changes unused types and omits stock conversion from the Web row menu', async ({ page, request }) => {
   const identity = await account(request);
   await login(page, identity.phone);
   await createShop(page, 'Item lifecycle fixture');
@@ -320,19 +467,8 @@ test('Inventory restores archived items, changes unused types and converts stock
   const name = 'Lifecycle UI fixture';
   const created = await request.post(api + '/items', { headers, data: { id, name } });
   expect(created.status()).toBe(201);
-  const { item } = await created.json();
-  expect((await request.delete(api + '/items/' + id, { headers, data: { baseVersion: item.version } })).status()).toBe(204);
-
   await page.goto('/app/home/items');
-  await page.getByRole('button', { name: 'Show Archived Items', exact: true }).click();
-  const row = page.getByRole('row', { name: new RegExp(name) });
-  await row.getByRole('button', { name: 'Restore', exact: true }).click();
-  const restore = page.getByRole('dialog', { name: 'Restore ' + name + '?' });
-  await restore.getByRole('button', { name: 'Restore', exact: true }).click();
-  await expect(restore).toHaveCount(0);
-  await expect(row).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show Active Items', exact: true }).click();
-  await row.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name, exact: true }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.locator('dialog[open]').filter({ has: page.getByRole('button', { name: 'Save Item', exact: true }) });
   await editor.getByRole('radio', { name: 'Service', exact: true }).check();
@@ -347,13 +483,6 @@ test('Inventory restores archived items, changes unused types and converts stock
   }})).status()).toBe(201);
   await page.goto('/app/home/items');
   await page.getByRole('button', { name: 'Actions for ' + stockedName, exact: true }).click();
-  await page.getByRole('button', { name: 'Convert Stock to Batch', exact: true }).click();
-  const conversion = page.locator('dialog[open]').filter({ has: page.getByRole('heading', { name: 'Convert Stock to Batch', exact: true }) });
-  await conversion.getByRole('textbox', { name: 'Batch Number', exact: true }).fill('FIRST-BATCH', { timeout: 5000 });
-  await conversion.getByRole('button', { name: 'Convert', exact: true }).click();
-  await expect(conversion).toHaveCount(0);
-  const response = await request.get(api + '/inventory/batches', { headers, params: { itemId: stockedId } });
-  expect(response.status()).toBe(200);
-  const { batches } = await response.json();
-  expect(batches).toMatchObject([{ number: 'FIRST-BATCH', totalQtyMilli: 2000 }]);
+  await expect(page.getByRole('button', { name: 'Adjust Stock', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Convert Stock to Batch', exact: true })).toHaveCount(0);
 });

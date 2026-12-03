@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { VoucherHistoryEntry } from "@pos/contracts";
 import "../workspace/reports/audit-voucher.css";
+import { FormInput } from "./FormControls.tsx";
 
 const dates = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -42,7 +43,7 @@ export function VoucherVersionHistory({
                 <span>{entry.actorName}</span>
               </small>
             </span>
-            <input
+            <FormInput
               type="radio"
               name={group}
               checked={entry.id === (selectedId ?? entries[entries.length - 1]?.id)}

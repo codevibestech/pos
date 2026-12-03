@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { DEMO_OTP } from "../../hooks/useOtpStep.ts";
 import { authFieldClass, authFieldLabelClass } from "./fieldStyles.ts";
+import { FormInput } from "../FormControls.tsx";
 
 interface OtpFieldsProps {
   demo?: boolean;
@@ -64,7 +65,7 @@ export function OtpFields({
           <span className="grid shrink-0 place-items-center rounded-[10px] border border-border bg-surface-alt px-3 text-sm font-semibold text-ink-body">
             +91
           </span>
-          <input
+          <FormInput
             ref={phoneRef}
             id={phoneId}
             type="tel"
@@ -88,7 +89,7 @@ export function OtpFields({
           <label htmlFor={otpId} className={authFieldLabelClass + " outlined-field-caption"}>
             Enter OTP
           </label>
-          <input
+          <FormInput
             ref={otpRef}
             id={otpId}
             inputMode="numeric"

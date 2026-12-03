@@ -1,6 +1,7 @@
 import { useState, type Ref } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { authFieldClass, authFieldLabelClass } from "./fieldStyles.ts";
+import { FormInput } from "../FormControls.tsx";
 
 interface PasswordFieldProps {
   id: string;
@@ -36,7 +37,7 @@ export function PasswordField({
         {label}
       </label>
       <div className="relative">
-        <input
+        <FormInput
           ref={inputRef}
           id={id}
           name={name}

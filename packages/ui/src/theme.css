@@ -224,6 +224,7 @@
 
 .pos-loading { min-height: 14rem; display: grid; align-content: center; justify-items: center; gap: 1rem; color: var(--color-primary-deep); }
 .pos-loading-page { min-height: 100dvh; }
+.pos-loading-compact { min-height: 2rem; gap: 0; }
 .pos-spinner { display: inline-block; width: 1.35em; height: 1.35em; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: pos-spin .75s linear infinite; }
 .pos-loading .pos-spinner { animation: pos-spin .75s linear infinite, pos-reveal .15s .12s both; }
 .pos-refresh { display: inline-flex; margin-inline: .5rem; color: var(--color-primary-deep); font-size: .75rem; }
@@ -433,7 +434,7 @@
 }
 
 /* One thin focus boundary. Do not stack browser outlines, Tailwind rings and inset shadows. */
-:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [role=combobox]):focus {
+:root :is(input:where(.pos-form-control):not([type=checkbox]):not([type=radio]):not([type=range]), select:where(.pos-form-control), textarea:where(.pos-form-control), [role=combobox]):focus {
   border-width:1px!important;
   border-style:solid!important;
   border-color:var(--color-primary-deep)!important;
@@ -442,12 +443,13 @@
   --tw-ring-shadow:0 0 #0000!important;
   --tw-ring-offset-shadow:0 0 #0000!important;
 }
-:root :is(.party-input-group, .outlined-phone-control, label.border, div.border):has(> :is(input,select):focus) {
+:root :is(.party-input-group, .outlined-phone-control, .inventory-search, label.border, div.border):has(> :is(input,select):focus) {
   border-width:1px!important;
   border-color:var(--color-primary-deep)!important;
   outline:none!important;
   box-shadow:none!important;
 }
+:root .inventory-toolbar .inventory-search:focus-within > input.pos-form-control:focus,
 :root :is(.party-input-group, .outlined-phone-control, label.border, div.border):has(> :is(input,select):focus) > :is(input,select):focus {
   border-color:transparent!important;
   outline:none!important;

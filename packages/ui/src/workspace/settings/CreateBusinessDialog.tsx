@@ -11,6 +11,7 @@ import { SearchSelect } from '../../components/SearchSelect.tsx'
 import { toast } from '../../store/toastStore.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import './create-business-dialog.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export default function CreateBusinessDialog({ onClose, onSave, preview = false, unavailableReason, initialDraft, catalogs, live = false }: { initialDraft?: BusinessCreationDraft; catalogs?: { businessTypes: readonly {id:string;label:string}[];industryTypes: readonly {id:string;label:string}[];registrationTypes: readonly {id:string;label:string}[] }; live?: boolean; unavailableReason?: string; preview?: boolean; onClose: () => void; onSave: (value: NewBusinessInput) => ActionResult }) {
   const action = useUIAction()
@@ -46,8 +47,8 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
       <form noValidate inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
         <p className="create-business-caption">Have more than 1 business?<br />Easily manage all your businesses in one place</p>
         <fieldset disabled={live && locked} className="create-business-fields">
-        <label className="create-business-field"><span className="outlined-field-caption">Business Name <span className="create-business-required">*</span></span><input name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
-        <label className="create-business-field"><span className="outlined-field-caption">Business Type</span><select name="businessType" aria-invalid={!!validation.errors.businessType} value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{(catalogs?.businessTypes ?? BUSINESS_TYPES).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label className="create-business-field"><span className="outlined-field-caption">Business Name <span className="create-business-required">*</span></span><FormInput name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
+        <label className="create-business-field"><span className="outlined-field-caption">Business Type</span><FormSelect name="businessType" aria-invalid={!!validation.errors.businessType} value={businessType} onChange={(event) => { setBusinessType(event.target.value); setSaved(false) }}><option value="">Select</option>{(catalogs?.businessTypes ?? BUSINESS_TYPES).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</FormSelect></label>
         <SearchSelect name="industry" invalid={!!validation.errors.industry} label="Industry Type" options={catalogs?.industryTypes ?? INDUSTRY_TYPES} value={industry} onChange={(value) => { setIndustry(value); setSaved(false) }} />
         <SearchSelect name="registration" invalid={!!validation.errors.registration} label="Incorporation Type" required options={catalogs?.registrationTypes ?? REGISTRATION_TYPES} value={registration} onChange={(value) => { setRegistration(value); setSaved(false) }} />
         </fieldset>

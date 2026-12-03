@@ -12,6 +12,7 @@ import { PendingButton } from '../../components/AsyncState.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import type { InventoryItem } from './InventoryIntegration.ts'
 import './barcode-printing.css'
+import { FormInput } from '../../components/FormControls.tsx'
 
 type PrintableItem = Pick<InventoryItem, 'id' | 'name' | 'sku' | 'salePricePaise' | 'purchasePricePaise' | 'stockQtyMilli' | 'unit' | 'tracking' | 'customFields'>
 type QueueItem = { item: PrintableItem; count: number; code: string; draftCode: string }
@@ -126,7 +127,7 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
                 setCodeError('')
               }}><RotateCw size={14} /> Generate Code</button>
               <div>
-                <input id="barcode-job-code" value={selected.draftCode} maxLength={100} disabled={action.pending}
+                <FormInput id="barcode-job-code" value={selected.draftCode} maxLength={100} disabled={action.pending}
                   aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'barcode-job-code-error' : undefined}
                   onChange={event => { change(selected.item.id, { draftCode: event.target.value }); setCodeError('') }} />
                 <button type="submit" title="Apply item code to this print job" aria-label="Apply item code to this print job"

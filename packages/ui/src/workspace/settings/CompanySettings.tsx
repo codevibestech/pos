@@ -15,11 +15,13 @@ import { MultiSelect } from '../../components/MultiSelect.tsx'
 import { toast } from '../../store/toastStore.ts'
 
 import { useImagePreview } from '../../hooks/useImagePreview.ts'
+import { FilePicker } from '../../components/FilePicker.tsx'
 import './company-settings.css'
 import CreateBusinessDialog from './CreateBusinessDialog.tsx'
 import DeleteBusinessDialog from './DeleteBusinessDialog.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import { CREATE_BUSINESS_PARAM } from '../config/navigation.ts'
+import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
 
 function Field({ label, children, error }: { label: string; children: ReactNode; error?: string | undefined }) {
   const errorId=useId()
@@ -83,7 +85,6 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
   const logoPreview = useImagePreview()
   const signaturePreview = useImagePreview()
   const imagePending = logoPreview.pending || signaturePreview.pending
-  const logoInputRef = useRef<HTMLInputElement>(null)
   const [signature, setSignature] = useState(initial.images.signature)
   const [savedImages, setSavedImages] = useState(initial.images)
   const [details, setDetails] = useState(initial.details)
@@ -103,7 +104,7 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
   const detailRevision = useMemo(() => ({}), [detailLabel, detailValue])
   const dirty = JSON.stringify({ draft, types, ...(live?{}:{logo,signature}), details }) !== JSON.stringify({ draft: saved, types: savedTypes, ...(live?{}:savedImages), details: savedDetails })
   const update = (key: keyof typeof draft, value: string | boolean) => setDraft((current) => ({ ...current, [key]: value }))
-  const textInput = (key: keyof typeof draft, placeholder: string, type = 'text') => <input name={key} aria-invalid={Boolean(errors[key])} type={type} autoComplete={type === "tel" ? "tel" : undefined} value={String(draft[key])} placeholder={placeholder} onChange={(event) => {
+  const textInput = (key: keyof typeof draft, placeholder: string, type = 'text') => <FormInput name={key} aria-invalid={Boolean(errors[key])} type={type} autoComplete={type === "tel" ? "tel" : undefined} value={String(draft[key])} placeholder={placeholder} onChange={(event) => {
     const value = event.target.value
     if (key !== 'phone' || isPhoneInputEdit(value)) update(key, value)
   }} />
@@ -190,42 +191,46 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
           <div className="business-column">
             <div className="business-identity">
               <div className="business-logo">
-                <input ref={logoInputRef} className="business-logo-input" aria-label="Upload business logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { logoPreview.read(event.target.files?.[0], setLogo); event.target.value = '' }} />
-                {logo ? <>
-                  <img src={logo} alt="Business logo preview" />
-                  <div className="business-logo-actions">
-                    <button type="button" aria-label="Edit business logo" title="Edit logo" onClick={() => logoInputRef.current?.click()}><Pencil size={19} /></button>
-                    <button type="button" aria-label="Delete business logo" title="Delete logo" onClick={() => { logoPreview.cancel(); setLogo('') }}><Trash2 size={19} /></button>
-                  </div>
-                </> : <button className="business-logo-add" type="button" onClick={() => logoInputRef.current?.click()}><ImagePlus size={29} /><span>Add business logo</span></button>}
+                <FilePicker className="business-logo-input" aria-label="Upload business logo"
+                  accept="image/png,image/jpeg,image/webp" onFileChange={(file) => logoPreview.read(file, setLogo)}>
+                  {(open) => logo ? <>
+                    <img src={logo} alt="Business logo preview" />
+                    <div className="business-logo-actions">
+                      <button type="button" aria-label="Edit business logo" title="Edit logo" onClick={open}><Pencil size={19} /></button>
+                      <button type="button" aria-label="Delete business logo" title="Delete logo" onClick={() => { logoPreview.cancel(); setLogo('') }}><Trash2 size={19} /></button>
+                    </div>
+                  </> : <button className="business-logo-add" type="button" onClick={open}><ImagePlus size={29} /><span>Add business logo</span></button>}
+                </FilePicker>
               </div>
-              <Field label="Business Name *" error={errors.name}><input name="name" aria-invalid={Boolean(errors.name)} required maxLength={200} value={draft.name} placeholder="Enter business name" onChange={(event) => update('name', event.target.value)} /></Field>
+              <Field label="Business Name *" error={errors.name}><FormInput name="name" aria-invalid={Boolean(errors.name)} required maxLength={200} value={draft.name} placeholder="Enter business name" onChange={(event) => update('name', event.target.value)} /></Field>
             </div>
             <div className="business-field-row">
               <Field label="Company Phone Number" error={errors.phone}>{textInput('phone', 'Enter phone number', 'tel')}</Field>
               <Field label="Company E-Mail" error={errors.email}>{textInput('email', 'Enter company e-mail', 'email')}</Field>
             </div>
-            <Field label="Billing Address" error={errors.address}><textarea name="address" rows={3} value={draft.address} placeholder="Enter Billing Address" onChange={(event) => update('address', event.target.value)} /></Field>
+            <Field label="Billing Address" error={errors.address}><FormTextarea name="address" rows={3} value={draft.address} placeholder="Enter Billing Address" onChange={(event) => update('address', event.target.value)} /></Field>
             <div className="business-field-row">
-              <Field label="State" error={errors.state}>{live?<select name="state" aria-invalid={Boolean(errors.state)} value={draft.state} onChange={event=>update('state',event.target.value)}><option value="">Not specified</option>{draft.state&&!GST_STATES.some(option=>String(option.code)===draft.state)&&<option value={draft.state}>Saved state code {draft.state}</option>}{GST_STATES.map(option=><option key={option.code} value={option.code}>{option.label}</option>)}</select>:textInput('state','Enter State')}</Field>
-              <Field label="Pincode" error={errors.pincode}><input name="pincode" inputMode="numeric" maxLength={6} value={draft.pincode} placeholder="Enter Pincode" onChange={(event) => update('pincode', event.target.value)} /></Field>
+              <Field label="State" error={errors.state}>{live?<FormSelect name="state" aria-invalid={Boolean(errors.state)} value={draft.state} onChange={event=>update('state',event.target.value)}><option value="">Not specified</option>{draft.state&&!GST_STATES.some(option=>String(option.code)===draft.state)&&<option value={draft.state}>Saved state code {draft.state}</option>}{GST_STATES.map(option=><option key={option.code} value={option.code}>{option.label}</option>)}</FormSelect>:textInput('state','Enter State')}</Field>
+              <Field label="Pincode" error={errors.pincode}><FormInput name="pincode" inputMode="numeric" maxLength={6} value={draft.pincode} placeholder="Enter Pincode" onChange={(event) => update('pincode', event.target.value)} /></Field>
             </div>
             <Field label="City" error={errors.city}>{textInput('city', 'Enter City')}</Field>
-            <fieldset className="business-gst" aria-invalid={Boolean(errors.gst)} aria-describedby={errors.gst?gstErrorId:undefined}><legend>Are you GST Registered?</legend><div className="business-field-row">{['yes', 'no'].map((value) => <label key={value}>{value === 'yes' ? 'Yes' : 'No'}<input type="radio" name="gst" value={value} checked={draft.gst === value} onChange={() => update('gst', value)} /></label>)}</div>{errors.gst&&<p id={gstErrorId} role="alert" className="text-danger">{errors.gst}</p>}</fieldset>
+            <fieldset className="business-gst" aria-invalid={Boolean(errors.gst)} aria-describedby={errors.gst?gstErrorId:undefined}><legend>Are you GST Registered?</legend><div className="business-field-row">{['yes', 'no'].map((value) => <label key={value}>{value === 'yes' ? 'Yes' : 'No'}<FormInput type="radio" name="gst" value={value} checked={draft.gst === value} onChange={() => update('gst', value)} /></label>)}</div>{errors.gst&&<p id={gstErrorId} role="alert" className="text-danger">{errors.gst}</p>}</fieldset>
             {draft.gst === 'yes' && <Field label="GSTIN" error={errors.gstin}>{textInput('gstin', 'Enter GSTIN')}</Field>}
-            <div className="business-einvoice"><span>Enable e-Invoicing</span><span className="business-new">New</span><input type="checkbox" role="switch" aria-label="Enable e-Invoicing (coming soon)" disabled /></div>
+            <div className="business-einvoice"><span>Enable e-Invoicing</span><span className="business-new">New</span><FormInput type="checkbox" role="switch" aria-label="Enable e-Invoicing (coming soon)" disabled /></div>
             <Field label="PAN Number" error={errors.pan}>{textInput('pan', 'Enter your PAN Number')}</Field>
-            {(['tds', 'tcs'] as const).map((key) => <label className="business-toggle" key={key}><span>Enable {key.toUpperCase()}</span><input type="checkbox" role="switch" disabled={live} title="TDS/TCS integration is not available" checked={draft[key]} onChange={(event) => update(key, event.target.checked)} /></label>)}
+            {(['tds', 'tcs'] as const).map((key) => <label className="business-toggle" key={key}><span>Enable {key.toUpperCase()}</span><FormInput type="checkbox" role="switch" disabled={live} title="TDS/TCS integration is not available" checked={draft[key]} onChange={(event) => update(key, event.target.checked)} /></label>)}
           </div>
           <div className="business-column">
             <div className="business-field-row business-classification">
               <MultiSelect name="types" error={errors.types} label="Business Type" options={businessOptions} value={types} onChange={setTypes} />
-              <Field label="Industry Type" error={errors.industry}><select name="industry" value={draft.industry} onChange={(event) => update('industry', event.target.value)}><option value="">Select industry</option>{catalogOptions(integration?.catalogs.industryTypes??INDUSTRY_TYPES,[draft.industry]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
-              <Field label="Business Registration Type" error={errors.registration}><select name="registration" value={draft.registration} onChange={(event) => update('registration', event.target.value)}><option value="">Select registration type</option>{catalogOptions(integration?.catalogs.registrationTypes??REGISTRATION_TYPES,[draft.registration]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+              <Field label="Industry Type" error={errors.industry}><FormSelect name="industry" value={draft.industry} onChange={(event) => update('industry', event.target.value)}><option value="">Select industry</option>{catalogOptions(integration?.catalogs.industryTypes??INDUSTRY_TYPES,[draft.industry]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</FormSelect></Field>
+              <Field label="Business Registration Type" error={errors.registration}><FormSelect name="registration" value={draft.registration} onChange={(event) => update('registration', event.target.value)}><option value="">Select registration type</option>{catalogOptions(integration?.catalogs.registrationTypes??REGISTRATION_TYPES,[draft.registration]).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</FormSelect></Field>
             </div>
             <p className="business-note"><strong>Note:</strong> {live?'Logo and signature are local previews only; they are not uploaded or rendered on invoices.':'Terms & Conditions and Signature added below will be shown on your Invoices'}</p>
-            <div className="business-field"><span>Signature</span><label className="business-signature">{signature ? <img src={signature} alt="Signature preview" /> : <><Plus size={16} /> Add Signature</>}<input aria-label="Upload signature" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { signaturePreview.read(event.target.files?.[0], setSignature); event.target.value = '' }} /></label>{signature && <button className="business-remove" type="button" onClick={() => { signaturePreview.cancel(); setSignature('') }}>Remove signature</button>}</div>
-            <section className="business-details">{(errors.details||detailError)&&<p role="alert" className="text-danger">{errors.details||detailError}</p>}{errors.types&&<p role="alert" className="text-danger">{errors.types}</p>}<div className="business-details-heading"><h2>Add Business Details</h2><p>Add additional business information such as MSME number, Website etc.</p></div><div className="business-details-body" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); addDetail() } }}>{details.map((item) => <div className="business-detail-row" key={item.id}><span>{item.label}</span><span>=</span><span>{item.value}</span><button type="button" aria-label={`Remove ${item.label}`} onClick={() => setDetails((current) => current.filter((entry) => entry.id !== item.id))}><X size={16} /></button></div>)}<div className="business-detail-row"><input aria-label="Business detail name" placeholder="Website" value={detailLabel} onChange={(event) => setDetailLabel(event.target.value)} /><span>=</span><input aria-label="Business detail value" placeholder="www.website.com" value={detailValue} onChange={(event) => setDetailValue(event.target.value)} /><button className="business-save" type="button" disabled={!detailLabel.trim() || !detailValue.trim()} onClick={addDetail}>Add</button></div></div></section>
+            <div className="business-field"><span>Signature</span><label className="business-signature">{signature ? <img src={signature} alt="Signature preview" /> : <><Plus size={16} /> Add Signature</>}
+              <FilePicker aria-label="Upload signature" accept="image/png,image/jpeg,image/webp" onFileChange={(file) => signaturePreview.read(file, setSignature)} />
+            </label>{signature && <button className="business-remove" type="button" onClick={() => { signaturePreview.cancel(); setSignature('') }}>Remove signature</button>}</div>
+            <section className="business-details">{(errors.details||detailError)&&<p role="alert" className="text-danger">{errors.details||detailError}</p>}{errors.types&&<p role="alert" className="text-danger">{errors.types}</p>}<div className="business-details-heading"><h2>Add Business Details</h2><p>Add additional business information such as MSME number, Website etc.</p></div><div className="business-details-body" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); addDetail() } }}>{details.map((item) => <div className="business-detail-row" key={item.id}><span>{item.label}</span><span>=</span><span>{item.value}</span><button type="button" aria-label={`Remove ${item.label}`} onClick={() => setDetails((current) => current.filter((entry) => entry.id !== item.id))}><X size={16} /></button></div>)}<div className="business-detail-row"><FormInput aria-label="Business detail name" placeholder="Website" value={detailLabel} onChange={(event) => setDetailLabel(event.target.value)} /><span>=</span><FormInput aria-label="Business detail value" placeholder="www.website.com" value={detailValue} onChange={(event) => setDetailValue(event.target.value)} /><button className="business-save" type="button" disabled={!detailLabel.trim() || !detailValue.trim()} onClick={addDetail}>Add</button></div></div></section>
           </div>
         </div>
         <section className="business-company"><h2>Company Settings</h2><div className="business-company-actions"><button type="button" disabled={live} title="Tally export is not connected" onClick={() => goToExport(saved.email)}><Upload size={22} /><span>Data Export to Tally<small>Transfer vouchers, items and parties to Tally</small></span><span className="business-new">New</span></button><button type="button" disabled={live} title="Business deletion is not available" onClick={() => setDeleteBusinessOpen(true)}><Trash2 size={22} /><span>Delete Business<small>Business will be permanently deleted</small></span></button></div></section>

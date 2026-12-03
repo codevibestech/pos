@@ -32,6 +32,7 @@ export function useInventoryIntegration(
     canWrite,
     showGodowns = false,
     pagedCatalogue = false,
+    enableItemManagement = false,
     invoiceSettingsHref,
   }: {
     userId: string;
@@ -39,6 +40,7 @@ export function useInventoryIntegration(
     canWrite: boolean;
     showGodowns?: boolean;
     pagedCatalogue?: boolean;
+    enableItemManagement?: boolean;
     invoiceSettingsHref?: string | undefined;
   },
   request: InventoryWorkspaceTransport,
@@ -164,8 +166,56 @@ export function useInventoryIntegration(
     void cache.invalidateQueries({ queryKey: ["invoice-godowns", userId + ":" + businessId] });
   };
 
+  const pricingWrite = async (id: string, operation: () => ReturnType<typeof integrationPricing>) => {
+    if (!canWrite) throw new Error("Only the business owner can change item pricing.");
+    try {
+      const result = await operation();
+      cache.setQueryData([...keys.catalog, "pricing", id], result);
+    } catch (error) {
+      if (error && typeof error === "object" && "status" in error && error.status === 409)
+        void cache.invalidateQueries({ queryKey: [...keys.catalog, "pricing", id] });
+      throw error;
+    }
+  };
+  function integrationPricing(id: string) { return call("itemPricing", id); }
+  const listBatches: NonNullable<InventoryIntegration["itemManagement"]>["listBatches"] = query => call("listBatches", query);
+  const mutateBatch: NonNullable<InventoryIntegration["itemManagement"]>["mutateBatch"] = async input => {
+    if (!canWrite) throw new Error("Only the business owner can change batches.");
+    const queryKey = [...keys.catalog, "batches", input.itemId];
+    try {
+      const { batch, itemVersion } = await call("mutateBatch", input);
+      cache.setQueryData<Awaited<ReturnType<typeof listBatches>>>(queryKey, previous => {
+        if (!previous) return undefined;
+        const batches = previous.batches.some(row => row.id === batch.id)
+          ? previous.batches.map(row => row.id === batch.id ? batch : row)
+          : [...previous.batches, batch];
+        return { ...previous, itemVersion, batches };
+      });
+      setOffset(0);
+      void invalidate("stock");
+    } catch (error) {
+      if (error && typeof error === "object" && "status" in error && error.status === 409)
+        void cache.invalidateQueries({ queryKey });
+      throw error;
+    }
+  };
+
   const integration: InventoryIntegration = {
     canWrite,
+    ...(enableItemManagement && { itemManagement: {
+      scope: userId + ":" + businessId,
+      catalogKey: keys.catalog,
+      listBatches,
+      listSerials: (query) => call("listSerials", query),
+      mutateBatch,
+      postSerialOpening: (input) => write(() => call("postSerialOpening", input), "stock"),
+      pricing: integrationPricing,
+      patchPricing: (id, input) => pricingWrite(id, () => call("patchItemPricing", id, input)),
+      putPartyPrice: (id, partyId, input) => pricingWrite(id, () => call("putItemPartyPrice", id, partyId, input)),
+      deletePartyPrice: (id, partyId, input) => pricingWrite(id, () => call("deleteItemPartyPrice", id, partyId, input)),
+      listParties: (query = {}) => call("listPricingParties", query),
+      party: (id) => call("pricingParty", id),
+    } }),
     catalog: readState(catalog),
     ...(pagedCatalogue && {
       pagedCatalog: { key: keys.catalog, load: (query) => call("searchItems", query) },

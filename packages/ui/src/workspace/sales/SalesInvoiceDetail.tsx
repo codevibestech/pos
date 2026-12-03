@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import type { TransactionsResponse } from '@pos/contracts'
 import { formatINR, formatQty } from '@pos/domain'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
+import { SkeletonBlock, SkeletonLayout } from '../../components/AsyncState.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import { statusLabels } from './SalesInvoices.tsx'
 import { SALES_INVOICES_PATH } from './routes.ts'
@@ -40,15 +41,14 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
       {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
       <button type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
     </header>
-    {!invoice ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role="status">
-      {loading ? <article className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6 motion-safe:animate-pulse">
-        <span className="sr-only">Loading invoice preview</span>
-        <div className="h-5 w-1/2 rounded bg-bg" />
-        <div className="h-4 w-3/4 rounded bg-bg" />
-        <div className="my-3 border-t border-border" />
-        {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-4 rounded bg-bg" />)}
-        <div className="ml-auto mt-3 h-4 w-1/3 rounded bg-bg" />
-      </article> : failed ? <>Could not load this invoice. <button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</button></> : 'Sales invoice not found.'}
+    {!invoice ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role={loading ? undefined : 'status'}>
+      {loading ? <SkeletonLayout as="article" label="Loading invoice preview" className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6" pulse>
+        <SkeletonBlock solid className="h-5 w-1/2" />
+        <SkeletonBlock solid className="h-4 w-3/4" />
+        <div className="my-3 border-t border-border" aria-hidden="true" />
+        {Array.from({ length: 5 }, (_, index) => <SkeletonBlock key={index} solid className="h-4" />)}
+        <SkeletonBlock solid className="ml-auto mt-3 h-4 w-1/3" />
+      </SkeletonLayout> : failed ? <>Could not load this invoice. <button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</button></> : 'Sales invoice not found.'}
     </div> : <>
       {!audit && <div className="flex shrink-0 flex-wrap gap-2 border-b border-border pb-3">
         {['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice'].map(label =>

@@ -53,3 +53,10 @@
   .outstanding-note { padding: 6px 8px; }
 }
 @media (max-height: 600px) { .outstanding-controls { max-height: 55%; overflow-y: auto; } .outstanding-footer span { display: none; } }
+.party-financial-date { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.party-financial-date input { min-height: var(--report-control-height); }
+.party-financial-totals { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 8px var(--report-inline-space); }
+.party-financial-totals > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.party-financial-totals dt { color: var(--color-ink-muted); }
+.party-financial-totals dd { margin: 0; font-weight: 600; }
+.outstanding-table-scroll.party-financial-invoices :is(th, td) { width: auto; }

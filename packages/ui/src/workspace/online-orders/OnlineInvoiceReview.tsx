@@ -4,6 +4,7 @@ import {
   type PreviewInvoiceResponse,
 } from "@pos/contracts";
 import { formatINR, formatQty, formatScaledInteger } from "@pos/domain";
+import { FormInput } from "../../components/FormControls.tsx";
 
 /** Compare immutable checkout facts with the authoritative proposed invoice. */
 export function OnlineInvoiceReview({
@@ -111,7 +112,7 @@ export function OnlineInvoiceReview({
         <p key={index}>{warning}</p>
       ))}
       <label className="flex items-center gap-2">
-        <input
+        <FormInput
           type="checkbox"
           disabled={disabled || !preview.canPost}
           checked={reviewed}

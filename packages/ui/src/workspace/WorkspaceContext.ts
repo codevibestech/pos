@@ -1,12 +1,20 @@
 import { createContext } from 'react'
 import type { PartyIntegration } from './parties/PartyIntegration.ts'
-import type { PartyPreviewDraft, PartySettingsPreview, InvoiceDesignerSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
+import type { PartyDefinition, PartyPreviewDraft, PartySettingsPreview, InvoiceDesignerSettings, BankAccountPreviewDraft, InvoiceBankPreview, PaymentQrPreview } from '@pos/contracts'
+import type { PartyFinancials } from './parties/partyFinancials.ts'
 import type { UserProfile } from '../types.ts'
 import type { AccountPreview, SettingsPreview, PartyRow, WorkspaceUser, UserInput, NewBusinessInput, TallyExportInput, ActivityRow, VoucherLine, BillingPayment, ActionResult } from './types.ts'
 
 /** App-owned data and effects. UI drafts/filter state stay inside the views. */
 export interface WorkspaceUIAdapter {
   partyIntegration?: PartyIntegration
+  partyFinancials?: PartyFinancials
+  partyReportCategories?: {
+    options: readonly PartyDefinition[]
+    pending: boolean
+    error: boolean
+    retry: () => void
+  }
   preview: boolean
   invoiceSettingsScope: string
   invoiceSettings: InvoiceDesignerSettings | null

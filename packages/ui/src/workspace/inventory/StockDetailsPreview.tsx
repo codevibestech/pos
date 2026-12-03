@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { formatQty } from '@pos/domain'
+import { FormSelect } from '../../components/FormControls.tsx'
 
 export type StockMovementPreview = { date: string; type: string; quantity: number; closing: number | null; batch?: string }
 
@@ -10,9 +11,9 @@ export function InventoryReportToolbar({ days, onChange, hint }: {
   hint: string
 }) {
   return <header>
-      <select aria-label="Report date range" value={days} onChange={event => onChange(event.target.value)}>
+      <FormSelect aria-label="Report date range" value={days} onChange={event => onChange(event.target.value)}>
         <option value="30">Last 30 Days</option><option value="90">Last 90 Days</option><option value="365">Last 365 Days</option><option value="all">All Dates</option>
-      </select>
+      </FormSelect>
       <div className="inventory-actions">
         <button type="button" className="party-detail-button" disabled><Download size={15} /> Download</button>
         <button type="button" className="party-detail-button" disabled><Printer size={15} /> Print PDF</button>

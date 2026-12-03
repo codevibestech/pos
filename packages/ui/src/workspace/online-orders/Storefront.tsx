@@ -1,5 +1,5 @@
 import { definitiveWriteRejection } from "@pos/api-client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
 import { Pencil, Store, ChevronDown, Phone, FileText } from "lucide-react";
@@ -31,13 +31,16 @@ import { useUIAction } from "../../hooks/useUIAction.ts";
 import { useFormValidation } from "../../hooks/useFormValidation.ts";
 import { Modal } from "../../components/Modal.tsx";
 import { ContentSkeleton, LoadingSpinner, PendingButton, RefreshIndicator } from "../../components/AsyncState.tsx";
+import { LoadMoreButton } from "../../components/Pagination.tsx";
 import { PartyInput } from "../parties/PartyFields.tsx";
 import { UnsavedNavigation } from "../../components/UnsavedNavigation.tsx";
 import { useCredentialExit } from "../../hooks/useCredentialExit.tsx";
 import { useUnsavedClose } from "../../hooks/useUnsavedClose.tsx";
 import { OrderDetails } from "./OnlineOrders.tsx";
+import { ShopperUpiInstructions, StorefrontPastOrders } from "./StorefrontOrders.tsx";
 import "./online-orders.css";
 import "../parties/party-dialog.css";
+import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
 type StoreClient = StorefrontIntegration;
 export type StorefrontStorage = {
@@ -96,9 +99,6 @@ export function StorefrontView({
   const [login, setLogin] = useState(false),
     [step, setStep] = useState(0),
     [payment, setPayment] = useState(false);
-  const [orders, setOrders] = useState<OnlineOrderViewModel[]>([]),
-    [orderTotal, setOrderTotal] = useState(0),
-    [orderPage, setOrderPage] = useState(1);
   const [orderReadError, setOrderReadError] = useState("");
   const [showOrder, setShowOrder] = useState(false);
   const [selected, setSelected] = useState<OnlineOrderViewModel | null>(null),
@@ -132,17 +132,18 @@ export function StorefrontView({
     accountRoute = location.pathname.includes("/account"),
     pastRoute = location.pathname.endsWith("/past-orders"),
     successRoute = location.pathname.endsWith("/order/success");
-  useEffect(() => {
-    if (!pastRoute) return;
-    return client.observe?.(() => {
-      setSelected(null);
-      setOrders([]);
-      setOrderPage(1);
-      setReload((value) => value + 1);
-    });
-  }, [client, pastRoute]);
+  const expireOrderSession = useCallback(() => {
+    setToken("");
+    storage.saveToken("");
+    setSelected(null);
+    setShowOrder(false);
+    setNotice("Your store session expired. Sign in again to view your orders.");
+    checkoutAfterLogin.current = false;
+    setLogin(true);
+  }, [storage]);
   useEffect(() => {
     setAddedItem(null);
+    setShowOrder(false);
   }, [location.pathname]);
   useEffect(() => {
     if (!addedItem) return;
@@ -259,28 +260,6 @@ export function StorefrontView({
   }, [cart, client, reload, token, profile, step, payment, paymentMethod]);
   useEffect(() => {
     let live = true;
-    if (!pastRoute || !token || client.mode === "live") return;
-    setAccountLoading(true);
-    void client
-      .orders(token, { page: orderPage })
-      .then((result) => {
-        if (live) {
-          setOrders(result.orders);
-          setOrderTotal(result.total);
-        }
-      })
-      .catch((e) => {
-        if (live) setNotice(e.message);
-      })
-      .finally(() => {
-        if (live) setAccountLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [pastRoute, token, client, orderPage, reload]);
-  useEffect(() => {
-    let live = true;
     const id = new URLSearchParams(location.search).get("id");
     if (!successRoute || !id || !token) return;
     setOrderReadError("");
@@ -330,8 +309,8 @@ export function StorefrontView({
       await client.logout(token);
       storage.saveToken("");
       setToken("");
-      setOrders([]);
       setSelected(null);
+      setShowOrder(false);
       setStep(0);
       void navigate(base);
     });
@@ -541,7 +520,7 @@ export function StorefrontView({
           {store.name}
         </Link>
         {!cartRoute && (
-          <input
+          <FormInput
             aria-label="Search items"
             type="search"
             placeholder="Search items…"
@@ -672,7 +651,7 @@ export function StorefrontView({
                       {client.mode === "live" && store.upiEnabled && (
                         <div className="oo-card">
                           <label className="oo-toggle">
-                            <input
+                            <FormInput
                               type="radio"
                               name="payment"
                               checked={payment && paymentMethod === "upi"}
@@ -703,7 +682,7 @@ export function StorefrontView({
                       {store.cashOnDelivery ? (
                         <div className="oo-card">
                           <label className="oo-toggle">
-                            <input
+                            <FormInput
                               type="radio"
                               name="payment"
                               checked={payment && paymentMethod === "cod"}
@@ -787,23 +766,7 @@ export function StorefrontView({
                     </strong>
                   </p>
                 </div>
-                {selected.upi && (
-                  <div className="oo-card">
-                    <p>
-                      UPI payment instructions · confirm the displayed order amount in your UPI app.
-                    </p>
-                    <img
-                      className="store-upi-qr"
-                      alt="UPI payment QR"
-                      src={
-                        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(selected.upi.svg)
-                      }
-                      width={220}
-                      height={220}
-                    />
-                    <a href={selected.upi.upiUri}>Open UPI app</a>
-                  </div>
-                )}
+                {selected.upi && <ShopperUpiInstructions upi={selected.upi} />}
                 <button className="oo-button" onClick={() => setShowOrder(true)}>
                   View Order
                 </button>
@@ -855,12 +818,11 @@ export function StorefrontView({
                 )}
               </nav>
               <section className="oo-card">
+                <h2>{pastRoute ? "Past Orders" : "Profile"}</h2>
                 {!token ? (
                   <>
                     <p>
-                      {client.mode === "live"
-                        ? "Sign in to enter an address for checkout. Track a known order using its confirmation link."
-                        : "Sign in to manage your profile and view your orders."}
+                      {pastRoute ? "Sign in to view your orders from this store." : "Sign in to view your store account."}
                     </p>
                     <button
                       className="oo-primary"
@@ -872,66 +834,21 @@ export function StorefrontView({
                       Sign in with mobile
                     </button>
                   </>
+                ) : pastRoute ? (
+                  <StorefrontPastOrders key={token} client={client} token={token} onSessionExpired={expireOrderSession} />
                 ) : accountLoading ? (
                   <LoadingSpinner label="Loading account" />
-                ) : pastRoute ? (
-                  <>
-                    <h2>Past Orders</h2>
-                    {client.mode === "live" ? (
-                      <p>
-                        Your full order history is not available yet. Use your order confirmation
-                        link to track an order.
-                      </p>
-                    ) : (
-                      !orders.length && <p>No orders yet.</p>
-                    )}
-                    {orders.map((order) => (
-                      <article className="store-cart-line" key={order.id}>
-                        <div>
-                          <h3>Order #{order.number}</h3>
-                          <p>
-                            {new Date(order.createdAt).toLocaleString("en-IN", {
-                              timeZone: "Asia/Kolkata",
-                            })}
-                          </p>
-                          <p>
-                            {order.quote?.lines.length ?? "—"} items ·{" "}
-                            {formatINR(order.totalPaise ?? order.quote?.totalPaise ?? 0)} · Cash on
-                            Delivery
-                          </p>
-                        </div>
-                        <button onClick={() => setSelected(order)}>Order Details</button>
-                      </article>
-                    ))}
-                    <div className="oo-toolbar">
-                      <button disabled={orderPage === 1} onClick={() => setOrderPage((n) => n - 1)}>
-                        Previous
-                      </button>
-                      <span>Page {orderPage}</span>
-                      <button
-                        disabled={orderPage * 25 >= orderTotal}
-                        onClick={() => setOrderPage((n) => n + 1)}
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <h2>Profile</h2>
-                    {profileRetry ?? (
-                      <CustomerProfile
-                        key={token}
-                        live={client.mode === "live"}
-                        phone={phone}
-                        initial={profile}
-                        save={async (mutationId, value) => {
-                          const result = await client.saveProfile(token, mutationId, value);
-                          setProfile(result.profile);
-                        }}
-                      />
-                    )}
-                  </>
+                ) : profileRetry ?? (
+                  <CustomerProfile
+                    key={token}
+                    live={client.mode === "live"}
+                    phone={phone}
+                    initial={profile}
+                    save={async (mutationId, value) => {
+                      const result = await client.saveProfile(token, mutationId, value);
+                      setProfile(result.profile);
+                    }}
+                  />
                 )}
               </section>
             </div>
@@ -1127,7 +1044,7 @@ export function StorefrontView({
         store.nextOffset !== undefined &&
         !cartRoute &&
         !accountRoute && (
-          <button
+          <LoadMoreButton
             className="oo-button"
             disabled={loadingMore || catalogLoading}
             onClick={() => {
@@ -1161,7 +1078,7 @@ export function StorefrontView({
             }}
           >
             Load more items
-          </button>
+          </LoadMoreButton>
         )}
       {login && client.mode === "live" && (
         <PasswordShopperLogin
@@ -1171,6 +1088,7 @@ export function StorefrontView({
             storage.saveToken(value);
             setToken(value);
             setLogin(false);
+            if (pastRoute) setNotice("");
             setReload((n) => n + 1);
             if (checkoutAfterLogin.current) setStep(1);
           }}
@@ -1185,18 +1103,16 @@ export function StorefrontView({
             storage.saveToken(result);
             setToken(result);
             setLogin(false);
+            if (pastRoute) setNotice("");
             if (checkoutAfterLogin.current) setStep(1);
           }}
         />
       )}
-      {selected && (!successRoute || showOrder) && (
+      {successRoute && token && selected && showOrder && (
         <Modal
           title="Order details"
           className="oo-modal"
-          onClose={() => {
-            setShowOrder(false);
-            if (!successRoute) setSelected(null);
-          }}
+          onClose={() => setShowOrder(false)}
         >
           <OrderDetails order={selected} />
         </Modal>
@@ -1301,7 +1217,7 @@ function CustomerProfile({
   if (delivery && !editing)
     return saved.name && saved.address ? (
       <div className="store-address-option">
-        <input
+        <FormInput
           type="radio"
           name="delivery-address"
           checked
@@ -1361,7 +1277,7 @@ function CustomerProfile({
             <label htmlFor={stateId} className="outlined-field-caption">
               State <em aria-hidden="true">*</em>
             </label>
-            <select
+            <FormSelect
               id={stateId}
               name="stateCode"
               required
@@ -1382,7 +1298,7 @@ function CustomerProfile({
                   {state.label}
                 </option>
               ))}
-            </select>
+            </FormSelect>
             {validation.errors.stateCode && (
               <p id={`${stateId}-error`} className="party-form-error" role="alert">
                 {validation.errors.stateCode}
@@ -1416,7 +1332,7 @@ function CustomerProfile({
             <label htmlFor={addressId} className="outlined-field-caption">
               Address details <em aria-hidden="true">*</em>
             </label>
-            <textarea
+            <FormTextarea
               id={addressId}
               name="address"
               required
@@ -1441,7 +1357,7 @@ function CustomerProfile({
             Cancel
           </button>
           <PendingButton className="oo-primary" pending={action.pending} type="submit">
-            {delivery ? "Save address" : "Save details"}
+            {delivery && live ? "Save address" : "Save Details"}
           </PendingButton>
         </footer>
       ) : (
@@ -1656,7 +1572,7 @@ function ShopperLogin({
         {!mock && <p>SMS login is not configured for this store.</p>}
         <label>
           Mobile number
-          <input
+          <FormInput
             inputMode="tel"
             autoComplete="tel"
             value={phone}
@@ -1723,7 +1639,7 @@ function SixDigitCode({
       <legend>Enter OTP</legend>
       <div className="store-otp-digits">
         {Array.from({ length: 6 }, (_, index) => (
-          <input
+          <FormInput
             key={index}
             ref={(element) => {
               refs.current[index] = element;

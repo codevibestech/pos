@@ -83,3 +83,9 @@ put reusable code in the common package first, then import it; do not create an
 app-local copy. Use @pos/contracts, @pos/domain and @pos/api-client as appropriate.
 Keep app-specific security/database/native/UI adapters here. Update all consumers
 and run shared checks. Routine extraction is authorized; team review still applies.
+
+Compose screens from reusable native components under `src/components`. Use
+`NativeSpinner` for native loading indicators and put the loading label and busy
+state on the surrounding screen or control.
+Use `NativeTextInput` for native text entry. Keep reusable input styling there
+and pass screen-specific layout and input props from the caller.

@@ -7,6 +7,8 @@ import { useFormValidation } from '../../hooks/useFormValidation.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { PartyAddressFields, PartyInput } from './PartyFields.tsx'
+import { FormInput } from '../../components/FormControls.tsx'
+import { WorkspaceForm } from '../../components/WorkspaceForm.tsx'
 
 export function ShippingAddressDialog({ billing, initial, onSave, onClose }: {
   billing: PartyAddressDraft; initial?: ShippingAddressDraft | undefined; onSave: (address: ShippingAddressDraft) => void; onClose: () => void;
@@ -28,13 +30,13 @@ export function ShippingAddressDialog({ billing, initial, onSave, onClose }: {
   const guard = useUnsavedClose({ dirty, onClose, onSave: save, savingDisabled: action.pending })
   const close = () => { if (!action.pending) guard.requestClose() }
   return <UnsavedDraftScope dirty={dirty} onSave={save} onDiscard={onClose} savingDisabled={action.pending}><Modal title={initial ? 'Edit Shipping Address' : 'Add Shipping Address'} className="party-shipping-dialog" onClose={close}>
-    <form ref={formRef} inert={action.pending} className="party-shipping-form" noValidate onSubmit={(event) => { event.preventDefault(); void save().then((saved) => { if (saved) onClose() }) }}>
+    <WorkspaceForm ref={formRef} inert={action.pending} className="party-shipping-form" onSubmit={save} onSaved={onClose}>
       <div className="party-form-grid">
         <div className="party-form-wide"><PartyInput label="Shipping Name" name="shipping.name" required maxLength={200} placeholder="Enter Name" value={draft.name} onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} error={errors['shipping.name']} /></div>
-        <label className="party-shipping-same party-form-wide"><input type="checkbox" checked={same} onChange={(event) => { setSame(event.target.checked) }} />Same as Billing Address</label>
+        <label className="party-shipping-same party-form-wide"><FormInput type="checkbox" checked={same} onChange={(event) => { setSame(event.target.checked) }} />Same as Billing Address</label>
         <PartyAddressFields shipping disabled={same} prefix="shipping" value={same ? billing : draft} onChange={(address) => { setSame(false); setDraft({ ...draft, ...address }) }} errors={errors} />
       </div>
       <footer className="party-dialog-footer"><button type="button" onClick={close}>Cancel</button><PendingButton pending={action.pending} type="submit" className="party-dialog-save" disabled={action.pending}>Save</PendingButton></footer>
-    </form>
+    </WorkspaceForm>
   </Modal>{guard.confirmation}</UnsavedDraftScope>
 }

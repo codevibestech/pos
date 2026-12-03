@@ -200,17 +200,45 @@ The shared Inventory view uses the live catalog, signed stock, API low-stock fla
 item create/edit/delete, per-item balances and paged movements, and godown
 create/edit/archive/restore. Item stock actions use the opening, adjustment and
 transfer endpoints. Opening stock is a separate action after item creation.
-The screen submits one item per transfer. `?item=<id>` keeps the selected item
-on refresh. Reads and writes use the selected business session and the UI shows
+The per-item screen submits one item per transfer. `?item=<id>` keeps the
+selected item on refresh. Reads and writes use the selected business session and the UI shows
 writes only to the owner. On desktop, open **Items → Inventory** or **Items →
 Godown (Warehouse)**. Electron's main process checks the current actor, business
 and owner role for each inventory write. It forwards an allowlisted operation
 through the shared client and retains session credentials in the main process.
 
 The Godown Management view loads stock by location, including batch balances,
-and submits regular or single-batch transfers. Item Settings uses the live
-business preferences and custom field definitions. Desktop offers barcode
-preview within Items. Barcode printing and Print Settings are separate work.
+and submits transfers for multiple untracked items or one batch at a time.
+Item Settings uses the live business preferences and custom field definitions.
+Web Items opens a SKU-based label printing screen. Desktop offers barcode
+preview within Items.
+
+On POS Web, the Low Stock card and Reports menu open the same Low Stock Summary.
+It calls `GET /inventory/items/search?lowStock=true` with the selected category
+and page. The report uses `totalCount` for the matching item count and shows
+the current stock and saved warning threshold in each item's unit. The card's
+count covers all active items in the business regardless of list filters. Stock
+Value and the 30-day Items Expiring count still need business-wide APIs.
+The Web Items header refreshes silently when a cached list is already visible.
+
+#### Web item management
+
+- **Batches** · Open a batched item and use **Batches** in Item Details or
+  open its **Godown** tab. The list shows batch prices and stock per godown.
+  Owners can add, edit, transfer, and archive. Archive with stock requires
+  explicit write-off confirmation. Existing opening allocations are retained on edit.
+- **Serial numbers** · Open a serialized item, select pending serials, and
+  choose **Post Opening Stock**. The API posts one unit per serial at its saved
+  opening godown. The list reloads to show availability and current godown.
+  Owners can add serials and edit setup while the API permits it.
+- **Prices** · Open **Pricing Details → Wholesale & Party Pricing**. Owners
+  can save a rate and minimum quantity or manage rates per party. Each save
+  uses the latest confirmed price-book version. Batched items use batch rates.
+- **Categories** · Open the category filter to choose an active category. Owners
+  can add, rename and archive categories.
+- **Search** · Type part of a name, SKU, HSN, category, batch, serial or custom
+  field value. The scanner icon focuses the search field. A keyboard scanner
+  filters the same list using an exact SKU match.
 This integration uses the online API. Offline inventory and packaged Windows
 verification are tracked in the shared backlog.
 
@@ -259,7 +287,7 @@ current state rather than using an old replay as the next version baseline.
 
 ### Convert existing stock to a batch
 
-In Inventory, open the item's actions and choose **Convert Stock to Batch**.
+In POS Desktop Inventory, open the item's actions and choose **Convert Stock to Batch**.
 The current owner can also call `POST /inventory/batches` with
 `action: "convert"`. Send the active item's ID and version, a client mutation
 UUID, a conversion date, an optional note and the first batch's metadata.
@@ -703,6 +731,11 @@ are evidence of those operations, not a claim about current live stock.
   batch number was rejected in the tested UI. Initial batch had 4 PCS;
   a second expired batch had 2 PCS, sales 20, purchase 10. Transferring 1 PCS
   of the first batch left Main 1/QA 3 without moving the second batch.
+- December 3: Item Details → Add New Batch showed both prices with inline
+  `With Tax` labels. Clicking either label opened no selector. The form used
+  `As of Date`, showed a custom-value input, and showed no godown picker for
+  the checked item. The dialog was closed without saving. The opening godown
+  rule and custom-value persistence were not verified in this check.
 - Supplied screenshots showed Edit Batch, Transfer Batch and Delete Batch.
   Delete warned that batch and stock were permanently removed. POS deliberately
   uses archive and append-only write-offs instead; those APIs are implemented.
@@ -720,6 +753,15 @@ are evidence of those operations, not a claim about current live stock.
   produced inconsistent UI evidence; uniqueness/reuse/server behavior needs more
   verification. Tracked mode and Product/Service controls were disabled for a
   used tracked fixture; transitions on unused items remain unverified.
+- December 3 Web check. Enable Serialisation opened the IMEI/Serial No tab with
+  opening stock, measuring unit, add/scan and spreadsheet paste. Entering one
+  draft serial showed 1 PCS, with no separate posting action on the create form.
+  Item Details showed Date Created, Invoice Number and Status, with All, Sold
+  and Unsold filters. Saved rows included Sold and Reduced. A Sold row opened
+  an editable serial-number dialog. Adjust Stock offered new serial entry on
+  Add and existing serial selection on Reduce. All dialogs were closed without
+  saving, so opening-stock persistence and the edit and adjustment write rules
+  remain unverified.
 - Item Settings exposed four valuation modes (purchase/sales, with/without tax),
   batching/expiry, serial label, MRP/discount and wholesale/party pricing. Expiry
   choices showed 30/60/90 with numeric entry; three batch custom fields were
@@ -729,6 +771,16 @@ are evidence of those operations, not a claim about current live stock.
 - Reference godown address had street/state/pincode/city. POS currently stores
   free text. A two-godown selector or accepted draft is not successful posting
   evidence. Batch and serial modes are mutually exclusive per item in POS.
+
+The December 2 web comparison was read-only. In myBillBook, Stock Summary
+showed stock totals, date/category filters and Excel/PDF actions. Item Stock
+Details showed invoice numbers and closing quantities. Party Wise Report showed
+sales and purchases by party. Manage Offer opened a form with a name, percentage,
+validity dates and item/category selection. The Bulk Actions menu showed purchase
+bill upload, Product Library, import from other software, bulk edit, GST-rate
+edit and saved drafts. The item form showed separate sales and purchase tax modes
+and advertised up to five PNG/JPEG images at 5 MB each. No save, export, or email
+action was executed in this comparison.
 
 BARELLY fixtures included the QA warehouse, `REA-INV-QA-01`, `REA-INV-QA-02`,
 `REA Inventory QA Batch` (`REA-QA-BATCH-01` and an expired batch), and serial

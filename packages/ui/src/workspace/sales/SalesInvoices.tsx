@@ -6,11 +6,13 @@ import { formatINR } from '@pos/domain'
 import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { Drawer } from '../../components/Drawer.tsx'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
+import { PagePagination } from '../../components/Pagination.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import '../parties.css'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, SALES_INVOICE_DETAIL_PATH } from './routes.ts'
 import { InvoiceLifecycleDialog, type CancelInvoice } from './InvoiceLifecycleDialog.tsx'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 type DateRange = { startDate: string; endDate: string }
 const calendarDate = (date: Date) => date.toISOString().slice(0, 10)
@@ -132,21 +134,21 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       </button>)}
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      {onQueryChange && <><label className="text-sm">Status <select className={input} value={filter} onChange={event => { setFilter(event.target.value); setSelected([]) }}><option value="all">All</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label><label className="text-sm"><input type="checkbox" checked={overdueOnly} onChange={event => { setOverdueOnly(event.target.checked); setSelected([]) }} /> Overdue only</label></>}
+      {onQueryChange && <><label className="text-sm">Status <FormSelect className={input} value={filter} onChange={event => { setFilter(event.target.value); setSelected([]) }}><option value="all">All</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></FormSelect></label><label className="text-sm"><FormInput type="checkbox" checked={overdueOnly} onChange={event => { setOverdueOnly(event.target.checked); setSelected([]) }} /> Overdue only</label></>}
       {!searchOpen ? <button className={button} type="button" aria-label="Search sales invoices" aria-expanded={false} onClick={() => setSearchOpen(true)}><Search size={16} /></button>
         : <div className="group relative w-full max-w-[380px]">
           <div className="flex min-h-9 items-stretch rounded-md border border-border bg-white text-sm focus-within:border-primary">
             <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
               <Search size={16} className="shrink-0 text-ink-muted" aria-hidden="true" />
-              <input className="min-w-0 flex-1 bg-transparent outline-none" aria-label="Search by invoice number or party name"
+              <FormInput className="min-w-0 flex-1 bg-transparent outline-none" aria-label="Search by invoice number or party name"
                 aria-describedby="sales-invoice-search-hint" placeholder="Search Sales Invoice" value={search}
                 maxLength={120} onChange={event => { setSearch(event.target.value); setSelected([]) }}
                 onKeyDown={event => { if (event.key === 'Escape') { setSearchOpen(false); setSearch(''); setSelected([]) } }} />
             </div>
             <div className="relative flex w-[36%] min-w-28 items-stretch rounded-r-md border-l border-border bg-bg">
-              <select className="w-full appearance-none truncate rounded-r-md bg-transparent py-2 pl-2 pr-7 font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-primary" aria-label="Search mode" defaultValue="invoice">
+              <FormSelect className="w-full appearance-none truncate rounded-r-md bg-transparent py-2 pl-2 pr-7 font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-primary" aria-label="Search mode" defaultValue="invoice">
                 <option value="invoice">Invoice No. &amp; Party name</option><option disabled>Mobile Number</option>
-              </select>
+              </FormSelect>
               <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
             </div>
           </div>
@@ -194,11 +196,11 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       onRange({ startDate, endDate })
       setRangeOpen(false)
     }}>
-      <label className="grid gap-1 text-sm">From<input className={input} name="startDate" type="date" required defaultValue={range.startDate} onInput={event => {
+      <label className="grid gap-1 text-sm">From<FormInput className={input} name="startDate" type="date" required defaultValue={range.startDate} onInput={event => {
         const endInput = event.currentTarget.form?.elements.namedItem('endDate')
         if (endInput instanceof HTMLInputElement) endInput.setCustomValidity('')
       }} /></label>
-      <label className="grid gap-1 text-sm">To<input className={input} name="endDate" type="date" required defaultValue={range.endDate} onInput={event => event.currentTarget.setCustomValidity('')} /></label>
+      <label className="grid gap-1 text-sm">To<FormInput className={input} name="endDate" type="date" required defaultValue={range.endDate} onInput={event => event.currentTarget.setCustomValidity('')} /></label>
       <button className={button} type="submit">Apply</button>
     </form>}
     <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
@@ -221,7 +223,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
               if (event.target instanceof Element && event.target.closest('a, button, input')) return
               void navigate(href)
             }}>
-              <td><input type="checkbox" aria-label={'Select invoice ' + invoice.number} checked={checked} onChange={() => setSelected(checked ? selected.filter(id => id !== invoice.id) : [...selected, invoice.id])} /></td>
+              <td><FormInput type="checkbox" aria-label={'Select invoice ' + invoice.number} checked={checked} onChange={() => setSelected(checked ? selected.filter(id => id !== invoice.id) : [...selected, invoice.id])} /></td>
               <td>{dateLabel.format(new Date(invoice.date))}</td><td><Link className="hover:underline focus-visible:underline" to={href}>{invoice.number}</Link></td><td>{invoice.partyNameSnapshot}</td>
               <td>{invoice.dueDate && row.remainingPaise > 0 ? dateLabel.format(new Date(invoice.dueDate)) : '—'}</td>
               <td>{formatINR(invoice.totals.totalPaise)}{!row.cancellation && row.remainingPaise > 0 && <small className="block text-ink-muted">({formatINR(row.remainingPaise)} unpaid)</small>}</td>
@@ -249,9 +251,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
     </div>
     <footer className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
       <span>{data ? `${data.totalCount} matching invoices · ${onQueryChange ? 'totals cover all matches' : 'totals and filters apply to this page'}` : 'Sales invoices'}</span>
-      <button className={button} type="button" disabled={page === 1} onClick={() => changePage(page - 1)}>Previous</button>
-      <span>Page {page}</span>
-      <button className={button} type="button" disabled={!data || page * data.perPage >= data.totalCount} onClick={() => changePage(page + 1)}>Next</button>
+      <PagePagination page={page} pageInfo={data} onPageChange={changePage} status={`Page ${page}`} buttonClassName={button} />
     </footer>
     {panel === 'Quick Invoice Settings'
       ? <QuickInvoiceSettings onClose={() => setPanel('')} />
@@ -275,18 +275,18 @@ function QuickInvoiceSettings({ onClose }: { onClose: () => void }) {
       <div className="rounded-lg border border-border p-3">
         <label className="flex items-center justify-between gap-3">
           <span>Invoice Prefix &amp; Sequence Number<small className="mt-1 block text-ink-muted">Add a custom prefix and sequence for invoice numbering</small></span>
-          <input type="checkbox" role="switch" checked={numbering} onChange={event => setNumbering(event.target.checked)} />
+          <FormInput type="checkbox" role="switch" checked={numbering} onChange={event => setNumbering(event.target.checked)} />
         </label>
         {numbering && <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm">
-          <label className="grid gap-1">Prefix<input className={input + ' min-w-0'} value={prefix} onChange={event => setPrefix(event.target.value)} /></label>
-          <label className="grid gap-1">Sequence Number<input className={input + ' min-w-0'} inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value.replace(/\D/g, ''))} /></label>
+          <label className="grid gap-1">Prefix<FormInput className={input + ' min-w-0'} value={prefix} onChange={event => setPrefix(event.target.value)} /></label>
+          <label className="grid gap-1">Sequence Number<FormInput className={input + ' min-w-0'} inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value.replace(/\D/g, ''))} /></label>
           <p className="col-span-2 text-ink-muted">Invoice Number {prefix + sequence || '—'}</p>
         </div>}
       </div>
       {previewOptions.map(([label, detail]) => <label key={label} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-        <span>{label}<small className="mt-1 block text-ink-muted">{detail}</small></span><input type="checkbox" role="switch" />
+        <span>{label}<small className="mt-1 block text-ink-muted">{detail}</small></span><FormInput type="checkbox" role="switch" />
       </label>)}
-      <label className="flex items-center justify-between gap-3">Choose Invoice Theme<select className={input} disabled><option>Select</option></select></label>
+      <label className="flex items-center justify-between gap-3">Choose Invoice Theme<FormSelect className={input} disabled><option>Select</option></FormSelect></label>
       <p className="rounded-lg bg-bg p-3 text-sm">Quick settings preview. <Link to="/app/settings/invoice" className="font-semibold text-primary-deep">Full Invoice Settings →</Link></p>
     </div>
   </Drawer>

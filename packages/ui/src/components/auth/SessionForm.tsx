@@ -11,6 +11,7 @@ import {
 } from "@pos/contracts";
 import { PasswordField } from "./PasswordField.tsx";
 import { useSessionForm } from "../../hooks/useSessionForm.ts";
+import { FormInput } from "../FormControls.tsx";
 
 export interface SessionFormProps {
   config: AuthConfig;
@@ -46,7 +47,7 @@ export function SessionForm(props: SessionFormProps) {
         <fieldset disabled={form.pending} className="space-y-4">
           <label className="block text-sm">
             <span className="outlined-field-caption">Mobile number</span>
-            <input
+            <FormInput
               id="auth-phone"
               name="phone"
               type="tel"
@@ -94,7 +95,7 @@ export function SessionForm(props: SessionFormProps) {
                   />
                   <label className="block text-sm">
                     <span className="outlined-field-caption">Business name</span>
-                    <input
+                    <FormInput
                       id="auth-businessName"
                       name="businessName"
                       autoComplete="organization"
@@ -118,7 +119,7 @@ export function SessionForm(props: SessionFormProps) {
           {form.codeRequested && (
             <label className="block text-sm">
               <span className="outlined-field-caption">Verification code</span>
-              <input
+              <FormInput
                 ref={form.codeRef}
                 id="auth-code"
                 name="code"

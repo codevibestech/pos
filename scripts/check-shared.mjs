@@ -60,6 +60,18 @@ const migratedTableClasses = new Set([
   "expense-table-wrap",
   "staff-table-region",
 ]);
+const loadingClassOwners = new Map([
+  ["pos-spinner", "packages/ui/src/components/Spinner.tsx"],
+  ["pos-skeleton", "packages/ui/src/components/AsyncState.tsx"],
+  ["pos-skeleton-panel", "packages/ui/src/components/AsyncState.tsx"],
+  ["pos-skeleton-card", "packages/ui/src/components/AsyncState.tsx"],
+]);
+const paginationOwner = "packages/ui/src/components/Pagination.tsx";
+const nativeSpinnerOwner = "apps/mobile/src/components/NativeSpinner.tsx";
+const formControlOwner = "packages/ui/src/components/FormControls.tsx";
+const filePickerOwner = "packages/ui/src/components/FilePicker.tsx";
+const nativeInputOwner = "apps/mobile/src/components/NativeTextInput.tsx";
+const nativeFormTags = new Set(["input", "select", "textarea"]);
 
 function jsxString(node, name) {
   const attribute = node.attributes.properties.find(
@@ -77,9 +89,73 @@ function jsxString(node, name) {
   return undefined;
 }
 
+function rendersLoadingLabel(node) {
+  if (ts.isJsxText(node) || ts.isStringLiteralLike(node))
+    return /^(?:Loading|Refreshing|Searching)(?:\s+[\p{L}\p{N}\s-]+)?(?:…|\.{3})?$/iu.test(node.text.trim());
+  if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node))
+    return node.expression ? rendersLoadingLabel(node.expression) : false;
+  if (ts.isConditionalExpression(node))
+    return rendersLoadingLabel(node.whenTrue) || rendersLoadingLabel(node.whenFalse);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    return rendersLoadingLabel(node.right);
+  return false;
+}
+
 function sharedUIIssue(node, relative) {
+  const mobile = relative.startsWith("apps/mobile/src/");
+  if (ts.isCallExpression(node) && relative !== formControlOwner) {
+    const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+    const [element] = node.arguments;
+    if (ts.isIdentifier(callee) && callee.text === "createElement" && element &&
+        ts.isStringLiteralLike(element) && nativeFormTags.has(element.text))
+      return "Use FormInput, FormSelect, FormTextarea, or FilePicker for native web form controls.";
+  }
+  if (mobile && relative !== nativeInputOwner && ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === "react-native") {
+    const imports = node.importClause?.namedBindings;
+    if (imports && ts.isNamedImports(imports) && imports.elements.some((item) =>
+      !item.isTypeOnly && !node.importClause?.isTypeOnly && (item.propertyName ?? item.name).text === "TextInput"))
+      return "Use NativeTextInput for native form inputs.";
+  }
   if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
   const tag = node.tagName.getText();
+  if (mobile) {
+    if (tag === "ActivityIndicator" && relative !== nativeSpinnerOwner)
+      return "Use the shared NativeSpinner for native loading indicators.";
+    if (relative !== nativeInputOwner && (tag === "TextInput" || tag.endsWith(".TextInput")))
+      return "Use NativeTextInput for native form inputs.";
+    return;
+  }
+  if (nativeFormTags.has(tag) && relative !== formControlOwner)
+    return "Use FormInput, FormSelect, FormTextarea, or FilePicker for native web form controls.";
+  if (tag === "FormInput" && jsxString(node, "type") === "file" && relative !== filePickerOwner)
+    return "Use FilePicker for file selection and reselecting the same file.";
+  const classes = jsxString(node, "className")?.split(/\s+/) ?? [];
+  if (ts.isJsxOpeningElement(node) && !classes.includes("sr-only") &&
+      node.parent.children.some(rendersLoadingLabel))
+    return "Use a shared spinner or skeleton for loading feedback and keep its status label screen-reader-only.";
+  for (const name of classes) {
+    const owner = loadingClassOwners.get(name);
+    if (owner && owner !== relative)
+      return "Compose the shared spinner or skeleton component instead of rendering its classes directly.";
+  }
+  if (
+    relative !== paginationOwner && (tag === "button" || tag === "Button") &&
+    ts.isJsxElement(node.parent)
+  ) {
+    const element = node.parent;
+    const text = element.children.filter(ts.isJsxText).map((child) => child.text).join(" ").trim();
+    if (/^Load more(?: items)?$/i.test(text)) return "Use LoadMoreButton to append a page of results.";
+    if (/^(Previous|Next)$/.test(text)) {
+      const group = element.parent;
+      const isPageGroup = (ts.isJsxElement(group) || ts.isJsxFragment(group)) &&
+        group.children.some((child) =>
+          ts.isJsxElement(child) && child.openingElement.tagName.getText() === "span" &&
+          /^\s*(?:\{\s*`)?\s*Page\b/.test(child.children.map((part) => part.getText()).join("")),
+        );
+      if (isPageGroup) return "Use PagePagination or PaginationControls for previous and next page controls.";
+    }
+  }
   if (relative !== nativeDialog && tag === "dialog")
     return "Use the shared Modal or Drawer instead of a native dialog.";
   if (!manualPopoverOwners.has(relative) && jsxString(node, "popover") === "manual")
@@ -91,9 +167,7 @@ function sharedUIIssue(node, relative) {
     return "Use the shared Button or IconButton in this migrated workspace.";
   if (
     tag === "div" &&
-    jsxString(node, "className")
-      ?.split(/\s+/)
-      .some((name) => migratedTableClasses.has(name))
+    classes.some((name) => migratedTableClasses.has(name))
   )
     return "Use the shared TableRegion for this workspace table container.";
 }
@@ -132,7 +206,7 @@ for (const file of sourceFiles) {
     );
   const portable = relative.startsWith(`packages${path.sep}`);
   const uiPath = relative.split(path.sep).join("/");
-  const webUI = /^(packages\/ui|apps\/(web|desktop))\/src\//.test(uiPath);
+  const uiSource = /^(packages\/ui|apps\/(web|desktop|mobile))\/src\//.test(uiPath);
   for (const statement of source.statements) {
     if (app)
       for (const name of declarations(statement)) {
@@ -174,12 +248,10 @@ for (const file of sourceFiles) {
     }
   }
   function visit(node) {
-    if (webUI) {
-      const issue = sharedUIIssue(node, uiPath);
-      if (issue) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        failures.push(`${relative}:${line}: ${issue}`);
-      }
+    const issue = uiSource ? sharedUIIssue(node, uiPath) : undefined;
+    if (issue) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      failures.push(`${relative}:${line}: ${issue}`);
     }
     if (
       portable &&

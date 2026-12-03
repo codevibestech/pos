@@ -37,6 +37,7 @@ import {
 } from "./ExpenseDialogs.tsx";
 import { expensePaise, expensePreviewTotals } from "./expensePreview.ts";
 import "./expenses.css";
+import { FormInput, FormSelect } from "../../components/FormControls.tsx";
 
 type ExpenseRecord = {
   id: string;
@@ -166,7 +167,7 @@ export function ExpensesView({
     <div className="expense-filters">
       <label className="expense-search">
         <Search size={15} />
-        <input
+        <FormInput
           aria-label="Search expenses"
           placeholder="Search expense, party or category"
           value={query}
@@ -186,7 +187,7 @@ export function ExpensesView({
         constrainDates
       />
       {report !== "categories" && (
-        <select
+        <FormSelect
           aria-label="Filter expense category"
           value={category}
           onChange={(event) => setCategory(event.target.value)}
@@ -198,7 +199,7 @@ export function ExpensesView({
               {value.archived ? " (archived)" : ""}
             </option>
           ))}
-        </select>
+        </FormSelect>
       )}
       {!report && (
         <Button type="button" className="expense-primary" onClick={() => go("/new")}>

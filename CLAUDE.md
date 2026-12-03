@@ -164,6 +164,13 @@ layouts and platform adapters stay per-app. See packages/ui/CLAUDE.md. Before bu
 a screen in one app, check `packages/ui` and check what the other app has
 already shipped or is about to; a screen built twice drifts within a month.
 
+## UI component composition
+
+Follow the UI composition rule in `AGENTS.md`. Build screens from feature
+components and shared primitives. Use `@pos/ui` for the web and desktop
+pagination and loading components. Keep native rendering in mobile's reusable
+components and keep data fetching in the caller.
+
 ## Mandatory API documentation
 
 Every new or changed endpoint must ship with plain-language API documentation in

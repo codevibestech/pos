@@ -2,6 +2,7 @@
 .item-party-filters > select { width: 180px; max-width: 100%; min-height: var(--report-control-height); padding: 5px 10px; border: 1px solid var(--color-border-strong); border-radius: 4px; color: var(--color-ink-muted); background: white; }
 .item-party-filters .outstanding-date { width: 190px; }
 .item-party-table-scroll { overflow: auto; margin: 0 var(--report-inline-space); flex-shrink: 0; border: 1px solid var(--color-border-strong); }
+.item-party-table-scroll.pos-table-region { flex: 0 0 auto; }
 .item-party-table-scroll table { min-width: 750px; width: 100%; border-collapse: collapse; text-align: left; }
 .item-party-table-scroll th { padding: 9px 8px; background: #f8f8fa; font-size: 10px; font-weight: 500; text-transform: uppercase; white-space: nowrap; }
 .item-party-table-scroll th:first-child { width: 25%; }

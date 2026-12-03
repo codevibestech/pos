@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { calcInvoice, formatINR, parseScaledDecimal, type SupplyType } from "@pos/domain";
+import { NativeTextInput } from "../components/NativeTextInput";
 
 /**
  * A deliberately small screen that exercises the whole shared-code path:
@@ -73,7 +74,7 @@ function Field(props: { label: string; value: string; onChange: (v: string) => v
   return (
     <View style={s.field}>
       <Text style={s.label}>{props.label}</Text>
-      <TextInput
+      <NativeTextInput
         style={s.input}
         value={props.value}
         onChangeText={props.onChange}

@@ -41,6 +41,7 @@
 .party-report-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-left: auto; }
 .party-detail-report { display: flex; flex-direction: column; flex: 1; min-height: 150px; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; }
 .party-detail-table-scroll { min-height: 0; overflow: auto; }
+.party-detail-table-scroll.pos-table-region { flex: 0 1 auto; }
 .party-detail-table-scroll table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; text-align: left; }
 .party-detail-table-scroll th { position: sticky; top: 0; z-index: 1; padding: 12px 14px; background: var(--color-bg); font-weight: 600; border-bottom: 1px solid var(--color-border-strong); border-right: 1px solid var(--color-border-strong); }
 .party-detail-table-scroll td { padding: 14px; border-right: 1px solid var(--color-border-strong); border-bottom: 1px solid var(--color-border-strong); vertical-align: top; }

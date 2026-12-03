@@ -19,6 +19,7 @@ import { formatINR } from "@pos/domain";
 import { Modal } from "../../components/Modal.tsx";
 import { TableRegion } from "../../components/TableRegion.tsx";
 import { expensePaise } from "./expensePreview.ts";
+import { FormInput, FormSelect } from "../../components/FormControls.tsx";
 
 export function ExpenseCategoryEditor({
   initial = "",
@@ -39,7 +40,7 @@ export function ExpenseCategoryEditor({
     >
       {(draft, set, errors) => (
         <ExpenseField label="Category Name *" error={errors.name}>
-          <input
+          <FormInput
             autoFocus
             aria-label="Category Name"
             aria-invalid={!!errors.name}
@@ -74,7 +75,7 @@ export function ExpenseSettingsDialog({
           <p className="expense-muted">Numbering preferences apply only to new preview drafts.</p>
           <label className="expense-toggle">
             Expense Prefix &amp; Sequence Number
-            <input
+            <FormInput
               type="checkbox"
               role="switch"
               checked={draft.customNumbering ?? false}
@@ -84,7 +85,7 @@ export function ExpenseSettingsDialog({
           {(draft.customNumbering || errors.prefix || errors.sequence) && (
             <div className="expense-fields">
               <ExpenseField label="Prefix" error={errors.prefix}>
-                <input
+                <FormInput
                   aria-label="Prefix"
                   aria-invalid={!!errors.prefix}
                   maxLength={40}
@@ -93,7 +94,7 @@ export function ExpenseSettingsDialog({
                 />
               </ExpenseField>
               <ExpenseField label="Sequence Number" error={errors.sequence}>
-                <input
+                <FormInput
                   aria-label="Sequence Number"
                   inputMode="numeric"
                   aria-invalid={!!errors.sequence}
@@ -109,7 +110,7 @@ export function ExpenseSettingsDialog({
           </p>
           <label className="expense-toggle">
             Show item image on invoice
-            <input
+            <FormInput
               type="checkbox"
               checked={draft.showImages}
               onChange={(event) => set("showImages", event.target.checked)}
@@ -154,7 +155,7 @@ export function ExpenseItemEditor({
       {(draft, set, errors) => (
         <div className="expense-fields">
           <ExpenseField label="Item Name *" error={errors.name}>
-            <input
+            <FormInput
               autoFocus
               aria-label="Item Name"
               aria-invalid={!!errors.name}
@@ -164,17 +165,17 @@ export function ExpenseItemEditor({
             />
           </ExpenseField>
           <ExpenseField label="Item Type">
-            <select
+            <FormSelect
               aria-label="Item Type"
               value={draft.type}
               onChange={(event) => set("type", event.target.value as ExpenseItemPreview["type"])}
             >
               <option>Product</option>
               <option>Service</option>
-            </select>
+            </FormSelect>
           </ExpenseField>
           <ExpenseField label="Purchase Price (₹)" error={errors.price}>
-            <input
+            <FormInput
               aria-label="Purchase Price"
               inputMode="decimal"
               aria-invalid={!!errors.price}
@@ -183,17 +184,17 @@ export function ExpenseItemEditor({
             />
           </ExpenseField>
           <ExpenseField label="Price Tax">
-            <select
+            <FormSelect
               aria-label="Price Tax"
               value={String(draft.inclusive)}
               onChange={(event) => set("inclusive", event.target.value === "true")}
             >
               <option value="false">Without Tax</option>
               <option value="true">With Tax</option>
-            </select>
+            </FormSelect>
           </ExpenseField>
           <ExpenseField label="Measuring Unit">
-            <select
+            <FormSelect
               aria-label="Measuring Unit"
               value={draft.unit}
               onChange={(event) => set("unit", event.target.value)}
@@ -203,10 +204,10 @@ export function ExpenseItemEditor({
                   {unit.label}
                 </option>
               ))}
-            </select>
+            </FormSelect>
           </ExpenseField>
           <ExpenseField label="HSN/SAC" error={errors.hsn}>
-            <input
+            <FormInput
               aria-label="HSN/SAC"
               aria-invalid={!!errors.hsn}
               maxLength={8}
@@ -215,7 +216,7 @@ export function ExpenseItemEditor({
             />
           </ExpenseField>
           <ExpenseField label="GST Tax rate">
-            <select
+            <FormSelect
               aria-label="GST Tax rate"
               value={draft.gstRateBp}
               onChange={(event) => set("gstRateBp", Number(event.target.value))}
@@ -225,17 +226,17 @@ export function ExpenseItemEditor({
                   {rate / 100}%
                 </option>
               ))}
-            </select>
+            </FormSelect>
           </ExpenseField>
           <ExpenseField label="ITC Applicable">
-            <select
+            <FormSelect
               aria-label="ITC Applicable"
               value={draft.itc}
               onChange={(event) => set("itc", event.target.value as ExpenseItemPreview["itc"])}
             >
               <option>Eligible</option>
               <option>Ineligible</option>
-            </select>
+            </FormSelect>
           </ExpenseField>
         </div>
       )}
@@ -260,7 +261,7 @@ export function ExpenseItemPicker({
   return (
     <Modal title="Add Expense Items" className="expense-dialog expense-picker" onClose={onClose}>
       <div className="expense-picker-toolbar">
-        <input
+        <FormInput
           autoFocus
           aria-label="Search expense items"
           placeholder="Search expense items"
@@ -288,7 +289,7 @@ export function ExpenseItemPicker({
                 <tr key={item.id}>
                   <td>
                     <label>
-                      <input
+                      <FormInput
                         type="checkbox"
                         aria-label={`Select ${item.name}`}
                         checked={selected.includes(item.id)}

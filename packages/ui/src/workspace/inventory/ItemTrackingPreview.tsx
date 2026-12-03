@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal.tsx'
 import { Link } from 'react-router-dom'
 import { formatINR, formatQty } from '@pos/domain'
 import type { ItemBatchPreview } from './CreateItemPreview.tsx'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export type SerialPreview = { number: string; created: string; reduced: boolean }
 
@@ -49,12 +50,12 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
   return <><section className="party-profile-card inventory-tracking">
     <header>
       <h3>{batch ? 'Batches' : 'Serial Numbers'}</h3>
-      <input aria-label={batch ? 'Search batch number' : 'Search serial number'} placeholder={batch ? 'Search batch no.' : 'Search serial no.'} value={search} onChange={event => setSearch(event.target.value)} />
-      <select aria-label={batch ? 'Filter batches by expiry' : 'Filter serials by status'} value={filter} onChange={event => setFilter(event.target.value)}>
+      <FormInput aria-label={batch ? 'Search batch number' : 'Search serial number'} placeholder={batch ? 'Search batch no.' : 'Search serial no.'} value={search} onChange={event => setSearch(event.target.value)} />
+      <FormSelect aria-label={batch ? 'Filter batches by expiry' : 'Filter serials by status'} value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="all">{batch ? 'Show All' : 'All'}</option>
         {batch ? <><option value="active">Not Expired</option><option value="expired">Expired</option></>
           : <><option value="available">Available</option><option value="reduced">Reduced</option></>}
-      </select>
+      </FormSelect>
       {batch ? <button type="button" className="party-detail-button" onClick={() => setBatchEditor(null)}>Add New Batch</button>
         : <Link className="party-detail-button" to="/app/reports/show?report_type=imei%2Fserial%20no%20report">Report</Link>}
     </header>
@@ -99,10 +100,10 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
     }}>
       <div className="party-category-body party-form-grid">
         <label className="party-form-field">Serial Number
-          <input autoFocus required maxLength={120} value={draft} aria-invalid={duplicate} onChange={event => setDraft(event.target.value)} />
+          <FormInput autoFocus required maxLength={120} value={draft} aria-invalid={duplicate} onChange={event => setDraft(event.target.value)} />
           {duplicate && <small className="party-form-error" role="alert">This serial number already exists for this item.</small>}
         </label>
-        <label className="party-form-field">Date Created<input readOnly value={editing.created} /></label>
+        <label className="party-form-field">Date Created<FormInput readOnly value={editing.created} /></label>
       </div>
       <footer className="party-dialog-footer party-settings-footer">
         <button type="button" onClick={() => setEditing(undefined)}>Cancel</button>

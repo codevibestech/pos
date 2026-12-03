@@ -9,6 +9,7 @@ import { UnsavedDraftScope } from "./UnsavedDraftScope.tsx";
 import { useFormValidation } from "../hooks/useFormValidation.ts";
 import { useUnsavedClose } from "../hooks/useUnsavedClose.tsx";
 import { useUIAction } from "../hooks/useUIAction.ts";
+import { FormInput } from "./FormControls.tsx";
 
 function localDay() {
   const date = new Date();
@@ -96,7 +97,7 @@ export function BankAccountDraftDialog({
       error={validation.errors[key]}
       errorId={`invoice-bank-${key}-error`}
     >
-      <input
+      <FormInput
         name={key}
         type={type}
         disabled={lockOpening && ["openingBalance", "asOfDate"].includes(key)}

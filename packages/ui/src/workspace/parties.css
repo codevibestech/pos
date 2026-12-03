@@ -99,3 +99,5 @@
  .parties-empty h2 { margin-top: 12px; font-size: 18px; }
  .parties-empty p { margin: 8px 0 14px; font-size: 12px; line-height: 1.5; }
 }
+.party-financial-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; padding: 8px 14px; }
+.party-financial-link { color: var(--color-primary-deep); text-decoration: underline; }

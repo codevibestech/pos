@@ -276,19 +276,30 @@ the coordinated session controller. Reads/writes are bound to the actor and
 selected business under the same cross-tab refresh lock. This web delivery used
 the existing backend routes, services and migrations.
 
-- List search, category/type filters, name sorting, pagination, filtered counts
-  and include-archived are server-backed. Search is debounced. Profile routes
-  load by ID independently of the current list page. The list and detail sidebar
-  use `includeBalance=true` for row balances and `GET /parties/summary` for cards. All Parties counts active
-  parties. Business-wide collect/pay totals are unavailable.
+In `@pos/ui`, `usePartiesAdapter` connects the route and workspace session to
+`usePartyListing`, `usePartyProfile` and `usePartyDefinitions`. These cover
+list filters and totals, profile and bank saves, and category/custom-field
+changes respectively. `CreatePartyDialog` coordinates the form sections.
+The party dialogs use the shared `WorkspaceForm`, and the list, detail and
+report views compose their rows with `WorkspaceTable`.
+
+- List search, category/type/balance filters, name and signed-balance sorting,
+  pagination, filtered counts and include-archived are server-backed. Search is
+  debounced. Profile routes load by ID independently of the current list page.
+  The list and detail sidebar use `includeBalance=true` for row balances.
+  `GET /parties/summary` serves the active-party count and the business-wide
+  To Collect/To Pay totals. Clicking the cards filters the table and keeps the
+  card totals independent of search, category, type and pagination. The API
+  also returns overdue invoice totals, which the Parties cards do not display.
 - Owners can create/edit profiles, manage categories and custom-field definitions,
   edit values, billing/shipping addresses and the default shipping address, save
   or clear bank metadata, archive eligible parties and restore archived parties.
   Other members get profile reads without requesting private bank details.
-- Blank credit limit means null; explicit zero remains zero. Days/Weeks normalize
-  to days. Months conversion remains blocked pending the user's backend decision.
-  New opening entries are also blocked pending the explicit as-of-date decision;
-  original opening facts on existing parties are read-only, never current balances.
+- Blank credit limit means null. Explicit zero remains zero. Days/Weeks normalize
+  to days, and Months is disabled. An initial nonzero opening requires an As of
+  Date. The editor can add one to an existing party before accounting activity
+  through `POST /parties/{id}/opening-entry`. Saved opening facts are read-only
+  and the list displays the separately calculated current balance.
 - Full profiles and owner bank metadata load before editing. Stable address and
   custom-field IDs survive edits; values of archived definitions are retained.
   GST/pincode lookup is unavailable; State uses the existing verified shared catalog.
@@ -304,11 +315,11 @@ the existing backend routes, services and migrations.
   Stale version failures preserve the local draft; explicit discard/reopen loads
   fresh state. Invalid legacy contact values may require explicit correction before
   this full-form editor can save; they are never silently normalized on load.
-- Greetings, SharedLedger, financial transaction, ledger and item report screens, import/export, reminders and invoice/payment
-  creation remain unavailable. No fake financial rows or successful sends/exports
-  are substituted. Category/custom-definition restore endpoints exist, but their
-  archived-definition management UI is deferred; category archive never auto-clears
-  party assignments.
+- The party detail **Create Sales Invoice** action opens the Web invoice editor
+  with the selected party. The other party document shortcuts still show an
+  unavailable message. Category/custom-definition restore endpoints exist, and
+  their archived-definition management UI is pending. Archiving a category
+  leaves existing assignments in place.
 
 Verification for this web pass: the complete existing auth/business/Parties
 browser run passed 28 tests against the unmodified API on disposable PostgreSQL.
@@ -321,12 +332,6 @@ attempted but the local pnpm launcher could not fetch registry.npmjs.org; direct
 installed-tool checks above ran successfully instead. No new production/API/RLS
 verification is claimed. The 360×520 bank-section screenshot was visually checked;
 temporary browser output/screenshots were removed after recording these findings.
-
-[Transactions and party balances](transactions.md) documents the implemented
-financial posting, history, balance and running-statement APIs, including original
-opening entries. The web Parties screens still need adapters for these financial APIs. Outstanding
-and ageing cover posted invoices. Import, provider lookups and messaging
-remain in [the shared backlog](project-backlog.md).
 
 Parties request policy (updated 2026-11-30): the shared live adapter disables
 window-focus refetch and uses a 30-second stale window. Staleness does not poll;
@@ -344,6 +349,62 @@ timestamps to recreate profile/bank query keys. Embedded invoice Party definitio
 load when Create Party opens, and saves invalidate invoice party queries.
 See [the web API audit](web-api-performance.md). Identical
 `balance` names in DevTools can refer to different party IDs.
+
+### Live financial views in Web (2026-12-02)
+
+Open a party's Transactions or Ledger tab from its profile. Transactions sends
+the party ID and the selected document type, status or overdue filter, date range,
+sort and page to `GET /transactions`. Sales invoice numbers open the existing
+invoice detail. Ledger sends the party ID, date range and page to
+`GET /parties/{id}/ledger`. It shows the API's opening and closing balances for
+the selected period and the running balance from each entry. Positive values
+are to collect and negative values are to pay. The statement already carries
+the as-of closing balance, so it needs no extra balance request.
+
+From All Parties, open Reports → Partywise Outstanding or Receivable Ageing
+Report. Both apply the selected date, receivable/payable direction, optional
+party/category and page to the existing `GET /reports/outstanding` and
+`GET /reports/ageing` endpoints. Outstanding shows open invoices. Ageing
+groups posted invoices by party and uses the backend's due-date buckets. The
+summary amounts cover all matching pages. Opening balances and unallocated
+payments are excluded from the invoice outstanding figure. The report displays
+unallocated payments separately.
+
+Reads use the signed-in actor and selected business, including when a report
+URL is opened directly. The existing workspace invalidation refreshes cached
+financial views after posting, payment, return, cancellation and revision.
+For the underlying contract, see [Transactions and party balances](transactions.md).
+
+Verification used the Web Parties browser suite and the HTTP transaction
+integration suite on temporary native PostgreSQL. The two new browser
+scenarios used controlled API responses to check filtered paging, signed
+ledger rendering, retry and report navigation and totals. The HTTP suite
+checked the actual ledger and posted-invoice report responses.
+
+### Web parity audit (2026-12-02)
+
+| myBillBook web behavior observed | POS Web status |
+| --- | --- |
+| All Parties, To Collect and To Pay filter the list. Name and balance header clicks reorder it. A no-match search and an empty category show the filtered empty state. Scrolling loads more rows while the URL still shows page 1. | Live API-backed table and whole-business cards, with explicit Previous/Next buttons. Exact vendor balance sort semantics remain unverified. |
+| List Edit opens a prefilled form. Create and Edit expose Basic Details, address, credit, contact, bank and custom fields. Party Settings exposes definition editing and optional WhatsApp greetings. | Live master, addresses, credit, custom fields and private bank metadata. Smart Greetings explicitly reports unavailable. GSTIN/pincode are manual. |
+| The detail screen opens Transactions and also provides Profile, Ledger and Item Wise Report. Applying Paid left the paid invoice visible and excluded the Payment In row for the sampled party. Ledger displayed opening, credit/debit and closing rows, with date and output controls. | Profile opens by default. Transactions and Ledger are live. Item Wise Report and ledger output actions are pending. |
+| The observed party detail header kept the party name visible without a spinner beside it. | POS Web keeps the header steady while cached party details and custom-field definitions refresh in the background. Initial detail loading uses a skeleton. |
+| Partywise Outstanding, Item Report By Party and Receivable Ageing each opened. Outstanding offers category, date and direction, Item Report offers category, party and date range, and Ageing provides party search and due/overdue buckets. | Outstanding and Ageing are live for posted invoices, with separate To Collect/To Pay filters. Closing balances by party including openings are a different calculation. A live item-by-party report API and UI are pending. |
+| The create menu offers Payment In and additional document types. The ledger has download, print and sharing choices. | The Sales Invoice shortcut was clicked and the editor preselected the party. Other party shortcuts are pending. Ledger output, authorised sharing, reminders and email delivery are pending. |
+| Bulk Add Parties opened a spreadsheet and its help dialog. Pending Actions showed a saved party-upload job with Resume. SharedLedger Portal opened a link dialog, and the separate sidebar view displayed read-only ledger rows and a Convert to Purchase option. | Bulk Action exposes Export Parties, which shows an unavailable message. Bulk upload, validation and job status are pending. SharedLedger Portal shows an unavailable message. Link access, statement sharing and conversion are pending. |
+
+The audit used the open signed-in myBillBook and local POS Web apps for UI
+observations. Vendor write and delivery controls were inspected without
+submitting a party/settings change, sending a message, sharing a link, importing
+rows, deleting a record or posting a transaction. The untouched POS invoice
+draft was discarded. Reference Save & New, delete error cases, bulk commit,
+delivery and other-role behavior still need controlled fixtures. The prior
+private capture remains governed by the provenance below. The current UI checks
+produced no new raw network capture.
+
+See [Transactions and party balances](transactions.md) for the existing financial
+contracts and [the project backlog](project-backlog.md#parties) for remaining
+integration and acceptance work.
 
 ## Desktop integration (2026-11-10)
 

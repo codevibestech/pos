@@ -14,6 +14,7 @@ import { useUIAction } from '../../hooks/useUIAction.ts'
 import { useUnsavedClose } from '../../hooks/useUnsavedClose.tsx'
 import { itemSettingsQueryKey, type InventoryIntegration } from './InventoryIntegration.ts'
 import '../parties/party-dialog.css'
+import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 const basicOptions = [
   ['batchingEnabled', 'Enable Item Batching & Expiry', 'Track manufacturing and expiry dates for each batch'],
@@ -128,15 +129,15 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initi
           {live && !save && <p className="text-ink-muted">Only the business owner can change these settings.</p>}
           {failure && <p className="party-form-error" role="alert">{failure}</p>}
           {section === 'basic' ? <>
-            <label>Stock Value Calculation <select value={draft.stockValuationMethod} onChange={event => change('stockValuationMethod', event.target.value as ItemSettingsValues['stockValuationMethod'])}>
+            <label>Stock Value Calculation <FormSelect value={draft.stockValuationMethod} onChange={event => change('stockValuationMethod', event.target.value as ItemSettingsValues['stockValuationMethod'])}>
               {ITEM_STOCK_VALUATION_METHODS.map(method => <option key={method} value={method}>{valuationLabels[method]}</option>)}
-            </select></label>
+            </FormSelect></label>
             {basicOptions.map(([key, label, help]) => <div key={key}>
-              <label><span>{label}{help && <small>{help}</small>}</span><input type="checkbox" role="switch" checked={draft[key]} onChange={event => change(key, event.target.checked)} /></label>
-              {key === 'expiryAlertEnabled' && <label>Expires <input type="number" min={1} max={365} step={1} list={expiryOptions} aria-label="Expiry notice in days" value={expiryDays} onChange={event => setExpiryDays(event.target.value)} />
+              <label><span>{label}{help && <small>{help}</small>}</span><FormInput type="checkbox" role="switch" checked={draft[key]} onChange={event => change(key, event.target.checked)} /></label>
+              {key === 'expiryAlertEnabled' && <label>Expires <FormInput type="number" min={1} max={365} step={1} list={expiryOptions} aria-label="Expiry notice in days" value={expiryDays} onChange={event => setExpiryDays(event.target.value)} />
                 <datalist id={expiryOptions}>{ITEM_EXPIRY_ALERT_PRESETS.map(days => <option key={days} value={days} />)}</datalist></label>}
-              {key === 'serialTrackingEnabled' && <label>Custom Field <input aria-label="Serial field label" maxLength={120} value={draft.serialFieldLabel} onChange={event => change('serialFieldLabel', event.target.value)} /></label>}
-              {key === 'mrpEnabled' && draft.mrpEnabled && <label>Show Discount on MRP <input type="checkbox" role="switch" checked={draft.showDiscountOnMrp} onChange={event => change('showDiscountOnMrp', event.target.checked)} /></label>}
+              {key === 'serialTrackingEnabled' && <label>Custom Field <FormInput aria-label="Serial field label" maxLength={120} value={draft.serialFieldLabel} onChange={event => change('serialFieldLabel', event.target.value)} /></label>}
+              {key === 'mrpEnabled' && draft.mrpEnabled && <label>Show Discount on MRP <FormInput type="checkbox" role="switch" checked={draft.showDiscountOnMrp} onChange={event => change('showDiscountOnMrp', event.target.checked)} /></label>}
             </div>)}
           </> : <>
             <h3>Add item custom fields</h3>
@@ -147,9 +148,9 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initi
             </> : 'The Invoice Settings preview is available on web.'}
             </p>
             <p>Your Custom Fields</p>
-            {ITEM_BUILT_IN_FIELDS.map(field => <input key={field.key} aria-label={field.label} disabled value={field.label} />)}
+            {ITEM_BUILT_IN_FIELDS.map(field => <FormInput key={field.key} aria-label={field.label} disabled value={field.label} />)}
             {draft.customFields.filter(field => !field.archived).map((field, index) => <div key={field.id} className="flex items-center gap-2">
-              <input className="min-w-0 flex-1" aria-label={`Custom field ${index + 1} name`} maxLength={120} value={field.name}
+              <FormInput className="min-w-0 flex-1" aria-label={`Custom field ${index + 1} name`} maxLength={120} value={field.name}
                 onChange={event => change('customFields', draft.customFields.map(row => row.id === field.id ? { ...row, name: event.target.value } : row))} />
               <button type="button" aria-label={`Remove custom field ${index + 1}`} onClick={() => {
                 change('customFields', initial.customFields.some(row => row.id === field.id)
