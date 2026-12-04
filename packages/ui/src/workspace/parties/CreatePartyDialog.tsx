@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, CreditCard, Landmark, PhoneCall, Server, UserRoundPlus } from "lucide-react";
 import { partyDraftSchemaForDate, type PartyPreviewDraft, type ShippingAddressDraft } from "@pos/contracts";
@@ -68,10 +69,10 @@ function PartyFormNavigation({ selected, errors, onSelect }: {
       {sections.map(({ id, label, icon: Icon }) => (
         <div key={id}>
           {id === "credit" && <h3>Advance Details</h3>}
-          <button type="button" aria-current={selected === id ? "step" : undefined} onClick={() => onSelect(id)}>
+          <Button type="button" aria-current={selected === id ? "step" : undefined} onClick={() => onSelect(id)}>
             <Icon size={20} /><span>{label}{id === "basic" && <em>*</em>}</span>
             {invalidSections.has(id) && <span className="party-section-error" aria-label="Contains errors">!</span>}
-          </button>
+          </Button>
         </div>
       ))}
     </nav>
@@ -227,7 +228,7 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
             </div>
           </div>
           <footer className="party-dialog-footer">
-            <button type="button" onClick={requestClose}>Cancel</button>
+            <Button type="button" onClick={requestClose}>Cancel</Button>
             <div>
               {!initial && (
                 <PendingButton type="button" pending={action.pending && pendingSubmit === "new"}

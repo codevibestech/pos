@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useRef, useState } from "react";
 import { uuidv7 } from "uuidv7";
 import { PendingButton } from "../../components/AsyncState.tsx";
@@ -76,11 +78,10 @@ export function AdjustStockPreview({
         if (!action.pending) onClose();
       }}
     >
-      <form
+      <WorkspaceForm noValidate={false}
         inert={action.pending}
         className="party-create-form"
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={() => {
           if (!valid) return;
           if (!live) {
             onSave(updated, date);
@@ -219,9 +220,9 @@ export function AdjustStockPreview({
           </aside>
         </div>
         <footer className="party-dialog-footer party-settings-footer">
-          <button type="button" onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             Close
-          </button>
+          </Button>
           <PendingButton
             type="submit"
             pending={action.pending}
@@ -231,7 +232,7 @@ export function AdjustStockPreview({
             Save
           </PendingButton>
         </footer>
-      </form>
+      </WorkspaceForm>
     </Modal>
   );
 }

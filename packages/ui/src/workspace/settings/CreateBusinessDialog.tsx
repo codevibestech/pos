@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { PendingButton } from '../../components/AsyncState.tsx';
 import { uuidv7 } from 'uuidv7'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
@@ -44,7 +46,7 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
   const closeGuard = useUnsavedClose({ dirty, onClose: () => { if (!action.pending) onClose() }, onSave: saveBusiness, savingDisabled: action.pending || Boolean(unavailableReason) })
   return (<>
     <Modal title="Create Business" className="create-business-dialog" onClose={closeGuard.requestClose}>
-      <form noValidate inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={(event) => { event.preventDefault(); saveBusiness() }}>
+      <WorkspaceForm noValidate inert={action.pending} ref={formRef} id="create-business-form" className="create-business-body" onSubmit={() => { saveBusiness() }}>
         <p className="create-business-caption">Have more than 1 business?<br />Easily manage all your businesses in one place</p>
         <fieldset disabled={live && locked} className="create-business-fields">
         <label className="create-business-field"><span className="outlined-field-caption">Business Name <span className="create-business-required">*</span></span><FormInput name="name" aria-invalid={!!validation.errors.name} autoFocus required maxLength={200} placeholder="Enter business name" value={name} onChange={(event) => { event.target.setCustomValidity(''); setName(event.target.value); setSaved(false) }} /></label>
@@ -56,8 +58,8 @@ export default function CreateBusinessDialog({ onClose, onSave, preview = false,
         {live && locked && !saved && <p role="status">Retry uses this same business draft. Details stay locked until creation completes.</p>}
         {unavailableReason && <p className="create-business-preview" role="status">{unavailableReason}</p>}
         {saved && <p className="create-business-preview" role="status">{preview ? 'Business details saved for this preview.' : 'Business details saved.'}</p>}
-      </form>
-      <footer className="create-business-footer"><button type="button" onClick={closeGuard.requestClose}>Cancel</button><PendingButton pending={action.pending} className="create-business-submit" type="submit" form="create-business-form" disabled={Boolean(unavailableReason) || !name.trim() || !registration || saved || action.pending}>Save</PendingButton></footer>
+      </WorkspaceForm>
+      <footer className="create-business-footer"><Button type="button" onClick={closeGuard.requestClose}>Cancel</Button><PendingButton pending={action.pending} className="create-business-submit" type="submit" form="create-business-form" disabled={Boolean(unavailableReason) || !name.trim() || !registration || saved || action.pending}>Save</PendingButton></footer>
     </Modal>{closeGuard.confirmation}</>
   )
 }

@@ -65,6 +65,12 @@ export function createSessionController(options: {
       if (profile.userId !== userId) throw new ApiError(409, 'conflict', 'Profile response does not match the save target.');
       return profile;
     }),
+    /** Account work is also valid before the user has joined or selected a business. */
+    withAccount: <T>(userId: string, operation: (api: ReturnType<typeof createApiClient>) => Promise<T>) => checked(async () => {
+      const identity = await client.account.me();
+      if (identity.userId !== userId) throw new ApiError(409, 'conflict', 'Account changed. Reopen this screen before continuing.');
+      return operation(client);
+    }),
     /** Bind all tenant work to the actor and selected business under the rotation lock. */
     withBusiness: <T>(userId: string, businessId: string, operation: (api: ReturnType<typeof createApiClient>, identity: AccountContext) => Promise<T>) => checked(async () => {
       const current = options.read();
@@ -116,7 +122,9 @@ export function createSessionController(options: {
     requestRegistrationOtp: client.auth.requestRegistrationOtp,
     requestOtp: client.auth.requestOtp,
     verifyOtp: (phone: string, code: string) => options.exclusive(async () => { const session = await client.auth.verifyOtp({ phone, code, ...(options.platform ? { platform: options.platform } : {}) }); save(session); return session; }),
-    switchBusiness: (businessId: string) => checked(async () => {
+    switchBusiness: (businessId: string, expectedUserId?: string) => checked(async () => {
+      if (expectedUserId !== undefined && (await client.account.me()).userId !== expectedUserId)
+        throw new ApiError(409, 'conflict', 'Account changed. Reopen this screen before switching businesses.');
       const refreshToken = options.read()?.refreshToken;
       if (!refreshToken) throw new ApiError(401, "unauthorized", "Sign in again.");
       return rotate(() => client.auth.switchBusiness({ refreshToken, businessId, ...(options.platform ? { platform: options.platform } : {}) }));

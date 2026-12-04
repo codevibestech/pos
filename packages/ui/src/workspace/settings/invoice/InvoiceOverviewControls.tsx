@@ -1,3 +1,4 @@
+import { Button } from "../../../components/Button.tsx";
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, LayoutTemplate } from 'lucide-react'
@@ -37,7 +38,7 @@ export function InvoiceOverviewControls({ draft, change, errors, industry, selec
       {quickFields.slice(2).map(([id, label]) => <label className="invoice-check" key={id}><FormInput type="checkbox" checked={draft.fields.find((field) => field.id === id)?.visible ?? false} onChange={(e) => setVisibility(id, e.target.checked)} />{label}</label>)}
       <label className="invoice-check"><FormInput type="checkbox" checked={draft.priceHistory} onChange={(e) => change({ ...draft, priceHistory: e.target.checked })} />Price History</label><p className="invoice-help">Last five sales/purchase prices for the selected party and item, while making an invoice.</p>
     </section>
-    {groups.map((group) => <section className="invoice-overview-group" key={group.section}><button type="button" className="invoice-overview-summary" aria-expanded={open.has(group.section)} aria-controls={`invoice-overview-${group.section}`} onClick={() => { setOpen((current) => { const next = new Set(current); if (next.has(group.section)) next.delete(group.section); else next.add(group.section); return next }); selectSection(group.section) }}>{group.label}<ChevronDown size={18} /></button>
+    {groups.map((group) => <section className="invoice-overview-group" key={group.section}><Button type="button" className="invoice-overview-summary" aria-expanded={open.has(group.section)} aria-controls={`invoice-overview-${group.section}`} onClick={() => { setOpen((current) => { const next = new Set(current); if (next.has(group.section)) next.delete(group.section); else next.add(group.section); return next }); selectSection(group.section) }}>{group.label}<ChevronDown size={18} /></Button>
       {open.has(group.section) && <div className="invoice-overview-group-body" id={`invoice-overview-${group.section}`}>
         {group.section === 'invoice' && <label><span className="outlined-field-caption">Industry type</span><FormInput value={industry || 'Set in Business Settings'} readOnly /></label>}
         {group.section === 'miscellaneous' && <SectionControls draft={draft} section="miscellaneous" change={change} errors={errors} industry={industry} showFields={false} />}

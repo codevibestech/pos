@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../components/Button.tsx";
 import { useId, useState, type ReactNode } from 'react'
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
@@ -41,15 +42,15 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
     const Icon = item.icon
     const active = matchesRoute(props.pathname, item.path) || item.children?.some(child => matchesRoute(props.pathname, child.path)) === true
     return <div className="hybrid-nav-item" key={item.path}>
-      <button type="button" aria-label={item.label} title={item.label}
+      <Button type="button" aria-label={item.label} title={item.label}
         aria-current={active ? 'page' : undefined} onClick={() => goTo(item)}>
         <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
-      </button>
+      </Button>
       {active && item.children && <div className="hybrid-nested">
-        {item.children.map(child => <button type="button" key={child.path}
+        {item.children.map(child => <Button type="button" key={child.path}
           title={child.label} aria-label={child.label}
           aria-current={props.pathname === child.path ? 'page' : undefined}
-          onClick={() => navigate(child.path)}>{child.label}</button>)}
+          onClick={() => navigate(child.path)}>{child.label}</Button>)}
       </div>}
     </div>
   }
@@ -63,10 +64,10 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
     </nav>
     <div className="hybrid-sidebar-bottom">
       {renderItem(SETTINGS_ENTRY)}
-      {settings && <button className="hybrid-logout" type="button" title="Logout" aria-label="Logout"
+      {settings && <Button className="hybrid-logout" type="button" title="Logout" aria-label="Logout"
         onClick={() => { setMobileOpen(false); props.onLogout() }}>
         <LogOut size={18} aria-hidden="true" /><span>Logout</span>
-      </button>}
+      </Button>}
       <div className="hybrid-business">
         <ProfileBlock {...props} settings hideSettingsShortcut onNavigate={navigate} />
       </div>
@@ -75,19 +76,19 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
 
   return <div className={`hybrid-workspace ${collapsed ? 'hybrid-collapsed' : ''}`}>
     <header className="hybrid-topbar">
-      <button type="button" className="hybrid-desktop-toggle" aria-controls={navigationId}
+      <Button type="button" className="hybrid-desktop-toggle" aria-controls={navigationId}
         aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         onClick={() => { setHint(null); onCollapsedChange(!collapsed) }}>
         {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
-      </button>
-      <button type="button" className="hybrid-mobile-toggle" aria-label="Open navigation"
-        aria-expanded={mobileOpen} aria-haspopup="dialog" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
+      </Button>
+      <IconButton type="button" className="hybrid-mobile-toggle" aria-label="Open navigation"
+        aria-expanded={mobileOpen} aria-haspopup="dialog" onClick={() => setMobileOpen(true)}><Menu size={20} /></IconButton>
       <span className="hybrid-brand">{brand}</span>
       <nav className="hybrid-primary" aria-label="Primary navigation">
-        {primaryNavigation.map(item => <button type="button" key={item.path}
+        {primaryNavigation.map(item => <Button type="button" key={item.path}
           aria-current={activeModule === item ? 'page' : undefined} onClick={() => goTo(item)}>
           {item.label}
-        </button>)}
+        </Button>)}
       </nav>
       <WorkspaceCreateAction {...props} onNavigate={navigate} />
     </header>
@@ -100,10 +101,10 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
     </Modal>}
     <div className="hybrid-content">
       {contextItems.length > 0 && <nav className="hybrid-context" aria-label={settings ? 'Settings navigation' : `${activeModule?.label} navigation`}>
-        {contextItems.map(item => <button type="button" key={item.path}
+        {contextItems.map(item => <Button type="button" key={item.path}
           aria-current={matchesRoute(props.pathname, item.path) &&
             !contextItems.some(other => other.path !== item.path && other.path.length > item.path.length && matchesRoute(props.pathname, other.path)) ? 'page' : undefined}
-          onClick={() => navigate(item.path)}>{item.label}</button>)}
+          onClick={() => navigate(item.path)}>{item.label}</Button>)}
       </nav>}
       <main>{children}</main>
     </div>

@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AsyncError, ContentSkeleton } from '../../components/AsyncState.tsx'
@@ -46,10 +47,10 @@ export function HsnFinder({ items, pagedCatalog, onSelect, onClose }: {
       </div>}
       <ul className="divide-y divide-border">
         {results.map(item => <li key={item.id}>
-          <button type="button" className="flex w-full items-center justify-between gap-3 px-2 py-2 text-left text-sm hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
+          <Button type="button" className="flex w-full items-center justify-between gap-3 px-2 py-2 text-left text-sm hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
             onClick={() => { if (item.hsn) onSelect(item.hsn) }}>
             <span>{item.name}</span><strong>{item.hsn}</strong>
-          </button>
+          </Button>
         </li>)}
       </ul>
       {pagedCatalog && data && (page > 1 || data.totalCount > data.perPage) && <div className="inventory-toolbar" aria-label="HSN result pages">

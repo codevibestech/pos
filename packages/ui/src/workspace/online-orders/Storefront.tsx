@@ -1,3 +1,6 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceTitle } from "../../components/WorkspaceHeader.tsx";
 import { definitiveWriteRejection } from "@pos/api-client";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -110,9 +113,9 @@ export function StorefrontView({
   const profileRetry = profileReadError ? (
     <>
       <p role="alert">{profileReadError}</p>
-      <button type="button" onClick={() => setProfileReadAttempt((attempt) => attempt + 1)}>
+      <Button type="button" onClick={() => setProfileReadAttempt((attempt) => attempt + 1)}>
         Retry loading profile
-      </button>
+      </Button>
     </>
   ) : null;
   const cart = useMemo(() => ({ lines }), [lines]);
@@ -437,7 +440,7 @@ export function StorefrontView({
       <main className="store-shell">
         {client.mode !== "live" && <p className="store-demo-note">UI preview · Checkout creates a demo order in this browser only.</p>}
         {error ? <p role="alert">{error}</p> : <ContentSkeleton label="Loading store" />}
-        {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
+        {error && <Button onClick={() => setReload((n) => n + 1)}>Retry</Button>}
       </main>
     );
   const categories = store.categories
@@ -470,7 +473,7 @@ export function StorefrontView({
       {quoteError && (
         <p role="alert" className="oo-error">
           {quoteError}
-          <button onClick={() => setReload((n) => n + 1)}>Retry quote</button>
+          <Button onClick={() => setReload((n) => n + 1)}>Retry quote</Button>
         </p>
       )}
       {quote && (
@@ -491,7 +494,7 @@ export function StorefrontView({
         </>
       )}
       {step < 2 && (
-        <button
+        <Button
           className="oo-primary"
           disabled={
             (!quote && client.mode !== "live") ||
@@ -509,7 +512,7 @@ export function StorefrontView({
           }
         >
           {step === 0 ? "Checkout" : "Continue"}
-        </button>
+        </Button>
       )}
     </aside>
   );
@@ -553,7 +556,7 @@ export function StorefrontView({
               An order confirmation is unresolved. Retry the original request to check whether it
               was placed. Cart changes are paused.
             </p>
-            <button
+            <Button
               disabled={action.pending || accountLoading}
               onClick={() => {
                 if (!token) {
@@ -564,7 +567,7 @@ export function StorefrontView({
               }}
             >
               Retry original order
-            </button>
+            </Button>
           </div>
         )}
         {error && (
@@ -575,7 +578,7 @@ export function StorefrontView({
         {cartRoute ? (
           <>
             <div className="oo-toolbar">
-              <h1>My Cart</h1>
+              <WorkspaceTitle>My Cart</WorkspaceTitle>
               <Link className="oo-button" to={base}>
                 Back to shopping
               </Link>
@@ -583,9 +586,9 @@ export function StorefrontView({
             <ol className="store-steps">
               {["Cart", "Delivery Address", "Payment"].map((label, index) => (
                 <li key={label} aria-current={index === step ? "step" : undefined}>
-                  <button disabled={index > step} onClick={() => setStep(index)}>
+                  <Button disabled={index > step} onClick={() => setStep(index)}>
                     {index + 1} {label}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ol>
@@ -612,13 +615,13 @@ export function StorefrontView({
                               value={line.qtyMilli}
                               onChange={(qty) => setQuantity(line.itemId, qty)}
                             />
-                            <button
+                            <Button
                               title="Remove from cart"
                               aria-label={"Remove " + (item?.name ?? "item")}
                               onClick={() => setQuantity(line.itemId, 0)}
                             >
                               Remove
-                            </button>
+                            </Button>
                           </div>
                         );
                       })}
@@ -667,7 +670,7 @@ export function StorefrontView({
                             does not confirm receipt.
                           </p>
                           {payment && paymentMethod === "upi" && (
-                            <button
+                            <Button
                               className="oo-primary"
                               disabled={
                                 !quote?.review || !reviewMatches || quoteLoading || action.pending
@@ -675,7 +678,7 @@ export function StorefrontView({
                               onClick={() => void place()}
                             >
                               Confirm Order
-                            </button>
+                            </Button>
                           )}
                         </div>
                       )}
@@ -695,7 +698,7 @@ export function StorefrontView({
                           </label>
                           <p>Pay at delivery. This order does not record payment received.</p>
                           {payment && paymentMethod === "cod" && (
-                            <button
+                            <Button
                               className="oo-primary"
                               disabled={
                                 !quote ||
@@ -708,7 +711,7 @@ export function StorefrontView({
                               }}
                             >
                               Confirm Order
-                            </button>
+                            </Button>
                           )}
                         </div>
                       ) : (
@@ -728,7 +731,7 @@ export function StorefrontView({
             <div className="store-success-icon" aria-hidden="true">
               ✓
             </div>
-            <h1>{selected ? "Order Successfully Placed!" : "Order status"}</h1>
+            <WorkspaceTitle>{selected ? "Order Successfully Placed!" : "Order status"}</WorkspaceTitle>
             {selected ? (
               <>
                 <div className="oo-card store-success-card">
@@ -767,30 +770,30 @@ export function StorefrontView({
                   </p>
                 </div>
                 {selected.upi && <ShopperUpiInstructions upi={selected.upi} />}
-                <button className="oo-button" onClick={() => setShowOrder(true)}>
+                <Button className="oo-button" onClick={() => setShowOrder(true)}>
                   View Order
-                </button>
+                </Button>
                 {client.mode === "live" && (
-                  <button className="oo-button" onClick={() => setReload((n) => n + 1)}>
+                  <Button className="oo-button" onClick={() => setReload((n) => n + 1)}>
                     Refresh order status
-                  </button>
+                  </Button>
                 )}
               </>
             ) : (
               <div>
                 {orderReadError ? <p role="alert">{orderReadError}</p> : token ? <ContentSkeleton label="Loading your order" /> : <p>Sign in to the original store account to view this order.</p>}
                 {orderReadError && token && (
-                  <button onClick={() => setReload((n) => n + 1)}>Retry order status</button>
+                  <Button onClick={() => setReload((n) => n + 1)}>Retry order status</Button>
                 )}
                 {!token && (
-                  <button
+                  <Button
                     onClick={() => {
                       checkoutAfterLogin.current = false;
                       setLogin(true);
                     }}
                   >
                     Sign in
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -800,13 +803,13 @@ export function StorefrontView({
           </section>
         ) : accountRoute ? (
           <>
-            <h1>Account</h1>
+            <WorkspaceTitle>Account</WorkspaceTitle>
             <div className="store-account">
               <nav className="oo-card">
                 <Link to={base + "/account/profile"}>Profile</Link>
                 <Link to={base + "/account/past-orders"}>Past Orders</Link>
                 {token && (
-                  <button
+                  <Button
                     disabled={action.pending}
                     title={
                       client.mode === "live" ? "Clears the store session on this tab" : undefined
@@ -814,7 +817,7 @@ export function StorefrontView({
                     onClick={logout}
                   >
                     Logout
-                  </button>
+                  </Button>
                 )}
               </nav>
               <section className="oo-card">
@@ -824,7 +827,7 @@ export function StorefrontView({
                     <p>
                       {pastRoute ? "Sign in to view your orders from this store." : "Sign in to view your store account."}
                     </p>
-                    <button
+                    <Button
                       className="oo-primary"
                       onClick={() => {
                         checkoutAfterLogin.current = false;
@@ -832,7 +835,7 @@ export function StorefrontView({
                       }}
                     >
                       Sign in with mobile
-                    </button>
+                    </Button>
                   </>
                 ) : pastRoute ? (
                   <StorefrontPastOrders key={token} client={client} token={token} onSessionExpired={expireOrderSession} />
@@ -857,20 +860,20 @@ export function StorefrontView({
           <div className="store-catalogue">
             <aside>
               <nav className="oo-card">
-                <button
+                <Button
                   aria-current={!category ? "page" : undefined}
                   onClick={() => setCategory("")}
                 >
                   {client.mode === "live" ? "Loaded" : "All"} ({store.items.length})
-                </button>
+                </Button>
                 {categories.map(([id, name]) => (
-                  <button
+                  <Button
                     key={id}
                     aria-current={category === id ? "page" : undefined}
                     onClick={() => setCategory(id)}
                   >
                     {name}
-                  </button>
+                  </Button>
                 ))}
               </nav>
               <div className="oo-card store-business-card">
@@ -885,14 +888,14 @@ export function StorefrontView({
                     {store.minimumOrderPaise ? formatINR(store.minimumOrderPaise) : "No minimum"}
                   </strong>
                 </div>
-                <button
+                <Button
                   className="store-business-toggle"
                   onClick={() => setCompanyOpen((v) => !v)}
                   aria-expanded={companyOpen}
                 >
                   <span>Store details</span>
                   <ChevronDown size={16} aria-hidden="true" />
-                </button>
+                </Button>
                 {companyOpen && (
                   <>
                     <div className="store-business-details">
@@ -921,11 +924,11 @@ export function StorefrontView({
             </aside>
             <section aria-busy={catalogLoading}>
               {catalogLoading && <RefreshIndicator />}
-              <h1>
+              <WorkspaceTitle>
                 {category ? categories.find(([id]) => id === category)?.[1] : "All"} (
                 {visible.length}
                 {client.mode === "live" ? " loaded" : ""})
-              </h1>
+              </WorkspaceTitle>
               <div className="store-grid">
                 {!visible.length && (
                   <div className="store-empty">
@@ -996,7 +999,7 @@ export function StorefrontView({
                             onChange={(value) => setQuantity(item.id, value)}
                           />
                         ) : (
-                          <button
+                          <Button
                             disabled={
                               catalogLoading ||
                               (item.availableQtyMilli !== null && item.availableQtyMilli < 1000) ||
@@ -1008,7 +1011,7 @@ export function StorefrontView({
                             }}
                           >
                             + ADD
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </article>
@@ -1131,22 +1134,22 @@ function Quantity({
 }) {
   return (
     <div className="store-quantity">
-      <button
+      <Button
         type="button"
         aria-label="Decrease quantity"
         onClick={() => onChange(Math.max(0, value - 1000))}
       >
         −
-      </button>
+      </Button>
       <span>{formatScaledInteger(value, 3).replace(/\.?0+$/, "")}</span>
-      <button
+      <Button
         type="button"
         aria-label="Increase quantity"
         disabled={value >= 1_000_000_000 || (max != null && value + 1000 > max)}
         onClick={() => onChange(value + 1000)}
       >
         +
-      </button>
+      </Button>
     </div>
   );
 }
@@ -1228,26 +1231,25 @@ function CustomerProfile({
           <h3>{saved.name}</h3>
           <p>{formatShopperDeliveryAddress(saved)}</p>
         </div>
-        <button type="button" onClick={edit}>
+        <Button type="button" onClick={edit}>
           <Pencil size={14} aria-hidden="true" />
           Edit
-        </button>
+        </Button>
       </div>
     ) : (
       <div className="store-address-empty">
         <p>Add your delivery address to continue.</p>
-        <button type="button" onClick={edit}>
+        <Button type="button" onClick={edit}>
           Add Delivery Address
-        </button>
+        </Button>
       </div>
     );
   const form = (
-    <form
+    <WorkspaceForm
       ref={formRef}
       className="store-profile-form"
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
+      onSubmit={() => {
         void submit();
       }}
     >
@@ -1353,21 +1355,21 @@ function CustomerProfile({
       </div>
       {editing ? (
         <footer className="store-profile-actions">
-          <button type="button" disabled={action.pending} onClick={close.requestClose}>
+          <Button type="button" disabled={action.pending} onClick={close.requestClose}>
             Cancel
-          </button>
+          </Button>
           <PendingButton className="oo-primary" pending={action.pending} type="submit">
             {delivery && live ? "Save address" : "Save Details"}
           </PendingButton>
         </footer>
       ) : (
-        <button type="button" onClick={edit}>
+        <Button type="button" onClick={edit}>
           Edit
-        </button>
+        </Button>
       )}
       <p role="status">{message}</p>
       {close.confirmation}
-    </form>
+    </WorkspaceForm>
   );
   return delivery ? (
     <Modal
@@ -1436,12 +1438,11 @@ function PasswordShopperLogin({
         if (!action.pending) exit.requestClose();
       }}
     >
-      <form
+      <WorkspaceForm
         ref={formRef}
         className="store-login-form"
         noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={() => {
           void submit();
         }}
       >
@@ -1481,7 +1482,7 @@ function PasswordShopperLogin({
         <PendingButton type="submit" className="oo-primary" pending={action.pending}>
           {register ? "Create account" : "Sign in"}
         </PendingButton>
-        <button
+        <Button
           type="button"
           className="store-login-switch"
           disabled={action.pending}
@@ -1493,9 +1494,9 @@ function PasswordShopperLogin({
           }}
         >
           {register ? "Already have an account? Sign in" : "Create an account"}
-        </button>
+        </Button>
         {exit.confirmation}
-      </form>
+      </WorkspaceForm>
     </Modal>
   );
 }
@@ -1561,9 +1562,8 @@ function ShopperLogin({
         if (!action.pending) onClose();
       }}
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
+      <WorkspaceForm noValidate={false}
+        onSubmit={() => {
           void (challenge ? verify() : send());
         }}
       >
@@ -1584,7 +1584,7 @@ function ShopperLogin({
         </label>
         {challenge && (
           <>
-            <button
+            <Button
               type="button"
               disabled={action.pending}
               onClick={() => {
@@ -1593,9 +1593,9 @@ function ShopperLogin({
               }}
             >
               Edit phone
-            </button>
+            </Button>
             <SixDigitCode value={code} onChange={setCode} disabled={action.pending} />
-            <button
+            <Button
               type="button"
               disabled={now < resendAt || action.pending}
               onClick={() => {
@@ -1605,16 +1605,16 @@ function ShopperLogin({
               {now < resendAt
                 ? `Resend in ${Math.ceil((resendAt - now) / 1000)} seconds`
                 : "Resend OTP"}
-            </button>
+            </Button>
           </>
         )}
         <p role="alert" className="oo-error">
           {error}
         </p>
-        <button type="submit" className="oo-primary" disabled={!mock || action.pending}>
+        <Button type="submit" className="oo-primary" disabled={!mock || action.pending}>
           {challenge ? "Verify and continue" : "Send OTP"}
-        </button>
-      </form>
+        </Button>
+      </WorkspaceForm>
     </Modal>
   );
 }

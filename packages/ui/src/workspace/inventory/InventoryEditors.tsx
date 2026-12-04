@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { uuidv7 } from 'uuidv7'
@@ -32,8 +34,7 @@ export function InventoryForm({ title, onClose, onSave, children, submitLabel = 
   const attempted = useRef<string | null>(null)
   const [error, setError] = useState('')
   return <Modal title={title} className="party-shipping-dialog inventory-live-dialog" onClose={() => { if (!action.pending) onClose() }}>
-    <form onSubmit={event => {
-      event.preventDefault()
+    <WorkspaceForm noValidate={false} onSubmit={event => {
       if (submitDisabled) return
       const values = new FormData(event.currentTarget)
       const snapshot = JSON.stringify([...values])
@@ -65,10 +66,10 @@ export function InventoryForm({ title, onClose, onSave, children, submitLabel = 
       <fieldset className={`inventory-live-fields ${fieldsClassName}`} disabled={action.pending}>{children}</fieldset>
       {error && <p className="party-form-error inventory-live-error" role="alert">{error}</p>}
       <footer className="party-dialog-footer">
-        <button type="button" disabled={action.pending} onClick={onClose}>Cancel</button>
+        <Button type="button" disabled={action.pending} onClick={onClose}>Cancel</Button>
         <PendingButton pending={action.pending} disabled={submitDisabled} type="submit" className="party-dialog-save">{submitLabel}</PendingButton>
       </footer>
-    </form>
+    </WorkspaceForm>
   </Modal>
 }
 

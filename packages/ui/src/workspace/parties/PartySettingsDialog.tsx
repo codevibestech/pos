@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { PendingButton } from "../../components/AsyncState.tsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquareText, Server } from "lucide-react";
@@ -95,22 +96,22 @@ export function PartySettingsDialog({
         >
           <div className="party-dialog-layout">
             <nav className="party-section-nav" aria-label="Party settings sections">
-              <button
+              <Button
                 type="button"
                 aria-current={section === "greetings" ? "step" : undefined}
                 onClick={() => setSection("greetings")}
               >
                 <MessageSquareText size={20} />
                 Send Smart Greetings
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 aria-current={section === "custom" ? "step" : undefined}
                 onClick={() => setSection("custom")}
               >
                 <Server size={20} />
                 Custom Fields
-              </button>
+              </Button>
             </nav>
             <div className="party-section-content">
               {live && attempted && (
@@ -133,9 +134,9 @@ export function PartySettingsDialog({
             </div>
           </div>
           <footer className="party-dialog-footer party-settings-footer">
-            <button type="button" onClick={close}>
+            <Button type="button" onClick={close}>
               Cancel
-            </button>
+            </Button>
             <PendingButton
               pending={action.pending}
               type="submit"

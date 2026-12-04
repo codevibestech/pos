@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { PartiesQuery, PartiesResponse } from "@pos/contracts";
@@ -85,9 +86,9 @@ export function PartySelector({
         onLoadMore={result.hasNextPage ? () => void result.fetchNextPage() : undefined}
       />
       {selected && (
-        <button type="button" className="expense-link" onClick={() => onChange(null)}>
+        <Button type="button" className="expense-link" onClick={() => onChange(null)}>
           Clear party
-        </button>
+        </Button>
       )}
     </div>
   );

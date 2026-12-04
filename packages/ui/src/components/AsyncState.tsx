@@ -51,7 +51,7 @@ export function TableSkeletonRows({ columns, rows = 6 }: { columns: number; rows
 export function AsyncError({ title, onRetry, children }: { title: string; onRetry?: (() => void) | undefined; children?: ReactNode }) {
   return <div className="pos-async-error">
     <p role="alert">{title}</p>
-    <div>{onRetry && <button type="button" onClick={onRetry}>Try again</button>}{children}</div>
+    <div>{onRetry && <Button type="button" onClick={onRetry}>Try again</Button>}{children}</div>
   </div>;
 }
 

@@ -85,27 +85,8 @@
   padding: 8px var(--workspace-padding);
 }
 
-.hybrid-workspace .hybrid-content > main .manage-users-body {
+.hybrid-workspace .hybrid-content > main .manage-users:not(.manage-users--detail) .manage-users-body {
   padding: var(--workspace-padding);
-}
-
-.hybrid-workspace .hybrid-content > main .manage-users-toolbar {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.hybrid-workspace .hybrid-content > main .manage-users-actions {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.hybrid-workspace .hybrid-content > main .manage-users-search {
-  flex: 1 1 180px;
-}
-
-.hybrid-workspace .hybrid-content > main .manage-users-search input {
-  width: min(100%, 260px);
 }
 
 .hybrid-workspace .hybrid-content > main :is(.manage-users-table, .parties-table, .staff-table) :is(th, td) {
@@ -142,8 +123,7 @@
   .inventory-header button, .inventory-toolbar > label,
   .inventory-toolbar input[role=combobox],
   .inventory-actions > button, .inventory-actions > div > button,
-  .manage-users-search > button, .manage-users-search > input,
-  .manage-users-actions > button, .sales-invoices-page > header button
+  .sales-invoices-page > header button
 ) {
   box-sizing: border-box;
   height: var(--workspace-control-height);
@@ -154,16 +134,14 @@
 }
 
 .hybrid-workspace .hybrid-content > main :is(
-  .parties-header-actions .parties-icon, .parties-filters .parties-icon,
-  .manage-users-search > button
+  .parties-header-actions .parties-icon, .parties-filters .parties-icon
 ) {
   width: var(--workspace-control-height);
   padding: 0;
 }
 
 .hybrid-workspace .hybrid-content > main :is(
-  .parties-filter-actions, .inventory-toolbar, .inventory-actions,
-  .manage-users-toolbar, .manage-users-actions
+  .parties-filter-actions, .inventory-toolbar, .inventory-actions
 ) {
   gap: var(--workspace-section-gap);
 }

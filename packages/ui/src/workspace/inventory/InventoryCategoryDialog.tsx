@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useMemo, useState } from 'react'
 import { createItemCategorySchema } from '@pos/contracts'
 import { uuidv7 } from 'uuidv7'
@@ -38,8 +40,7 @@ export function InventoryCategoryDialog({ initial, categories, onClose, onSave, 
 
   return <>
     <Modal title={initial === null ? 'Create Category' : `Edit ${initial}`} className="party-shipping-dialog party-category-dialog" onClose={() => { if (!action.pending) onClose() }}>
-      <form noValidate inert={action.pending} onSubmit={event => {
-        event.preventDefault()
+      <WorkspaceForm noValidate inert={action.pending} onSubmit={() => {
         const validName = validate()
         if (validName) void action.run(() => onSave(validName, saveIntent.mutationId), saveIntent)
       }}>
@@ -48,10 +49,10 @@ export function InventoryCategoryDialog({ initial, categories, onClose, onSave, 
             onChange={event => { setName(event.target.value); setError('') }} />
         </div>
         <footer className="party-dialog-footer">
-          {initial !== null && <button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>Delete Category</button>}
-          <div><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="party-dialog-save">{initial === null ? 'Add' : 'Save'}</button></div>
+          {initial !== null && <Button type="button" className="party-category-delete" onClick={() => setDeleting(true)}>Delete Category</Button>}
+          <div><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" className="party-dialog-save">{initial === null ? 'Add' : 'Save'}</Button></div>
         </footer>
-      </form>
+      </WorkspaceForm>
     </Modal>
     {deleting && <ConfirmationDialog title="Delete category?" description={live ? 'Unassign active items before deleting this category.' : 'Items in this category will become uncategorised in this preview.'} confirmLabel="Delete Category" pending={action.pending} onClose={() => { if (!action.pending) setDeleting(false) }} onConfirm={() => { void action.run(() => onDelete(deleteIntent.mutationId), deleteIntent) }} />}
   </>

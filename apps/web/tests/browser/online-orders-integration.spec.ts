@@ -40,19 +40,50 @@ const shipping = {
 };
 
 for (const screen of ["orders", "quotation"] as const) {
-  test(`${screen} uses the shared skeleton while its API is pending`, async ({ page }) => {
-    await fixture(page);
+  test(`${screen} uses the shared skeleton and reads each endpoint once on load`, async ({ page }) => {
+    const state = await fixture(page);
+    const initialRead = screen === "orders" ? "/api/online-orders?offset=0&limit=25" : `/api/online-orders/${orderId}`;
+    const countReads = (path: string) => state.calls.filter((call) => call.method === "GET" && call.path === path).length;
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
+    let releaseProfile!: () => void;
+    const profilePending = new Promise<void>(resolve => { releaseProfile = resolve; });
     const endpoint = screen === "orders" ? /\/api\/online-orders\?/ : new RegExp(`/api/online-orders/${orderId}$`);
     await page.route(endpoint, async route => { await pending; await route.fallback(); });
+    if (screen === "quotation") {
+      await page.route("**/api/businesses/current", async (route) => {
+        await profilePending;
+        await route.fallback();
+      });
+    }
     try {
       await page.goto(screen === "orders" ? base : `/app/home/vouchers/quotation/view/${orderId}`);
       await expect(page.locator(".pos-skeleton-panel").first()).toBeVisible();
       await expect(page.getByText(screen === "orders" ? "Loading orders" : "Loading quotation", { exact: true })).toHaveClass("sr-only");
-    } finally { release(); }
-    await expect(page.locator(".pos-skeleton-panel")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: screen === "orders" ? "Online Orders" : /Quotation\/Estimate #/ })).toBeVisible();
+      release();
+      await expect(page.locator(".pos-skeleton-panel")).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: screen === "orders" ? "Online Orders" : /Quotation\/Estimate #/ })).toBeVisible();
+      if (screen === "quotation") {
+        const phone = page.getByText("Mobile +919000000001", { exact: true });
+        await expect(phone).toHaveCount(0);
+        releaseProfile();
+        await expect(phone).toBeVisible();
+        expect(countReads("/api/businesses/current")).toBe(1);
+      } else {
+        await expect(page.getByRole("textbox", { name: "Store URL" })).toBeVisible();
+        expect(countReads("/api/businesses/current")).toBe(0);
+      }
+      expect(countReads(initialRead)).toBe(1);
+      expect(countReads("/api/businesses/current/online-store")).toBe(1);
+      if (screen === "orders") {
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await expect.poll(() => countReads(initialRead)).toBe(2);
+        await expect(page.getByRole("button", { name: "ON-000007", exact: true })).toBeVisible();
+      }
+    } finally {
+      release();
+      releaseProfile();
+    }
   });
 }
 
@@ -315,7 +346,10 @@ async function fixture(page: Page) {
     const ok = (json: unknown) => route.fulfill({ json });
     if (path === "/api/account/me")
       return ok({ userId: auditUserId, businessId: auditBusinessId, role: control.role, deviceId });
-    if (path === "/api/businesses/current") return ok({ business });
+    if (path === "/api/businesses/current") {
+      calls.push(tracked);
+      return ok({ business });
+    }
     if (path === "/api/inventory/items") return ok(catalog);
     if (path === "/api/inventory/items/search") {
       calls.push(tracked);

@@ -1,3 +1,6 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { PendingButton } from '../../components/AsyncState.tsx';
 import { uuidv7 } from 'uuidv7'
 import { useFormValidation } from '../../hooks/useFormValidation.ts'
@@ -162,27 +165,32 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
 
 
   const editActions = <>
-    <button type="button" disabled={!dirty && !imagePending && !detailValue.trim()} onClick={cancelGuard.requestClose}>Cancel</button>
+    <Button type="button" disabled={!dirty && !imagePending && !detailValue.trim()} onClick={cancelGuard.requestClose}>Cancel</Button>
     <PendingButton pending={action.pending} className="business-save" type="submit" form="business-form" disabled={(!dirty && !detailValue.trim()) || (!live && imagePending) || action.pending || Boolean(integration&&(!profile||!canEdit))}>Save Changes</PendingButton>
   </>
 
   return (
     <section className="business-settings" aria-labelledby="business-heading">
-      <header className="business-header">
-        <div className="business-heading"><h1 id="business-heading">Business Settings</h1><p>Edit Your Company Settings And Information</p></div>
-        <button className="business-create" type="button" disabled={action.pending} onClick={() => { void openCreateBusiness() }}>Create new business</button>
-        <div className="business-header-actions">
-          <div className="business-shortcut"><button className="business-keyboard" type="button" aria-label="Keyboard shortcuts" aria-describedby="business-shortcut-tooltip" aria-expanded={shortcutsOpen} onClick={toggleShortcuts}><Keyboard size={21} /></button><span id="business-shortcut-tooltip" role="tooltip">Press Alt to open or close the shortcuts panel</span></div>
-          <button className="business-support" type="button" disabled={live} title={live?'Support integration is not available yet':undefined} onClick={() => void action.run(preview.support)}><MessageCircle size={17} /> Chat Support</button>
-          <button type="button" disabled={live} title="Financial-year closing is not connected" onClick={() => void action.run(preview.closeFinancialYear)}><CalendarDays size={17} /> Close Financial Year</button>
-          {!saveInFooter && editActions}
-        </div>
-      </header>
+      <WorkspaceHeader
+        className="business-header"
+        titleId="business-heading"
+        title="Business Settings"
+        headingClassName="business-heading"
+        badge={<p>Edit Your Company Settings And Information</p>}
+        actions={<>
+          <Button className="business-create" type="button" disabled={action.pending} onClick={() => { void openCreateBusiness() }}>Create new business</Button>
+          <div className="business-header-actions">
+            <div className="business-shortcut"><IconButton className="business-keyboard" type="button" aria-label="Keyboard shortcuts" aria-describedby="business-shortcut-tooltip" aria-expanded={shortcutsOpen} onClick={toggleShortcuts}><Keyboard size={21} /></IconButton><span id="business-shortcut-tooltip" role="tooltip">Press Alt to open or close the shortcuts panel</span></div>
+            <Button className="business-support" type="button" disabled={live} title={live?'Support integration is not available yet':undefined} onClick={() => void action.run(preview.support)}><MessageCircle size={17} /> Chat Support</Button>
+            <Button type="button" disabled={live} title="Financial-year closing is not connected" onClick={() => void action.run(preview.closeFinancialYear)}><CalendarDays size={17} /> Close Financial Year</Button>
+            {!saveInFooter && editActions}
+          </div>
+        </>}
+      />
       {integration&&!profile&&<p role="status" className="px-4 py-2">No business selected. Create a business or select one from the sidebar.</p>}
-      {conflict&&<div role="alert" className="px-4 py-2"><p>The business changed on the server. Your draft is retained. Reload discards this draft and loads the current profile.</p><button type="button" onClick={()=>{void action.run(async()=>{const updated=await integration!.reload();const next=toSettings(updated);setProfile(updated);setDraft(next.draft);setSaved(next.draft);setTypes(next.types);setSavedTypes(next.types);setDetails(next.details);setSavedDetails(next.details);setDetailValue('');setConflict(false);validation.reset()})}}>Discard draft and reload</button></div>}
+      {conflict&&<div role="alert" className="px-4 py-2"><p>The business changed on the server. Your draft is retained. Reload discards this draft and loads the current profile.</p><Button type="button" onClick={()=>{void action.run(async()=>{const updated=await integration!.reload();const next=toSettings(updated);setProfile(updated);setDraft(next.draft);setSaved(next.draft);setTypes(next.types);setSavedTypes(next.types);setDetails(next.details);setSavedDetails(next.details);setDetailValue('');setConflict(false);validation.reset()})}}>Discard draft and reload</Button></div>}
       {integration&&profile&&!canEdit&&<p role="status" className="px-4 py-2">Only the current business owner can edit these details.</p>}
-      <form noValidate={live} inert={action.pending} ref={formRef} id="business-form" className="business-scroll" onSubmit={(event) => {
-        event.preventDefault()
+      <WorkspaceForm noValidate={live} inert={action.pending} ref={formRef} id="business-form" className="business-scroll" onSubmit={() => {
         void saveDraft()
 
       }}>
@@ -196,10 +204,10 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
                   {(open) => logo ? <>
                     <img src={logo} alt="Business logo preview" />
                     <div className="business-logo-actions">
-                      <button type="button" aria-label="Edit business logo" title="Edit logo" onClick={open}><Pencil size={19} /></button>
-                      <button type="button" aria-label="Delete business logo" title="Delete logo" onClick={() => { logoPreview.cancel(); setLogo('') }}><Trash2 size={19} /></button>
+                      <IconButton type="button" aria-label="Edit business logo" title="Edit logo" onClick={open}><Pencil size={19} /></IconButton>
+                      <IconButton type="button" aria-label="Delete business logo" title="Delete logo" onClick={() => { logoPreview.cancel(); setLogo('') }}><Trash2 size={19} /></IconButton>
                     </div>
-                  </> : <button className="business-logo-add" type="button" onClick={open}><ImagePlus size={29} /><span>Add business logo</span></button>}
+                  </> : <Button className="business-logo-add" type="button" onClick={open}><ImagePlus size={29} /><span>Add business logo</span></Button>}
                 </FilePicker>
               </div>
               <Field label="Business Name *" error={errors.name}><FormInput name="name" aria-invalid={Boolean(errors.name)} required maxLength={200} value={draft.name} placeholder="Enter business name" onChange={(event) => update('name', event.target.value)} /></Field>
@@ -229,13 +237,13 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
             <p className="business-note"><strong>Note:</strong> {live?'Logo and signature are local previews only; they are not uploaded or rendered on invoices.':'Terms & Conditions and Signature added below will be shown on your Invoices'}</p>
             <div className="business-field"><span>Signature</span><label className="business-signature">{signature ? <img src={signature} alt="Signature preview" /> : <><Plus size={16} /> Add Signature</>}
               <FilePicker aria-label="Upload signature" accept="image/png,image/jpeg,image/webp" onFileChange={(file) => signaturePreview.read(file, setSignature)} />
-            </label>{signature && <button className="business-remove" type="button" onClick={() => { signaturePreview.cancel(); setSignature('') }}>Remove signature</button>}</div>
-            <section className="business-details">{(errors.details||detailError)&&<p role="alert" className="text-danger">{errors.details||detailError}</p>}{errors.types&&<p role="alert" className="text-danger">{errors.types}</p>}<div className="business-details-heading"><h2>Add Business Details</h2><p>Add additional business information such as MSME number, Website etc.</p></div><div className="business-details-body" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); addDetail() } }}>{details.map((item) => <div className="business-detail-row" key={item.id}><span>{item.label}</span><span>=</span><span>{item.value}</span><button type="button" aria-label={`Remove ${item.label}`} onClick={() => setDetails((current) => current.filter((entry) => entry.id !== item.id))}><X size={16} /></button></div>)}<div className="business-detail-row"><FormInput aria-label="Business detail name" placeholder="Website" value={detailLabel} onChange={(event) => setDetailLabel(event.target.value)} /><span>=</span><FormInput aria-label="Business detail value" placeholder="www.website.com" value={detailValue} onChange={(event) => setDetailValue(event.target.value)} /><button className="business-save" type="button" disabled={!detailLabel.trim() || !detailValue.trim()} onClick={addDetail}>Add</button></div></div></section>
+            </label>{signature && <Button className="business-remove" type="button" onClick={() => { signaturePreview.cancel(); setSignature('') }}>Remove signature</Button>}</div>
+            <section className="business-details">{(errors.details||detailError)&&<p role="alert" className="text-danger">{errors.details||detailError}</p>}{errors.types&&<p role="alert" className="text-danger">{errors.types}</p>}<div className="business-details-heading"><h2>Add Business Details</h2><p>Add additional business information such as MSME number, Website etc.</p></div><div className="business-details-body" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); addDetail() } }}>{details.map((item) => <div className="business-detail-row" key={item.id}><span>{item.label}</span><span>=</span><span>{item.value}</span><IconButton type="button" aria-label={`Remove ${item.label}`} onClick={() => setDetails((current) => current.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton></div>)}<div className="business-detail-row"><FormInput aria-label="Business detail name" placeholder="Website" value={detailLabel} onChange={(event) => setDetailLabel(event.target.value)} /><span>=</span><FormInput aria-label="Business detail value" placeholder="www.website.com" value={detailValue} onChange={(event) => setDetailValue(event.target.value)} /><Button className="business-save" type="button" disabled={!detailLabel.trim() || !detailValue.trim()} onClick={addDetail}>Add</Button></div></div></section>
           </div>
         </div>
-        <section className="business-company"><h2>Company Settings</h2><div className="business-company-actions"><button type="button" disabled={live} title="Tally export is not connected" onClick={() => goToExport(saved.email)}><Upload size={22} /><span>Data Export to Tally<small>Transfer vouchers, items and parties to Tally</small></span><span className="business-new">New</span></button><button type="button" disabled={live} title="Business deletion is not available" onClick={() => setDeleteBusinessOpen(true)}><Trash2 size={22} /><span>Delete Business<small>Business will be permanently deleted</small></span></button></div></section>
+        <section className="business-company"><h2>Company Settings</h2><div className="business-company-actions"><Button type="button" disabled={live} title="Tally export is not connected" onClick={() => goToExport(saved.email)}><Upload size={22} /><span>Data Export to Tally<small>Transfer vouchers, items and parties to Tally</small></span><span className="business-new">New</span></Button><Button type="button" disabled={live} title="Business deletion is not available" onClick={() => setDeleteBusinessOpen(true)}><Trash2 size={22} /><span>Delete Business<small>Business will be permanently deleted</small></span></Button></div></section>
         </fieldset>
-      </form>
+      </WorkspaceForm>
       {saveInFooter && <footer className="business-save-footer">{editActions}</footer>}
       <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={toggleShortcuts} enabled={!createBusinessOpen && !deleteBusinessOpen && !cancelGuard.open} groups={BUSINESS_SHORTCUT_GROUPS} />
       <UnsavedNavigation dirty={hasUnsaved} onSave={saveDraft} onDiscard={discardDraft} savingDisabled={imagePending || action.pending} />

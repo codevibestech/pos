@@ -1,3 +1,6 @@
+import { IconButton, Button } from "../../components/Button.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
+import { WorkspaceTabGroup, WorkspaceTabPanel } from "../../components/WorkspaceTabs.tsx";
 import { useId, useState } from 'react'
 import { Minus, Plus, Printer } from 'lucide-react'
 import {
@@ -17,6 +20,10 @@ import { FormInput } from '../../components/FormControls.tsx'
 type Field = typeof BARCODE_PREVIEW_FIELDS[number]['id']
 type FieldStyle = ReturnType<typeof barcodePreviewStyleSchema.parse>
 const defaultCustomStyle: FieldStyle = { visible: false, size: 22, bold: false }
+const printTabs = [
+  { id: "thermal", label: "Thermal Settings", disabled: true, title: "Thermal Settings will be available in a later update" },
+  { id: "barcode", label: "Barcode Print" },
+] as const
 const a4Options = BARCODE_A4_LABEL_SIZES.map(({ id, width, height }) => {
   const { columns, rows } = barcodePrintLayout({ printer: 'a4', size: '50x25', a4Size: id })
   return { id, label: `${width} × ${height} mm (${columns * rows}/Sheet)` }
@@ -33,6 +40,7 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
   customFieldsStatus?: string | undefined
   onSave: (settings: BarcodePrintSettings) => void
 }) {
+  const tabsId = useId()
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const action = useUIAction()
@@ -59,23 +67,25 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
       <label><FormInput type="checkbox" checked={style.visible} disabled={action.pending || (!style.visible && visibleCount >= BARCODE_FIELD_LIMIT)}
         onChange={event => update(group, id, style, { visible: event.target.checked })} />{name}</label>
       <div className="barcode-field-actions">
-        <button type="button" title="Decrease font size" aria-label={`Decrease ${name} font size`}
+        <IconButton type="button" title="Decrease font size" aria-label={`Decrease ${name} font size`}
           disabled={action.pending || !style.visible || style.size <= BARCODE_PREVIEW_FONT_MIN}
-          onClick={() => update(group, id, style, { size: style.size - 1 })}><Minus size={13} aria-hidden="true" /></button>
+          onClick={() => update(group, id, style, { size: style.size - 1 })}><Minus size={13} aria-hidden="true" /></IconButton>
         <output aria-label={`${name} font size`}>{style.size}</output>
-        <button type="button" title="Increase font size" aria-label={`Increase ${name} font size`}
+        <IconButton type="button" title="Increase font size" aria-label={`Increase ${name} font size`}
           disabled={action.pending || !style.visible || style.size >= BARCODE_PREVIEW_FONT_MAX}
-          onClick={() => update(group, id, style, { size: style.size + 1 })}><Plus size={13} aria-hidden="true" /></button>
-        <button type="button" title="Toggle bold" aria-label={`Bold ${name}`} aria-pressed={style.bold}
-          disabled={action.pending || !style.visible} onClick={() => update(group, id, style, { bold: !style.bold })}>B</button>
+          onClick={() => update(group, id, style, { size: style.size + 1 })}><Plus size={13} aria-hidden="true" /></IconButton>
+        <Button type="button" title="Toggle bold" aria-label={`Bold ${name}`} aria-pressed={style.bold}
+          disabled={action.pending || !style.visible} onClick={() => update(group, id, style, { bold: !style.bold })}>B</Button>
       </div>
     </li>
 
   return <section className="barcode-settings" aria-labelledby="print-settings-title">
-    <header className="barcode-settings-header">
-      <h1 id="print-settings-title">Print Settings</h1>
-      <button type="button" disabled={!dirty || action.pending} onClick={save} aria-describedby="barcode-preview-status">Save Settings</button>
-    </header>
+    <WorkspaceHeader
+      className="barcode-settings-header"
+      titleId="print-settings-title"
+      title="Print Settings"
+      actions={<Button type="button" disabled={!dirty || action.pending} onClick={save} aria-describedby="barcode-preview-status">Save Settings</Button>}
+    />
     <div className="barcode-settings-layout">
       <section className="barcode-preview" aria-label="Barcode label preview">
         <div className="barcode-preview-frame">
@@ -91,11 +101,8 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
       </section>
 
       <div className="barcode-settings-options">
-        <nav className="barcode-settings-tabs" aria-label="Print settings sections">
-          <button type="button" disabled title="Thermal Settings will be available in a later update">Thermal Settings</button>
-          <span aria-current="page">Barcode Print</span>
-        </nav>
-        <div className="barcode-controls">
+        <WorkspaceTabGroup id={tabsId} className="barcode-settings-tabs" label="Print settings sections" options={printTabs} value="barcode" />
+        <WorkspaceTabPanel groupId={tabsId} tab="barcode" className="barcode-controls">
           <section aria-labelledby="barcode-printer-heading">
             <h2 id="barcode-printer-heading">Print Settings</h2>
             <fieldset className="barcode-printer-type">
@@ -129,13 +136,13 @@ export function PrintSettingsView({ businessName, initial, customFields, customF
               {customFields.map(field => renderField('customFields', field.id, field.name, draft.customFields[field.id] ?? defaultCustomStyle))}
             </ul>}
             {!customFieldsPending && !customFieldsStatus && Object.keys(draft.customFields).some(id => !customFields.some(field => field.id === id)) &&
-              <button type="button" onClick={() => setDraft({
+              <Button type="button" onClick={() => setDraft({
                 ...draft,
                 customFields: Object.fromEntries(Object.entries(draft.customFields).filter(([id]) => customFields.some(field => field.id === id))),
-              })}>Remove unavailable fields</button>}
+              })}>Remove unavailable fields</Button>}
           </section>
           <p id="barcode-preview-status" className="barcode-controls-note">Settings are saved for this business in this browser.</p>
-        </div>
+        </WorkspaceTabPanel>
       </div>
     </div>
     <LeavePageConfirmation active={dirty} title="Discard unsaved barcode settings?" description="Leaving will discard changes made since your last save." />

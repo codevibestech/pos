@@ -274,6 +274,12 @@ test('Inventory browsing and invoice picking use real server pages and exact SKU
   await expect(page.getByRole('heading', {name:'Catalogue Item 25', exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', {name:'Catalogue Item 25', exact:true})).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 720 });
+  const directory = page.getByRole('complementary', { name: 'Inventory items', exact: true });
+  await expect(directory.getByRole('textbox', { name: 'Search items', exact: true })).toBeVisible();
+  await directory.getByRole('combobox', { name: 'Select item', exact: true }).selectOption({ label: 'Catalogue Item 00' });
+  await expect(page.getByRole('heading', { name: 'Catalogue Item 00', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', {name:'Back to Inventory', exact:true}).click();
   await expect(page).not.toHaveURL(/item=/);
   await expect(page.getByRole('button', {name:'Catalogue Item 00', exact:true})).toBeVisible();

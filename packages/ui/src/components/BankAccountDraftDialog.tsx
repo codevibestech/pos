@@ -1,3 +1,5 @@
+import { Button } from "./Button.tsx";
+import { WorkspaceForm } from "./WorkspaceForm.tsx";
 import { PendingButton } from "./AsyncState.tsx";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -125,12 +127,11 @@ export function BankAccountDraftDialog({
         className={className}
         onClose={close}
       >
-        <form
+        <WorkspaceForm
           ref={formRef}
           noValidate
           inert={action.pending}
           onSubmit={(event) => {
-            event.preventDefault();
             event.stopPropagation();
             void save();
           }}
@@ -176,9 +177,9 @@ export function BankAccountDraftDialog({
             )}
           </div>
           <footer>
-            <button type="button" onClick={close} disabled={action.pending}>
+            <Button type="button" onClick={close} disabled={action.pending}>
               Cancel
-            </button>
+            </Button>
             <PendingButton
               pending={action.pending}
               type="submit"
@@ -190,7 +191,7 @@ export function BankAccountDraftDialog({
               {saveLabel}
             </PendingButton>
           </footer>
-        </form>
+        </WorkspaceForm>
       </Modal>
       {guard.confirmation}
     </UnsavedDraftScope>,

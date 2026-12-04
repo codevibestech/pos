@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, onlineInvoiceSelections, SALES_INVOICES_PATH, useUIAction } from '@pos/ui'
+import { Button, WorkspaceTitle,  AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, onlineInvoiceSelections, SALES_INVOICES_PATH, useUIAction } from '@pos/ui'
 import { inventoryQueryKeys, useInventoryIntegration } from '@pos/ui/inventory'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { financialInvalidationKeys, workspaceReadPolicy } from '@pos/ui/query-policy'
@@ -74,12 +74,12 @@ function ScopedCreateSalesInvoice({ creditNote,onlineOrderId }: { creditNote: bo
     }
   })
   if (recovery.error) return <AsyncError title={recovery.error} />
-  if (recovery.input) return <div className="grid gap-3 p-4"><h1>Recover invoice save</h1><p>Invoice {recovery.input.number} has an unconfirmed save. Retry its original request before creating another invoice.</p>{recoveryError && <p role="alert">{recoveryError}</p>}<button type="button" disabled={recoveryAction.pending} onClick={() => {
+  if (recovery.input) return <div className="grid gap-3 p-4"><WorkspaceTitle>Recover invoice save</WorkspaceTitle><p>Invoice {recovery.input.number} has an unconfirmed save. Retry its original request before creating another invoice.</p>{recoveryError && <p role="alert">{recoveryError}</p>}<Button type="button" disabled={recoveryAction.pending} onClick={() => {
     void recoveryAction.run(async () => {
       try { const id = await postInvoice(recovery.input!); setRecovery({}); void navigate(SALES_INVOICES_PATH + '/view/' + id, { replace: true }); return true }
       catch (failure) { setRecoveryError(failure instanceof Error ? failure.message : 'Could not recover invoice.'); return false }
     }, recovery.input)
-  }}>{recoveryAction.pending ? 'Recovering…' : 'Retry original save'}</button></div>
+  }}>{recoveryAction.pending ? 'Recovering…' : 'Retry original save'}</Button></div>
   if (!invoiceId && partyId !== null) {
     if (!initialPartyId.success) return <AsyncError title="Invalid party selected."><Link to={PARTIES_PATH}>Back to Parties</Link></AsyncError>
     if (initialParty.isError || initialParty.isPaused) return <AsyncError title="Could not load the selected party." onRetry={() => { void initialParty.refetch() }}><Link to={PARTIES_PATH}>Back to Parties</Link></AsyncError>

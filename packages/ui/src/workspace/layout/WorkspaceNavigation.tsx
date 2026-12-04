@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/Button.tsx";
 import { useState } from 'react'
 import { Menu } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
@@ -12,7 +13,7 @@ export function WorkspaceNavigation({ settings, ...props }: SidebarProps & { set
   return <>
     <div className="workspace-desktop-navigation"><Sidebar {...props} /></div>
     <header className="workspace-mobile-bar">
-      <button type="button" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={22} /></button>
+      <IconButton type="button" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={22} /></IconButton>
       <span>{props.businessLabel ?? props.currentUser?.name ?? 'My Business'}</span>
     </header>
     {open && <Modal title="Navigation" className="workspace-navigation-dialog" onClose={() => setOpen(false)}>

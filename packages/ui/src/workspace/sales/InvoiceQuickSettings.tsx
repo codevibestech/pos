@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../components/Button.tsx";
 import { useState } from 'react'
 import { FileText, PanelsTopLeft, Trash2, Users } from 'lucide-react'
 import { INDUSTRY_TYPES } from '@pos/contracts'
@@ -46,9 +47,9 @@ export function InvoiceQuickSettings({ initialSection, onClose }: { initialSecti
   return <Modal title="Quick Settings" onClose={onClose} className="party-create-dialog party-settings-dialog">
     <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
       <nav aria-label="Quick Settings sections" className="flex flex-wrap content-start gap-2 rounded-lg border border-border p-3 sm:flex-col">
-        {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={section === id}
+        {sections.map(({ id, label, icon: Icon }) => <Button key={id} type="button" aria-pressed={section === id}
           className={'flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left ' + (section === id ? 'bg-primary/10 font-semibold text-primary-deep' : 'text-ink-muted hover:bg-bg')}
-          onClick={() => setSection(id)}><Icon size={17} />{label}</button>)}
+          onClick={() => setSection(id)}><Icon size={17} />{label}</Button>)}
       </nav>
       <div className="grid content-start gap-3 sm:min-h-0 sm:overflow-auto">
         {section === 'invoice' && <div className="rounded-lg border border-border p-3">
@@ -82,19 +83,19 @@ export function InvoiceQuickSettings({ initialSection, onClose }: { initialSecti
               checked={checked[id] ?? false} onChange={event => { const value = event.target.checked; setChecked(current => ({ ...current, [id]: value })) }} />}
             <FormInput className={field + ' min-w-0 flex-1'} aria-label={'Custom field ' + (index + 1)} placeholder="Enter field name" value={name}
               onChange={event => { const value = event.target.value; setCustom(current => ({ ...current, [section]: current[section].map(row => row.id === id ? { ...row, name: value } : row) })) }} />
-            <button type="button" className={button + ' cursor-pointer text-danger'} aria-label={'Remove custom field ' + (index + 1)}
-              onClick={() => setCustom(current => ({ ...current, [section]: current[section].filter(row => row.id !== id) }))}><Trash2 size={16} /></button>
+            <IconButton type="button" className={button + ' cursor-pointer text-danger'} aria-label={'Remove custom field ' + (index + 1)}
+              onClick={() => setCustom(current => ({ ...current, [section]: current[section].filter(row => row.id !== id) }))}><Trash2 size={16} /></IconButton>
           </div>)}
           {section === 'items' && trackingColumns.map(label => checkbox(label, label, true))}
-          <button type="button" className="mt-2 min-h-9 cursor-pointer rounded border border-dashed border-primary text-primary-deep"
-            onClick={() => { const id = crypto.randomUUID(); setCustom(current => ({ ...current, [section]: [...current[section], { id, name: '' }] })) }}>+ Add New Field</button>
+          <Button type="button" className="mt-2 min-h-9 cursor-pointer rounded border border-dashed border-primary text-primary-deep"
+            onClick={() => { const id = crypto.randomUUID(); setCustom(current => ({ ...current, [section]: [...current[section], { id, name: '' }] })) }}>+ Add New Field</Button>
         </section>
       </div>
     </div>
     <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border p-3">
       <span className="mr-auto text-xs text-ink-muted">Settings preview</span>
-      <button className={button + ' cursor-pointer'} type="button" onClick={onClose}>Cancel</button>
-      <button className={button + ' bg-primary text-white opacity-45'} type="button" disabled>Save</button>
+      <Button className={button + ' cursor-pointer'} type="button" onClick={onClose}>Cancel</Button>
+      <Button className={button + ' bg-primary text-white opacity-45'} type="button" disabled>Save</Button>
     </footer>
   </Modal>
 }

@@ -1,21 +1,16 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
-import {
-  ArrowLeft,
-  Download,
-  Printer,
-  Share2,
-  ChevronDown,
-  MoreVertical,
-  Pencil,
-  History,
-  Copy,
-  Trash2,
-} from "lucide-react";
+import { Download, Printer, Share2, ChevronDown, MoreVertical, Pencil, History, Copy, Trash2 } from "lucide-react";
 import { calcLine, formatINR, formatQty } from "@pos/domain";
 import {
   formatShopperDeliveryAddress,
+  normalizeLoginPhone,
   onlineOrderCancelSchema,
   onlineOrderSchema,
   type OnlineOrderViewModel,
@@ -41,6 +36,7 @@ export function OnlineOrderQuotationView({
   canWrite = true,
   orderId,
   businessName,
+  businessPhone,
   backHref,
   convertHref,
   conversion = false,
@@ -50,6 +46,7 @@ export function OnlineOrderQuotationView({
   canWrite?: boolean;
   orderId: string;
   businessName: string;
+  businessPhone?: string | null | undefined;
   backHref: string;
   convertHref: string;
   conversion?: boolean;
@@ -105,15 +102,15 @@ export function OnlineOrderQuotationView({
   if (!order || !order.quote || !order.recipient)
     return (
       <section className="oo-panel">
-        <header className="oo-heading">
-          <Link className="oo-button" to={backHref}>
-            <ArrowLeft size={16} />
+        <WorkspaceHeader
+          className="oo-heading"
+          title="Quotation/Estimate"
+          leading={<WorkspaceBackButton className="oo-button" label="Back" iconSize={16} to={backHref}>
             Back
-          </Link>
-          <h1>Quotation/Estimate</h1>
-        </header>
+          </WorkspaceBackButton>}
+        />
         {error ? <p role="alert">{error}</p> : <ContentSkeleton label="Loading quotation" />}
-        {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
+        {error && <Button onClick={() => setReload((n) => n + 1)}>Retry</Button>}
       </section>
     );
   if (conversion)
@@ -141,63 +138,67 @@ export function OnlineOrderQuotationView({
       </WorkspaceUIProvider>
     );
   const date = new Date(order.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+  const documentPhone = businessPhone === undefined
+    ? settings?.values.phone
+    : businessPhone && normalizeLoginPhone(businessPhone);
   return (
     <section className="oo-panel oo-quotation-page">
-      <header className="oo-heading">
-        <Link className="oo-button" to={backHref} aria-label="Back to Online Orders">
-          <ArrowLeft size={17} />
-        </Link>
-        <h1>Quotation/Estimate #{order.number}</h1>
-        <span className="oo-status">
-          {entries.find((entry) => entry.id === selectedVersion)?.action === "deleted"
-            ? "Deleted"
-            : order.status}
-        </span>
-        <details className="oo-quotation-menu">
-          <summary aria-label="More quotation actions" title="More actions">
-            <MoreVertical size={18} />
-          </summary>
-          <div>
-            {[
-              { label: "Edit", icon: Pencil },
-              { label: "Edit History", icon: History },
-              { label: "Duplicate", icon: Copy },
-              { label: "Delete", icon: Trash2 },
-            ].map(({ label, icon: Icon }) => (
-              <button
-                key={label}
-                className={label === "Delete" ? "oo-error" : undefined}
-                onClick={(event) => {
-                  event.currentTarget.closest("details")?.removeAttribute("open");
-                  if (label === "Edit History") {
-                    void navigate(historyHref);
-                  } else setAction(label);
-                }}
-              >
-                <Icon size={15} />
-                {label}
-              </button>
-            ))}
-          </div>
-        </details>
-      </header>
+      <WorkspaceHeader
+        className="oo-heading"
+        title={<>Quotation/Estimate #{order.number}</>}
+        leading={<WorkspaceBackButton className="oo-button" label="Back to Online Orders" iconSize={17} to={backHref} />}
+        actions={<>
+          <span className="oo-status">
+            {entries.find((entry) => entry.id === selectedVersion)?.action === "deleted"
+              ? "Deleted"
+              : order.status}
+          </span>
+          <details className="oo-quotation-menu">
+            <summary aria-label="More quotation actions" title="More actions">
+              <MoreVertical size={18} />
+            </summary>
+            <div>
+              {[
+                { label: "Edit", icon: Pencil },
+                { label: "Edit History", icon: History },
+                { label: "Duplicate", icon: Copy },
+                { label: "Delete", icon: Trash2 },
+              ].map(({ label, icon: Icon }) => (
+                <Button
+                  key={label}
+                  className={label === "Delete" ? "oo-error" : undefined}
+                  onClick={(event) => {
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    if (label === "Edit History") {
+                      void navigate(historyHref);
+                    } else setAction(label);
+                  }}
+                >
+                  <Icon size={15} />
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </details>
+        </>}
+      />
       <div className="oo-toolbar oo-quotation-actions">
-        <button onClick={() => setAction("Download PDF")}>
+        <Button onClick={() => setAction("Download PDF")}>
           <Download size={15} />
           Download PDF
-        </button>
-        <button onClick={() => setAction("Print PDF")}>
+        </Button>
+        <Button onClick={() => setAction("Print PDF")}>
           <Printer size={15} />
           Print PDF
           <ChevronDown size={14} />
-        </button>
+        </Button>
         <details className="oo-quotation-share">
           <summary className="oo-button">
             <Share2 size={15} />
             Share
             <ChevronDown size={14} />
           </summary>
-          <button
+          <Button
             onClick={() => {
               void navigator.clipboard
                 .writeText(window.location.href)
@@ -212,7 +213,7 @@ export function OnlineOrderQuotationView({
             }}
           >
             Copy link
-          </button>
+          </Button>
         </details>
         <Link
           title={!canWrite ? "Only the current owner can convert orders" : undefined}
@@ -241,13 +242,13 @@ export function OnlineOrderQuotationView({
             </Link>
           )}
           {client.cancel && order.status === "open" && (
-            <button
+            <Button
               disabled={!canWrite}
               title={!canWrite ? "Only the current owner can cancel orders" : undefined}
               onClick={() => setAction("Cancel order")}
             >
               Cancel order
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -262,7 +263,7 @@ export function OnlineOrderQuotationView({
             <div className="oo-document-identity">
               <section>
                 <h2>{businessName}</h2>
-                {settings?.values.phone && <p>Mobile {settings.values.phone}</p>}
+                {documentPhone && <p>Mobile {documentPhone}</p>}
               </section>
               <section className="oo-document-meta">
                 <div>
@@ -289,60 +290,59 @@ export function OnlineOrderQuotationView({
                 <p>{formatShopperDeliveryAddress(order.recipient)}</p>
               </section>
             </div>
-            <table className="oo-document-lines">
-              <thead>
-                <tr>
-                  {[
-                    "No.",
-                    "Items",
-                    "HSN",
-                    "Quantity",
-                    "PRICE/ITEM (₹)",
-                    "Discount",
-                    "Total",
-                    "Batch no.",
-                    "Exp. date",
-                    "Mfg date",
-                  ].map((title) => (
-                    <th key={title}>{title}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {order.quote.lines.map((line, index) => (
-                  <tr key={line.itemId}>
-                    <td>{index + 1}</td>
-                    <td>{line.name}</td>
-                    <td>—</td>
-                    <td>
-                      {formatQty(line.qtyMilli)} {line.unit}
-                    </td>
-                    <td>
-                      {formatINR(
-                        calcLine(
-                          {
-                            qtyMilli: 1000,
-                            ratePaise: line.ratePaise,
-                            gstRateBp: line.gstRateBp,
-                            cessRateBp: line.cessRateBp,
-                            rateIsInclusive: line.rateIsInclusive,
-                          },
-                          "inter",
-                        ).taxablePaise,
-                      )}
-                    </td>
-                    <td>0</td>
-                    <td>{formatINR(line.taxablePaise)}</td>
-                    <td>—</td>
-                    <td>—</td>
-                    <td>—</td>
-                  </tr>
+            <WorkspaceTable
+              embedded
+              tableClassName="oo-document-lines"
+              header={<tr>
+                {[
+                  "No.",
+                  "Items",
+                  "HSN",
+                  "Quantity",
+                  "PRICE/ITEM (₹)",
+                  "Discount",
+                  "Total",
+                  "Batch no.",
+                  "Exp. date",
+                  "Mfg date",
+                ].map((title) => (
+                  <th key={title}>{title}</th>
                 ))}
-                <tr className="oo-document-spacer" aria-hidden="true">
-                  <td colSpan={10} />
+              </tr>}
+            >
+              {order.quote.lines.map((line, index) => (
+                <tr key={line.itemId}>
+                  <td>{index + 1}</td>
+                  <td>{line.name}</td>
+                  <td>—</td>
+                  <td>
+                    {formatQty(line.qtyMilli)} {line.unit}
+                  </td>
+                  <td>
+                    {formatINR(
+                      calcLine(
+                        {
+                          qtyMilli: 1000,
+                          ratePaise: line.ratePaise,
+                          gstRateBp: line.gstRateBp,
+                          cessRateBp: line.cessRateBp,
+                          rateIsInclusive: line.rateIsInclusive,
+                        },
+                        "inter",
+                      ).taxablePaise,
+                    )}
+                  </td>
+                  <td>0</td>
+                  <td>{formatINR(line.taxablePaise)}</td>
+                  <td>—</td>
+                  <td>—</td>
+                  <td>—</td>
                 </tr>
-              </tbody>
-            </table>
+              ))}
+              <tr className="oo-document-spacer" aria-hidden="true">
+                <td colSpan={10} />
+              </tr>
+            </WorkspaceTable>
             <div className="oo-document-totals">
               <p>
                 Taxable amount <span>{formatINR(order.quote.taxablePaise)}</span>
@@ -411,7 +411,7 @@ export function OnlineOrderQuotationView({
       {action && action !== "Cancel order" && (action !== "Delete" || client.mode === "live") && (
         <Modal title={action} className="oo-modal" onClose={() => setAction("")}>
           <p>{action} is not available yet. Your quotation and order will remain unchanged.</p>
-          <button onClick={() => setAction("")}>Close</button>
+          <Button onClick={() => setAction("")}>Close</Button>
         </Modal>
       )}
     </section>
@@ -468,10 +468,9 @@ function CancelOnlineOrder({
         if (!action.pending) close.requestClose();
       }}
     >
-      <form
+      <WorkspaceForm
         noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={() => {
           void save();
         }}
       >
@@ -500,14 +499,14 @@ function CancelOnlineOrder({
         )}
         {error && <p role="alert">{error}</p>}
         <footer className="oo-toolbar">
-          <button type="button" disabled={action.pending} onClick={close.requestClose}>
+          <Button type="button" disabled={action.pending} onClick={close.requestClose}>
             Back
-          </button>
-          <button type="submit" disabled={action.pending} className="oo-primary">
+          </Button>
+          <Button type="submit" disabled={action.pending} className="oo-primary">
             Confirm cancellation
-          </button>
+          </Button>
         </footer>
-      </form>
+      </WorkspaceForm>
       {close.confirmation}
     </Modal>
   );

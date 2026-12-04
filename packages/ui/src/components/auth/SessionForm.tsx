@@ -1,3 +1,5 @@
+import { Button } from "../Button.tsx";
+import { WorkspaceForm } from "../WorkspaceForm.tsx";
 import { PendingButton } from "../AsyncState.tsx";
 import { Link } from "react-router-dom";
 import type { MouseEvent } from "react";
@@ -16,6 +18,7 @@ import { FormInput } from "../FormControls.tsx";
 export interface SessionFormProps {
   config: AuthConfig;
   register?: boolean;
+  showRegistrationLink?: boolean;
   resendCooldownSeconds: number;
   login: (phone: string, password: string) => Promise<void>;
   signup: (input: RegisterInput) => Promise<void>;
@@ -37,10 +40,9 @@ export function SessionForm(props: SessionFormProps) {
     submitLabel = "Request code";
   return (
     <>
-      <form
+      <WorkspaceForm noValidate={false}
         className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={() => {
           void form.submit();
         }}
       >
@@ -153,10 +155,10 @@ export function SessionForm(props: SessionFormProps) {
           </PendingButton>
           {form.codeRequested && (
             <div className="flex gap-4 text-sm">
-              <button type="button" onClick={form.changeNumber}>
+              <Button type="button" onClick={form.changeNumber}>
                 Change number
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={form.remaining > 0}
                 onClick={() => {
@@ -164,7 +166,7 @@ export function SessionForm(props: SessionFormProps) {
                 }}
               >
                 {form.remaining > 0 ? `Resend in ${form.remaining}s` : "Resend code"}
-              </button>
+              </Button>
             </div>
           )}
         </fieldset>
@@ -174,7 +176,7 @@ export function SessionForm(props: SessionFormProps) {
             available yet.
           </p>
         )}
-        {!props.register && props.config.registrationEnabled && (
+        {!props.register && props.config.registrationEnabled && props.showRegistrationLink !== false && (
           <Link
             aria-disabled={form.pending}
             onClick={(event: MouseEvent<HTMLAnchorElement>) => {
@@ -186,7 +188,7 @@ export function SessionForm(props: SessionFormProps) {
             Create a development account
           </Link>
         )}
-      </form>
+      </WorkspaceForm>
       {form.confirmation}
     </>
   );

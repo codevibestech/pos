@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { Info, Trash2 } from 'lucide-react'
@@ -36,13 +38,12 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
       <p>Permanent deletion is unavailable for posted sales invoices. Cancellation preserves the invoice number and history.</p>
     </div>
     <footer className="invoice-picker-footer">
-      <button className={button} type="button" onClick={close}>Go Back</button>
-      <button className={button + ' bg-primary/10 text-primary-deep'} type="button" disabled={!canCancel} onClick={onChooseCancel}>Cancel Invoice</button>
+      <Button className={button} type="button" onClick={close}>Go Back</Button>
+      <Button className={button + ' bg-primary/10 text-primary-deep'} type="button" disabled={!canCancel} onClick={onChooseCancel}>Cancel Invoice</Button>
     </footer>
   </Modal>
   return <Modal title="Are you sure you want to cancel this?" className="invoice-picker" onClose={close}>
-    <form onSubmit={event => {
-      event.preventDefault()
+    <WorkspaceForm noValidate={false} onSubmit={() => {
       if (!canCancel || !onCancelInvoice || (!details && !submitted.current)) return
       void action.run(async () => {
         setError('')
@@ -71,9 +72,9 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
         {uncertain && <p>Result unconfirmed. Retry cancellation with the original reason, or reload to check the invoice status.</p>}
       </div>
       <footer className="invoice-picker-footer">
-        <button className={button} type="button" disabled={action.pending} onClick={close}>Close</button>
-        <button className={button + ' bg-primary text-white'} type="submit" disabled={!canCancel || !details || action.pending}>{action.pending ? 'Cancelling…' : 'Cancel Invoice'}</button>
+        <Button className={button} type="button" disabled={action.pending} onClick={close}>Close</Button>
+        <Button className={button + ' bg-primary text-white'} type="submit" disabled={!canCancel || !details || action.pending}>{action.pending ? 'Cancelling…' : 'Cancel Invoice'}</Button>
       </footer>
-    </form>
+    </WorkspaceForm>
   </Modal>
 }

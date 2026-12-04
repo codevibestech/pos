@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { calendarDaySchema } from "./payment-preview.ts";
+import { phoneSchema } from "./primitives.ts";
 
 // UI exploration only. These drafts are not payroll or membership API commands.
 export const STAFF_PREVIEW_TYPES = ["Staff", "Salesman", "Stock Manager", "Delivery Boy"] as const;
@@ -33,6 +34,7 @@ export const staffPreviewDraftSchema = z.object({
   direction: z.enum(["To Pay", "To Receive"]),
 });
 export type StaffPreviewDraft = z.infer<typeof staffPreviewDraftSchema>;
+export const staffInternationalDraftSchema = staffPreviewDraftSchema.extend({ phone: phoneSchema });
 export const staffPaymentPreviewSchema = z.object({
   paymentType: z.enum(["Salary", "Advance", "Collection"]),
   date: calendarDaySchema,

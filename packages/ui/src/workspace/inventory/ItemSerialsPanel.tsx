@@ -1,3 +1,4 @@
+import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { itemSerialOpeningSchema, itemTrackingSchema } from '@pos/contracts'
@@ -33,7 +34,7 @@ export function ItemSerialsPanel({ item, inventory, management }: {
   const columns = [...(writer ? ['Select'] : []), 'Serial Number / IMEI', 'Status', 'Current Godown', 'Opening Godown', ...(canRename ? ['Actions'] : [])]
   const today = inventoryFormDay()
 
-  return <section className="party-profile-card inventory-tracking" aria-label="Serial numbers">
+  return <WorkspaceDetailCard className="inventory-tracking" label="Serial numbers">
     <header>
       <h3>Serial Numbers / IMEI</h3>
       <FormInput aria-label="Search serial number" placeholder="Search serial number" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} />
@@ -41,8 +42,8 @@ export function ItemSerialsPanel({ item, inventory, management }: {
         <option value="all">All statuses</option>{Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
       </FormSelect>
       {writer && <>
-        <Button className="party-detail-button" disabled={!readyToWrite || !godowns.some(row => !row.archived)} onClick={() => setAction({ editing: null, rows, version: item.version })}>Add Serial Numbers</Button>
-        <Button className="party-detail-button" disabled={!readyToWrite || !chosen.length} onClick={() => setAction({ serialIds: chosen })}>Post Opening Stock{chosen.length ? ` (${chosen.length})` : ''}</Button>
+        <Button className="workspace-record-button" disabled={!readyToWrite || !godowns.some(row => !row.archived)} onClick={() => setAction({ editing: null, rows, version: item.version })}>Add Serial Numbers</Button>
+        <Button className="workspace-record-button" disabled={!readyToWrite || !chosen.length} onClick={() => setAction({ serialIds: chosen })}>Post Opening Stock{chosen.length ? ` (${chosen.length})` : ''}</Button>
       </>}
     </header>
     {(read.isError || read.isPaused) && <AsyncError title="Could not load serial numbers." onRetry={() => { void read.refetch() }} />}
@@ -52,7 +53,7 @@ export function ItemSerialsPanel({ item, inventory, management }: {
         {writer && <td><FormInput type="checkbox" aria-label={`Select serial ${row.number}`} disabled={row.status !== 'unposted'} checked={chosen.includes(row.id)}
           onChange={event => setSelected(current => event.target.checked ? [...current, row.id] : current.filter(id => id !== row.id))} /></td>}
         <td>{row.number}</td><td>{statusLabels[row.status]}</td><td>{row.godownId ? names.get(row.godownId) ?? 'Unknown godown' : '—'}</td><td>{names.get(row.openingGodownId) ?? 'Unknown godown'}</td>
-        {canRename && <td><Button className="party-detail-button" disabled={!readyToWrite} onClick={() => setAction({ editing: row, rows, version: item.version })}>Edit Serial</Button></td>}
+        {canRename && <td><Button className="workspace-record-button" disabled={!readyToWrite} onClick={() => setAction({ editing: row, rows, version: item.version })}>Edit Serial</Button></td>}
       </tr>)}
       {!visible.length && <tr><td colSpan={columns.length}>No matching serial numbers.</td></tr>}
     </WorkspaceTable>}
@@ -66,7 +67,7 @@ export function ItemSerialsPanel({ item, inventory, management }: {
       <p className="col-span-full">Post one {item.unit} per selected serial to its saved opening godown. Selected serials: {action.serialIds.length}.</p>
       <label className="party-form-field">Opening Date<FormInput type="date" name="date" max={today} defaultValue={today} /></label>
     </InventoryForm> : <SerialSetup action={action} inventory={inventory} item={item} onClose={() => setAction(undefined)} />)}
-  </section>
+  </WorkspaceDetailCard>
 }
 
 function SerialSetup({ action, inventory, item, onClose }: {

@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -71,7 +72,7 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
           <label className={label}>Payment Mode<FormSelect className={field} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setBankAccountId('') }}>{['cash', 'upi', 'bank', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</FormSelect></label>
           <label className={label}>Payment number<FormInput className={field} maxLength={40} value={paymentNumber} onChange={event => setPaymentNumber(event.target.value)} /></label>
           {mode !== 'cash' && <label className={label}>Bank account<FormSelect className={field} value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}><option value="">Select account</option>{accounts.data?.filter(account => !account.archivedAt).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</FormSelect></label>}
-          {(accounts.isError || accounts.isPaused) && mode !== 'cash' && <p role="alert">Could not load accounts. <button type="button" onClick={() => { void accounts.refetch() }}>Retry</button></p>}
+          {(accounts.isError || accounts.isPaused) && mode !== 'cash' && <p role="alert">Could not load accounts. <Button type="button" onClick={() => { void accounts.refetch() }}>Retry</Button></p>}
         </div>
         <label className={label}>Notes<FormTextarea className={field} rows={3} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
       </div>
@@ -93,8 +94,8 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     </fieldset>
     <footer className="invoice-picker-footer text-sm">
       <p className="mr-auto text-ink-muted">{actions ? 'Records bookkeeping only; no money is transferred.' : 'Payment saving is unavailable.'}</p>
-      <button type="button" className={workspaceButton + ' cursor-pointer hover:bg-bg'} disabled={action.pending || uncertain} onClick={close.requestClose}>Close</button>
-      <button type="button" className={workspaceButton + ' border-transparent bg-primary font-semibold text-white'} disabled={!actions || action.pending} onClick={() => { void save() }}>{action.pending ? 'Saving…' : uncertain ? 'Retry same save' : 'Save'}</button>
+      <Button type="button" className={workspaceButton + ' cursor-pointer hover:bg-bg'} disabled={action.pending || uncertain} onClick={close.requestClose}>Close</Button>
+      <Button type="button" className={workspaceButton + ' border-transparent bg-primary font-semibold text-white'} disabled={!actions || action.pending} onClick={() => { void save() }}>{action.pending ? 'Saving…' : uncertain ? 'Retry same save' : 'Save'}</Button>
     </footer>
   </Modal>{close.confirmation}</UnsavedDraftScope>
 }

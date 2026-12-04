@@ -1,8 +1,9 @@
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createInventoryWorkspaceRequest, type InventoryWorkspaceTransport } from '@pos/api-client'
 import { formatQty } from '@pos/domain'
-import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AsyncError, TableSkeletonRows } from '../../components/AsyncState.tsx'
 import { FormSelect } from '../../components/FormControls.tsx'
@@ -39,12 +40,20 @@ export function LowStockSummaryView({ userId, businessId, request, itemsHref }: 
   const loading = report.isPending && !report.isPaused
 
   return <section className="workspace-list-panel gap-3 p-3 text-xs" aria-labelledby="low-stock-summary-title">
-    <header className="flex flex-wrap items-center gap-2">
-      <Link className="inline-flex min-h-8 items-center gap-1 text-primary-deep" to={itemsHref}>
-        <ArrowLeft size={16} aria-hidden="true" /> Back to Items
-      </Link>
-      <h1 id="low-stock-summary-title" className="text-[15px] font-semibold">Low Stock Summary</h1>
-    </header>
+    <WorkspaceHeader
+      className="flex flex-wrap items-center gap-2"
+      titleId="low-stock-summary-title"
+      title="Low Stock Summary"
+      titleClassName="text-[15px] font-semibold"
+      leading={<WorkspaceBackButton
+        className="inline-flex min-h-8 items-center gap-1 text-primary-deep"
+        label="Back to Items"
+        iconSize={16}
+        to={itemsHref}
+      >
+        Back to Items
+      </WorkspaceBackButton>}
+    />
     <div className="flex flex-wrap items-center justify-between gap-2">
       <FormSelect aria-label="Filter by item category" className="h-8 max-w-full rounded border border-border px-2"
         value={categoryId} disabled={!categories.data} onChange={event => {

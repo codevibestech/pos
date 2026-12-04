@@ -6,6 +6,7 @@ export const PREVIEW_USER_ROLE_OPTIONS = [
   { id: 'Stock Manager', label: 'Stock Manager' },
   { id: 'Partner', label: 'Partner' },
 ] as const;
+export const PREVIEW_ACCOUNTANT_ROLE = { id: 'Accountant', label: 'Accountant / Advocate' } as const;
 export const REFERENCE_ROLE_COLUMNS = ['Salesman', 'Delivery Boy', 'Stock Manager', 'Partner', 'Admin', 'Accountant / Advocate'] as const;
 type ReferenceCells = readonly [string, string, string, string, string, string];
 type ReferenceGroup = { feature: string; detail?: string; rows: readonly { permission: string; cells: ReferenceCells }[] };

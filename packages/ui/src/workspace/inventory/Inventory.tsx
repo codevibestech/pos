@@ -1,3 +1,6 @@
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { workspaceReadPolicy } from "../readPolicy.ts";
 import { useDebouncedItemSearch } from "./useItemSearch.ts";
@@ -27,7 +30,7 @@ import {
 } from "lucide-react";
 import { AsyncError, ContentSkeleton, RefreshIndicator, TableSkeletonRows } from "../../components/AsyncState.tsx";
 import { PagePagination } from "../../components/Pagination.tsx";
-import { IconButton } from "../../components/Button.tsx";
+import { Button, IconButton } from "../../components/Button.tsx";
 import { BatchConversionEditor, InventoryForm, StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { useBarcodeScanner } from "../../hooks/useBarcodeScanner.ts";
@@ -472,34 +475,36 @@ export default function InventoryView({
         />
       ) : (
         <section className="inventory-page" aria-labelledby="inventory-title">
-          <header className="inventory-header">
-            <div>
-              <h1 id="inventory-title">Items</h1>
-              {inventory ? (
-                showListRefreshIndicator && inventoryRefreshing && <RefreshIndicator />
-              ) : (
-                <span className="inventory-preview">Preview</span>
-              )}
-            </div>
-            <div>
+          <WorkspaceHeader
+            className="inventory-header"
+            titleId="inventory-title"
+            title="Items"
+            groupHeading
+            badge={inventory ? (
+              showListRefreshIndicator && inventoryRefreshing && <RefreshIndicator />
+            ) : (
+              <span className="inventory-preview">Preview</span>
+            )}
+            groupActions
+            actions={<>
               {inventoryError && (
-                <button
+                <IconButton
                   type="button"
                   aria-label="Retry loading items"
                   title="Retry loading items"
                   onClick={retryInventory}
                 >
                   <RotateCw size={16} />
-                </button>
+                </IconButton>
               )}
-              <button disabled>Manage Offer</button>
-              <button
+              <Button disabled>Manage Offer</Button>
+              <Button
                 type="button"
                 popoverTarget={actionId + "-reports"}
                 title="Open inventory reports"
               >
                 <BarChart3 size={16} /> Reports <ChevronDown size={14} />
-              </button>
+              </Button>
               <nav
                 id={actionId + "-reports"}
                 popover="auto"
@@ -518,16 +523,16 @@ export default function InventoryView({
                   </Link>
                 ))}
               </nav>
-              <button
+              <IconButton
                 type="button"
                 onClick={openSettings}
                 aria-label="Item settings"
                 title="Item settings"
               >
                 <Settings size={17} />
-              </button>
-            </div>
-          </header>
+              </IconButton>
+            </>}
+          />
           <div className="inventory-metrics">
             <div>
               <Link className="inventory-metric-link" to="/app/reports/stock-summary">
@@ -536,7 +541,7 @@ export default function InventoryView({
                 </span>
                 <strong>—</strong>
               </Link>
-              <button
+              <IconButton
                 type="button"
                 className="inventory-icon"
                 popoverTarget={actionId + "-value"}
@@ -544,7 +549,7 @@ export default function InventoryView({
                 title="How stock value is calculated"
               >
                 <Info size={14} />
-              </button>
+              </IconButton>
 
               <div
                 id={actionId + "-value"}
@@ -553,7 +558,7 @@ export default function InventoryView({
               >
                 <p>Stock value calculation preview</p>
                 <strong>Current stock × Purchase Price Without Tax</strong>
-                <button
+                <Button
                   type="button"
                   onClick={(event) => {
                     event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
@@ -561,7 +566,7 @@ export default function InventoryView({
                   }}
                 >
                   Change Settings
-                </button>
+                </Button>
               </div>
             </div>
             <div>
@@ -593,7 +598,7 @@ export default function InventoryView({
               </Link>
             </div>
           </div>
-          <div className="inventory-toolbar">
+          <WorkspaceFilterSection label="Inventory filters" className="inventory-toolbar">
             <div className="inventory-search">
               <Search size={17} aria-hidden="true" />
               <FormInput
@@ -618,12 +623,12 @@ export default function InventoryView({
                 searchInput.current?.select();
               }}><ScanBarcode size={17} aria-hidden="true" /></IconButton>}
             </div>
-            {paged && !inventory?.itemManagement && <button type="button" aria-pressed={showArchived} onClick={() => {
+            {paged && !inventory?.itemManagement && <Button type="button" aria-pressed={showArchived} onClick={() => {
               setShowArchived(value => !value);
               setSelected([]);
               setLowOnly(false);
               setPage(1);
-            }}>{showArchived ? 'Show Active Items' : 'Show Archived Items'}</button>}
+            }}>{showArchived ? 'Show Active Items' : 'Show Archived Items'}</Button>}
             <CategorySelect
               label="Item category"
               itemCategories
@@ -647,11 +652,11 @@ export default function InventoryView({
               }
             />
             {inventory?.categories?.error && (
-              <button type="button" onClick={inventory.categories.retry}>
+              <Button type="button" onClick={inventory.categories.retry}>
                 Retry categories
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
               aria-pressed={lowOnly}
               title="Filter the table by low stock"
@@ -661,47 +666,47 @@ export default function InventoryView({
               }}
             >
               <Package size={17} /> {lowOnly ? "Show all Items" : "Low Stock"}
-            </button>
+            </Button>
             <div className="inventory-actions">
               <span className="sr-only" role="status">
                 {selected.length} items selected
               </span>
               {selected.length > 0 ? (
                 <>
-                  <button type="button" disabled>
+                  <Button type="button" disabled>
                     <Printer size={15} /> Print ({selected.length})
-                  </button>
+                  </Button>
                   <details className="inventory-edit-actions">
                     <summary>
                       <SquarePen size={15} /> Edit ({selected.length}) <ChevronDown size={14} />
                     </summary>
                     <div className="inventory-edit-options">
-                      <button type="button" disabled>
+                      <Button type="button" disabled>
                         Edit Items
-                      </button>
-                      <button type="button" disabled>
+                      </Button>
+                      <Button type="button" disabled>
                         Assign Category
-                      </button>
+                      </Button>
                     </div>
                   </details>
-                  <button
+                  <IconButton
                     type="button"
                     className="inventory-delete"
                     aria-label="Delete selected items"
                     disabled
                   >
                     <Trash2 size={15} />
-                  </button>
+                  </IconButton>
                 </>
               ) : (
                 <>
-                  <button
+                  <Button
                     type="button"
                     popoverTarget={actionId + "-bulk"}
                     title="Actions for the full inventory list"
                   >
                     <Layers size={15} /> Bulk Actions <ChevronDown size={14} />
-                  </button>
+                  </Button>
                   <div
                     id={actionId + "-bulk"}
                     popover="auto"
@@ -722,22 +727,22 @@ export default function InventoryView({
                         </span>
                         <ChevronDown size={14} />
                       </summary>
-                      <button type="button" disabled>
+                      <Button type="button" disabled>
                         <FileSpreadsheet size={15} />
                         Bulk Add Items
-                      </button>
-                      <button type="button" disabled>
+                      </Button>
+                      <Button type="button" disabled>
                         <FileUp size={15} />
                         Purchase Bill Upload
-                      </button>
-                      <button type="button" disabled>
+                      </Button>
+                      <Button type="button" disabled>
                         <Package size={15} />
                         Product Library
-                      </button>
-                      <button type="button" disabled>
+                      </Button>
+                      <Button type="button" disabled>
                         <CloudUpload size={15} />
                         Bulk Add Items from Other Software
-                      </button>
+                      </Button>
                     </details>
                     <details name={actionId + "-bulk-section"}>
                       <summary>
@@ -750,20 +755,20 @@ export default function InventoryView({
                         </span>
                         <ChevronDown size={14} />
                       </summary>
-                      <button type="button" disabled>
+                      <Button type="button" disabled>
                         <FileSpreadsheet size={15} />
                         Bulk Edit Items
-                      </button>
-                      <button type="button" disabled>
+                      </Button>
+                      <Button type="button" disabled>
                         <Percent size={15} />
                         Edit GST Rates
-                      </button>
+                      </Button>
                     </details>
                   </div>
                 </>
               )}
               <div className="inventory-create-shortcut">
-                <button
+                <Button
                   ref={createButton}
                   type="button"
                   disabled={inventory && !inventory.canWrite}
@@ -776,202 +781,200 @@ export default function InventoryView({
                   }}
                 >
                   Create Item
-                </button>
+                </Button>
                 <span id={actionId + "-create-shortcut"} role="tooltip">
                   <kbd>Alt</kbd> + <kbd>M</kbd>
                 </span>
               </div>
             </div>
-          </div>
+          </WorkspaceFilterSection>
           <div className="inventory-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">
+            <WorkspaceTable
+              embedded
+              header={<tr>
+                <th scope="col">
+                  <FormInput
+                    type="checkbox"
+                    aria-label="Select all visible items"
+                    title="Select all visible items"
+                    checked={allSelected}
+                    disabled={!visible.length}
+                    onChange={() =>
+                      setSelected((current) =>
+                        allSelected
+                          ? current.filter((code) => !visible.some((item) => item.code === code))
+                          : [...new Set([...current, ...visible.map((item) => item.code)])],
+                      )
+                    }
+                  />
+                </th>
+                <th
+                  scope="col"
+                  aria-sort={
+                    sort.field === "name"
+                      ? sort.direction === 1
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <Button onClick={() => changeSort("name")}>Item Name ↕</Button>
+                </th>
+                <th scope="col">Item Code</th>
+                <th
+                  scope="col"
+                  aria-sort={
+                    sort.field === "quantity"
+                      ? sort.direction === 1
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <Button onClick={() => changeSort("quantity")}>Stock QTY ↕</Button>
+                </th>
+                <th scope="col">Selling Price</th>
+                <th scope="col">Purchase Price</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>}
+            >
+              {inventoryPending && <TableSkeletonRows columns={7} />}
+              {visible.map((item) => item.live?.deletedAt ? (
+                <tr key={item.code}>
+                  <td />
+                  <td>{item.name}</td>
+                  <td>{item.live.sku ?? "—"}</td>
+                  <td>{formatQty(item.quantity)} {item.unit}</td>
+                  <td>{formatINR(item.sale)}</td>
+                  <td>{formatINR(item.purchase)}</td>
+                  <td>{inventory?.canWrite && inventory.restoreItem && (
+                    <Button type="button" onClick={() => setRestoreItem(item.live)}>Restore</Button>
+                  )}</td>
+                </tr>
+              ) : (
+                <tr
+                  key={item.code}
+                  className="inventory-item-row"
+                  onClick={(event) => {
+                    if (
+                      event.target instanceof Element &&
+                      !event.target.closest("button, input, [popover]")
+                    )
+                      setDetailCode(item.code);
+                  }}
+                >
+                  <td>
                     <FormInput
                       type="checkbox"
-                      aria-label="Select all visible items"
-                      title="Select all visible items"
-                      checked={allSelected}
-                      disabled={!visible.length}
-                      onChange={() =>
+                      aria-label={`Select ${item.name}`}
+                      checked={selected.includes(item.code)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
                         setSelected((current) =>
-                          allSelected
-                            ? current.filter((code) => !visible.some((item) => item.code === code))
-                            : [...new Set([...current, ...visible.map((item) => item.code)])],
-                        )
-                      }
+                          checked
+                            ? [...current, item.code]
+                            : current.filter((code) => code !== item.code),
+                        );
+                      }}
                     />
-                  </th>
-                  <th
-                    scope="col"
-                    aria-sort={
-                      sort.field === "name"
-                        ? sort.direction === 1
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                  >
-                    <button onClick={() => changeSort("name")}>Item Name ↕</button>
-                  </th>
-                  <th scope="col">Item Code</th>
-                  <th
-                    scope="col"
-                    aria-sort={
-                      sort.field === "quantity"
-                        ? sort.direction === 1
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                  >
-                    <button onClick={() => changeSort("quantity")}>Stock QTY ↕</button>
-                  </th>
-                  <th scope="col">Selling Price</th>
-                  <th scope="col">Purchase Price</th>
-                  <th scope="col">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {inventoryPending && <TableSkeletonRows columns={7} />}
-                {visible.map((item) => item.live?.deletedAt ? (
-                  <tr key={item.code}>
-                    <td />
-                    <td>{item.name}</td>
-                    <td>{item.live.sku ?? "—"}</td>
-                    <td>{formatQty(item.quantity)} {item.unit}</td>
-                    <td>{formatINR(item.sale)}</td>
-                    <td>{formatINR(item.purchase)}</td>
-                    <td>{inventory?.canWrite && inventory.restoreItem && (
-                      <button type="button" onClick={() => setRestoreItem(item.live)}>Restore</button>
-                    )}</td>
-                  </tr>
-                ) : (
-                  <tr
-                    key={item.code}
-                    className="inventory-item-row"
-                    onClick={(event) => {
-                      if (
-                        event.target instanceof Element &&
-                        !event.target.closest("button, input, [popover]")
-                      )
-                        setDetailCode(item.code);
-                    }}
-                  >
-                    <td>
-                      <FormInput
-                        type="checkbox"
-                        aria-label={`Select ${item.name}`}
-                        checked={selected.includes(item.code)}
-                        onChange={(event) => {
-                          const checked = event.target.checked;
-                          setSelected((current) =>
-                            checked
-                              ? [...current, item.code]
-                              : current.filter((code) => code !== item.code),
+                  </td>
+                  <td>
+                    <Button
+                      type="button"
+                      className="inventory-item-name"
+                      onClick={() => setDetailCode(item.code)}
+                    >
+                      {item.name}
+                    </Button>
+                  </td>
+                  <td>{item.live ? (item.live.sku ?? "—") : item.code}</td>
+                  <td>
+                    {formatQty(item.quantity)} {item.unit}
+                  </td>
+                  <td>{formatINR(item.sale)}</td>
+                  <td>{formatINR(item.purchase)}</td>
+                  <td className="inventory-row-action">
+                    <IconButton
+                      type="button"
+                      className="inventory-icon"
+                      popoverTarget={actionId + item.code}
+                      aria-label={"Actions for " + item.name}
+                      title={"Actions for " + item.name}
+                    >
+                      <EllipsisVertical size={17} />
+                    </IconButton>
+                    <div
+                      id={actionId + item.code}
+                      popover="auto"
+                      className="inventory-popover"
+                      aria-label={"Actions for " + item.name}
+                    >
+                      <Button
+                        type="button"
+                        onClick={(event) => {
+                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                          setItemCategory(
+                            inventory ? (item.live?.categoryId ?? "") : item.category,
                           );
+                          setEditCode(item.code);
+                        }}
+                        disabled={inventory && !inventory.canWrite}
+                      >
+                        Edit
+                      </Button>
+                      <StockAdjustmentAction
+                        reason={adjustmentBlockReason(item)}
+                        onClick={(event) => {
+                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                          selectAdjustment(item.code);
                         }}
                       />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="inventory-item-name"
-                        onClick={() => setDetailCode(item.code)}
-                      >
-                        {item.name}
-                      </button>
-                    </td>
-                    <td>{item.live ? (item.live.sku ?? "—") : item.code}</td>
-                    <td>
-                      {formatQty(item.quantity)} {item.unit}
-                    </td>
-                    <td>{formatINR(item.sale)}</td>
-                    <td>{formatINR(item.purchase)}</td>
-                    <td className="inventory-row-action">
-                      <button
-                        type="button"
-                        className="inventory-icon"
-                        popoverTarget={actionId + item.code}
-                        aria-label={"Actions for " + item.name}
-                        title={"Actions for " + item.name}
-                      >
-                        <EllipsisVertical size={17} />
-                      </button>
-                      <div
-                        id={actionId + item.code}
-                        popover="auto"
-                        className="inventory-popover"
-                        aria-label={"Actions for " + item.name}
-                      >
-                        <button
+                      {inventory?.canWrite && !inventory.itemManagement && inventory.convertToBatch && item.live?.type === "product" &&
+                        item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
+                        <Button type="button" onClick={(event) => {
+                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                          setBatchConversion(item.live);
+                        }}>Convert Stock to Batch</Button>
+                      )}
+                      {!item.serials && (
+                        <Button
                           type="button"
                           onClick={(event) => {
                             event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            setItemCategory(
-                              inventory ? (item.live?.categoryId ?? "") : item.category,
-                            );
-                            setEditCode(item.code);
+                            openBarcode(item.code);
                           }}
-                          disabled={inventory && !inventory.canWrite}
                         >
-                          Edit
-                        </button>
-                        <StockAdjustmentAction
-                          reason={adjustmentBlockReason(item)}
-                          onClick={(event) => {
-                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            selectAdjustment(item.code);
-                          }}
-                        />
-                        {inventory?.canWrite && !inventory.itemManagement && inventory.convertToBatch && item.live?.type === "product" &&
-                          item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
-                          <button type="button" onClick={(event) => {
-                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            setBatchConversion(item.live);
-                          }}>Convert Stock to Batch</button>
-                        )}
-                        {!item.serials && (
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                              openBarcode(item.code);
-                            }}
-                          >
-                            Print Barcode
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="inventory-delete"
-                          onClick={(event) => {
-                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            setDeleteCode(item.code);
-                          }}
-                          disabled={inventory && !inventory.canWrite}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {!inventoryPending && !inventoryError && !visible.length && (
-                  <tr>
-                    <td colSpan={7} className="inventory-empty">
-                      <PackageOpen size={28} aria-hidden="true" />
-                      {lowOnly && !query && !category
-                        ? "No items below low stock level"
-                        : "No items match your filters."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                          Print Barcode
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        className="inventory-delete"
+                        onClick={(event) => {
+                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                          setDeleteCode(item.code);
+                        }}
+                        disabled={inventory && !inventory.canWrite}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!inventoryPending && !inventoryError && !visible.length && (
+                <tr>
+                  <td colSpan={7} className="inventory-empty">
+                    <PackageOpen size={28} aria-hidden="true" />
+                    {lowOnly && !query && !category
+                      ? "No items below low stock level"
+                      : "No items match your filters."}
+                  </td>
+                </tr>
+              )}
+            </WorkspaceTable>
           </div>
           {paged && pageData && pageData.totalCount > 0 && (
             <div className="inventory-toolbar" aria-label="Item pages">

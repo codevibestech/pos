@@ -4,8 +4,10 @@ import { AsyncError, CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, Loading
 import AppLayout from './components/layout/AppLayout'
 import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, PARTIES_PATH } from './config'
 import { AuthGate } from './platform/AuthGate'
+import { USER_INVITATION_ROUTE } from './platform/userInvitationLink'
 
 const CreateAccount = lazy(() => import('./pages/CreateAccount'))
+const AcceptUserInvitation = lazy(() => import('./pages/AcceptUserInvitation'))
 const OnlineOrders = lazy(() => import('./pages/OnlineOrders'))
 const Storefront = lazy(() => import('./pages/Storefront'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -24,6 +26,7 @@ const InvoiceSettingsPage = lazy(() => import('./pages/settings/InvoiceSettings'
 const WebInvoiceCustomizePage = lazy(() => import('./pages/settings/InvoiceSettings').then(module => ({ default: module.WebInvoiceCustomizePage })))
 const TallyExport = lazy(() => import('./pages/settings/TallyExport'))
 const ManageUsers = lazy(() => import('./pages/settings/ManageUsers'))
+const CAReportsSharing = lazy(() => import('./pages/settings/ManageUsers').then(module => ({ default: module.WebCAReportsSharing })))
 const CashBank = lazy(() => import('./pages/CashBank'))
 const Expenses = lazy(() => import('./pages/Expenses'))
 const StaffAttendance = lazy(() => import('./pages/StaffAttendance'))
@@ -49,6 +52,7 @@ function App() {
       <Suspense fallback={<LoadingSpinner fullPage />}><Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/create-account" element={<CreateAccount />} />
+        <Route path={USER_INVITATION_ROUTE} element={<AcceptUserInvitation />} />
         <Route path="/store/:slug/*" element={<Storefront />} />
         <Route path="/preview/store/:slug/*" element={<Storefront />} />
         <Route path="/preview/online-orders/*" element={<OnlineOrders />} />
@@ -104,6 +108,7 @@ function App() {
           <Route path="staff-attendance-payroll" element={<StaffAttendance />} />
           <Route path="staff-management" element={<Navigate to="/app/staff-attendance-payroll" replace />} />
           <Route path="settings/users" element={<ManageUsers />} />
+          <Route path="settings/ca-reports-sharing" element={<CAReportsSharing />} />
           <Route path="settings/user-management" element={<ManageUsersRedirect />} />
           <Route path="*" element={<div className="p-6">This page is not connected yet.</div>} />
         </Route>

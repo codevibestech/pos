@@ -185,6 +185,10 @@ not change API routes, schemas, migrations, ledger rules or deployed database da
   quotation numbers, status, payment method and invoice links retain their real
   values. Totals are labelled unavailable; ascending sort is unavailable rather
   than sorting one server page. Row details load on demand.
+- The inbox requests orders and store settings. The quotation also reads the
+  business phone independently, so its arrival leaves the order and settings
+  results in place. Matching pending reads share one request within the selected
+  business adapter. A refresh after settlement sends a fresh request.
 - Public catalogue uses server category/name search and Load more. It shows
   loaded counts, tier thresholds and tax-inclusive display prices. Boolean
   availability never becomes an invented stock quantity. Failed live reads

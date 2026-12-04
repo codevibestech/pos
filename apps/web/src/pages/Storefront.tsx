@@ -8,7 +8,7 @@ import {
   liveShopperSessionSchema,
   type LiveShopperSession,
 } from "@pos/contracts";
-import { StorefrontView, createLiveStorefront, type StorefrontStorage } from "@pos/ui";
+import { Button, StorefrontView, createLiveStorefront, type StorefrontStorage } from "@pos/ui";
 import { createApiClient } from "@pos/api-client";
 import { createStorefrontPreview } from "../platform/onlineOrdersPreview";
 
@@ -171,7 +171,7 @@ function LiveStorefront({ slug }: { slug: string }) {
     return (
       <main className="store-shell">
         <p role="alert">{runtime.error}</p>
-        <button onClick={() => window.location.reload()}>Retry</button>
+        <Button onClick={() => window.location.reload()}>Retry</Button>
       </main>
     );
   return <StorefrontView slug={slug} client={runtime.client} storage={runtime.storage} />;

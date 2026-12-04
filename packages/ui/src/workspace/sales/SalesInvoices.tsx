@@ -1,3 +1,7 @@
+import { IconButton, Button } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChevronDown, CircleX, Copy, Download, FileChartColumn, FileMinus, History, Keyboard, Layers, Pencil, Printer, Search, Settings, Trash2, X } from 'lucide-react'
 import { generatePath, Link, useNavigate } from 'react-router-dom'
@@ -117,25 +121,29 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
   const changePage = (next: number) => { setSelected([]); onPage(next) }
 
   return <section className="workspace-list-panel sales-invoices-page gap-3 p-4" aria-labelledby="sales-invoices-title">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 id="sales-invoices-title" className="text-xl font-semibold text-ink">Sales Invoices</h1>
-      <div className="flex items-center gap-2">
+    <WorkspaceHeader
+      className="flex flex-wrap items-center justify-between gap-3"
+      titleId="sales-invoices-title"
+      title="Sales Invoices"
+      titleClassName="text-xl font-semibold text-ink"
+      actionsClassName="flex items-center gap-2"
+      actions={<>
         <ActionMenu label="Reports" triggerClassName={button} trigger={<><FileChartColumn size={16} /> Reports <ChevronDown size={14} /></>}
-          actions={salesReports.map(({ label, path }) => ({ label, onClick: () => { void navigate(path) } }))} />
-        <button className={button} type="button" aria-label="Quick Invoice Settings" onClick={() => setPanel('Quick Invoice Settings')}><Settings size={16} /></button>
-        <button className={button} type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={16} /></button>
-      </div>
-    </header>
+        actions={salesReports.map(({ label, path }) => ({ label, onClick: () => { void navigate(path) } }))} />
+        <IconButton className={button} type="button" aria-label="Quick Invoice Settings" onClick={() => setPanel('Quick Invoice Settings')}><Settings size={16} /></IconButton>
+        <IconButton className={button} type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={16} /></IconButton>
+      </>}
+    />
     <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label={onQueryChange ? 'Invoice totals across all matching invoices' : 'Invoice totals for the current page'}>
-      {cards.map(card => <button key={card.id} type="button" aria-pressed={filter === card.id} onClick={() => { setFilter(card.id); setSelected([]) }}
+      {cards.map(card => <Button key={card.id} type="button" aria-pressed={filter === card.id} onClick={() => { setFilter(card.id); setSelected([]) }}
         className="parties-stat cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">
         <span>{card.label}</span>
         <strong>{data ? formatINR(card.amount) : '—'}</strong>
-      </button>)}
+      </Button>)}
     </div>
-    <div className="flex flex-wrap items-center gap-2">
+    <WorkspaceFilterSection className="flex flex-wrap items-center gap-2" label="Sales invoice filters">
       {onQueryChange && <><label className="text-sm">Status <FormSelect className={input} value={filter} onChange={event => { setFilter(event.target.value); setSelected([]) }}><option value="all">All</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></FormSelect></label><label className="text-sm"><FormInput type="checkbox" checked={overdueOnly} onChange={event => { setOverdueOnly(event.target.checked); setSelected([]) }} /> Overdue only</label></>}
-      {!searchOpen ? <button className={button} type="button" aria-label="Search sales invoices" aria-expanded={false} onClick={() => setSearchOpen(true)}><Search size={16} /></button>
+      {!searchOpen ? <IconButton className={button} type="button" aria-label="Search sales invoices" aria-expanded={false} onClick={() => setSearchOpen(true)}><Search size={16} /></IconButton>
         : <div className="group relative w-full max-w-[380px]">
           <div className="flex min-h-9 items-stretch rounded-md border border-border bg-white text-sm focus-within:border-primary">
             <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
@@ -171,18 +179,17 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
         ]} />
       <div className="ml-auto flex flex-wrap gap-2">
         {selected.length > 0 ? <>
-          <button type="button" className={button + ' cursor-pointer'} aria-label={`Clear selection of ${selected.length} invoices`} onClick={() => setSelected([])}>
+          <Button type="button" className={button + ' cursor-pointer'} aria-label={`Clear selection of ${selected.length} invoices`} onClick={() => setSelected([])}>
             {selected.length} {selected.length === 1 ? 'Invoice' : 'Invoices'} Selected <X size={15} aria-hidden="true" />
-          </button>
-          <button type="button" className={button + ' cursor-pointer'} aria-label="Print selected invoices" title="Print selected invoices" onClick={() => setPanel('Print Selected Invoices')}><Printer size={16} /></button>
-          <button type="button" className={button + ' cursor-pointer'} aria-label="Download selected invoices" title="Download selected invoices" onClick={() => setPanel('Bulk Download')}><Download size={16} /></button>
+          </Button>
+          <IconButton type="button" className={button + ' cursor-pointer'} aria-label="Print selected invoices" title="Print selected invoices" onClick={() => setPanel('Print Selected Invoices')}><Printer size={16} /></IconButton>
+          <IconButton type="button" className={button + ' cursor-pointer'} aria-label="Download selected invoices" title="Download selected invoices" onClick={() => setPanel('Bulk Download')}><Download size={16} /></IconButton>
         </> : <ActionMenu label="Bulk Actions" triggerClassName={button} trigger={<><Layers size={16} /> Bulk Actions <ChevronDown size={14} /></>}
           actions={[{ label: 'Bulk Download', icon: <Download size={14} className="mr-2 inline" />, onClick: () => setPanel('Bulk Download') }]} />}
         <Link className={primary} to={CREATE_SALES_INVOICE_PATH}>Create Sales Invoice</Link>
       </div>
-    </div>
-    {rangeOpen && <form className="flex flex-wrap items-end gap-2" key={range.startDate + range.endDate} onSubmit={event => {
-      event.preventDefault()
+    </WorkspaceFilterSection>
+    {rangeOpen && <WorkspaceForm noValidate={false} className="flex flex-wrap items-end gap-2" key={range.startDate + range.endDate} onSubmit={event => {
       const values = new FormData(event.currentTarget)
       const startDate = String(values.get('startDate'))
       const endDate = String(values.get('endDate'))
@@ -201,53 +208,53 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
         if (endInput instanceof HTMLInputElement) endInput.setCustomValidity('')
       }} /></label>
       <label className="grid gap-1 text-sm">To<FormInput className={input} name="endDate" type="date" required defaultValue={range.endDate} onInput={event => event.currentTarget.setCustomValidity('')} /></label>
-      <button className={button} type="submit">Apply</button>
-    </form>}
+      <Button className={button} type="submit">Apply</Button>
+    </WorkspaceForm>}
     <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-      <table className="w-full min-w-[740px] border-collapse text-left [&_td]:border-t [&_td]:border-border-strong [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5">
-        <thead className="sticky top-0 z-[1] bg-surface-sunken">
-          <tr>
-            <th scope="col"><span className="sr-only">Select invoice</span></th>
-            <th aria-sort={sort === 'date' ? descending ? 'descending' : 'ascending' : 'none'}><button type="button" onClick={() => changeSort('date')}>Date ↕</button></th>
-            <th>Invoice Number</th><th>Party Name</th><th>Due In</th>
-            <th aria-sort={sort === 'amount' ? descending ? 'descending' : 'ascending' : 'none'}><button type="button" onClick={() => changeSort('amount')}>Amount ↕</button></th>
-            <th>Status</th><th><span className="sr-only">Actions</span></th>
+      <WorkspaceTable
+        embedded
+        tableClassName="w-full min-w-[740px] border-collapse text-left [&_td]:border-t [&_td]:border-border-strong [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5"
+        headClassName="sticky top-0 z-[1] bg-surface-sunken"
+        header={<tr>
+          <th scope="col"><span className="sr-only">Select invoice</span></th>
+          <th aria-sort={sort === 'date' ? descending ? 'descending' : 'ascending' : 'none'}><Button type="button" onClick={() => changeSort('date')}>Date ↕</Button></th>
+          <th>Invoice Number</th><th>Party Name</th><th>Due In</th>
+          <th aria-sort={sort === 'amount' ? descending ? 'descending' : 'ascending' : 'none'}><Button type="button" onClick={() => changeSort('amount')}>Amount ↕</Button></th>
+          <th>Status</th><th><span className="sr-only">Actions</span></th>
+        </tr>}
+      >
+        {status ? <tr><td colSpan={8}>{status}</td></tr> : !rows.length ? <tr><td colSpan={8} className="text-center">No sales invoices found.</td></tr> : rows.map(row => {
+          const invoice = row.transaction
+          const checked = selected.includes(invoice.id)
+          const href = generatePath(SALES_INVOICE_DETAIL_PATH, { invoiceId: invoice.id })
+          return <tr key={invoice.id} className={'cursor-pointer ' + (checked ? 'bg-primary/5' : 'hover:bg-bg')} onClick={event => {
+            if (event.target instanceof Element && event.target.closest('a, button, input')) return
+            void navigate(href)
+          }}>
+            <td><FormInput type="checkbox" aria-label={'Select invoice ' + invoice.number} checked={checked} onChange={() => setSelected(checked ? selected.filter(id => id !== invoice.id) : [...selected, invoice.id])} /></td>
+            <td>{dateLabel.format(new Date(invoice.date))}</td><td><Link className="hover:underline focus-visible:underline" to={href}>{invoice.number}</Link></td><td>{invoice.partyNameSnapshot}</td>
+            <td>{invoice.dueDate && row.remainingPaise > 0 ? dateLabel.format(new Date(invoice.dueDate)) : '—'}</td>
+            <td>{formatINR(invoice.totals.totalPaise)}{!row.cancellation && row.remainingPaise > 0 && <small className="block text-ink-muted">({formatINR(row.remainingPaise)} unpaid)</small>}</td>
+            <td><span className={'rounded-md px-2 py-1 text-xs font-medium ' + (row.status === 'paid' ? 'bg-green-50 text-green-800' : row.status === 'partial' ? 'bg-amber-50 text-amber-800' : row.status === 'unpaid' ? 'bg-red-50 text-red-700' : 'bg-bg')}>{statusLabels[row.status]}</span></td>
+            <td><ActionMenu label={'Actions for invoice ' + invoice.number} menuWidth={190} menuHeight={290}
+              menuClassName="[&>button]:flex [&>button]:items-center [&>button]:gap-2 [&>button]:py-3 [&>button:nth-child(n+4)]:border-t [&>button:nth-child(n+4)]:border-border"
+              actions={invoiceActions.map(({ label, icon: Icon, danger }) => ({
+                label, danger: danger ?? false, icon: <Icon size={16} aria-hidden="true" />,
+                onClick: () => {
+                  if (label === 'Edit') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }))
+                  else if (label === 'Duplicate') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }) + '?mode=duplicate')
+                  else if (label === 'Issue Credit Note') void navigate(CREATE_CREDIT_NOTE_PATH + '?' + new URLSearchParams({ convertible_id: invoice.id }))
+                  else if (label === 'Cancel Invoice' || label === 'Delete') setLifecycle({
+                    mode: label === 'Delete' ? 'delete' : 'cancel', id: invoice.id,
+                    canCancel: !row.cancellation && !!onCancelInvoice,
+                  })
+                  else if (label === 'Edit History') void navigate('/app/reports/audit-voucher/' + encodeURIComponent(invoice.id), { state: { salesInvoice: true } })
+                  else setPanel(label)
+                },
+              }))} /></td>
           </tr>
-        </thead>
-        <tbody>
-          {status ? <tr><td colSpan={8}>{status}</td></tr> : !rows.length ? <tr><td colSpan={8} className="text-center">No sales invoices found.</td></tr> : rows.map(row => {
-            const invoice = row.transaction
-            const checked = selected.includes(invoice.id)
-            const href = generatePath(SALES_INVOICE_DETAIL_PATH, { invoiceId: invoice.id })
-            return <tr key={invoice.id} className={'cursor-pointer ' + (checked ? 'bg-primary/5' : 'hover:bg-bg')} onClick={event => {
-              if (event.target instanceof Element && event.target.closest('a, button, input')) return
-              void navigate(href)
-            }}>
-              <td><FormInput type="checkbox" aria-label={'Select invoice ' + invoice.number} checked={checked} onChange={() => setSelected(checked ? selected.filter(id => id !== invoice.id) : [...selected, invoice.id])} /></td>
-              <td>{dateLabel.format(new Date(invoice.date))}</td><td><Link className="hover:underline focus-visible:underline" to={href}>{invoice.number}</Link></td><td>{invoice.partyNameSnapshot}</td>
-              <td>{invoice.dueDate && row.remainingPaise > 0 ? dateLabel.format(new Date(invoice.dueDate)) : '—'}</td>
-              <td>{formatINR(invoice.totals.totalPaise)}{!row.cancellation && row.remainingPaise > 0 && <small className="block text-ink-muted">({formatINR(row.remainingPaise)} unpaid)</small>}</td>
-              <td><span className={'rounded-md px-2 py-1 text-xs font-medium ' + (row.status === 'paid' ? 'bg-green-50 text-green-800' : row.status === 'partial' ? 'bg-amber-50 text-amber-800' : row.status === 'unpaid' ? 'bg-red-50 text-red-700' : 'bg-bg')}>{statusLabels[row.status]}</span></td>
-              <td><ActionMenu label={'Actions for invoice ' + invoice.number} menuWidth={190} menuHeight={290}
-                menuClassName="[&>button]:flex [&>button]:items-center [&>button]:gap-2 [&>button]:py-3 [&>button:nth-child(n+4)]:border-t [&>button:nth-child(n+4)]:border-border"
-                actions={invoiceActions.map(({ label, icon: Icon, danger }) => ({
-                  label, danger: danger ?? false, icon: <Icon size={16} aria-hidden="true" />,
-                  onClick: () => {
-                    if (label === 'Edit') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }))
-                    else if (label === 'Duplicate') void navigate(generatePath(CREATE_SALES_INVOICE_PATH + '/:invoiceId', { invoiceId: invoice.id }) + '?mode=duplicate')
-                    else if (label === 'Issue Credit Note') void navigate(CREATE_CREDIT_NOTE_PATH + '?' + new URLSearchParams({ convertible_id: invoice.id }))
-                    else if (label === 'Cancel Invoice' || label === 'Delete') setLifecycle({
-                      mode: label === 'Delete' ? 'delete' : 'cancel', id: invoice.id,
-                      canCancel: !row.cancellation && !!onCancelInvoice,
-                    })
-                    else if (label === 'Edit History') void navigate('/app/reports/audit-voucher/' + encodeURIComponent(invoice.id), { state: { salesInvoice: true } })
-                    else setPanel(label)
-                  },
-                }))} /></td>
-            </tr>
-          })}
-        </tbody>
-      </table>
+        })}
+      </WorkspaceTable>
     </div>
     <footer className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
       <span>{data ? `${data.totalCount} matching invoices · ${onQueryChange ? 'totals cover all matches' : 'totals and filters apply to this page'}` : 'Sales invoices'}</span>
@@ -270,7 +277,7 @@ function QuickInvoiceSettings({ onClose }: { onClose: () => void }) {
   const [prefix, setPrefix] = useState('')
   const [sequence, setSequence] = useState('')
   return <Drawer open compact title="Quick Invoice Settings" onClose={onClose} widthClass="w-full max-w-xl"
-    footer={<div className="flex justify-end gap-2"><button className={button} type="button" onClick={onClose}>Cancel</button><button className={primary} type="button" disabled>Save</button></div>}>
+    footer={<div className="flex justify-end gap-2"><Button className={button} type="button" onClick={onClose}>Cancel</Button><Button className={primary} type="button" disabled>Save</Button></div>}>
     <div className="grid gap-3">
       <div className="rounded-lg border border-border p-3">
         <label className="flex items-center justify-between gap-3">
@@ -291,3 +298,4 @@ function QuickInvoiceSettings({ onClose }: { onClose: () => void }) {
     </div>
   </Drawer>
 }
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";

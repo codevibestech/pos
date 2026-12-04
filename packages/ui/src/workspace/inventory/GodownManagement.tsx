@@ -1,3 +1,6 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRightLeft, Pencil, Search, Trash2 } from 'lucide-react'
@@ -55,9 +58,12 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
   const transferRows = () => setTransfer(chosen)
 
   return <section className="godown-page flex min-h-0 flex-1 flex-col gap-3 overflow-hidden" aria-labelledby="godown-title">
-    <header className="inventory-header"><h1 id="godown-title">Godown Management</h1>
-      {inventory.canWrite && <button type="button" className={workspaceButton + ' cursor-pointer border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setEditor('new')}>Create Godown</button>}
-    </header>
+    <WorkspaceHeader
+      className="inventory-header"
+      titleId="godown-title"
+      title="Godown Management"
+      actions={inventory.canWrite && <Button type="button" className={workspaceButton + ' cursor-pointer border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setEditor('new')}>Create Godown</Button>}
+    />
     <p className="rounded bg-amber-50 p-3 text-center">Serialized items are not shown here</p>
     {(inventory.catalog.error || inventory.godowns.error) && <AsyncError title="Could not load godown inventory." onRetry={() => { inventory.catalog.retry(); inventory.godowns.retry() }} />}
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
@@ -67,34 +73,36 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
       </FormSelect>
       {id === MAIN_GODOWN && <span className="rounded bg-primary/10 px-2 py-1 text-primary-deep">Main Godown</span>}
       {location && <div className="ml-auto flex gap-2">
-        <button type="button" className={control} aria-label="Edit godown" disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be edited' : 'Edit godown'} onClick={() => setEditor(location)}><Pencil size={16} /></button>
-        <button type="button" className={control + ' text-danger'} aria-label={location.archived ? 'Restore godown' : 'Archive godown'} disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be archived' : location.archived ? 'Restore godown' : 'Archive godown'} onClick={() => setArchive({ godown: location, mutationId: uuidv7() })}>{location.archived ? 'Restore' : <Trash2 size={16} />}</button>
+        <IconButton type="button" className={control} aria-label="Edit godown" disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be edited' : 'Edit godown'} onClick={() => setEditor(location)}><Pencil size={16} /></IconButton>
+        <Button type="button" className={control + ' text-danger'} aria-label={location.archived ? 'Restore godown' : 'Archive godown'} disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be archived' : location.archived ? 'Restore godown' : 'Archive godown'} onClick={() => setArchive({ godown: location, mutationId: uuidv7() })}>{location.archived ? 'Restore' : <Trash2 size={16} />}</Button>
       </div>}
     </div>
     <div className="flex flex-wrap justify-between gap-2">
       <label className={control}><Search size={16} aria-hidden="true" /><FormInput className="min-w-0 outline-none" placeholder="Search Item, Item Code" aria-label="Search item or item code" value={search} onChange={event => { setSearch(event.target.value); setSelected([]) }} /></label>
-      <button type="button" className={control + ' text-primary-deep'} disabled={!canTransfer} onClick={transferRows}><ArrowRightLeft size={16} />Transfer Stock</button>
+      <Button type="button" className={control + ' text-primary-deep'} disabled={!canTransfer} onClick={transferRows}><ArrowRightLeft size={16} />Transfer Stock</Button>
     </div>
     {selected.length > 0 && active.length < 2 && <p className="text-ink-muted">Create or restore another godown to transfer the selected stock.</p>}
     {mixedBatchSelection && <p className="text-ink-muted">Select one batch at a time to transfer batch stock.</p>}
     <div className="min-h-32 flex-1 overflow-auto rounded-lg border border-border">
-      <table className="w-full min-w-[760px] text-left [&_td]:border-t [&_td]:border-border [&_td]:p-2.5 [&_th]:p-2.5">
-        <thead className="sticky top-0 bg-surface-sunken"><tr>
+      <WorkspaceTable
+        embedded
+        tableClassName="w-full min-w-[760px] text-left [&_td]:border-t [&_td]:border-border [&_td]:p-2.5 [&_th]:p-2.5"
+        headClassName="sticky top-0 bg-surface-sunken"
+        header={<tr>
           <th><FormInput type="checkbox" className="accent-primary" aria-label="Select all transferable stock" disabled={!canSelect || !eligible.length} checked={eligible.length > 0 && chosen.length === eligible.length} onChange={() => setSelected(chosen.length === eligible.length ? [] : eligible.map(rowId))} /></th>
           {['Item name', 'Item Code', 'Item Batch', 'Stock QTY', 'Stock Value', 'Selling Price', ...(inventory.canWrite ? ['Purchase Price'] : [])].map(label => <th key={label} scope="col">{label}</th>)}
-        </tr></thead>
-        <tbody>
-          {rows.map(row => {
-            const { item, batch, quantity } = row
-            const key = rowId(row)
-            return <tr key={key} className={selected.includes(key) ? 'bg-primary/5' : 'hover:bg-bg'}>
-            <td><FormInput type="checkbox" className="accent-primary enabled:cursor-pointer" aria-label={'Select ' + item.name + (batch ? ' · ' + batch : '')} disabled={!canSelect || quantity <= 0} checked={selected.includes(key)} onChange={() => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])} /></td>
-            <td>{item.name}</td><td>{item.sku ?? '—'}</td><td>{batch ?? '—'}</td><td>{formatQty(quantity)} {item.unit}</td><td>—</td>
-            <td>{formatINR(item.salePricePaise)}</td>{inventory.canWrite && <td>{formatINR(item.purchasePricePaise)}</td>}
-          </tr>})}
-          {stock.isSuccess && !rows.length && <tr><td colSpan={8}>No matching stock in this godown.</td></tr>}
-        </tbody>
-      </table>
+        </tr>}
+      >
+        {rows.map(row => {
+          const { item, batch, quantity } = row
+          const key = rowId(row)
+          return <tr key={key} className={selected.includes(key) ? 'bg-primary/5' : 'hover:bg-bg'}>
+          <td><FormInput type="checkbox" className="accent-primary enabled:cursor-pointer" aria-label={'Select ' + item.name + (batch ? ' · ' + batch : '')} disabled={!canSelect || quantity <= 0} checked={selected.includes(key)} onChange={() => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])} /></td>
+          <td>{item.name}</td><td>{item.sku ?? '—'}</td><td>{batch ?? '—'}</td><td>{formatQty(quantity)} {item.unit}</td><td>—</td>
+          <td>{formatINR(item.salePricePaise)}</td>{inventory.canWrite && <td>{formatINR(item.purchasePricePaise)}</td>}
+        </tr>})}
+        {stock.isSuccess && !rows.length && <tr><td colSpan={8}>No matching stock in this godown.</td></tr>}
+      </WorkspaceTable>
       {(inventory.catalog.pending || inventory.godowns.pending || stock.isFetching) && !stock.data && <ContentSkeleton label="Loading godown stock" />}
       {(stock.isError || stock.isPaused) && <AsyncError title="Could not load stock for this godown." onRetry={() => { void stock.refetch() }} />}
     </div>

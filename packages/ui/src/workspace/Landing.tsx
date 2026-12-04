@@ -1,3 +1,6 @@
+import { Button } from "../components/Button.tsx";
+import { WorkspaceTable } from "../components/WorkspaceTable.tsx";
+import { WorkspaceTitle } from "../components/WorkspaceHeader.tsx";
 import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
@@ -89,26 +92,26 @@ function InvoicePreview() {
         </span>
       </div>
 
-      <table className="mt-4 w-full text-sm">
-        <thead>
-          <tr className="text-left text-[11px] tracking-wide text-ink-faint uppercase">
-            <th className="pb-2 font-medium">Item</th>
-            <th className="pb-2 text-right font-medium">Qty</th>
-            <th className="pb-2 text-right font-medium">Rate</th>
-            <th className="pb-2 text-right font-medium">Amount</th>
+      <WorkspaceTable
+        embedded
+        tableClassName="mt-4 w-full text-sm"
+        bodyClassName="divide-y divide-border"
+        header={<tr className="text-left text-[11px] tracking-wide text-ink-faint uppercase">
+          <th className="pb-2 font-medium">Item</th>
+          <th className="pb-2 text-right font-medium">Qty</th>
+          <th className="pb-2 text-right font-medium">Rate</th>
+          <th className="pb-2 text-right font-medium">Amount</th>
+        </tr>}
+      >
+        {billItems.map((item) => (
+          <tr key={item.name}>
+            <td className="py-2.5 pr-2 text-ink-body">{item.name}</td>
+            <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.qty}</td>
+            <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.rate}</td>
+            <td className="py-2.5 text-right font-medium tabular-nums text-ink">{item.amount}</td>
           </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {billItems.map((item) => (
-            <tr key={item.name}>
-              <td className="py-2.5 pr-2 text-ink-body">{item.name}</td>
-              <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.qty}</td>
-              <td className="py-2.5 text-right tabular-nums text-ink-muted">{item.rate}</td>
-              <td className="py-2.5 text-right font-medium tabular-nums text-ink">{item.amount}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </WorkspaceTable>
 
       <dl className="mt-4 space-y-1.5 border-t border-dashed border-border pt-4 text-sm">
         <div className="flex justify-between text-ink-muted">
@@ -129,13 +132,13 @@ function InvoicePreview() {
         </div>
       </dl>
 
-      <button
+      <Button
         type="button"
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink/90"
       >
         <Printer className="size-4" />
         Print 80mm
-      </button>
+      </Button>
     </div>
   );
 }
@@ -193,13 +196,13 @@ export default function LandingView({
               </span>
             ) : (
               <>
-                <button
+                <Button
                   type="button"
                   onClick={() => setLoginOpen(true)}
                   className="rounded-xl cursor-pointer px-3 py-2 text-sm font-medium transition hover:bg-surface hover:text-ink"
                 >
                   Login
-                </button>
+                </Button>
                 <Link
                   to="/create-account"
                   className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover"
@@ -210,7 +213,7 @@ export default function LandingView({
             )}
           </div>
 
-          <button
+          <Button
             type="button"
             aria-label="Toggle menu"
             aria-expanded={menuOpen}
@@ -218,7 +221,7 @@ export default function LandingView({
             className="grid size-9 place-items-center rounded-lg text-ink-body transition hover:bg-surface-sunken lg:hidden"
           >
             {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-          </button>
+          </Button>
         </nav>
 
         {menuOpen && (
@@ -236,7 +239,7 @@ export default function LandingView({
                 </li>
               ))}
             </ul>
-            <button
+            <Button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
@@ -245,7 +248,7 @@ export default function LandingView({
               className="mt-2 block w-full rounded-lg px-2 py-2 text-left text-sm font-medium transition hover:bg-bg hover:text-ink"
             >
               Login
-            </button>
+            </Button>
             <Link
               to="/create-account"
               onClick={() => setMenuOpen(false)}
@@ -268,9 +271,9 @@ export default function LandingView({
                 Keeps billing when the internet does not
               </span>
 
-              <h1 className="mt-5 font-display text-4xl font-bold tracking-tight text-balance text-ink sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
+              <WorkspaceTitle className="mt-5 font-display text-4xl font-bold tracking-tight text-balance text-ink sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
                 Billing software that never makes a customer wait.
-              </h1>
+              </WorkspaceTitle>
 
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty">
                 GST invoices, barcode billing, and live inventory for Indian retail — running fully

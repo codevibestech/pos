@@ -159,6 +159,13 @@ options and callbacks to shared components. Preserve the existing visual layout,
 keyboard behavior, accessible status labels and responsive behavior when
 extracting a component. See `packages/ui/CLAUDE.md` for the component contracts.
 
+Use the shared header, title, tabs, back action, form, table, buttons and filter
+sections on matching web and desktop surfaces, including previews and dialogs.
+When creating or extending a shared pattern, migrate its existing matching
+callers in the same change. Keep view-specific labels, CSS and callbacks in the
+consumer. Run `pnpm check:shared` to catch native markup that bypasses the
+shared primitives.
+
 ## Mandatory API documentation
 
 Every new or changed API endpoint must include documentation in the same change.

@@ -1,3 +1,4 @@
+import { IconButton } from "./Button.tsx";
 import { useId, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 
@@ -18,10 +19,10 @@ export function FieldHint({ label, hint, children, inline = false, aboveField = 
 
   return <div className={inline ? 'relative inline-flex max-w-full items-center gap-1' : 'relative min-w-0'}>
     {children}
-    <button type="button" aria-label={`About ${label}`} aria-describedby={id}
+    <IconButton type="button" aria-label={`About ${label}`} aria-describedby={id}
       className={`peer grid size-6 shrink-0 place-items-center rounded text-ink-muted hover:text-primary-deep focus-visible:outline-2 focus-visible:outline-primary ${inline ? '' : 'absolute top-3 right-2'}`}>
       <Info size={15} aria-hidden="true" />
-    </button>
+    </IconButton>
     <span id={id} role="tooltip" className={`pointer-events-none absolute z-10 hidden w-52 max-w-full rounded-md bg-ink px-2.5 py-2 text-xs leading-relaxed text-white shadow-md peer-hover:block peer-focus:block ${inline ? 'top-full right-0' : 'top-9 right-2'}`}>
       {hint}
     </span>

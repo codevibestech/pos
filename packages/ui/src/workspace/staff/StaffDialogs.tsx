@@ -1,3 +1,4 @@
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { Button } from "../../components/Button.tsx";
 import {
   Children,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import {
   STAFF_PREVIEW_TYPES,
+  staffInternationalDraftSchema,
   staffPreviewDraftSchema,
   staffPaymentPreviewForPeriodSchema,
   staffSettingsPreviewSchema,
@@ -57,6 +59,7 @@ function DraftDialog<T extends object>({
 }) {
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const errorPrefix = useId();
   const action = useUIAction();
@@ -78,7 +81,13 @@ function DraftDialog<T extends object>({
       return false;
     }
     return action.run(async () => {
-      if ((await onSave(result.data)) === false) return false;
+      setSaveError("");
+      try {
+        if ((await onSave(result.data)) === false) return false;
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Could not save your changes. Try again.");
+        return false;
+      }
       onClose();
       return true;
     }, revision);
@@ -122,20 +131,23 @@ function DraftDialog<T extends object>({
           if (!action.pending) guard.requestClose();
         }}
       >
-        <form
+        <WorkspaceForm
           noValidate
           ref={form}
-          onSubmit={(event) => {
-            event.preventDefault();
+          onSubmit={() => {
             void save();
           }}
         >
           <fieldset disabled={action.pending} className="staff-dialog-body">
             {children(
               draft,
-              (key, value) => setDraft((current) => ({ ...current, [key]: value })),
+              (key, value) => {
+                setSaveError("");
+                setDraft((current) => ({ ...current, [key]: value }));
+              },
               field,
             )}
+            {saveError && <p role="alert" className="staff-note">{saveError}</p>}
           </fieldset>
           <footer>
             <Button type="button" disabled={action.pending} onClick={guard.requestClose}>
@@ -145,7 +157,7 @@ function DraftDialog<T extends object>({
               {action.pending ? "Saving…" : "Save"}
             </Button>
           </footer>
-        </form>
+        </WorkspaceForm>
       </Modal>
       {guard.confirmation}
       <UnsavedNavigation
@@ -160,10 +172,14 @@ function DraftDialog<T extends object>({
 
 export function StaffEditor({
   initial,
+  linked = false,
+  payMode = "preview",
   ...props
 }: {
   initial?: StaffPreviewDraft;
-  onSave: (draft: StaffPreviewDraft) => boolean;
+  linked?: boolean;
+  payMode?: "preview" | "setup" | "locked";
+  onSave: (draft: StaffPreviewDraft) => boolean | Promise<boolean>;
   onClose: () => void;
 }) {
   const defaults: StaffPreviewDraft = {
@@ -176,11 +192,13 @@ export function StaffEditor({
     opening: "0",
     direction: "To Pay",
   };
+  const lockTerms = Boolean(initial && payMode !== "setup");
+  const international = Boolean(initial?.phone.startsWith("+"));
   return (
     <DraftDialog
       title={initial ? "Edit Staff" : "Add to attendance"}
       initial={initial ?? defaults}
-      schema={staffPreviewDraftSchema}
+      schema={international ? staffInternationalDraftSchema : staffPreviewDraftSchema}
       {...props}
     >
       {(draft, set, field) => (
@@ -202,18 +220,19 @@ export function StaffEditor({
               "phone",
               "Mobile number *",
               <div className="staff-input-group">
-                <span>+91</span>
+                {!international && <span>+91</span>}
                 <FormInput
                   type="tel"
-                  autoComplete="tel-national"
-                  maxLength={10}
+                  autoComplete={international ? "tel" : "tel-national"}
+                  maxLength={international ? 16 : 10}
                   placeholder="9999999999"
+                  disabled={linked}
                   value={draft.phone}
                   onChange={(event) => set("phone", event.target.value)}
                 />
               </div>,
             )}
-            {field(
+            {initial && field(
               "staffType",
               "Staff type",
               <FormSelect
@@ -232,7 +251,7 @@ export function StaffEditor({
               "Salary payout type *",
               <FormSelect
                 value={draft.payout}
-                disabled={Boolean(initial)}
+                disabled={lockTerms}
                 onChange={(event) =>
                   set("payout", event.target.value as StaffPreviewDraft["payout"])
                 }
@@ -247,6 +266,7 @@ export function StaffEditor({
               <FormInput
                 inputMode="decimal"
                 placeholder="Enter salary"
+                disabled={payMode === "locked"}
                 value={draft.salary}
                 onChange={(event) => set("salary", event.target.value)}
               />,
@@ -257,7 +277,7 @@ export function StaffEditor({
                 "Salary cycle",
                 <FormSelect
                   value={draft.cycle}
-                  disabled={Boolean(initial)}
+                  disabled={lockTerms}
                   onChange={(event) => set("cycle", Number(event.target.value))}
                 >
                   {Array.from({ length: 28 }, (_, index) => (
@@ -273,7 +293,7 @@ export function StaffEditor({
               <FormInput
                 inputMode="decimal"
                 value={draft.opening}
-                disabled={Boolean(initial)}
+                disabled={lockTerms}
                 onChange={(event) => set("opening", event.target.value)}
               />,
             )}
@@ -282,7 +302,7 @@ export function StaffEditor({
               "Opening balance direction",
               <FormSelect
                 value={draft.direction}
-                disabled={Boolean(initial)}
+                disabled={lockTerms}
                 onChange={(event) =>
                   set("direction", event.target.value as StaffPreviewDraft["direction"])
                 }
@@ -293,11 +313,10 @@ export function StaffEditor({
             )}
           </div>
           <aside className="staff-note">
-            <strong>Attendance and access are separate</strong>
-            <p>
-              Add staff here to try attendance and payroll flows. Manage Users controls business
-              access; adding staff does not invite them or change their role.
-            </p>
+            <strong>Attendance and business access</strong>
+            <p>Manage Users controls business access and the mobile number of linked staff.</p>
+            {payMode === "locked" && <p>Configured salary terms are read-only.</p>}
+            {payMode === "setup" && <p>Enter the initial payroll terms for this staff member.</p>}
           </aside>
         </>
       )}
@@ -310,12 +329,14 @@ export function StaffPaymentDialog({
   initial,
   firstDay,
   today,
+  live = false,
   ...props
 }: {
   name: string;
   initial: StaffPaymentPreview;
   firstDay: string;
   today: string;
+  live?: boolean;
   onSave: (draft: StaffPaymentPreview) => boolean;
   onClose: () => void;
 }) {
@@ -398,8 +419,9 @@ export function StaffPaymentDialog({
             />,
           )}
           <aside className="staff-note">
-            Preview only. No money is transferred and no Employee Salary & Advance expense is
-            created. Payments only change this session’s preview balance.
+            {live
+              ? "Payment posting is unavailable. You can review and validate a draft here."
+              : "Preview only. Payments only change this session’s preview balance. No money is transferred or expense created."}
           </aside>
         </>
       )}
@@ -409,10 +431,12 @@ export function StaffPaymentDialog({
 
 export function StaffSettingsDialog({
   initial,
+  live = false,
   ...props
 }: {
   initial: StaffSettingsPreview;
-  onSave: (draft: StaffSettingsPreview) => boolean;
+  live?: boolean;
+  onSave: (draft: StaffSettingsPreview) => boolean | Promise<boolean>;
   onClose: () => void;
 }) {
   return (
@@ -444,7 +468,7 @@ export function StaffSettingsDialog({
               />,
             )}
           <p className="staff-muted">
-            Reminder preference only; notifications are not sent in preview.
+            {live ? "Reminder controls are available for preview only." : "Reminder preference only; notifications are not sent in preview."}
           </p>
           <label className="staff-toggle">
             Mark present by default
@@ -515,7 +539,7 @@ export function StaffTimeDialog({
   ...props
 }: {
   initial: StaffTimePreview;
-  onSave: (draft: StaffTimePreview) => boolean;
+  onSave: (draft: StaffTimePreview) => boolean | Promise<boolean>;
   onClose: () => void;
 }) {
   return (
@@ -572,7 +596,7 @@ export function StaffOvertimeDialog({
   ...props
 }: {
   initial: StaffOvertimePreview;
-  onSave: (draft: StaffOvertimePreview) => boolean;
+  onSave: (draft: StaffOvertimePreview) => boolean | Promise<boolean>;
   onClose: () => void;
 }) {
   return (

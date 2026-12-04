@@ -63,7 +63,14 @@ test('parties create, edit and direct profile reload use real data without mock 
   await expect(page.getByText('party@example.test', { exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true');
   const sidebar = page.getByRole('complementary', { name: 'Business parties' });
-  await expect(sidebar.getByRole('link', { name: /Synthetic customer/ })).toContainText('125.50');
+  const selected = sidebar.getByRole('link', { name: /Synthetic customer/ });
+  await expect(selected).toContainText('125.50');
+  await expect(selected).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: 390, height: 720 });
+  await expect(sidebar.getByRole('textbox', { name: 'Search Party', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('combobox', { name: 'Select party', exact: true })).toHaveValue(profile.id);
+  await expect(selected).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
   expect(balanceRequests).toEqual([]);
   await page.getByRole('button', { name: 'Actions for Synthetic customer', exact: true }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -259,7 +266,8 @@ test('direct party navigation shows a skeleton before a confirmed missing record
   await page.route(`**/api/parties/${partyId}`, async route => { await pending; await route.continue(); });
   try {
     await page.goto(`${path}/${partyId}`);
-    await expect(page.locator('.party-detail-main .pos-skeleton').first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Party details', exact: true })
+      .getByRole('status').filter({ hasText: 'Loading party details' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Back to parties' })).toBeVisible();
     await expect(page.getByText('Party not found.', { exact: true })).toHaveCount(0);
   } finally { release(); }

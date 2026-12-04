@@ -1,3 +1,4 @@
+import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { itemBatchMutationSchema, type Godown } from '@pos/contracts'
@@ -35,14 +36,14 @@ export function ItemBatchesPanel({ item, inventory, management }: {
   const price = (value: number | null, inclusive: boolean) => value === null ? '—' : `${formatINR(value)} · ${inclusive ? 'With Tax' : 'Without Tax'}`
   const columns = ['Batch No.', 'Sales Price', 'Purchase Price', 'Mfg Date', 'Expiry Date', 'Godown Stock', 'Actions']
 
-  return <section className="party-profile-card inventory-tracking" aria-label="Item batches">
+  return <WorkspaceDetailCard className="inventory-tracking" label="Item batches">
     <header>
       <h3>Batches</h3>
       <FormInput aria-label="Search batch number" placeholder="Search batch number" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
       <FormSelect aria-label="Filter batches" value={filter} onChange={event => setFilter(event.target.value)}>
         <option value="active">Active</option><option value="expired">Expired</option><option value="archived">Archived</option>
       </FormSelect>
-      {inventory.canWrite && <Button className="party-detail-button" disabled={!write || !locations.length} onClick={() => open({ kind: 'add' })}>Add New Batch</Button>}
+      {inventory.canWrite && <Button className="workspace-record-button" disabled={!write || !locations.length} onClick={() => open({ kind: 'add' })}>Add New Batch</Button>}
     </header>
     {(read.isError || read.isPaused) && <AsyncError title="Could not load batches." onRetry={() => { void read.refetch() }} />}
     {read.isPending && !read.isPaused && <ContentSkeleton label="Loading batches" cards={1} />}
@@ -53,17 +54,17 @@ export function ItemBatchesPanel({ item, inventory, management }: {
         <td><strong>{formatQty(batch.totalQtyMilli)} {item.unit}</strong>{batch.balances.map(row =>
           <small className="block" key={row.godownId}>{names.get(row.godownId) ?? 'Unknown godown'} · {formatQty(row.qtyMilli)} {item.unit}</small>)}</td>
         <td>{write && !batch.archivedAt && <div className="flex flex-wrap gap-1">
-          <Button className="party-detail-button" onClick={() => open({ kind: 'edit', batch })}>Edit Batch</Button>
-          <Button className="party-detail-button" disabled={locations.length < 2 || !batch.balances.some(row => row.qtyMilli > 0 && locations.some(location => row.godownId === location.id))}
+          <Button className="workspace-record-button" onClick={() => open({ kind: 'edit', batch })}>Edit Batch</Button>
+          <Button className="workspace-record-button" disabled={locations.length < 2 || !batch.balances.some(row => row.qtyMilli > 0 && locations.some(location => row.godownId === location.id))}
             onClick={() => open({ kind: 'transfer', batch })}>Transfer Batch</Button>
-          <Button className="party-detail-button" onClick={() => open({ kind: 'archive', batch })}>Archive Batch</Button>
+          <Button className="workspace-record-button" onClick={() => open({ kind: 'archive', batch })}>Archive Batch</Button>
         </div>}</td>
       </tr>)}
       {!batches.length && <tr><td colSpan={columns.length}>No matching batches.</td></tr>}
     </WorkspaceTable>}
     {action && <BatchCommand item={item} target={action.target} version={action.version} locations={locations}
       save={management.mutateBatch} onClose={() => setAction(undefined)} />}
-  </section>
+  </WorkspaceDetailCard>
 }
 
 function BatchCommand({ item, target, version, locations, save, onClose }: {

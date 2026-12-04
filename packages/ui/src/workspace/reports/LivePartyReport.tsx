@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { financialReportQuerySchema, type FinancialReportQuery } from '@pos/contracts'
@@ -48,7 +50,7 @@ export function LivePartyReport({ financials, report, backTo }: {
   return <section className={`parties-page ${ageing ? 'ageing-report' : 'outstanding-page'}`} aria-labelledby="live-party-report-title">
     <PartyReportHeader title={title} titleId="live-party-report-title" backTo={backTo} />
     <div className="outstanding-controls">
-      <div className="outstanding-toolbar">
+      <WorkspaceFilterSection label="Outstanding report filters" className="outstanding-toolbar">
         <div className="outstanding-category">
           <FormSelect aria-label="Filter report by category" value={categoryId} disabled={categories?.pending || categories?.error}
             onChange={event => { setCategoryId(event.target.value); setPage(1) }}>
@@ -66,12 +68,12 @@ export function LivePartyReport({ financials, report, backTo }: {
         <PartySelector scope={financials.scope} loadParties={financials.listParties} selected={party}
           onChange={selected => { setParty(selected); setPage(1) }} />
         <PartyReportActions />
-      </div>
+      </WorkspaceFilterSection>
       {categories?.error && <AsyncError title="Could not load report categories." onRetry={categories.retry} />}
       <div className="outstanding-subheader">
         <div className="outstanding-tabs" role="group" aria-label="Balance direction">
-          {directions.map(({ value, label }) => <button key={value} type="button" aria-pressed={direction === value}
-            onClick={() => { setDirection(value); setPage(1) }}>{label}</button>)}
+          {directions.map(({ value, label }) => <Button key={value} type="button" aria-pressed={direction === value}
+            onClick={() => { setDirection(value); setPage(1) }}>{label}</Button>)}
         </div>
         <p className="outstanding-note">Posted invoices as of the selected date. Opening balances and unallocated payments are excluded from invoice outstanding.</p>
       </div>

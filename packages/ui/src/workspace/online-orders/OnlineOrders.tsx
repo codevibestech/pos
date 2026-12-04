@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceTitle, WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
+import { WorkspaceTabGroup, WorkspaceTabPanel } from "../../components/WorkspaceTabs.tsx";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
 import { Store, Share2, FileCheck2 } from "lucide-react";
@@ -27,6 +33,9 @@ import { PagePagination } from "../../components/Pagination.tsx";
 import "./online-orders.css";
 import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
+const storeSettingsTabs = ["General Store Details", "Price Settings", "Item Stock Settings"]
+  .map((label, id) => ({ id, label }));
+
 export function OrderDetails({ order }: { order: OnlineOrderViewModel }) {
   if (!order.quote || !order.recipient)
     return (
@@ -51,26 +60,24 @@ export function OrderDetails({ order }: { order: OnlineOrderViewModel }) {
       </p>
       <p>{formatShopperDeliveryAddress(order.recipient)}</p>
       <p>{order.payment === "upi" ? "UPI" : "Cash on Delivery"} · Collection tracked separately</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Quantity</th>
-            <th>Amount</th>
+      <WorkspaceTable
+        embedded
+        header={<tr>
+          <th>Item</th>
+          <th>Quantity</th>
+          <th>Amount</th>
+        </tr>}
+      >
+        {order.quote.lines.map((line) => (
+          <tr key={line.itemId}>
+            <td>{line.name}</td>
+            <td>
+              {formatScaledInteger(line.qtyMilli, 3)} {line.unit}
+            </td>
+            <td>{formatINR(line.totalPaise)}</td>
           </tr>
-        </thead>
-        <tbody>
-          {order.quote.lines.map((line) => (
-            <tr key={line.itemId}>
-              <td>{line.name}</td>
-              <td>
-                {formatScaledInteger(line.qtyMilli, 3)} {line.unit}
-              </td>
-              <td>{formatINR(line.totalPaise)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </WorkspaceTable>
       <p>Items before tax: {formatINR(order.quote.taxablePaise)}</p>
       <p>GST / cess: {formatINR(order.quote.taxPaise)}</p>
       <p>Delivery: {formatINR(order.quote.deliveryPaise)}</p>
@@ -179,21 +186,19 @@ export function OnlineOrdersView({
   if (settingsPage)
     return (
       <section className="oo-panel">
-        <h1>Online Store Settings</h1>
+        <WorkspaceTitle>Online Store Settings</WorkspaceTitle>
         {settingsError ? <p role="alert">{settingsError}</p> : <ContentSkeleton label="Loading store settings" />}
-        {settingsError && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}
+        {settingsError && <Button onClick={() => setReload((n) => n + 1)}>Retry</Button>}
       </section>
     );
   const href = settings ? (client.storeBase ?? "/store/") + settings.values.slug + "?src=mbb" : "";
   return (
     <section className="oo-panel">
-      <header className="oo-heading">
-        <h1>Online Orders</h1>
-      </header>
+      <WorkspaceHeader className="oo-heading" title="Online Orders" />
       <div className="oo-card">
         {settingsError && (
           <p role="alert">
-            {settingsError} <button onClick={() => setReload((n) => n + 1)}>Retry settings</button>
+            {settingsError} <Button onClick={() => setReload((n) => n + 1)}>Retry settings</Button>
           </p>
         )}
         {settings?.version === 0 ? (
@@ -201,13 +206,13 @@ export function OnlineOrdersView({
             <h2>
               Increase your sales, get <span>Online Orders</span> with a single click
             </h2>
-            <button
+            <Button
               className="oo-primary"
               disabled={!canWrite}
               onClick={() => setCreationOpen(true)}
             >
               Create Online Store
-            </button>
+            </Button>
           </>
         ) : (
           <h2>
@@ -221,7 +226,7 @@ export function OnlineOrdersView({
               readOnly
               value={new URL(href, window.location.origin).href}
             />
-            <button
+            <Button
               onClick={() => {
                 void navigator.clipboard
                   .writeText(new URL(href, window.location.origin).href)
@@ -230,7 +235,7 @@ export function OnlineOrdersView({
               }}
             >
               Copy link
-            </button>
+            </Button>
             <a
               className="oo-button oo-primary"
               target="_blank"
@@ -249,7 +254,7 @@ export function OnlineOrdersView({
         )}
         <p role="status">{notice}</p>
       </div>
-      <div className="oo-toolbar oo-filters">
+      <WorkspaceFilterSection className="oo-toolbar oo-filters" label="Online order filters">
         <label>
           Search
           <FormInput
@@ -275,88 +280,86 @@ export function OnlineOrdersView({
             onChange={(e) => setQuery({ ...query, page: 1, endDate: e.target.value })}
           />
         </label>
-        <button onClick={() => setReload((n) => n + 1)}>Refresh</button>
-      </div>
+        <Button onClick={() => setReload((n) => n + 1)}>Refresh</Button>
+      </WorkspaceFilterSection>
       {error && (
         <p role="alert" className="oo-error">
-          {error} <button onClick={() => setReload((n) => n + 1)}>Retry</button>
+          {error} <Button onClick={() => setReload((n) => n + 1)}>Retry</Button>
         </p>
       )}
       <div className="oo-table" aria-busy={loading}>
-        <table>
-          <thead>
+        <WorkspaceTable
+          embedded
+          header={<tr>
+            <th>
+              <Button
+                disabled={client.mode === "live"}
+                title={
+                  client.mode === "live" ? "Orders are currently shown newest first" : undefined
+                }
+                onClick={() =>
+                  setQuery({ ...query, sort: query.sort === "desc" ? "asc" : "desc" })
+                }
+              >
+                Date {query.sort === "desc" ? "↓" : "↑"}
+              </Button>
+            </th>
+            <th>Quotation Number</th>
+            <th>Party Name</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Mode of Payment</th>
+          </tr>}
+        >
+          {!loading && !error && !orders.length && (
             <tr>
-              <th>
-                <button
-                  disabled={client.mode === "live"}
-                  title={
-                    client.mode === "live" ? "Orders are currently shown newest first" : undefined
-                  }
-                  onClick={() =>
-                    setQuery({ ...query, sort: query.sort === "desc" ? "asc" : "desc" })
-                  }
-                >
-                  Date {query.sort === "desc" ? "↓" : "↑"}
-                </button>
-              </th>
-              <th>Quotation Number</th>
-              <th>Party Name</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Mode of Payment</th>
+              <td colSpan={6}>No online orders found.</td>
             </tr>
-          </thead>
-          <tbody>
-            {!loading && !error && !orders.length && (
-              <tr>
-                <td colSpan={6}>No online orders found.</td>
-              </tr>
-            )}
-            {loading ? (
-              <tr>
-                <td colSpan={6}><ContentSkeleton label="Loading orders" /></td>
-              </tr>
-            ) : (
-              !error &&
-              orders.map((order) => (
-                <tr
-                  key={order.id}
-                  onClick={(event) => {
-                    if (!(event.target as HTMLElement).closest("button,a"))
+          )}
+          {loading ? (
+            <tr>
+              <td colSpan={6}><ContentSkeleton label="Loading orders" /></td>
+            </tr>
+          ) : (
+            !error &&
+            orders.map((order) => (
+              <tr
+                key={order.id}
+                onClick={(event) => {
+                  if (!(event.target as HTMLElement).closest("button,a"))
+                    onOpenOrder
+                      ? onOpenOrder(order)
+                      : void client.order(order.id).then((result) => setSelected(result.order));
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <td>
+                  {new Date(order.createdAt).toLocaleDateString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                  })}
+                </td>
+                <td>
+                  <Button
+                    className="oo-link"
+                    onClick={() =>
                       onOpenOrder
                         ? onOpenOrder(order)
-                        : void client.order(order.id).then((result) => setSelected(result.order));
-                  }}
-                  style={{ cursor: "pointer" }}
-                >
-                  <td>
-                    {new Date(order.createdAt).toLocaleDateString("en-IN", {
-                      timeZone: "Asia/Kolkata",
-                    })}
-                  </td>
-                  <td>
-                    <button
-                      className="oo-link"
-                      onClick={() =>
-                        onOpenOrder
-                          ? onOpenOrder(order)
-                          : void client.order(order.id).then((result) => setSelected(result.order))
-                      }
-                    >
-                      {order.number}
-                    </button>
-                  </td>
-                  <td>{order.recipient?.name}</td>
-                  <td>{formatINR(order.totalPaise ?? order.quote?.totalPaise ?? 0)}</td>
-                  <td>
-                    <span className="oo-status">{order.status}</span>
-                  </td>
-                  <td>{order.payment === "upi" ? "UPI" : "Cash on Delivery"}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                        : void client.order(order.id).then((result) => setSelected(result.order))
+                    }
+                  >
+                    {order.number}
+                  </Button>
+                </td>
+                <td>{order.recipient?.name}</td>
+                <td>{formatINR(order.totalPaise ?? order.quote?.totalPaise ?? 0)}</td>
+                <td>
+                  <span className="oo-status">{order.status}</span>
+                </td>
+                <td>{order.payment === "upi" ? "UPI" : "Cash on Delivery"}</td>
+              </tr>
+            ))
+          )}
+        </WorkspaceTable>
       </div>
       <div className="oo-toolbar">
         <PagePagination
@@ -399,7 +402,7 @@ export function OnlineOrdersView({
             </article>
           </div>
           <footer className="oo-create-store-footer">
-            <button
+            <Button
               className="oo-primary"
               disabled={!canWrite || createAction.pending}
               onClick={() => {
@@ -421,7 +424,7 @@ export function OnlineOrdersView({
               }}
             >
               {createAction.pending ? "Creating…" : "Create Store"}
-            </button>
+            </Button>
           </footer>
         </Modal>
       )}
@@ -459,6 +462,7 @@ function StoreSettingsEditor({
   const [saved, setSaved] = useState(initial),
     [draft, setDraft] = useState(initial.values),
     [tab, setTab] = useState(0);
+  const settingsTabsId = useId();
   const [message, setMessage] = useState("");
   const revision = useMemo(() => ({ mutationId: uuidv7() }), [draft]);
   const validation = useFormValidation(
@@ -577,49 +581,48 @@ function StoreSettingsEditor({
         onDiscard={() => setDraft(saved.values)}
         savingDisabled={action.pending || !canWrite}
       />
-      <header className="oo-toolbar oo-heading">
-        <button onClick={close.requestClose}>Back</button>
-        <h1>Online Store Settings</h1>
-        <a
-          className="oo-button"
-          target="_blank"
-          rel="noopener noreferrer"
-          href={(client.storeBase ?? "/store/") + saved.values.slug}
-        >
-          View Online Store
-        </a>
-        <button
-          className="oo-primary"
-          disabled={!canWrite || !dirty || action.pending}
-          onClick={() => {
-            void save();
-          }}
-        >
-          Save
-        </button>
-      </header>
+      <WorkspaceHeader
+        className="oo-toolbar oo-heading"
+        title="Online Store Settings"
+        leading={<Button onClick={close.requestClose}>Back</Button>}
+        actions={<>
+          <a
+            className="oo-button"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={(client.storeBase ?? "/store/") + saved.values.slug}
+          >
+            View Online Store
+          </a>
+          <Button
+            className="oo-primary"
+            disabled={!canWrite || !dirty || action.pending}
+            onClick={() => {
+              void save();
+            }}
+          >
+            Save
+          </Button>
+        </>}
+      />
       <div className="oo-settings">
-        <nav>
-          {["General Store Details", "Price Settings", "Item Stock Settings"].map(
-            (label, index) => (
-              <button
-                key={label}
-                aria-current={tab === index ? "page" : undefined}
-                onClick={() => setTab(index)}
-              >
-                {label}
-              </button>
-            ),
-          )}
-        </nav>
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
+        <WorkspaceTabGroup
+          id={settingsTabsId}
+          className="oo-settings-tabs"
+          label="Online Store Settings sections"
+          options={storeSettingsTabs}
+          value={tab}
+          onChange={setTab}
+          orientation="vertical"
+          separatePanels
+        />
+        <WorkspaceForm noValidate={false}
+          onSubmit={() => {
             void save();
           }}
         >
           <fieldset disabled={!canWrite || action.pending}>
-            <div hidden={tab !== 0}>
+            <WorkspaceTabPanel groupId={settingsTabsId} tab={0} hidden={tab !== 0} separate>
               <div className="oo-card">{toggle("enabled", "Enable Online Store")}</div>
               <div className="oo-card">
                 <h2>Your Store Link (URL)</h2>
@@ -679,8 +682,8 @@ function StoreSettingsEditor({
                 )}
                 {toggle("branding", "Enable POS Branding on Online Store")}
               </div>
-            </div>
-            <div hidden={tab !== 1}>
+            </WorkspaceTabPanel>
+            <WorkspaceTabPanel groupId={settingsTabsId} tab={1} hidden={tab !== 1} separate>
               <div className="oo-card">
                 <h2>Show or Hide from Online Store</h2>
                 {toggle(
@@ -713,8 +716,8 @@ function StoreSettingsEditor({
                     : "Delivery charge is a final charge; separate delivery tax is not configured."}
                 </p>
               </div>
-            </div>
-            <div hidden={tab !== 2}>
+            </WorkspaceTabPanel>
+            <WorkspaceTabPanel groupId={settingsTabsId} tab={2} hidden={tab !== 2} separate>
               <div className="oo-card">
                 <h2>Item Stock Settings</h2>
                 {toggle(
@@ -724,10 +727,10 @@ function StoreSettingsEditor({
                 )}
                 {toggle("hideOutOfStock", "Hide out-of-stock items")}
               </div>
-            </div>
+            </WorkspaceTabPanel>
           </fieldset>
           <p role="status">{message}</p>
-        </form>
+        </WorkspaceForm>
       </div>
       {close.confirmation}
     </section>

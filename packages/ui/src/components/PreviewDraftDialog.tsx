@@ -1,3 +1,5 @@
+import { Button } from "./Button.tsx";
+import { WorkspaceForm } from "./WorkspaceForm.tsx";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal } from "./Modal.tsx";
 import { UnsavedDraftScope } from "./UnsavedDraftScope.tsx";
@@ -71,11 +73,10 @@ export function PreviewDraftDialog<T extends object>({
           if (!action.pending) guard.requestClose();
         }}
       >
-        <form
+        <WorkspaceForm
           ref={form}
           noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
+          onSubmit={() => {
             void save();
           }}
         >
@@ -87,14 +88,14 @@ export function PreviewDraftDialog<T extends object>({
             )}
           </fieldset>
           <footer>
-            <button type="button" onClick={guard.requestClose}>
+            <Button type="button" onClick={guard.requestClose}>
               Cancel
-            </button>
-            <button type="submit" className="expense-primary" disabled={action.pending}>
+            </Button>
+            <Button type="submit" className="expense-primary" disabled={action.pending}>
               Save Preview
-            </button>
+            </Button>
           </footer>
-        </form>
+        </WorkspaceForm>
       </Modal>
       {guard.confirmation}
     </UnsavedDraftScope>

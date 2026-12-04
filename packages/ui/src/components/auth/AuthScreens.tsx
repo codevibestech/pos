@@ -1,3 +1,4 @@
+import { WorkspaceTitle } from "../WorkspaceHeader.tsx";
 import { useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { type DeviceInput, authReturnDestination } from "@pos/contracts";
@@ -84,7 +85,7 @@ export function AuthRegistration({ brand, actions: operations, platform }: AuthS
         </Link>
         <div>
           <p className="text-sm font-semibold text-primary">{brand}</p>
-          <h1 className="mt-2 text-2xl font-semibold">Create account</h1>
+          <WorkspaceTitle className="mt-2 text-2xl font-semibold">Create account</WorkspaceTitle>
         </div>
         <SessionForm register config={auth.config} {...actions} />
       </section>

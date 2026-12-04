@@ -244,6 +244,25 @@ test("merchant summaries retain real lifecycle and string numbers without per-ro
   assert.equal(calls.length, 1);
 });
 
+test("merchant reads share identical pending requests and fetch again after settlement", async () => {
+  const { merchant, calls } = fixture();
+  const [first, repeated, nextPage] = await Promise.all([
+    merchant.orders(),
+    merchant.orders({ page: 1, perPage: 25, sort: "desc" }),
+    merchant.orders({ page: 2 }),
+    merchant.settings(),
+    merchant.settings(),
+  ]);
+  assert.deepEqual(first, repeated);
+  assert.equal(nextPage.orders.length, 1);
+  assert.deepEqual(calls.map((call) => new URL(call.path, "https://test.invalid").pathname).sort(), [
+    "/businesses/current/online-store", "/online-orders", "/online-orders",
+  ]);
+  await merchant.orders();
+  await merchant.settings();
+  assert.equal(calls.length, 5);
+});
+
 test("public catalogue preserves tier thresholds, pages and boolean stock; public auth never sends merchant tokens", async () => {
   const { api, calls } = fixture();
   let session: LiveShopperSession | null = null;

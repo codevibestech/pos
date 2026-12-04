@@ -1,6 +1,10 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, Download, Info, Minus, Plus, Printer, RotateCw, Settings, Trash2 } from 'lucide-react'
+import { Check, Download, Info, Minus, Plus, Printer, RotateCw, Settings, Trash2 } from 'lucide-react'
 import { BARCODE_PRINT_JOB_LIMIT, barcodePrintLayout, barcodeCodeSchema, type BarcodePrintSettings } from '@pos/contracts'
 import { formatINR, formatQty } from '@pos/domain'
 import { generateItemBarcodeCode } from './barcodeCode.ts'
@@ -80,31 +84,35 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
       </fieldset>
       <div className="barcode-job-queue-heading"><h2>Print List</h2><span>{queue.length} {queue.length === 1 ? 'item' : 'items'}</span></div>
       <ul>{queue.map(entry => <li key={entry.item.id}>
-        <button type="button" aria-pressed={selected?.item.id === entry.item.id} onClick={() => select(entry.item.id)}>
+        <Button type="button" aria-pressed={selected?.item.id === entry.item.id} onClick={() => select(entry.item.id)}>
           <strong>{entry.item.name}</strong><span>{entry.code || 'No item code'} <b>×{entry.count}</b></span>
-        </button>
-        <button type="button" aria-label={`Remove ${entry.item.name} from print list`} title="Remove from print list"
+        </Button>
+        <IconButton type="button" aria-label={`Remove ${entry.item.name} from print list`} title="Remove from print list"
           disabled={action.pending} onClick={() => { setQueue(current => current.filter(row => row.item.id !== entry.item.id)); setCodeError('') }}>
           <Trash2 size={15} />
-        </button>
+        </IconButton>
       </li>)}</ul>
     </aside>
     <div className="barcode-job-main">
-      <header className="barcode-job-header">
-        <div><Link to={backPath} title="Back to Inventory" aria-label="Back to Inventory"><ArrowLeft size={17} /></Link><h1 id="barcode-job-title">Barcode Printing</h1></div>
-        <div>
+      <WorkspaceHeader
+        className="barcode-job-header"
+        titleId="barcode-job-title"
+        title="Barcode Printing"
+        groupHeading
+        leading={<WorkspaceBackButton label="Back to Inventory" title="Back to Inventory" iconSize={17} to={backPath} />}
+        groupActions
+        actions={<>
           <Link to="/app/settings/print-settings?tab=barcode"><Settings size={15} /> Full Settings</Link>
-          <button type="button" onClick={print} disabled={!ready || action.pending} title="Choose Save as PDF in the browser print dialog"><Download size={15} /> Save as PDF</button>
+          <Button type="button" onClick={print} disabled={!ready || action.pending} title="Choose Save as PDF in the browser print dialog"><Download size={15} /> Save as PDF</Button>
           <PendingButton type="button" className="barcode-job-print" onClick={print} pending={action.pending} disabled={!ready}><Printer size={15} /> Print ({total})</PendingButton>
-        </div>
-      </header>
+        </>}
+      />
       <div className="barcode-job-scroll">
         {selected ? <div className="barcode-job-editor">
           <div className="barcode-job-preview"><BarcodeLabel businessName={businessName} name={selected.item.name} code={selected.code} sale={selected.item.salePricePaise}
             settings={settings} customFields={selected.item.customFields} /></div>
           <p className="barcode-job-paper"><Info size={16} /> <span>Use the page size <strong>{settings.printer === 'a4' ? 'A4' : `${width} × ${height} mm`}</strong> at 100% scale. Turn off headers and footers.</span></p>
-          <form className="barcode-job-fields" noValidate onSubmit={event => {
-            event.preventDefault()
+          <WorkspaceForm className="barcode-job-fields" noValidate onSubmit={() => {
             const parsed = barcodeCodeSchema.safeParse(selected.draftCode.trim())
             if (!parsed.success) { setCodeError('Enter a printable item code before applying.'); return }
             change(selected.item.id, { code: parsed.data, draftCode: parsed.data })
@@ -113,25 +121,25 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
             <div className="barcode-job-count">
               <span>Number of Labels</span>
               <div role="group" aria-label="Number of Labels">
-                <button type="button" aria-label="Decrease number of labels" title="Decrease number of labels" disabled={selected.count <= 1 || action.pending}
-                  onClick={() => change(selected.item.id, { count: selected.count - 1 })}><Minus size={14} /></button>
+                <IconButton type="button" aria-label="Decrease number of labels" title="Decrease number of labels" disabled={selected.count <= 1 || action.pending}
+                  onClick={() => change(selected.item.id, { count: selected.count - 1 })}><Minus size={14} /></IconButton>
                 <output aria-live="polite">{selected.count}</output>
-                <button type="button" aria-label="Increase number of labels" title="Increase number of labels" disabled={total >= BARCODE_PRINT_JOB_LIMIT || action.pending}
-                  onClick={() => change(selected.item.id, { count: selected.count + 1 })}><Plus size={14} /></button>
+                <IconButton type="button" aria-label="Increase number of labels" title="Increase number of labels" disabled={total >= BARCODE_PRINT_JOB_LIMIT || action.pending}
+                  onClick={() => change(selected.item.id, { count: selected.count + 1 })}><Plus size={14} /></IconButton>
               </div>
             </div>
             <div className="barcode-job-code">
               <label htmlFor="barcode-job-code">Item Code</label>
-              <button type="button" disabled={action.pending} onClick={() => {
+              <Button type="button" disabled={action.pending} onClick={() => {
                 change(selected.item.id, { draftCode: generateItemBarcodeCode() })
                 setCodeError('')
-              }}><RotateCw size={14} /> Generate Code</button>
+              }}><RotateCw size={14} /> Generate Code</Button>
               <div>
                 <FormInput id="barcode-job-code" value={selected.draftCode} maxLength={100} disabled={action.pending}
                   aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'barcode-job-code-error' : undefined}
                   onChange={event => { change(selected.item.id, { draftCode: event.target.value }); setCodeError('') }} />
-                <button type="submit" title="Apply item code to this print job" aria-label="Apply item code to this print job"
-                  disabled={selected.code === selected.draftCode.trim() || action.pending}><Check size={16} /></button>
+                <IconButton type="submit" title="Apply item code to this print job" aria-label="Apply item code to this print job"
+                  disabled={selected.code === selected.draftCode.trim() || action.pending}><Check size={16} /></IconButton>
               </div>
               {codeError && <p id="barcode-job-code-error" role="alert">{codeError}</p>}
               <small>Code changes apply to this print job only.</small>
@@ -139,7 +147,7 @@ export function BarcodePrintingView({ items, initialIds, businessName, backPath,
                 ? `The item code for ${unprintable.item.name} is too long for this label size.`
                 : `Apply a valid item code for ${unprintable.item.name} to enable printing.`}</small>}
             </div>
-          </form>
+          </WorkspaceForm>
         </div> : <p className="barcode-job-empty">Add an item to preview and print its barcode.</p>}
       </div>
       <footer className="barcode-job-footer"><span>Label Size: {labelSize}</span><span>Total labels: {total}</span></footer>

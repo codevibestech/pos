@@ -1,3 +1,5 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 export interface SidebarProps {
   currentUser: UserProfile | null
   businessLabel?: string
@@ -17,7 +19,7 @@ export interface SidebarProps {
 }
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { UserProfile } from '../../types.ts'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, LogOut, Plus } from 'lucide-react'
 
 import { useDropdownPopover } from '../../hooks/useDropdownPopover.ts'
 import { PopoverPanel } from '../../components/PopoverPanel.tsx'
@@ -48,17 +50,17 @@ export function ProfileBlock({ currentUser, businessLabel, businessSelection, on
   return (
     <div ref={rootRef}>
       <div ref={anchorRef} className={`workspace-business-card flex min-h-11 items-center gap-1 rounded-xl px-1 py-0.5 ${settings ? 'text-ink' : 'bg-[#0f172a] text-white'}`}>
-        {businessSelection ? <button type="button" title={name} aria-label={`Switch business: ${name}`}
+        {businessSelection ? <Button type="button" title={name} aria-label={`Switch business: ${name}`}
           aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={businessSelection.pending}
           onClick={() => setOpen(current => !current)}
           className={`${identityClass} cursor-pointer rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-inset disabled:cursor-wait ${settings ? 'hover:bg-bg focus-visible:outline-primary' : 'hover:bg-white/8 focus-visible:outline-white'}`}>
           {identity}
           <ChevronDown aria-hidden="true" className={`size-3 shrink-0 opacity-65 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button> : <div title={name} className={identityClass}>{identity}</div>}
-        {!settings && !hideSettingsShortcut && <button type="button" title="Manage Business" aria-label="Manage Business" onClick={() => { close(); onNavigate(SETTINGS_ENTRY.path) }}
+        </Button> : <div title={name} className={identityClass}>{identity}</div>}
+        {!settings && !hideSettingsShortcut && <IconButton type="button" title="Manage Business" aria-label="Manage Business" onClick={() => { close(); onNavigate(SETTINGS_ENTRY.path) }}
           className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-white">
           <SETTINGS_ENTRY.icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        </button>}
+        </IconButton>}
       </div>
       {open && businessSelection && <PopoverPanel ref={menuRef} id={panelId} role="group" aria-label="Switch Business"
         style={{ ...position, overflowY: undefined }}
@@ -67,7 +69,7 @@ export function ProfileBlock({ currentUser, businessLabel, businessSelection, on
         <div className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
           {businessSelection.options.map(business => {
             const active = business.id === businessSelection.selectedId
-            return <button key={business.id} type="button" aria-pressed={active} title={business.name}
+            return <Button key={business.id} type="button" aria-pressed={active} title={business.name}
               onClick={() => {
                 close()
                 anchorRef.current?.querySelector('button')?.focus()
@@ -76,15 +78,15 @@ export function ProfileBlock({ currentUser, businessLabel, businessSelection, on
               className={`flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary ${active ? 'bg-primary-tint font-semibold text-primary-deep' : 'hover:bg-bg'}`}>
               <span className="min-w-0 truncate">{business.name}</span>
               {active && <Check aria-hidden="true" className="size-4 shrink-0" />}
-            </button>
+            </Button>
           })}
           {!businessSelection.options.length && <p className="py-2 text-xs text-ink-muted">No businesses yet.</p>}
         </div>
         <div className="shrink-0 border-t border-border p-1.5">
-          <button type="button" aria-label="+ Create New Business" onClick={() => { close(); onNavigate(CREATE_BUSINESS_PATH) }}
+          <Button type="button" aria-label="+ Create New Business" onClick={() => { close(); onNavigate(CREATE_BUSINESS_PATH) }}
             className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-semibold text-primary-deep transition-colors hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary">
             <Plus aria-hidden="true" className="size-4" /> Create New Business
-          </button>
+          </Button>
         </div>
       </PopoverPanel>}
     </div>
@@ -103,7 +105,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
   }
   return <div ref={rootRef} className="workspace-create-root">
         <div ref={anchorRef} className="workspace-create-action mt-3 flex items-stretch rounded-[10px] bg-primary shadow-[0_8px_18px_-10px_rgba(0,166,81,0.8)]">
-          <button
+          <Button
             type="button"
             onClick={onCreateInvoice}
             disabled={!canCreateInvoice}
@@ -112,8 +114,8 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
           >
             <Plus className="size-3.5" />
             Create Sales Invoice
-          </button>
-          <button
+          </Button>
+          <IconButton
             type="button"
             onClick={() => setCreateMenuOpen((open) => !open)}
             aria-label="More create actions"
@@ -121,7 +123,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
             className="flex cursor-pointer items-center justify-center rounded-r-[10px] border-l border-white/25 px-3 text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ChevronDown className={`size-3.5 transition-transform ${createMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
+          </IconButton>
         </div>
 
         {createMenuOpen && (
@@ -136,7 +138,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
                 {section.items.map((item) => {
                   const Icon = item.icon
                   return (
-                    <button
+                    <Button
                       key={item.path}
                       type="button"
                       onClick={() => goToCreate(item)}
@@ -145,7 +147,7 @@ export function WorkspaceCreateAction({ canCreateInvoice = true, availableCreate
                     >
                       <Icon className="size-4 shrink-0 text-ink-faint" />
                       {item.label}
-                    </button>
+                    </Button>
                   )
                 })}
               </div>
@@ -200,7 +202,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
               const Icon = item.icon
               return (
                 <div key={item.path}>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => goTo(item)}
                     aria-current={!item.children && pathname === item.path ? 'page' : undefined}
@@ -220,13 +222,13 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
                         className={`size-3.5 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
                       />
                     )}
-                  </button>
+                  </Button>
                   {item.children && expanded && (
                     <div className="mt-0.5 flex flex-col gap-0.5">
                       {item.children.map((child) => {
                         const active = pathname === child.path
                         return (
-                          <button
+                          <Button
                             key={child.path}
                             type="button"
                             onClick={() => navigate(child.path)}
@@ -238,7 +240,7 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
                             }`}
                           >
                             {child.label}
-                          </button>
+                          </Button>
                         )
                       })}
                     </div>
@@ -251,27 +253,27 @@ export function MainSidebar({ currentUser, businessLabel, businessSelection, bus
 
         {showScrollHint && (
           <div className="sticky bottom-0 flex justify-center bg-gradient-to-t from-surface from-40% to-transparent pt-4 pb-1">
-            <button
+            <Button
               type="button"
               onClick={scrollToBottom}
               className="flex cursor-pointer items-center gap-1 rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-medium text-ink-body shadow-sm transition hover:bg-bg focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
             >
               Scroll for more options
               <ChevronDown className="size-3" />
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
       <div className="border-t border-border p-1.5">
-        <button
+        <Button
           type="button"
           onClick={() => navigate(SETTINGS_ENTRY.path)}
           className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[13px] font-medium text-ink-body transition hover:bg-bg hover:text-ink focus-visible:ring-3 focus-visible:ring-primary-tint focus-visible:outline-2 focus-visible:outline-primary"
         >
           <SETTINGS_ENTRY.icon className="size-4 shrink-0" />
           {SETTINGS_ENTRY.label}
-        </button>
+        </Button>
       </div>
       {businessSwitcherInFooter && <div className="workspace-business-footer border-t border-border">{businessProfile}</div>}
     </aside>
@@ -285,14 +287,14 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
     <aside className="workspace-sidebar fixed top-2 bottom-2 left-2 z-10 flex w-56 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-ink-body shadow-sm">
       <div className="border-b border-border px-3 py-3">
         {!businessSwitcherInFooter && businessProfile}
-        <button
-          type="button"
-          onClick={() => navigate('/app/dashboard')}
+        <WorkspaceBackButton
           className="workspace-back-action mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[13px] font-semibold text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          label="Back to Dashboard"
+          iconClassName="size-3.5"
+          onBack={() => navigate('/app/dashboard')}
         >
-          <ArrowLeft className="size-3.5" />
           Back to Dashboard
-        </button>
+        </WorkspaceBackButton>
       </div>
 
       <nav className="workspace-sidebar-links flex-1 overflow-y-auto py-1.5">
@@ -300,7 +302,7 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
           const active = pathname === item.path || (item.path === SETTINGS_ENTRY.path && pathname === '/app/settings/tally-export')
           const Icon = item.icon
           return (
-            <button
+            <Button
               key={item.path}
               type="button"
               onClick={() => navigate(item.path)}
@@ -311,20 +313,20 @@ export function SettingsSidebar({ currentUser, businessLabel, businessSelection,
             >
               <Icon className="size-4 shrink-0" />
               {item.label}
-            </button>
+            </Button>
           )
         })}
       </nav>
 
       <div className="border-t border-border p-1.5">
-        <button
+        <Button
           type="button"
           onClick={logout}
           className="flex w-[calc(100%-0.75rem)] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[13px] font-medium text-danger transition hover:bg-danger-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
         >
           <LogOut className="size-4 shrink-0" />
           Logout
-        </button>
+        </Button>
       </div>
       {businessSwitcherInFooter && <div className="workspace-business-footer border-t border-border">{businessProfile}</div>}
     </aside>

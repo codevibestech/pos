@@ -1,3 +1,4 @@
+import { IconButton, Button } from "../../../components/Button.tsx";
 import { ArrowDown, ArrowUp, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { InvoiceSettingField, InvoiceDesignerSettings, InvoiceSettingsSection } from '@pos/contracts'
 import { useState } from 'react'
@@ -31,11 +32,11 @@ export function FieldControls({ draft, section, change, errors, basic = false, v
           <FormInput type="checkbox" aria-label={`Show ${field.label}`} checked={field.visible} disabled={field.id === 'items.name'} onChange={(e) => update(field.id, { visible: e.target.checked })} />
           {basic && !field.custom ? <span>{field.id === 'miscellaneous.receiver' ? "Enable receiver's signature field on invoice" : field.label}</span> : <FormInput aria-label={`Label for ${field.id}`} name={path} maxLength={50} value={field.label} aria-invalid={Boolean(error)} aria-describedby={error ? `error-${field.id}` : undefined} onChange={(e) => update(field.id, { label: e.target.value })} />}
           {!basic && <>
-          <button type="button" aria-label={`Move ${field.label} up`} disabled={index === 0} onClick={() => move(field, -1)}><ArrowUp size={14} /></button>
-          <button type="button" aria-label={`Move ${field.label} down`} disabled={index === fields.length - 1} onClick={() => move(field, 1)}><ArrowDown size={14} /></button>
-          <button type="button" aria-label={`Style ${field.label}`} aria-expanded={expanded === field.id} onClick={() => setExpanded(expanded === field.id ? null : field.id)}><SlidersHorizontal size={15} /></button>
+          <IconButton type="button" aria-label={`Move ${field.label} up`} disabled={index === 0} onClick={() => move(field, -1)}><ArrowUp size={14} /></IconButton>
+          <IconButton type="button" aria-label={`Move ${field.label} down`} disabled={index === fields.length - 1} onClick={() => move(field, 1)}><ArrowDown size={14} /></IconButton>
+          <IconButton type="button" aria-label={`Style ${field.label}`} aria-expanded={expanded === field.id} onClick={() => setExpanded(expanded === field.id ? null : field.id)}><SlidersHorizontal size={15} /></IconButton>
           </>}
-          {field.custom && <button type="button" aria-label={`Remove ${field.label}`} onClick={() => setRemoving(field)}><Trash2 size={14} /></button>}
+          {field.custom && <IconButton type="button" aria-label={`Remove ${field.label}`} onClick={() => setRemoving(field)}><Trash2 size={14} /></IconButton>}
         </div>
         {error && <p className="invoice-error" id={`error-${field.id}`}>{error}</p>}
         {(expanded === field.id || Object.keys(errors).some((key) => key.startsWith(`fields.${draft.fields.indexOf(field)}.style.`))) && <div className="invoice-field-style">
@@ -50,12 +51,12 @@ export function FieldControls({ draft, section, change, errors, basic = false, v
         </div>}
       </div>
     })}
-    {['invoice', 'party', 'items'].includes(section) && <button type="button" className="invoice-add" disabled={fields.filter((f) => f.custom).length >= 10} onClick={() => {
+    {['invoice', 'party', 'items'].includes(section) && <Button type="button" className="invoice-add" disabled={fields.filter((f) => f.custom).length >= 10} onClick={() => {
       const count = fields.filter((f) => f.custom).length
       let number = count + 1
       while (fields.some((f) => f.label.toLowerCase() === `custom field ${number}`)) number++
       change({ ...draft, fields: [...draft.fields, { id: uuidv7(), section, label: `Custom field ${number}`, custom: true, kind: 'text', visible: true, style: null, width: 1 }] })
-    }}>+ Add custom {section === 'items' ? 'column' : 'field'}</button>}
+    }}>+ Add custom {section === 'items' ? 'column' : 'field'}</Button>}
     {fields.filter((f) => f.custom).map((field) => <label key={field.id} className="invoice-custom-kind"><span className="outlined-field-caption">{field.label} value type</span><FormSelect aria-label={`Value type for ${field.label}`} value={field.kind} onChange={(e) => update(field.id, { kind: e.target.value as InvoiceSettingField['kind'] })}><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></FormSelect></label>)}
     {removing && <ConfirmationDialog title="Remove custom field?" description={`Remove “${removing.label}” from this draft? Master records are unchanged. You can undo this edit.`} confirmLabel="Remove field" onClose={() => setRemoving(null)} onConfirm={() => { change({ ...draft, fields: draft.fields.filter((f) => f.id !== removing.id) }); setRemoving(null) }} />}
   </div>
