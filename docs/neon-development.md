@@ -241,3 +241,16 @@ idle backend and subsequent HTTP health/catalogue reads, an injected HTTP
 connection failure returning 503 without automatic retry, and item fault/replay
 checks. This does not claim all long outages, active COMMIT-loss cases or every
 Neon incident have been physically reproduced.
+
+
+On 2026-12-03, Staff overtime migration `0030_staff_overtime` was applied twice
+to a temporary Neon clone and once to shared Neon. The clone and shared journal
+recorded the same SQL checksum
+`b8448db458eb1f67894f43f8f6d48c7798b9914684c460c0f59eb1b90db772d0`; the shared
+journal contains it once. The `staff_attendance.overtime` column is nullable JSONB.
+The table still has forced RLS, and tenantless reads returned zero rows. Shared
+Neon checks passed with TLS, restricted `pos_app`, 30 FORCE-RLS tables and a
+rolled-back pooled transaction. All 160 disposable PostgreSQL integration tests
+passed with zero skips. The focused Staff HTTP suite on the Neon clone stalled
+and was stopped; it is not claimed as clone-level API verification. The clone
+was deleted.

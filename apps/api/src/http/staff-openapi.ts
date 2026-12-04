@@ -80,7 +80,18 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
     checkIn: "09:00",
     checkOut: "18:00",
     overtimeMinutes: 0,
+    overtime: null,
     version: 1,
+  };
+  const fixedOvertime = { type: "fixed", fixedAmountPaise: 1500 };
+  const multiplierOvertime = { type: "hourly_multiplier", multiplier: 1.5 };
+  const customOvertime = { type: "hourly_custom", hourlyRatePaise: 5000 };
+  const overtimeMutation = "01900000-0000-7000-8000-000000000009";
+  const overtimeRequest = {
+    baseVersion: 1,
+    code: "P",
+    checkIn: day.checkIn,
+    checkOut: day.checkOut,
   };
   const clearedDay = { ...day, code: null, checkIn: null, checkOut: null, version: 2 };
   const settings = { presentDefault: false, shiftMinutes: 480, weeklyOff: [0] };
@@ -163,7 +174,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
     ),
   };
   const conflict = error(
-    "Version changed, staff is inactive, staff ID or mobile already exists, payroll terms are already configured, a membership controls the mobile or status, or the mutation ID was used for a different write. Reload on stale version, reactivate before marking attendance, or correct duplicate inputs. Reuse a mutation ID only for the exact original request.",
+    "Version changed, staff is inactive, staff ID or mobile already exists, an overtime multiplier needs salary setup, priced overtime must be explicitly updated or removed, payroll terms are already configured, a membership controls the mobile or status, or the mutation ID was used for a different write. Reload on stale version, reactivate before marking attendance, or correct duplicate inputs. Reuse a mutation ID only for the exact original request.",
     "conflict",
     "Reload the record before editing. Current version is 1.",
   );
@@ -289,7 +300,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
       path: path("day"),
       summary: "Save or clear one manual attendance day",
       description:
-        "Replace the complete day for an active staff member from enrollment through today. Time and overtime require Present or Half Day. Check-out must be later than check-in on the same day. Clear by sending null for code and both times and zero overtime. Managed staff can receive attendance before salary setup. Use the returned version for the next edit.",
+        "Owner-only workflow: GET /staff/{staffId} to read salary setup, GET /staff/attendance-settings to read the business shift, and GET /staff/{staffId}/attendance?month=YYYY-MM to read the day version (use baseVersion 0 when no day exists). Then send the complete day with a fresh mutationId to this endpoint. The response contains the saved version; use it as baseVersion for the next edit. Replace the complete day for an active staff member from enrollment through today. Time and priced overtime require Present or Half Day. Check-out must be later than check-in on the same day. Set fixed overtime with zero minutes or hourly overtime with 1 to 1440 minutes. A salary multiplier uses the current configured salary and shift, with a 30-day divisor for monthly pay. Custom hourly and fixed amounts can be entered before salary setup. The server rounds the amount once to the nearest paise and saves the pricing used. Omit overtime to retain existing pricing with the same duration on a Present or Half Day. Send overtime: null and zero minutes to remove pricing and duration. To clear the whole day, also send null for code and both times.",
       request: {
         params: staffAttendanceParamsSchema,
         body: {
@@ -308,6 +319,30 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
                     overtimeMinutes: 0,
                   },
                 },
+                hourlyMultiplier: {
+                  value: {
+                    ...overtimeRequest,
+                    mutationId: overtimeMutation,
+                    overtimeMinutes: 60,
+                    overtime: multiplierOvertime,
+                  },
+                },
+                hourlyCustom: {
+                  value: {
+                    ...overtimeRequest,
+                    mutationId: "01900000-0000-7000-8000-000000000010",
+                    overtimeMinutes: 30,
+                    overtime: customOvertime,
+                  },
+                },
+                fixedAmount: {
+                  value: {
+                    ...overtimeRequest,
+                    mutationId: "01900000-0000-7000-8000-000000000011",
+                    overtimeMinutes: 0,
+                    overtime: fixedOvertime,
+                  },
+                },
                 clear: {
                   value: {
                     mutationId: clearMutation,
@@ -316,6 +351,7 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
                     checkIn: null,
                     checkOut: null,
                     overtimeMinutes: 0,
+                    overtime: null,
                   },
                 },
               },
@@ -332,6 +368,32 @@ export function registerStaffPaths(registry: OpenAPIRegistry) {
               examples: {
                 present: { value: day },
                 cleared: { value: clearedDay },
+                hourlyMultiplier: {
+                  value: {
+                    ...day,
+                    version: 2,
+                    overtimeMinutes: 60,
+                    overtime: {
+                      ...multiplierOvertime,
+                      hourlyRatePaise: 5625,
+                      amountPaise: 5625,
+                      salaryPaise: 900000,
+                      payout: "Monthly",
+                      shiftMinutes: 480,
+                    },
+                  },
+                },
+                hourlyCustom: {
+                  value: {
+                    ...day,
+                    version: 2,
+                    overtimeMinutes: 30,
+                    overtime: { ...customOvertime, amountPaise: 2500 },
+                  },
+                },
+                fixedAmount: {
+                  value: { ...day, version: 2, overtime: { ...fixedOvertime, amountPaise: 1500 } },
+                },
               },
             },
           },

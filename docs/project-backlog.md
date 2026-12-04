@@ -1127,6 +1127,31 @@ Merge integration verification (2026-11-28): Resolved all four main-pull conflic
       Payroll controls and reference Activity screen still need live integration;
       see STAFF-UI-02..05.
 
+### Staff attendance and payroll backend
+
+- [x] STAFF-API-01: Owner-only tenant APIs for the roster, enrollment,
+      attendance, business attendance settings, and Manage Users staff
+      membership sync. Migration 0028 and 0029 were applied; see
+      [Staff API](staff-payroll-research.md) and the Neon rollout notes.
+- [x] STAFF-API-02: Completed 2026-12-03. Attendance accepts duration-only
+      legacy overtime, fixed amounts, owner-entered hourly rates and salary
+      multipliers. Saves the calculated paise amount and pricing inputs on the
+      versioned attendance day. Migration 0030 is on shared Neon. All 160
+      disposable PostgreSQL tests, overtime domain tests, typechecks, Swagger
+      validation and Neon checks passed. A clone-only Staff HTTP run stalled and
+      was not counted as evidence; the temporary clone was removed. UI wiring
+      and payroll consumption remain open.
+- [ ] STAFF-API-03: Implement and verify payroll salary accrual/proration, pay
+      cycles, previous-cycle dues, and salary preview against the researched
+      reference rules. Do not infer the complete formula from the one ₹9,000
+      monthly fixture.
+- [ ] STAFF-API-04: Research and implement staff payments/collections, account
+      mapping, expense or ledger effects, corrections/reversals, history and
+      idempotency. No payment API or accounting entries exist yet.
+- [ ] STAFF-API-05: Decide and implement attendance time-history semantics,
+      pre-enrollment corrections, overnight shifts, automatic Present/Weekly Off
+      generation and precedence after prospective reference checks.
+
 ### Staff attendance and payroll UI — 2026-11-28
 
 See [Staff attendance UI](staff-attendance.md) for the current routes, connections

@@ -141,7 +141,88 @@ const time = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   .nullable()
-  .describe("Local India time HH:mm, or null when omitted.");
+  .describe("Required local India time in HH:mm format, or null to clear the time.");
+const overtimeInputPaise = z
+  .number()
+  .int()
+  .min(1)
+  .max(99999999999)
+  .describe("Positive whole-number amount in paise, from 1 through 99,999,999,999.");
+const overtimeFixed = z
+  .object({
+    type: z.literal("fixed").describe("A fixed overtime amount without a recorded duration."),
+    fixedAmountPaise: overtimeInputPaise.describe("Owner-entered total in paise."),
+  })
+  .strict();
+const overtimeCustom = z
+  .object({
+    type: z.literal("hourly_custom").describe("Hourly overtime at a rate entered by the owner."),
+    hourlyRatePaise: overtimeInputPaise.describe("Owner-entered hourly rate in paise."),
+  })
+  .strict();
+const overtimeMultiplier = z
+  .object({
+    type: z
+      .literal("hourly_multiplier")
+      .describe("Hourly overtime at a multiple of the base hourly salary."),
+    multiplier: z
+      .union([z.literal(1), z.literal(1.5), z.literal(2)])
+      .describe("One, one and a half, or two times the base hourly rate."),
+  })
+  .strict();
+export const staffOvertimeInputSchema = z.discriminatedUnion("type", [
+  overtimeFixed,
+  overtimeCustom,
+  overtimeMultiplier,
+]);
+export const staffOvertimeSnapshotSchema = z.discriminatedUnion("type", [
+  overtimeFixed.extend({
+    amountPaise: z
+      .number()
+      .int()
+      .nonnegative()
+      .safe()
+      .describe("Saved fixed overtime amount in paise."),
+  }),
+  overtimeCustom.extend({
+    amountPaise: z
+      .number()
+      .int()
+      .nonnegative()
+      .safe()
+      .describe("Saved hourly overtime amount in paise, rounded once for the entered duration."),
+  }),
+  overtimeMultiplier.extend({
+    amountPaise: z
+      .number()
+      .int()
+      .nonnegative()
+      .safe()
+      .describe("Saved overtime amount in paise, rounded once for the entered duration."),
+    hourlyRatePaise: z
+      .number()
+      .int()
+      .nonnegative()
+      .safe()
+      .describe(
+        "Display rate in paise per hour. The server calculates the amount from the unrounded rate.",
+      ),
+    salaryPaise: pay.shape.salaryPaise.describe(
+      "Agreed rate used at save time in paise per payout unit.",
+    ),
+    payout: pay.shape.payout.describe(
+      "Salary basis used at save time. Monthly uses a 30-day divisor, Daily uses the configured daily rate.",
+    ),
+    shiftMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(1439)
+      .describe("Business shift duration in minutes used at save time."),
+  }),
+]);
+export type StaffOvertimeSnapshot = z.output<typeof staffOvertimeSnapshotSchema>;
+
 const attendance = z
   .object({
     code: code.nullable().describe("Manual attendance mark, or null after clearing it."),
@@ -152,26 +233,56 @@ const attendance = z
       .int()
       .min(0)
       .max(1440)
-      .describe("Manually recorded overtime in whole minutes."),
+      .describe(
+        "Manually recorded overtime in whole minutes. Hourly overtime needs a positive duration; fixed overtime uses zero.",
+      ),
   })
   .strict();
 export const staffAttendanceParamsSchema = staffIdParamsSchema.extend({ date: day });
 export const staffAttendanceEntrySchema = attendance.extend({
   date: day,
+  overtime: staffOvertimeSnapshotSchema
+    .nullable()
+    .default(null)
+    .describe(
+      "Saved overtime terms and price. Null means no priced overtime, including earlier duration-only records.",
+    ),
   version: version.describe("Saved day version. Send as baseVersion when editing."),
 });
 export const putStaffAttendanceSchema = attendance
-  .extend({ mutationId, baseVersion })
+  .extend({
+    mutationId,
+    baseVersion,
+    overtime: staffOvertimeInputSchema
+      .nullable()
+      .optional()
+      .describe(
+        "Set priced overtime, send null and zero duration to remove it, or omit to preserve existing pricing with the same duration. A duration-only mark can be saved when no price has been set.",
+      ),
+  })
   .superRefine((value, ctx) => {
     if (
       value.code !== "P" &&
       value.code !== "HD" &&
-      (value.checkIn || value.checkOut || value.overtimeMinutes)
+      (value.checkIn || value.checkOut || value.overtimeMinutes || value.overtime)
     ) {
       ctx.addIssue({
         code: "custom",
         path: ["code"],
         message: "Time and overtime require Present or Half Day.",
+      });
+    }
+    const requiresZero = value.overtime === null || value.overtime?.type === "fixed";
+    if (
+      (requiresZero && value.overtimeMinutes !== 0) ||
+      (value.overtime && value.overtime.type !== "fixed" && value.overtimeMinutes === 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["overtimeMinutes"],
+        message: requiresZero
+          ? "Use zero minutes when fixing an overtime amount or removing overtime."
+          : "Hourly overtime requires at least one minute.",
       });
     }
     if (value.checkOut && (!value.checkIn || value.checkOut <= value.checkIn)) {

@@ -65,6 +65,7 @@ export const staffAttendance = pgTable(
     checkIn: text("check_in"),
     checkOut: text("check_out"),
     overtimeMinutes: integer("overtime_minutes").notNull(),
+    overtime: jsonb("overtime").$type<NonNullable<Attendance["overtime"]>>(),
     ...auditColumns(),
   },
   (t) => [

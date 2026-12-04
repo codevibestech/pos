@@ -1,0 +1,1 @@
+ALTER TABLE "staff_attendance" ADD COLUMN "overtime" jsonb;
