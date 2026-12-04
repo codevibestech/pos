@@ -20,14 +20,22 @@
 .add-user-dialog :is(input, select, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 @media (max-width: 520px) { .add-user-fields { grid-template-columns: 1fr; gap: 14px; } .add-user-footer button { min-width: 105px; } }
 .add-user-fields input:disabled { background: var(--color-bg); color: var(--color-ink-faint); }
+.add-user-fields input[readonly] { background: var(--color-bg); }
 .edit-user-permission { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 26px; padding: 13px 16px; background: #edf4ff; color: var(--color-ink-body); font-size: 11px; }
 .edit-user-permission svg { color: var(--color-primary); background: var(--color-primary-tint); border-radius: 50%; padding: 2px; flex-shrink: 0; }
+.edit-user-capabilities { display: grid; gap: 8px; border-radius: 6px; font-size: inherit; }
+.edit-user-capabilities > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.edit-user-capabilities dd { margin: 0; color: var(--color-ink-muted); }
 .add-user-role-field .description-select { min-width: 0; }
 .add-user-role-field .description-select > div > button { min-height: 40px; }
+.add-user-role-field .description-select > div > button:disabled { background: var(--color-bg); cursor: default; }
 
 @media (max-width: 520px) {
  .add-user-footer { padding-top: 20px; }
  .add-user-footer button { flex: 1; min-width: 0; min-height: 44px; }
 }
 
-@media (min-width: 521px) { .add-user-form { height: min(410px, calc(100dvh - 86px)); } }
+@media (min-width: 521px) {
+  .add-user-form { height: min(410px, calc(100dvh - 86px)); }
+  .add-user-form--compact { height: auto; }
+}

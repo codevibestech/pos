@@ -1,3 +1,4 @@
+import { IconButton } from "./Button.tsx";
 import { useEffect, useRef } from "react";
 import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-react";
 import { useToastStore, type ToastKind } from "../store/toastStore.ts";
@@ -24,14 +25,14 @@ function ToastList() {
           >
             <Icon className={`size-5 shrink-0 ${iconClass}`} />
             <span className="flex-1">{message}</span>
-            <button
+            <IconButton
               type="button"
               onClick={() => dismiss(id)}
               aria-label="Dismiss"
               className="-mr-1 grid size-6 shrink-0 place-items-center rounded text-white/60 transition hover:bg-white/10 hover:text-white"
             >
               <X className="size-4" />
-            </button>
+            </IconButton>
           </div>
         );
       })}

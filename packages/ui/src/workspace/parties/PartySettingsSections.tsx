@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../components/Button.tsx";
 import { Cake, CreditCard, Link2, Plus, Trash2 } from "lucide-react";
 import type { PartySettingsPreview } from "@pos/contracts";
 import { DescriptionSelect } from "../../components/DescriptionSelect.tsx";
@@ -70,7 +71,7 @@ export function PartyCustomFieldSettings({ fields, errors, loading, loadError, o
 }) {
   return (
     <section className="party-form-card party-custom-settings">
-      {loadError && <p role="alert">Saved custom fields could not be loaded. <button type="button" onClick={onRetry}>Retry</button></p>}
+      {loadError && <p role="alert">Saved custom fields could not be loaded. <Button type="button" onClick={onRetry}>Retry</Button></p>}
       {loading ? <ContentSkeleton label="Loading saved custom fields" cards={1} /> : fields.length > 0 ? (
         <>
           <h3>Add party custom fields</h3>
@@ -83,15 +84,15 @@ export function PartyCustomFieldSettings({ fields, errors, loading, loadError, o
                 onChange={(event) =>
                   onChange(fields.map((item) => item.id === field.id ? { ...item, name: event.target.value } : item))
                 } />
-              <button type="button" aria-label={`Delete custom field ${index + 1}`}
+              <IconButton type="button" aria-label={`Delete custom field ${index + 1}`}
                 onClick={() => onChange(fields.filter((item) => item.id !== field.id))}>
                 <Trash2 size={18} />
-              </button>
+              </IconButton>
             </div>
           ))}
-          <button type="button" className="party-add-shipping" disabled={fields.length >= 20} onClick={onAdd}>
+          <Button type="button" className="party-add-shipping" disabled={fields.length >= 20} onClick={onAdd}>
             <Plus size={16} />Add New Field
-          </button>
+          </Button>
         </>
       ) : (
         <div className="party-custom-empty">
@@ -101,7 +102,7 @@ export function PartyCustomFieldSettings({ fields, errors, loading, loadError, o
             <span><Link2 size={20} />Website Link</span>
           </div>
           <p>You don't have any custom fields created yet</p>
-          <button type="button" onClick={onAdd}><Plus size={16} />Create custom field</button>
+          <Button type="button" onClick={onAdd}><Plus size={16} />Create custom field</Button>
         </div>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { IconButton, Button } from "./Button.tsx";
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
@@ -150,7 +151,7 @@ export function SearchSelect({
             if (event.key === "Tab") close();
           }}
         />
-        <button
+        <IconButton
           type="button"
           aria-label={`Show ${label} options`}
           className="absolute inset-y-0 right-0 px-3 text-ink-muted"
@@ -163,7 +164,7 @@ export function SearchSelect({
           }}
         >
           <ChevronDown size={15} />
-        </button>
+        </IconButton>
       </div>
       {open && (
         <PopoverPanel
@@ -179,9 +180,9 @@ export function SearchSelect({
             <div role="alert" className="px-3 py-2 text-xs text-danger">
               {error}
               {onRetry && (
-                <button type="button" onClick={onRetry}>
+                <Button type="button" onClick={onRetry}>
                   Retry
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -189,7 +190,7 @@ export function SearchSelect({
             !error &&
             (filtered.length ? (
               filtered.map((option, index) => (
-                <button
+                <Button
                   key={option.id}
                   id={`${id}-option-${index}`}
                   type="button"
@@ -201,7 +202,7 @@ export function SearchSelect({
                   onClick={() => choose(option)}
                 >
                   {option.content ?? option.label}
-                </button>
+                </Button>
               ))
             ) : (
               <p className="px-3 py-2 text-xs text-ink-muted">No matching options</p>

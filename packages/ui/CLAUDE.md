@@ -80,6 +80,18 @@ layout classes through props. Preserve the existing layout when migrating a scre
 
 Use shared primitives for the UI patterns they already cover:
 
+- Use `WorkspaceHeader` for page headers with actions and `WorkspaceTitle` for
+  a standalone page title. Use `WorkspaceBackButton` for back actions and
+  `WorkspaceTabGroup` with linked panels for tabs. Compose filter sections from
+  `WorkspaceFilterSection` and shared field controls. Pass `actions` for a
+  wrapping toolbar that keeps filters grouped and actions aligned at the end.
+- Use `WorkspaceDirectoryLayout` and `WorkspaceDirectorySidebar` for a detail
+  view with a selectable directory. Keep selection, navigation, controls and
+  pagination in the caller. Apply `workspace-directory-entry` to row links or
+  buttons and set `aria-current` on the selected entry. Use `WorkspaceDirectorySearch`
+  for the directory search field. Pass `mobilePicker` where a compact selector
+  replaces the scrolling list. Use `WorkspaceDetailCard` and `WorkspaceDetailValues`
+  for the section frame, headings and label/value grids inside these views.
 - Use `Button` and `IconButton` for new actions. The neutral and primary variants
   are compact workspace buttons. Preserve local styling for intentionally
   different controls, such as split actions, row links and calendar buttons.
@@ -94,9 +106,11 @@ Use shared primitives for the UI patterns they already cover:
   with the existing caller. Preserve the field's label, ref and native semantics.
 - `WorkspaceForm` keeps native submission and the successful-save callback in
   one place. Pass the validated submit action and keep draft state in the caller.
+  Pass `noValidate={false}` for forms that use native constraint validation.
   `WorkspaceTable` composes `TableRegion` with native table sections, including
   grouped headers and totals. Pass rows, loading states and action callbacks
-  from the feature.
+  from the feature. Use the embedded variant inside an existing scroll region
+  or document layout.
 - Open dialogs with `Modal` or `Drawer`. Use `PopoverPanel` with
   `useDropdownPopover` for manually positioned workspace menus. Panel content,
   roles and menu-specific keyboard behavior remain with the consumer. A panel
@@ -114,9 +128,9 @@ Use shared primitives for the UI patterns they already cover:
   bodies and `SkeletonLayout` with `SkeletonBlock` for custom shapes. Announce
   loading once in the surrounding scope and preserve reduced-motion handling.
 
-`pnpm check:shared` checks native dialog ownership, literal manual popovers, and
-button and table wrapper reuse in the migrated Cash & Bank, Expenses and Staff
-workspaces. It also checks inline form controls, file pickers, pagination and
+`pnpm check:shared` checks the shared header, back action, tab, form, table,
+button and filter boundaries across the Web and desktop UI. It also checks
+native dialog ownership, manual popovers, inline form controls, file pickers, pagination and
 loading markup.
 
 Every mutation form must prevent duplicate submission, including after a fast

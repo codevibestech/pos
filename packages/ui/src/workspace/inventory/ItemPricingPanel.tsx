@@ -1,3 +1,4 @@
+import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
 import { useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { patchItemPricingSchema, putItemPartyPriceSchema } from '@pos/contracts'
@@ -33,7 +34,7 @@ export function ItemPricingPanel({ item, management, canWrite }: { item: Invento
   const open = (action: Action) => { if (canEdit && pricing) setEdit({ action, version: pricing.version }) }
   const columns = ['Party', 'Rate', ...(canWrite ? ['Actions'] : [])]
 
-  return <section className="party-profile-card inventory-tracking" aria-label="Wholesale and party pricing">
+  return <WorkspaceDetailCard className="inventory-tracking" label="Wholesale and party pricing">
     <header><h3>Wholesale &amp; Party Pricing</h3></header>
     {(read.isError || read.isPaused) && <AsyncError title="Could not load item pricing." onRetry={() => { void read.refetch() }} />}
     {read.isPending && !read.isPaused && <ContentSkeleton label="Loading item pricing" cards={1} />}
@@ -41,10 +42,10 @@ export function ItemPricingPanel({ item, management, canWrite }: { item: Invento
       {batched && <p className="px-3 text-ink-muted">Batched items use batch prices.</p>}
       <header><h3>Wholesale Price</h3>
         <p>{pricing.wholesale ? `${formatINR(pricing.wholesale.pricePaise)} / ${item.unit} · ${pricing.wholesale.priceIncludesTax ? 'With Tax' : 'Without Tax'} · Minimum ${formatQty(pricing.wholesale.minQtyMilli)} ${item.unit}` : 'No wholesale price set.'}</p>
-        {canEdit && !batched && <Button className="party-detail-button" onClick={() => open({ kind: 'wholesale', price: pricing.wholesale })}>{pricing.wholesale ? 'Edit Wholesale Price' : 'Set Wholesale Price'}</Button>}
-        {canEdit && pricing.wholesale && <Button className="party-detail-button" onClick={() => open({ kind: 'remove', name: 'wholesale price' })}>Remove Wholesale Price</Button>}
+        {canEdit && !batched && <Button className="workspace-record-button" onClick={() => open({ kind: 'wholesale', price: pricing.wholesale })}>{pricing.wholesale ? 'Edit Wholesale Price' : 'Set Wholesale Price'}</Button>}
+        {canEdit && pricing.wholesale && <Button className="workspace-record-button" onClick={() => open({ kind: 'remove', name: 'wholesale price' })}>Remove Wholesale Price</Button>}
       </header>
-      <header><h3>Party-specific Prices</h3>{canEdit && !batched && <Button className="party-detail-button" onClick={() => open({ kind: 'party' })}>Add Party Price</Button>}</header>
+      <header><h3>Party-specific Prices</h3>{canEdit && !batched && <Button className="workspace-record-button" onClick={() => open({ kind: 'party' })}>Add Party Price</Button>}</header>
       <WorkspaceTable label="Party-specific item prices" className="inventory-table-wrap" header={<TableHeaderRow columns={columns} />}>
         {rows.map((row, index) => {
           const party = parties[index]
@@ -53,8 +54,8 @@ export function ItemPricingPanel({ item, management, canWrite }: { item: Invento
             <td>{party?.isPending && !party.isPaused ? <ContentSkeleton label="Loading party name" cards={1} /> : name ?? 'Party unavailable'}{party?.isError && <Button type="button" onClick={() => { void party.refetch() }}>Retry</Button>}</td>
             <td>{formatINR(row.pricePaise)} / {item.unit} · {row.priceIncludesTax ? 'With Tax' : 'Without Tax'}</td>
             {canWrite && <td>{canEdit && <div className="flex flex-wrap gap-1">
-              {!batched && <Button className="party-detail-button" onClick={() => open({ kind: 'party', price: row, name })}>Edit Party Price</Button>}
-              <Button className="party-detail-button" onClick={() => open({ kind: 'remove', partyId: row.partyId, name: name ?? 'this party' })}>Remove Party Price</Button>
+              {!batched && <Button className="workspace-record-button" onClick={() => open({ kind: 'party', price: row, name })}>Edit Party Price</Button>}
+              <Button className="workspace-record-button" onClick={() => open({ kind: 'remove', partyId: row.partyId, name: name ?? 'this party' })}>Remove Party Price</Button>
             </div>}</td>}
           </tr>
         })}
@@ -64,7 +65,7 @@ export function ItemPricingPanel({ item, management, canWrite }: { item: Invento
         page={currentPage} onPageChange={setPage} pageInfo={{ perPage: pageSize, totalCount: total }} status={`Page ${currentPage}`} /></nav>}
     </>}
     {edit && <PricingForm item={item} action={edit.action} version={edit.version} management={management} onClose={() => setEdit(undefined)} />}
-  </section>
+  </WorkspaceDetailCard>
 }
 
 function PricingForm({ item, action, version, management, onClose }: {

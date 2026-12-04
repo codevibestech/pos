@@ -1,7 +1,11 @@
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 import { Button } from "../../components/Button.tsx";
 import { LoadingSpinner } from "../../components/AsyncState.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Plus, Settings, Trash2 } from "lucide-react";
+import { Plus, Settings, Trash2 } from "lucide-react";
 import { uuidv7 } from "uuidv7";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -132,15 +136,13 @@ export function ExpenseEditor({
           }
         }}
       >
-        <header>
-          <div className="expense-title">
-            <Button type="button" aria-label="Back to expenses" onClick={guard.requestClose}>
-              <ArrowLeft size={18} />
-            </Button>
-            <h1>{editing ? "Edit Expense" : "Create Expense"}</h1>
-            <span>Session preview</span>
-          </div>
-          <div className="expense-actions">
+        <WorkspaceHeader
+          title={editing ? "Edit Expense" : "Create Expense"}
+          headingClassName="expense-title"
+          leading={<WorkspaceBackButton label="Back to expenses" iconSize={18} onBack={guard.requestClose} />}
+          badge={<span>Session preview</span>}
+          actionsClassName="expense-actions"
+          actions={<>
             <Button
               type="button"
               aria-label="Quick Expense Settings"
@@ -160,13 +162,12 @@ export function ExpenseEditor({
             >
               Save Preview
             </Button>
-          </div>
-        </header>
-        <form
+          </>}
+        />
+        <WorkspaceForm
           ref={form}
           noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
+          onSubmit={() => {
             void save();
           }}
           className="expense-editor-body"
@@ -344,90 +345,88 @@ export function ExpenseEditor({
             </div>
             {!!draft.lines.length && (
               <TableRegion className="expense-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>No.</th>
-                      <th>Items</th>
-                      <th>Qty</th>
-                      <th>Price / Item (₹)</th>
-                      {draft.withGst && <th>GST</th>}
-                      <th>Amount</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.lines.map((line, index) => (
-                      <tr key={line.lineId}>
-                        <td>{index + 1}</td>
+                <WorkspaceTable
+                  embedded
+                  header={<tr>
+                    <th>No.</th>
+                    <th>Items</th>
+                    <th>Qty</th>
+                    <th>Price / Item (₹)</th>
+                    {draft.withGst && <th>GST</th>}
+                    <th>Amount</th>
+                    <th>Actions</th>
+                  </tr>}
+                >
+                  {draft.lines.map((line, index) => (
+                    <tr key={line.lineId}>
+                      <td>{index + 1}</td>
+                      <td>
+                        {line.name}
+                        <small>
+                          {line.unit}
+                          {draft.withGst
+                            ? ` · ${line.inclusive ? "With tax" : "Without tax"}`
+                            : ""}
+                        </small>
+                      </td>
+                      <td>
+                        <FormInput
+                          aria-label={`Quantity for ${line.name}`}
+                          aria-invalid={!!validation.errors[`lines.${index}.qty`]}
+                          inputMode="decimal"
+                          value={line.qty}
+                          onChange={(event) => lineChange(line.lineId, "qty", event.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <FormInput
+                          aria-label={`Price for ${line.name}`}
+                          aria-invalid={!!validation.errors[`lines.${index}.price`]}
+                          inputMode="decimal"
+                          value={line.price}
+                          onChange={(event) =>
+                            lineChange(line.lineId, "price", event.target.value)
+                          }
+                        />
+                      </td>
+                      {draft.withGst && (
                         <td>
-                          {line.name}
-                          <small>
-                            {line.unit}
-                            {draft.withGst
-                              ? ` · ${line.inclusive ? "With tax" : "Without tax"}`
-                              : ""}
-                          </small>
-                        </td>
-                        <td>
-                          <FormInput
-                            aria-label={`Quantity for ${line.name}`}
-                            aria-invalid={!!validation.errors[`lines.${index}.qty`]}
-                            inputMode="decimal"
-                            value={line.qty}
-                            onChange={(event) => lineChange(line.lineId, "qty", event.target.value)}
-                          />
-                        </td>
-                        <td>
-                          <FormInput
-                            aria-label={`Price for ${line.name}`}
-                            aria-invalid={!!validation.errors[`lines.${index}.price`]}
-                            inputMode="decimal"
-                            value={line.price}
+                          <FormSelect
+                            aria-label={`GST for ${line.name}`}
+                            value={line.gstRateBp}
                             onChange={(event) =>
-                              lineChange(line.lineId, "price", event.target.value)
-                            }
-                          />
-                        </td>
-                        {draft.withGst && (
-                          <td>
-                            <FormSelect
-                              aria-label={`GST for ${line.name}`}
-                              value={line.gstRateBp}
-                              onChange={(event) =>
-                                lineChange(line.lineId, "gstRateBp", Number(event.target.value))
-                              }
-                            >
-                              {EXPENSE_PREVIEW_TAX_RATES.map((rate) => (
-                                <option key={rate} value={rate}>
-                                  {rate / 100}%
-                                </option>
-                              ))}
-                            </FormSelect>
-                          </td>
-                        )}
-                        <td>
-                          {total?.lines[index] ? formatINR(total.lines[index]!.totalPaise) : "—"}
-                        </td>
-                        <td>
-                          <Button
-                            type="button"
-                            title={`Remove ${line.name}`}
-                            aria-label={`Remove ${line.name}`}
-                            onClick={() =>
-                              set(
-                                "lines",
-                                draft.lines.filter((value) => value.lineId !== line.lineId),
-                              )
+                              lineChange(line.lineId, "gstRateBp", Number(event.target.value))
                             }
                           >
-                            <Trash2 size={15} />
-                          </Button>
+                            {EXPENSE_PREVIEW_TAX_RATES.map((rate) => (
+                              <option key={rate} value={rate}>
+                                {rate / 100}%
+                              </option>
+                            ))}
+                          </FormSelect>
                         </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      )}
+                      <td>
+                        {total?.lines[index] ? formatINR(total.lines[index]!.totalPaise) : "—"}
+                      </td>
+                      <td>
+                        <Button
+                          type="button"
+                          title={`Remove ${line.name}`}
+                          aria-label={`Remove ${line.name}`}
+                          onClick={() =>
+                            set(
+                              "lines",
+                              draft.lines.filter((value) => value.lineId !== line.lineId),
+                            )
+                          }
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </WorkspaceTable>
               </TableRegion>
             )}
             <Button
@@ -604,7 +603,7 @@ export function ExpenseEditor({
               Reference tax/ITC and posting rules are not verified.
             </p>
           </fieldset>
-        </form>
+        </WorkspaceForm>
       </section>
       {guard.confirmation}
       <UnsavedNavigation

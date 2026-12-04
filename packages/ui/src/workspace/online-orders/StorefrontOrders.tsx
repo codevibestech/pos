@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { useEffect, useState } from "react";
 import { shopperOrdersQuerySchema, type OnlineOrderViewModel } from "@pos/contracts";
 import { formatINR } from "@pos/domain";
@@ -67,7 +68,7 @@ export function StorefrontPastOrders({ client, token, onSessionExpired }: Shoppe
                 {order.itemCount} {order.itemCount === 1 ? "item" : "items"} · {formatINR(order.totalPaise)} · {order.payment === "upi" ? "UPI" : "Cash on Delivery"}
               </p>
             </div>
-            <button type="button" onClick={() => setOrderId(order.id)}>Order Details</button>
+            <Button type="button" onClick={() => setOrderId(order.id)}>Order Details</Button>
           </article>
         ))}
       </>

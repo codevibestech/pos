@@ -1,3 +1,6 @@
+import { Button, IconButton } from "../components/Button.tsx";
+import { WorkspaceFilterSection } from "../components/WorkspaceFilters.tsx";
+import { WorkspaceHeader } from "../components/WorkspaceHeader.tsx";
 import { AsyncError, ContentSkeleton, RefreshIndicator } from '../components/AsyncState.tsx';
 import { PartiesTable } from './parties/PartiesTable.tsx'
 import { Modal } from '../components/Modal.tsx'
@@ -81,29 +84,37 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
 
   return <section className="parties-page" aria-labelledby="parties-title">
     <div className="parties-top">
-      <header className="parties-header">
-        <div className="parties-title"><h1 id="parties-title">Parties</h1>{live?.refreshing && <RefreshIndicator />}{preview && !live && <span>Preview</span>}</div>
-        <div className="parties-header-actions">
-          <button type="button" className="parties-ledger" onClick={() => unavailable('SharedLedger Portal')}><Link2 size={16} />SharedLedger Portal</button>
+      <WorkspaceHeader
+        className="parties-header"
+        titleId="parties-title"
+        title="Parties"
+        headingClassName="parties-title"
+        badge={<>
+          {live?.refreshing && <RefreshIndicator />}
+          {preview && !live && <span>Preview</span>}
+        </>}
+        actionsClassName="parties-header-actions"
+        actions={<>
+          <Button type="button" className="parties-ledger" onClick={() => unavailable('SharedLedger Portal')}><Link2 size={16} />SharedLedger Portal</Button>
           <ActionMenu label="Reports" menuWidth={216} triggerClassName="parties-reports" trigger={<><FileChartColumn size={16} />Reports<ChevronDown size={16} /></>} actions={PARTY_REPORT_OPTIONS.map(({ id, label }) => ({ label, onClick: () => onOpenReport && (!live || (partyFinancials && id !== 'items')) ? onOpenReport(id) : unavailable(label) }))} />
-          <button type="button" className="parties-icon" aria-label="Party settings" disabled={!!live && !live.canWrite} onClick={() => setSettingsOpen(true)}><Settings size={18} /></button>
-          <button type="button" className="parties-icon" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></button>
-        </div>
-      </header>
+          <IconButton type="button" className="parties-icon" aria-label="Party settings" disabled={!!live && !live.canWrite} onClick={() => setSettingsOpen(true)}><Settings size={18} /></IconButton>
+          <IconButton type="button" className="parties-icon" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={18} /></IconButton>
+        </>}
+      />
       <div className="parties-stats" aria-label="Party summary" aria-busy={live?.summaryLoading || live?.summaryRefreshing || undefined}>
         {[
           { key: 'all', label: 'All Parties', value: partySummary.count, icon: Users },
           { key: 'collect', label: 'To Collect', value: partySummary.collect, icon: ArrowDownLeft },
           { key: 'pay', label: 'To Pay', value: partySummary.pay, icon: ArrowUpRight },
-        ].map(({ key, label, value, icon: Icon }) => <button key={key} type="button" className={`parties-stat parties-stat-${key}`} title={live ? 'Totals cover all active parties. Click to filter the table; totals stay unchanged.' : undefined} onClick={() => { setFilter(key); live?.setQuery({ balanceDirection: key === 'collect' ? 'collect' : key === 'pay' ? 'pay' : undefined }) }} aria-pressed={live ? (live.query.balanceDirection ?? 'all') === key : filter === key}>
+        ].map(({ key, label, value, icon: Icon }) => <Button key={key} type="button" className={`parties-stat parties-stat-${key}`} title={live ? 'Totals cover all active parties. Click to filter the table; totals stay unchanged.' : undefined} onClick={() => { setFilter(key); live?.setQuery({ balanceDirection: key === 'collect' ? 'collect' : key === 'pay' ? 'pay' : undefined }) }} aria-pressed={live ? (live.query.balanceDirection ?? 'all') === key : filter === key}>
           <span><Icon size={16} />{label}</span><strong>{value}</strong>
-        </button>)}
+        </Button>)}
       </div>
       {live?.summaryError && <AsyncError title={live.summaryError} onRetry={live.retrySummary ?? live.retry} />}
-      {!firstVisit && <div className="parties-filters">
+      {!firstVisit && <WorkspaceFilterSection label="Party filters" className="parties-filters">
         <div className="parties-search">
-          <button type="button" className="parties-icon" aria-label="Search parties" aria-expanded={searchOpen} onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()) }}><Search size={18} /></button>
-          {searchOpen && <><FormInput ref={searchRef} aria-label="Search parties by name or mobile" placeholder="Search name or mobile" value={live?.query.search ?? query} onChange={(event) => { setQuery(event.target.value); live?.setQuery({ search: event.target.value }) }} /><button type="button" className="parties-icon" aria-label="Close search" onClick={() => { setQuery(''); live?.setQuery({search: undefined}); setSearchOpen(false) }}><X size={16} /></button></>}
+          <IconButton type="button" className="parties-icon" aria-label="Search parties" aria-expanded={searchOpen} onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()) }}><Search size={18} /></IconButton>
+          {searchOpen && <><FormInput ref={searchRef} aria-label="Search parties by name or mobile" placeholder="Search name or mobile" value={live?.query.search ?? query} onChange={(event) => { setQuery(event.target.value); live?.setQuery({ search: event.target.value }) }} /><IconButton type="button" className="parties-icon" aria-label="Close search" onClick={() => { setQuery(''); live?.setQuery({search: undefined}); setSearchOpen(false) }}><X size={16} /></IconButton></>}
         </div>
         <div className="parties-category-filter" ref={categoryFilterRef}>
           <CategorySelect hideLabel label="Filter parties by category" categories={categories}
@@ -113,16 +124,16 @@ export default function PartiesView({ basePath = '/app/parties', onOpenParty, on
         </div>
         {live && <FormSelect aria-label="Filter party type" value={live.query.type ?? ''} onChange={event=>live.setQuery({type:event.target.value === 'customer' ? 'customer' : event.target.value === 'supplier' ? 'supplier' : undefined})}><option value="">All types</option><option value="customer">Customer</option><option value="supplier">Supplier</option></FormSelect>}<div className="parties-filter-actions">
           <ActionMenu label="Bulk Action" pending={exportAction.pending} menuWidth={180} triggerClassName="parties-bulk" trigger={<><Layers size={17} />Bulk Action<ChevronDown size={15} /></>} actions={[{ label: 'Export Parties', onClick: () => { if (!live?.loading && !live?.error) void exportAction.run(() => exportParties(rows)) } }]} />
-          <button type="button" className="parties-primary" disabled={!!live && (!live.canWrite || live.loading || !!live.error)} onClick={createParty}>Create Party</button>
+          <Button type="button" className="parties-primary" disabled={!!live && (!live.canWrite || live.loading || !!live.error)} onClick={createParty}>Create Party</Button>
         </div>
-      </div>}
+      </WorkspaceFilterSection>}
     </div>
 
     {firstVisit ? <div className="parties-empty">
       <div className="parties-empty-icon"><Users size={42} strokeWidth={1.5} /></div>
       <h2>Add your first party</h2>
       <p>Keep your customers and suppliers in one place.<br />Create a party to get started.</p>
-      <button type="button" className="parties-primary" onClick={createParty}><Plus size={17} />Create Party</button>
+      <Button type="button" className="parties-primary" onClick={createParty}><Plus size={17} />Create Party</Button>
     </div> : (
       <PartiesTable
         rows={rows}

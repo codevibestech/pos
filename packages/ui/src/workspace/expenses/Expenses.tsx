@@ -1,3 +1,7 @@
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { Button } from "../../components/Button.tsx";
 import { dateText, workspaceDateRange } from "../dateRange.ts";
 import { DateRangeFilter } from "../DateRangeFilter.tsx";
@@ -6,7 +10,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
 import {
-  ArrowLeft,
   ArrowDownUp,
   FileText,
   Keyboard,
@@ -164,7 +167,7 @@ export function ExpensesView({
     return () => window.removeEventListener("keydown", handler);
   }, [editorVisible, basePath, navigate]);
   const filters = (
-    <div className="expense-filters">
+    <WorkspaceFilterSection className="expense-filters" label="Expense filters">
       <label className="expense-search">
         <Search size={15} />
         <FormInput
@@ -207,78 +210,76 @@ export function ExpensesView({
           Create Expense
         </Button>
       )}
-    </div>
+    </WorkspaceFilterSection>
   );
   const transactions = (
-    <table>
-      <thead>
-        <tr>
-          {[
-            "Date",
-            "Expense Number",
-            ...(report ? [] : ["Party Name"]),
-            "Category",
-            ...(report ? ["Payment Mode"] : []),
-            "Amount",
-            "Actions",
-          ].map((label) => (
-            <th key={label}>
-              {label === "Date" || label === "Amount" ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    const next = label === "Date" ? "date" : "amount";
-                    setAscending(sort === next ? !ascending : false);
-                    setSort(next);
-                  }}
-                >
-                  {label}
-                  <ArrowDownUp size={12} />
-                </Button>
-              ) : (
-                label
-              )}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {visible.map((row) => (
-          <tr
-            key={row.id}
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.target === event.currentTarget && event.key === "Enter")
-                go("/view/" + row.id);
-            }}
-            onClick={(event) => {
-              if (!(event.target as HTMLElement).closest("button,a,input")) go("/view/" + row.id);
-            }}
-          >
-            <td>{row.draft.date}</td>
-            <td>
-              <Button type="button" className="expense-link" onClick={() => go("/view/" + row.id)}>
-                {row.draft.prefix}
-                {row.draft.sequence}
+    <WorkspaceTable
+      embedded
+      header={<tr>
+        {[
+          "Date",
+          "Expense Number",
+          ...(report ? [] : ["Party Name"]),
+          "Category",
+          ...(report ? ["Payment Mode"] : []),
+          "Amount",
+          "Actions",
+        ].map((label) => (
+          <th key={label}>
+            {label === "Date" || label === "Amount" ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  const next = label === "Date" ? "date" : "amount";
+                  setAscending(sort === next ? !ascending : false);
+                  setSort(next);
+                }}
+              >
+                {label}
+                <ArrowDownUp size={12} />
               </Button>
-            </td>
-            {!report && <td>{row.draft.party || "—"}</td>}
-            <td>{nameFor(row)}</td>
-            {report && <td>{row.draft.paymentMode}</td>}
-            <td>{formatINR(row.totalPaise)}</td>
-            <td>
-              <ActionMenu
-                label={`Actions for ${row.draft.prefix}${row.draft.sequence}`}
-                actions={[
-                  { label: "Edit", onClick: () => go("/edit/" + row.id) },
-                  { label: "Delete", danger: true, onClick: () => setDeleting(row) },
-                ]}
-              />
-            </td>
-          </tr>
+            ) : (
+              label
+            )}
+          </th>
         ))}
-      </tbody>
-    </table>
+      </tr>}
+    >
+      {visible.map((row) => (
+        <tr
+          key={row.id}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget && event.key === "Enter")
+              go("/view/" + row.id);
+          }}
+          onClick={(event) => {
+            if (!(event.target as HTMLElement).closest("button,a,input")) go("/view/" + row.id);
+          }}
+        >
+          <td>{row.draft.date}</td>
+          <td>
+            <Button type="button" className="expense-link" onClick={() => go("/view/" + row.id)}>
+              {row.draft.prefix}
+              {row.draft.sequence}
+            </Button>
+          </td>
+          {!report && <td>{row.draft.party || "—"}</td>}
+          <td>{nameFor(row)}</td>
+          {report && <td>{row.draft.paymentMode}</td>}
+          <td>{formatINR(row.totalPaise)}</td>
+          <td>
+            <ActionMenu
+              label={`Actions for ${row.draft.prefix}${row.draft.sequence}`}
+              actions={[
+                { label: "Edit", onClick: () => go("/edit/" + row.id) },
+                { label: "Delete", danger: true, onClick: () => setDeleting(row) },
+              ]}
+            />
+          </td>
+        </tr>
+      ))}
+    </WorkspaceTable>
   );
   return (
     <>
@@ -330,17 +331,13 @@ export function ExpensesView({
         />
       ) : viewing && record ? (
         <section className="expense-page">
-          <header>
-            <div className="expense-title">
-              <Button type="button" aria-label="Back to expenses" onClick={() => go()}>
-                <ArrowLeft size={18} />
-              </Button>
-              <h1>
-                Expense #{record.draft.prefix}
-                {record.draft.sequence}
-              </h1>
-            </div>
-            <div className="expense-actions">
+          <WorkspaceHeader
+            title={<>Expense #{record.draft.prefix}
+            {record.draft.sequence}</>}
+            headingClassName="expense-title"
+            leading={<WorkspaceBackButton label="Back to expenses" iconSize={18} onBack={() => go()} />}
+            actionsClassName="expense-actions"
+            actions={<>
               <Button type="button" onClick={() => go("/edit/" + record.id)}>
                 Edit
               </Button>
@@ -352,8 +349,8 @@ export function ExpensesView({
               >
                 <Trash2 size={16} />
               </Button>
-            </div>
-          </header>
+            </>}
+          />
           <div className="expense-body">
             <p className="expense-muted">
               Session preview. This is not a posted accounting document.
@@ -376,30 +373,28 @@ export function ExpensesView({
               ))}
             </dl>
             <TableRegion className="expense-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Item Name</th>
-                    <th>Qty</th>
-                    <th>Price / Item</th>
-                    <th>Total Amount</th>
+              <WorkspaceTable
+                embedded
+                header={<tr>
+                  <th>Item Name</th>
+                  <th>Qty</th>
+                  <th>Price / Item</th>
+                  <th>Total Amount</th>
+                </tr>}
+              >
+                {record.draft.lines.map((line, index) => (
+                  <tr key={line.lineId}>
+                    <td>{line.name}</td>
+                    <td>{line.qty}</td>
+                    <td>
+                      {formatINR(expensePaise(line.price))} / {line.unit}
+                    </td>
+                    <td>
+                      {formatINR(expensePreviewTotals(record.draft).lines[index]!.totalPaise)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {record.draft.lines.map((line, index) => (
-                    <tr key={line.lineId}>
-                      <td>{line.name}</td>
-                      <td>{line.qty}</td>
-                      <td>
-                        {formatINR(expensePaise(line.price))} / {line.unit}
-                      </td>
-                      <td>
-                        {formatINR(expensePreviewTotals(record.draft).lines[index]!.totalPaise)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </WorkspaceTable>
               {!record.draft.lines.length && <p className="expense-empty">Amount-only expense</p>}
             </TableRegion>
             <div className="expense-totals">
@@ -417,9 +412,7 @@ export function ExpensesView({
         </section>
       ) : editing || viewing ? (
         <section className="expense-page">
-          <header>
-            <h1>Expense unavailable</h1>
-          </header>
+          <WorkspaceHeader title="Expense unavailable" />
           <div className="expense-body">
             <p>Preview records reset when this module is unmounted or reloaded.</p>
             <Button type="button" onClick={() => go()}>
@@ -429,59 +422,53 @@ export function ExpensesView({
         </section>
       ) : (
         <section className="expense-page">
-          <header>
-            <div className="expense-title">
-              {report && (
-                <Button type="button" aria-label="Back to expenses" onClick={() => go()}>
-                  <ArrowLeft size={18} />
+          <WorkspaceHeader
+            title={report === "transactions"
+            ? "Expense Transaction Report"
+            : report === "categories"
+              ? "Expense Category Report"
+              : "Expenses"}
+            headingClassName="expense-title"
+            leading={report && (
+              <WorkspaceBackButton label="Back to expenses" iconSize={18} onBack={() => go()} />
+            )}
+            badge={<span>Session preview</span>}
+            actionsClassName="expense-actions"
+            actions={!report && (
+              <>
+                <ActionMenu
+                  label="Expense Reports"
+                  triggerClassName="expense-reports-button"
+                  trigger={
+                    <>
+                      <FileText size={15} />
+                      Reports
+                    </>
+                  }
+                  actions={[
+                    { label: "Expense Transactions", onClick: () => go("/reports/transactions") },
+                    { label: "Expense Category", onClick: () => go("/reports/categories") },
+                  ]}
+                />
+                <Button
+                  type="button"
+                  aria-label="Quick Expense Settings"
+                  title="Quick Expense Settings"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <Settings size={16} />
                 </Button>
-              )}
-              <h1>
-                {report === "transactions"
-                  ? "Expense Transaction Report"
-                  : report === "categories"
-                    ? "Expense Category Report"
-                    : "Expenses"}
-              </h1>
-              <span>Session preview</span>
-            </div>
-            <div className="expense-actions">
-              {!report && (
-                <>
-                  <ActionMenu
-                    label="Expense Reports"
-                    triggerClassName="expense-reports-button"
-                    trigger={
-                      <>
-                        <FileText size={15} />
-                        Reports
-                      </>
-                    }
-                    actions={[
-                      { label: "Expense Transactions", onClick: () => go("/reports/transactions") },
-                      { label: "Expense Category", onClick: () => go("/reports/categories") },
-                    ]}
-                  />
-                  <Button
-                    type="button"
-                    aria-label="Quick Expense Settings"
-                    title="Quick Expense Settings"
-                    onClick={() => setSettingsOpen(true)}
-                  >
-                    <Settings size={16} />
-                  </Button>
-                  <Button
-                    type="button"
-                    aria-label="Expense keyboard shortcuts"
-                    title="Keyboard shortcuts"
-                    onClick={() => setShortcuts(true)}
-                  >
-                    <Keyboard size={16} />
-                  </Button>
-                </>
-              )}
-            </div>
-          </header>
+                <Button
+                  type="button"
+                  aria-label="Expense keyboard shortcuts"
+                  title="Keyboard shortcuts"
+                  onClick={() => setShortcuts(true)}
+                >
+                  <Keyboard size={16} />
+                </Button>
+              </>
+            )}
+          />
           <div className="expense-body">
             {filters}
             {notice && (
@@ -501,32 +488,30 @@ export function ExpensesView({
               tabIndex={0}
             >
               {report === "categories" ? (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Category</th>
-                      <th>Total Amount</th>
+                <WorkspaceTable
+                  embedded
+                  header={<tr>
+                    <th>Category</th>
+                    <th>Total Amount</th>
+                  </tr>}
+                >
+                  {categories
+                  .filter((value) => visible.some((row) => row.draft.categoryId === value.id))
+                  .map((value) => (
+                    <tr key={value.id}>
+                      <td>{value.name}</td>
+                      <td>
+                        {formatINR(
+                          sumPaise(
+                            visible
+                              .filter((row) => row.draft.categoryId === value.id)
+                              .map((row) => row.totalPaise),
+                          ),
+                        )}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {categories
-                      .filter((value) => visible.some((row) => row.draft.categoryId === value.id))
-                      .map((value) => (
-                        <tr key={value.id}>
-                          <td>{value.name}</td>
-                          <td>
-                            {formatINR(
-                              sumPaise(
-                                visible
-                                  .filter((row) => row.draft.categoryId === value.id)
-                                  .map((row) => row.totalPaise),
-                              ),
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+                  ))}
+                </WorkspaceTable>
               ) : (
                 transactions
               )}

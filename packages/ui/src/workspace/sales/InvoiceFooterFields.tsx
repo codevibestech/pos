@@ -1,3 +1,4 @@
+import { IconButton, Button } from "../../components/Button.tsx";
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, CircleX, FilePenLine, Landmark, QrCode } from 'lucide-react'
@@ -27,7 +28,7 @@ function AmountField({ label, suffix, prefix = '₹' }: { label: string; suffix?
 }
 
 function Remove({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" className={remove} aria-label={label} onClick={onClick}><CircleX size={16} /></button>
+  return <IconButton type="button" className={remove} aria-label={label} onClick={onClick}><CircleX size={16} /></IconButton>
 }
 
 export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTotals, previewQuote, creditNoteInput }: {
@@ -50,13 +51,13 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
   const received = payments.reduce((sum, payment) => sum + (parseScaledDecimal(payment.amount, 2) ?? 0), 0)
   const addCharge = () => setCharges(rows => [...rows, crypto.randomUUID()])
   const textRow = (label: string, placeholder: string, value: string | null, update: (next: string | null) => void) => value === null
-    ? <button type="button" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3'} onClick={() => update('')}><FilePenLine size={17} />Add {label}</button>
+    ? <Button type="button" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3'} onClick={() => update('')}><FilePenLine size={17} />Add {label}</Button>
     : <div className="grid gap-3 border-b border-border p-3">
       <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">{label}<Remove label={'Remove ' + label} onClick={() => update(null)} /></div>
       <FormInput className={field} aria-label={label} placeholder={placeholder} value={value} onChange={event => update(event.target.value)} />
     </div>
   const accountRow = (kind: AccountKind, label: string, icon: ReactNode) => <div className="flex min-h-12 items-center justify-between border-b border-border px-3">
-    <button type="button" className={action + ' flex items-center gap-2 py-2'} onClick={() => setPicker(kind)}>{icon}{selections[kind]?.name ?? label}</button>
+    <Button type="button" className={action + ' flex items-center gap-2 py-2'} onClick={() => setPicker(kind)}>{icon}{selections[kind]?.name ?? label}</Button>
     {selections[kind] && <Remove label={'Remove ' + label.slice(4)} onClick={() => setSelections(current => {
       const next = { ...current }
       delete next[kind]
@@ -67,7 +68,7 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
   return <div className="grid md:grid-cols-[3fr_2fr]">
     <div className="md:border-r md:border-border">
       {textRow('Notes', 'Enter your notes', notes, setNotes)}
-      {creditNoteInput ? <button type="button" disabled title="Custom terms cannot be saved on this credit note" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3 opacity-45'}>Add Terms &amp; Conditions</button> : textRow('Terms & Conditions', 'Enter your terms and conditions', terms, setTerms)}
+      {creditNoteInput ? <Button type="button" disabled title="Custom terms cannot be saved on this credit note" className={action + ' flex min-h-12 w-full items-center gap-2 border-b border-border px-3 opacity-45'}>Add Terms &amp; Conditions</Button> : textRow('Terms & Conditions', 'Enter your terms and conditions', terms, setTerms)}
       {!creditTotals && accountRow('bank', 'Add Bank Account', <Landmark size={17} />)}
       {!creditTotals && accountRow('qr', 'Add Payment QR', <QrCode size={17} />)}
     </div>
@@ -84,14 +85,14 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
           </FormSelect>
           <Remove label={'Remove charge ' + (index + 1)} onClick={() => setCharges(rows => rows.filter(row => row !== id))} />
         </div>)}
-        <button type="button" className={action} onClick={addCharge}>{charges.length ? '+ Add Another Charge' : '+ Add Additional Charges'}</button>
+        <Button type="button" className={action} onClick={addCharge}>{charges.length ? '+ Add Another Charge' : '+ Add Additional Charges'}</Button>
         <div className="flex justify-between"><strong>Taxable Amount</strong><span>{formatINR(posted?.totals.taxablePaise ?? 0)}</span></div>
         {discount ? <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
           <FormSelect className={field} aria-label="Discount timing"><option>After Tax</option><option>Before Tax</option></FormSelect>
           <AmountField label="Discount percentage" prefix="" suffix="%" />
           <AmountField label="Discount amount" />
           <Remove label="Remove discount" onClick={() => setDiscount(false)} />
-        </div> : <button type="button" className={action} onClick={() => setDiscount(true)}>+ Add Discount</button>}
+        </div> : <Button type="button" className={action} onClick={() => setDiscount(true)}>+ Add Discount</Button>}
       </div>
       <div className="grid grid-cols-2 items-center gap-3 p-3">
         <label className="flex items-center gap-2"><FormInput type="checkbox" checked={roundOff} onChange={event => setRoundOff(event.target.checked)} /> Auto Round Off</label>
@@ -121,11 +122,11 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
         </div>)}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-2 text-ink-muted"><FormInput type="checkbox" disabled /> Mark as fully paid</label>
-          <button type="button" disabled={payments.length >= 10} className={action + ' disabled:opacity-50'} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', method: 'Cash' }])}>+ Split Payment</button>
+          <Button type="button" disabled={payments.length >= 10} className={action + ' disabled:opacity-50'} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', method: 'Cash' }])}>+ Split Payment</Button>
         </div>
       </div>
       <div className="flex justify-between p-3 font-semibold text-primary-deep"><span>Balance Amount</span><span>₹0</span></div>
-      <div className="flex justify-end p-3"><button type="button" disabled className="h-24 w-48 rounded border border-dashed border-current text-primary-deep opacity-60">+ Add Signature</button></div>
+      <div className="flex justify-end p-3"><Button type="button" disabled className="h-24 w-48 rounded border border-dashed border-current text-primary-deep opacity-60">+ Add Signature</Button></div>
     </div>}
     {picker && <AccountPicker kind={picker} accounts={accounts.data ?? []} loading={accounts.isPending && !accounts.isPaused}
       failed={accounts.isError || accounts.isPaused} retry={() => { void accounts.refetch() }} selectedId={selections[picker]?.id}
@@ -152,7 +153,7 @@ function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onC
   }, [selected, failed, onSave])
   return <Modal title={title} onClose={onClose} className="invoice-picker">
     <div className="max-h-72 overflow-y-auto text-sm">
-      {loading ? <ContentSkeleton label="Loading accounts" cards={1} /> : failed ? <p className="p-4">Could not load accounts. <button type="button" className={action} onClick={retry}>Retry</button></p>
+      {loading ? <ContentSkeleton label="Loading accounts" cards={1} /> : failed ? <p className="p-4">Could not load accounts. <Button type="button" className={action} onClick={retry}>Retry</Button></p>
         : !eligible.length ? <p className="p-4">{kind === 'bank' ? 'No active accounts with bank details.' : 'No active accounts with a UPI ID.'}</p> : eligible.map(account => <label key={account.id} className={'flex cursor-pointer items-center gap-3 border-b border-border p-4 ' + (selected?.id === account.id ? 'bg-primary/5' : '')}>
           <Landmark size={20} className="text-ink-muted" />
           <span className="flex-1">{account.name}<small className="mt-1 block text-ink-muted">{kind === 'bank' ? `Acc: ${account.details?.accountNumber} · IFSC: ${account.details?.ifsc}` : `UPI ID: ${account.upiId}`}</small></span>
@@ -161,8 +162,8 @@ function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onC
     </div>
     <div className="border-y border-border bg-bg px-4 py-2 text-xs text-ink-muted">Keyboard shortcuts · Save <kbd>F7</kbd> · Move between focused accounts <kbd>↑</kbd> <kbd>↓</kbd></div>
     <footer className="invoice-picker-footer">
-      <button type="button" className={workspaceButton + ' cursor-pointer hover:bg-bg'} onClick={onClose}>Cancel [ESC]</button>
-      <button type="button" className={workspaceButton + ' enabled:cursor-pointer border-transparent bg-primary font-semibold text-white enabled:hover:bg-primary-hover'} disabled={!selected || failed} onClick={() => { if (selected) onSave(selected) }}>Save [F7]</button>
+      <Button type="button" className={workspaceButton + ' cursor-pointer hover:bg-bg'} onClick={onClose}>Cancel [ESC]</Button>
+      <Button type="button" className={workspaceButton + ' enabled:cursor-pointer border-transparent bg-primary font-semibold text-white enabled:hover:bg-primary-hover'} disabled={!selected || failed} onClick={() => { if (selected) onSave(selected) }}>Save [F7]</Button>
     </footer>
   </Modal>
 }

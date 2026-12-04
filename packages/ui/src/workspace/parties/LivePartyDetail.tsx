@@ -1,3 +1,4 @@
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { partyLedgerQuerySchema, transactionKindSchema, transactionsQuerySchema, type PartyLedgerQuery, type TransactionsQuery } from '@pos/contracts'
@@ -46,14 +47,14 @@ export function LivePartyDetail({ financials, partyId, tab }: DetailProps & { ta
   }
   const valid = partyLedgerQuerySchema.safeParse(range).success
   return <>
-    <div className="party-detail-filters">
+    <WorkspaceFilterSection className="party-detail-filters" label="Party date filters">
       <DateRangeFilter label="Date range" fromLabel="Start date" toLabel="End date" period={period} from={from} to={to}
         invalid={!valid}
         onPeriodChange={value => { setPeriod(value); setPage(1) }}
         onFromChange={value => { setFrom(value); setPage(1) }}
         onToChange={value => { setTo(value); setPage(1) }} />
       {tab === 'ledger' && <PartyDetailOutputActions tab="ledger" />}
-    </div>
+    </WorkspaceFilterSection>
     {!valid ? <p role="alert">Enter a valid date range.</p> : tab === 'transactions'
       ? <PartyTransactions financials={financials} partyId={partyId} range={range} page={page} setPage={setPage} />
       : <PartyLedger financials={financials} partyId={partyId} range={range} page={page} setPage={setPage} />}
@@ -72,7 +73,7 @@ function PartyTransactions({ financials, partyId, range, page, setPage }: Detail
   })
   const result = usePartyFinancialQuery(financials.scope, ['transactions', query], () => financials.transactions(query))
   return <>
-    <div className="party-detail-filters">
+    <WorkspaceFilterSection className="party-detail-filters" label="Party transaction filters">
       <FormSelect aria-label="Transaction type" value={kind ?? ''} onChange={event => {
         setKind(transactionKindSchema.safeParse(event.target.value).data)
         setPage(1)
@@ -85,7 +86,7 @@ function PartyTransactions({ financials, partyId, range, page, setPage }: Detail
         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         <option value="overdue">Overdue</option>
       </FormSelect>
-    </div>
+    </WorkspaceFilterSection>
     <PartyFinancialContent result={result} label="party transactions" onPageChange={setPage}>
       {data => <PartyDetailTable headers={['Date', 'Transaction Type', 'Transaction Number', 'Amount', 'Status']}
         sort={sort} onSort={key => { setSort(current => ({ key, descending: current.key === key ? !current.descending : false })); setPage(1) }}

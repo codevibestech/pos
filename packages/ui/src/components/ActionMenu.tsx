@@ -1,3 +1,4 @@
+import { Button } from "./Button.tsx";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { MoreVertical } from "lucide-react";
 import { useDropdownPopover } from "../hooks/useDropdownPopover.ts";
@@ -58,7 +59,7 @@ export function ActionMenu({
           className={`action-menu-options rounded border border-border-strong bg-white p-1 text-ink-body shadow-lg ${menuClassName}`}
         >
           {actions.map((action) => (
-            <button
+            <Button
               key={action.label}
               type="button"
               className={`block w-full cursor-pointer rounded px-3 py-2 text-left text-xs hover:bg-bg focus-visible:outline-2 focus-visible:outline-primary ${action.danger ? "text-danger" : ""}`}
@@ -69,7 +70,7 @@ export function ActionMenu({
             >
               {action.icon}
               {action.label}
-            </button>
+            </Button>
           ))}
         </PopoverPanel>
       )}

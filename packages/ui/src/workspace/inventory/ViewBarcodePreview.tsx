@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import type { BarcodePrintSettings } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
 import { BarcodeLabel } from '../../components/BarcodeLabel.tsx'
@@ -20,7 +21,7 @@ export function ViewBarcodePreview({ businessName, item, onClose, printHref, set
       </p> : <p className="party-custom-note">Label preview.</p>}
     </div>
     <footer className="party-dialog-footer party-settings-footer">
-      <button type="button" onClick={onClose}>{printHref ? 'Cancel' : 'Close'}</button>
+      <Button type="button" onClick={onClose}>{printHref ? 'Cancel' : 'Close'}</Button>
       {printHref && <Link className="inventory-barcode-print" to={printHref} onClick={onClose}>Print</Link>}
     </footer>
   </Modal>

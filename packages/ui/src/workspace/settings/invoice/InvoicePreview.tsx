@@ -1,3 +1,4 @@
+import { WorkspaceTable } from "../../../components/WorkspaceTable.tsx";
 import type { CSSProperties } from 'react'
 import { formatINR } from '@pos/domain'
 import type { InvoiceSettingField, InvoiceDesignerSettings, InvoiceSettingsSection } from '@pos/contracts'
@@ -53,9 +54,13 @@ export function InvoicePreview({ draft, business, selected }: { draft: InvoiceDe
       </div>
       {region('party')}
       <div style={regionAppearance} className={`invoice-preview-region invoice-table-region ${selected === 'items' ? 'selected' : ''}`}>
-        <table><colgroup>{columns.map((field) => <col key={field.id} style={{ width: `${field.width / columns.reduce((sum, f) => sum + f.width, 0) * 100}%` }} />)}</colgroup><thead><tr>{columns.map((f) => <th key={f.id} style={fieldStyle(f)}>{f.label}</th>)}</tr></thead>
-          <tbody>{sampleItemRows.map((row) => <tr key={row.serial}>{columns.map((field) => <td key={field.id} style={fieldStyle(field)}>{field.custom ? field.kind === 'date' ? '03 Nov 2026' : field.kind === 'number' ? '123' : 'Sample' : row[field.id.slice(6) as keyof typeof row]}{field.id === 'items.name' && draft.description && <small>{row.description}</small>}</td>)}</tr>)}</tbody>
-        </table>
+        <WorkspaceTable
+          embedded
+          columns={<colgroup>{columns.map((field) => <col key={field.id} style={{ width: `${field.width / columns.reduce((sum, f) => sum + f.width, 0) * 100}%` }} />)}</colgroup>}
+          header={<tr>{columns.map((f) => <th key={f.id} style={fieldStyle(f)}>{f.label}</th>)}</tr>}
+        >
+          {sampleItemRows.map((row) => <tr key={row.serial}>{columns.map((field) => <td key={field.id} style={fieldStyle(field)}>{field.custom ? field.kind === 'date' ? '03 Nov 2026' : field.kind === 'number' ? '123' : 'Sample' : row[field.id.slice(6) as keyof typeof row]}{field.id === 'items.name' && draft.description && <small>{row.description}</small>}</td>)}</tr>)}
+        </WorkspaceTable>
       </div>
       {region('miscellaneous')}
       {(bank || qr) && <section className="invoice-payment-instructions">{bank && <div><strong>Bank Details</strong><p>{bank.name}</p>{bank.holder && <p>Account holder: {bank.holder}</p>}{bank.number && <p>Account number: {bank.number}</p>}{bank.ifsc && <p>IFSC: {bank.ifsc}</p>}{bank.bank && <p>{bank.bank} · {bank.branch}</p>}</div>}{qr && <div><strong>{qr.label}</strong><p>UPI ID: {qr.upi}</p><small>QR rendering is not connected in this preview.</small></div>}</section>}

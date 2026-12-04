@@ -1,3 +1,4 @@
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import {
   formatShopperDeliveryAddress,
   type OnlineQuote,
@@ -47,47 +48,46 @@ export function OnlineInvoiceReview({
         both columns.
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left [&_td]:border-b [&_td]:border-border [&_td]:p-2 [&_th]:p-2">
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Original checkout</th>
-              <th>Proposed invoice</th>
+        <WorkspaceTable
+          embedded
+          tableClassName="w-full min-w-[560px] text-left [&_td]:border-b [&_td]:border-border [&_td]:p-2 [&_th]:p-2"
+          header={<tr>
+            <th>Item</th>
+            <th>Original checkout</th>
+            <th>Proposed invoice</th>
+          </tr>}
+        >
+          {original.lines.map((line) => (
+            <tr key={line.itemId}>
+              <td>{line.name}</td>
+              <td>{rate(line)}</td>
+              <td>
+                {proposed.lines.some((row) => row.itemId === line.itemId)
+                  ? proposed.lines
+                      .filter((row) => row.itemId === line.itemId)
+                      .map((row) => (
+                        <div key={row.id}>
+                          {rate({ ...row, name: row.nameSnapshot, unit: row.unitSnapshot })}
+                          <p>
+                            Discount {formatINR(row.discountPaise)} · Total{" "}
+                            {formatINR(row.totalPaise)}
+                          </p>
+                        </div>
+                      ))
+                  : "Removed"}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {original.lines.map((line) => (
-              <tr key={line.itemId}>
-                <td>{line.name}</td>
-                <td>{rate(line)}</td>
-                <td>
-                  {proposed.lines.some((row) => row.itemId === line.itemId)
-                    ? proposed.lines
-                        .filter((row) => row.itemId === line.itemId)
-                        .map((row) => (
-                          <div key={row.id}>
-                            {rate({ ...row, name: row.nameSnapshot, unit: row.unitSnapshot })}
-                            <p>
-                              Discount {formatINR(row.discountPaise)} · Total{" "}
-                              {formatINR(row.totalPaise)}
-                            </p>
-                          </div>
-                        ))
-                    : "Removed"}
-                </td>
+          ))}
+          {proposed.lines
+            .filter((line) => !original.lines.some((row) => row.itemId === line.itemId))
+            .map((line) => (
+              <tr key={line.id}>
+                <td>{line.nameSnapshot}</td>
+                <td>Added after checkout</td>
+                <td>{rate({ ...line, name: line.nameSnapshot, unit: line.unitSnapshot })}</td>
               </tr>
             ))}
-            {proposed.lines
-              .filter((line) => !original.lines.some((row) => row.itemId === line.itemId))
-              .map((line) => (
-                <tr key={line.id}>
-                  <td>{line.nameSnapshot}</td>
-                  <td>Added after checkout</td>
-                  <td>{rate({ ...line, name: line.nameSnapshot, unit: line.unitSnapshot })}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+        </WorkspaceTable>
       </div>
       <p>Original delivery including tax: {formatINR(original.deliveryPaise)}</p>
       <div>

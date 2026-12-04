@@ -1,26 +1,65 @@
-# Staff attendance and payroll UI
+# Staff attendance and payroll in Web
 
 Web opens `/app/staff-attendance-payroll` from Staff Management → Attendance &
 Payroll. `/app/staff-management` redirects there. Manage Users remains in both
 Staff Management and Settings; it is a separate business-access workflow.
 
+Web uses the existing `@pos/api-client.staff` methods through its authenticated
+workspace session. All Staff endpoints require the selected business owner.
 The shared screen and dialogs live in `packages/ui/src/workspace/staff`.
-Portable preview schemas and status/type catalogs live in
-`packages/contracts/src/staff-preview.ts`. Web supplies the authenticated
-business/account key so switching scope resets all preview state. No desktop
-routes or backend endpoints were changed.
+Web keeps queries keyed by business and account and resets open editors when
+that scope changes. See the [Staff API workflow](staff-payroll-research.md#frontend-workflow)
+and the **Staff** group in [local Swagger](http://localhost:3000/docs/#/Staff).
 
 The screen participates in the shared workspace surface/density selectors, using
 the existing full-width panel, green header, color tokens and outlined captions.
 Table scrolling stays inside its region and modal actions stay reachable in
 narrow/short viewports.
 
-## First visit and connections
+The roster composes `StaffRosterHeader`, attendance totals, shared filters and
+`StaffRosterRow` for each employee. `StaffDetail` composes `StaffDetailSidebar`,
+shared tabs and back navigation, and separate Attendance, Payroll, Transactions
+and Details panels. The detail view keeps the active staff and transaction
+filters available when switching tabs.
 
-- At the user's request on 2026-11-30, start with one explicitly labelled mock
+## Live workflows
+
+- The empty roster shows the first-staff onboarding action. Add Staff saves
+  the profile and initial pay terms using the default Staff type. The daily
+  roster supplies saved marks and totals across matching records. The detail
+  view reads the selected profile and month. The list and staff picker follow
+  their respective API offsets.
+- Present, Absent, Half Day, Paid Leave and Weekly Off are saved manually.
+  Check-in, check-out and overtime require a saved Present or Half Day mark.
+  Changing to another status clears the time and overtime. Reset to default
+  clears the saved mark, time and overtime. Weekly off and default presence
+  remain display preferences. Attendance totals and the CSV use saved marks.
+- Settings save default presence, working minutes and weekly off days.
+  Reminder controls show their preview-only status.
+- Manage Users members with the active Staff role can receive attendance
+  before their salary is set. The existing editor accepts initial pay terms
+  for those profiles. Linked mobile numbers are read-only. Configured pay
+  terms are displayed as read-only. Manual staff can be deactivated and
+  reactivated. Linked attendance-only staff follow their Manage Users role.
+- Writes reuse the same command identity for an uncertain response. On a
+  stale version the view refreshes the server record and keeps the draft
+  open. Review the latest values before applying the draft again.
+
+## Payroll and payment controls
+
+The roster retains Balance, Last Month Due and Clear Dues. The detail view
+retains Payroll, Transactions, Make Payment and Collect Payment. Payment
+dialogs open and validate draft input. Confirming a valid live draft displays
+that posting is unavailable and keeps the draft open. Live balances, payments,
+collections and dues display as unavailable. Staff Delete also remains visible
+and explains the available deactivation action. The staff attendance download
+exports saved marks for the chosen month as CSV.
+
+## Session preview
+
+- The shared view's session preview starts with one explicitly labelled mock
   employee, Demo Staff (synthetic phone 9000000000, monthly salary ₹8,000, zero
-  opening balance). No backend record is created. Removing it shows the first-
-  staff onboarding state. A filtered empty result has a separate reset action.
+  opening balance). Authenticated Web uses the live roster.
 - Add Staff opens the validated salary/opening-balance draft. Saving adds a row
   to this page session. Clicking its name opens details, edit/deactivate actions
   and payment history. Inactive staff remain available through the filter.
@@ -37,13 +76,10 @@ narrow/short viewports.
   less outgoing payments plus collected payments through the selected date,
   using shared integer-paise helpers.
 
-## Boundaries and provenance
+## Provenance
 
-This is explicitly labelled **Session preview**. State is held in React memory
-and resets when leaving/reloading this screen or changing business/account. It
-does not write server data, persist payroll, grant access, send reminders, create
-expenses, transfer money, capture location or calculate salary/overtime accrual.
-Last Month Due stays unavailable rather than displaying an invented amount.
+Session preview state is held in React memory and resets when the view is
+unmounted. Its draft activity has no effect on live staff, payroll or accounts.
 
 The seven user-supplied screenshots on 2026-11-28 establish the visible populated
 table, staff form, attendance menu, type filter, settings, payment draft and time
@@ -51,20 +87,6 @@ picker. They do not establish wire contracts, first-time defaults, payroll math,
 role enforcement or successful writes. The empty onboarding state, session
 history, same-day time restriction and Monthly/Daily draft choices are POS UI
 decisions; they are not claims of complete reference parity. Original user
-screenshots are preserved. Unfinished work is tracked only in
-`docs/project-backlog.md` under STAFF-UI IDs.
-
-Staff row/name activation now opens a full split detail view instead of a modal. The left staff list switches selection; Attendance shows monthly daily records and month navigation. Transactions shows preview payment history, Details shows the staff draft, and Payroll displays salary metadata with the accrual limitation. Header actions reuse payment/edit and deactivation flows. Keyboard Enter/Space on the row also opens detail. Back returns to the list.
-
-Header follow-up (2026-11-30): the Make Payment split menu opens Collect Payment.
-Collections are labelled separately in preview history and increase the signed
-payable balance (or reduce a receivable). Month download exports a clearly named
-attendance CSV containing dates, status, check-in/out and overtime minutes; it
-does not claim to be a payslip. Edit locks payout type, cycle and opening amount/
-direction while preserving name, phone, type and salary editing. Delete requires
-confirmation and hides the staff record from this session's lists while retaining
-attendance/payment facts internally. Deactivation remains reversible through the
-inactive filter. Neither action changes membership/access. These are POS preview
-connections based on the supplied controls, not verified reference wire semantics.
-
-Tab layout follow-up: Details groups Staff Details, Salary Detail and Staff App Access cards. App permissions remain Not connected. Transactions supports Last 365/30 Days, This Month, All Dates and custom ranges plus Salary/Advance/Collection filtering, scoped to the selected staff. Payroll shares month selection with Attendance, shows recorded outgoing payments/collections for that month and expandable attendance counts; earnings, loan and previous month accrual remain unavailable. Current preview balance remains opening less outgoing plus collections, not a payroll total due.
+screenshots are preserved. Unfinished work is tracked in
+[`docs/project-backlog.md`](project-backlog.md#staff-attendance-and-payroll-ui--2026-11-28)
+under STAFF-UI IDs.

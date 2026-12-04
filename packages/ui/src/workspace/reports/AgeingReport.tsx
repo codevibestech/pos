@@ -1,3 +1,4 @@
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { formatINR, sumPaise } from '@pos/domain'
@@ -27,7 +28,7 @@ function AgeingReportPreview({ backTo }: { backTo: string }) {
   const total = sumPaise(rows.map((party) => party.balancePaise ?? 0))
   return <section className="parties-page ageing-report" aria-labelledby="ageing-title">
     <PartyReportHeader title="Ageing Report" titleId="ageing-title" backTo={backTo} previewLabel={preview ? 'Preview' : undefined} actions={<PartyReportActions />} />
-    <div className="ageing-toolbar"><label className="ageing-search"><Search size={17} /><span className="sr-only">Search by party name</span><FormInput placeholder="Search by party name" value={query} onChange={(event) => setQuery(event.target.value)} /></label><p>Due-date breakdown is unavailable until invoice due dates are provided.</p></div>
+    <WorkspaceFilterSection label="Ageing report filters" className="ageing-toolbar"><label className="ageing-search"><Search size={17} /><span className="sr-only">Search by party name</span><FormInput placeholder="Search by party name" value={query} onChange={(event) => setQuery(event.target.value)} /></label><p>Due-date breakdown is unavailable until invoice due dates are provided.</p></WorkspaceFilterSection>
     <WorkspaceTable
       className="ageing-table-scroll"
       label="Receivable ageing table, scroll for more rows and columns"

@@ -1,3 +1,7 @@
+import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useId, useState } from 'react'
 import { ArrowDownUp, EllipsisVertical, SquarePen, Trash2 } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
@@ -47,7 +51,7 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
     ? ['Created at', 'Batch No.', 'Sales Price', 'Purchase Price', 'Stock', 'EXP Date', 'MFG Date', 'Actions']
     : ['Serial Number', 'Date Created', 'Invoice Number', 'Status', 'Actions']
 
-  return <><section className="party-profile-card inventory-tracking">
+  return <><WorkspaceDetailCard className="inventory-tracking">
     <header>
       <h3>{batch ? 'Batches' : 'Serial Numbers'}</h3>
       <FormInput aria-label={batch ? 'Search batch number' : 'Search serial number'} placeholder={batch ? 'Search batch no.' : 'Search serial no.'} value={search} onChange={event => setSearch(event.target.value)} />
@@ -56,44 +60,40 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
         {batch ? <><option value="active">Not Expired</option><option value="expired">Expired</option></>
           : <><option value="available">Available</option><option value="reduced">Reduced</option></>}
       </FormSelect>
-      {batch ? <button type="button" className="party-detail-button" onClick={() => setBatchEditor(null)}>Add New Batch</button>
-        : <Link className="party-detail-button" to="/app/reports/show?report_type=imei%2Fserial%20no%20report">Report</Link>}
+      {batch ? <Button type="button" className="workspace-record-button" onClick={() => setBatchEditor(null)}>Add New Batch</Button>
+        : <Link className="workspace-record-button" to="/app/reports/show?report_type=imei%2Fserial%20no%20report">Report</Link>}
     </header>
     <div className="inventory-table-wrap">
-      <table>
-        <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-        <tbody>
-          {visibleBatches.map(row => <tr key={row.number}><td>{row.created || '—'}</td><td>{row.number}</td><td>{formatINR(row.sale)}</td><td>{formatINR(row.purchase)}</td><td>{formatQty(row.quantity)} {unit}</td><td>{row.expiryDate || '—'}</td><td>{row.manufacturingDate || '—'}</td>
-            <td><button type="button" popoverTarget={menuId + encodeURIComponent(row.number)} aria-label={'Actions for ' + row.number} title="Batch actions"><EllipsisVertical size={16} /></button>
-              <div id={menuId + encodeURIComponent(row.number)} popover="auto" className="inventory-popover inventory-tracking-menu" onClick={event => event.currentTarget.hidePopover()}>
-                <button type="button" className="party-detail-button" onClick={() => setBatchEditor(row)}><SquarePen size={15} /> Edit Batch</button>
-                <button type="button" className="party-detail-button" onClick={() => setTransfer(row.number)}><ArrowDownUp size={15} /> Transfer Batch</button>
-                <button type="button" className="party-detail-button inventory-delete" disabled={row === base || row.quantity !== 0} title="Only added batches with zero stock can be deleted in this preview" onClick={() => setDeleting(row)}><Trash2 size={15} /> Delete Batch</button>
-              </div>
-            </td></tr>)}
-          {!batch && visibleSerials.map(serial => <tr key={serial.number}><td>{serial.number}</td><td>{serial.created}</td><td>—</td><td>{serial.reduced ? 'Reduced' : 'Available'}</td>
-            <td><button type="button" popoverTarget={menuId + encodeURIComponent(serial.number)} aria-label={'Actions for ' + serial.number} title="Serial number actions"><EllipsisVertical size={16} /></button>
-              <div id={menuId + encodeURIComponent(serial.number)} popover="auto" className="inventory-popover">
-                <button type="button" className="party-detail-button" onClick={event => {
-                  event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()
-                  setDraft(serial.number)
-                  setEditing(serial)
-                }}><SquarePen size={15} /> Edit Serial Number</button>
-              </div>
-            </td></tr>)}
-          {!(batch ? visibleBatches.length : visibleSerials.length) && <tr><td colSpan={columns.length}>No matching {batch ? 'batches' : 'serial numbers'}.</td></tr>}
-        </tbody>
-      </table>
+      <WorkspaceTable embedded header={<tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr>}>
+        {visibleBatches.map(row => <tr key={row.number}><td>{row.created || '—'}</td><td>{row.number}</td><td>{formatINR(row.sale)}</td><td>{formatINR(row.purchase)}</td><td>{formatQty(row.quantity)} {unit}</td><td>{row.expiryDate || '—'}</td><td>{row.manufacturingDate || '—'}</td>
+          <td><IconButton type="button" popoverTarget={menuId + encodeURIComponent(row.number)} aria-label={'Actions for ' + row.number} title="Batch actions"><EllipsisVertical size={16} /></IconButton>
+            <div id={menuId + encodeURIComponent(row.number)} popover="auto" className="inventory-popover inventory-tracking-menu" onClick={event => event.currentTarget.hidePopover()}>
+              <Button type="button" className="workspace-record-button" onClick={() => setBatchEditor(row)}><SquarePen size={15} /> Edit Batch</Button>
+              <Button type="button" className="workspace-record-button" onClick={() => setTransfer(row.number)}><ArrowDownUp size={15} /> Transfer Batch</Button>
+              <Button type="button" className="workspace-record-button inventory-delete" disabled={row === base || row.quantity !== 0} title="Only added batches with zero stock can be deleted in this preview" onClick={() => setDeleting(row)}><Trash2 size={15} /> Delete Batch</Button>
+            </div>
+          </td></tr>)}
+        {!batch && visibleSerials.map(serial => <tr key={serial.number}><td>{serial.number}</td><td>{serial.created}</td><td>—</td><td>{serial.reduced ? 'Reduced' : 'Available'}</td>
+          <td><IconButton type="button" popoverTarget={menuId + encodeURIComponent(serial.number)} aria-label={'Actions for ' + serial.number} title="Serial number actions"><EllipsisVertical size={16} /></IconButton>
+            <div id={menuId + encodeURIComponent(serial.number)} popover="auto" className="inventory-popover">
+              <Button type="button" className="workspace-record-button" onClick={event => {
+                event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()
+                setDraft(serial.number)
+                setEditing(serial)
+              }}><SquarePen size={15} /> Edit Serial Number</Button>
+            </div>
+          </td></tr>)}
+        {!(batch ? visibleBatches.length : visibleSerials.length) && <tr><td colSpan={columns.length}>No matching {batch ? 'batches' : 'serial numbers'}.</td></tr>}
+      </WorkspaceTable>
     </div>
-  </section>
+  </WorkspaceDetailCard>
   {batchEditor !== undefined && <BatchDialogPreview initial={batchEditor} unit={unit} numbers={rows.map(row => row.number)}
     onClose={() => setBatchEditor(undefined)} onSave={row => { onSaveBatch(batchEditor?.number ?? null, row); setBatchEditor(undefined) }} />}
   {transfer && <TransferBatchPreview title={itemName + ' (' + transfer + ')'} unit={unit} onClose={() => setTransfer(undefined)} />}
   {deleting && <ConfirmationDialog title={'Delete ' + deleting.number + '?'} description="This removes the batch from the preview."
     confirmLabel="Delete" onClose={() => setDeleting(undefined)} onConfirm={() => { onDeleteBatch(deleting); setDeleting(undefined) }} />}
   {editing && <Modal title="Edit Serial Number" className="party-shipping-dialog party-category-dialog" onClose={() => setEditing(undefined)}>
-    <form onSubmit={event => {
-      event.preventDefault()
+    <WorkspaceForm noValidate={false} onSubmit={() => {
       if (!name || duplicate || name === editing.number) return
       onRenameSerial(editing.number, name)
       setEditing(undefined)
@@ -106,10 +106,10 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
         <label className="party-form-field">Date Created<FormInput readOnly value={editing.created} /></label>
       </div>
       <footer className="party-dialog-footer party-settings-footer">
-        <button type="button" onClick={() => setEditing(undefined)}>Cancel</button>
-        <button type="submit" className="party-dialog-save" disabled={!name || duplicate || name === editing.number}>Save</button>
+        <Button type="button" onClick={() => setEditing(undefined)}>Cancel</Button>
+        <Button type="submit" className="party-dialog-save" disabled={!name || duplicate || name === editing.number}>Save</Button>
       </footer>
-    </form>
+    </WorkspaceForm>
   </Modal>}
   </>
 }

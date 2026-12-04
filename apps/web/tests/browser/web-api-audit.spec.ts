@@ -235,7 +235,7 @@ test('plain Party edits reuse the save response and the next edit uses its new v
 test('Party Create Sales Invoice opens the ready screen with that party selected and survives reload', async ({ page }) => {
   const fixture = await mockEditableParty(page);
   await page.goto('/app/home/parties/' + fixture.id);
-  const create = page.locator('.party-detail-header-actions').getByRole('button', { name: 'Create Sales Invoice', exact: true });
+  const create = page.getByRole('region', { name: 'Party details', exact: true }).getByRole('button', { name: 'Create Sales Invoice', exact: true });
   await expect(create).toBeVisible();
   const more = page.getByRole('button', { name: 'More create actions for party', exact: true });
   const moreBounds = await more.boundingBox();

@@ -1,3 +1,4 @@
+import { WorkspaceTable } from "../../../components/WorkspaceTable.tsx";
 import { Link } from 'react-router-dom'
 import { INVOICE_FONTS, type InvoiceDesignerSettings, type InvoiceSettingsSection } from '@pos/contracts'
 import { InvoiceColorControls } from './InvoiceColorControls.tsx'
@@ -37,7 +38,9 @@ export function SectionControls({ draft, section, change, errors, industry, show
     {section === 'items' && <>
       {check('Show item descriptions', 'description')}{check('Enable party-specific price history', 'priceHistory')}
       <p className="invoice-help">Last five sales prices in a sales workflow; purchase prices in a purchase workflow. Operator-only sample below, excluded from the invoice document.</p>
-      {draft.priceHistory && <details className="invoice-history" open><summary>Sample history · Everyday notebook</summary><p>Sample Retail Store · PCS · exclusive of tax</p><table><thead><tr><th>Date</th><th>Reference</th><th>Sales price</th></tr></thead><tbody>{samplePriceHistory.map((row) => <tr key={row.reference}><td>{row.date}</td><td>{row.reference}</td><td>{row.price}</td></tr>)}</tbody></table><p>No history is shown when the selected party/item has no transactions. Live lookup is not connected.</p></details>}
+      {draft.priceHistory && <details className="invoice-history" open><summary>Sample history · Everyday notebook</summary><p>Sample Retail Store · PCS · exclusive of tax</p><WorkspaceTable embedded header={<tr><th>Date</th><th>Reference</th><th>Sales price</th></tr>}>
+        {samplePriceHistory.map((row) => <tr key={row.reference}><td>{row.date}</td><td>{row.reference}</td><td>{row.price}</td></tr>)}
+      </WorkspaceTable><p>No history is shown when the selected party/item has no transactions. Live lookup is not connected.</p></details>}
     </>}
     {section === 'miscellaneous' && <InvoiceMiscellaneousControls draft={draft} change={change} errors={errors} />}
     {showFields && !['style', 'print'].includes(section) && <FieldControls draft={draft} section={section} change={change} errors={errors} />}

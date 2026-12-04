@@ -1,3 +1,5 @@
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { Button } from "../../components/Button.tsx";
 import {
   PreviewDraftDialog as ExpenseDraftDialog,
@@ -260,7 +262,7 @@ export function ExpenseItemPicker({
   const [selected, setSelected] = useState<string[]>([]);
   return (
     <Modal title="Add Expense Items" className="expense-dialog expense-picker" onClose={onClose}>
-      <div className="expense-picker-toolbar">
+      <WorkspaceFilterSection label="Expense item filters" className="expense-picker-toolbar">
         <FormInput
           autoFocus
           aria-label="Search expense items"
@@ -271,50 +273,48 @@ export function ExpenseItemPicker({
         <Button type="button" className="expense-link" onClick={onCreate}>
           + Create New Item
         </Button>
-      </div>
+      </WorkspaceFilterSection>
       <TableRegion className="expense-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Item Name</th>
-              <th>HSN/SAC</th>
-              <th>Price</th>
-              <th>Actions</th>
+        <WorkspaceTable
+          embedded
+          header={<tr>
+            <th>Item Name</th>
+            <th>HSN/SAC</th>
+            <th>Price</th>
+            <th>Actions</th>
+          </tr>}
+        >
+          {items
+          .filter((item) => item.name.toLowerCase().includes(search.toLowerCase()))
+          .map((item) => (
+            <tr key={item.id}>
+              <td>
+                <label>
+                  <FormInput
+                    type="checkbox"
+                    aria-label={`Select ${item.name}`}
+                    checked={selected.includes(item.id)}
+                    onChange={() =>
+                      setSelected((current) =>
+                        current.includes(item.id)
+                          ? current.filter((id) => id !== item.id)
+                          : [...current, item.id],
+                      )
+                    }
+                  />
+                  {item.name}
+                </label>
+              </td>
+              <td>{item.hsn || "—"}</td>
+              <td>{formatINR(expensePaise(item.price))}</td>
+              <td>
+                <Button type="button" onClick={() => onEdit(item)}>
+                  Edit
+                </Button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {items
-              .filter((item) => item.name.toLowerCase().includes(search.toLowerCase()))
-              .map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <label>
-                      <FormInput
-                        type="checkbox"
-                        aria-label={`Select ${item.name}`}
-                        checked={selected.includes(item.id)}
-                        onChange={() =>
-                          setSelected((current) =>
-                            current.includes(item.id)
-                              ? current.filter((id) => id !== item.id)
-                              : [...current, item.id],
-                          )
-                        }
-                      />
-                      {item.name}
-                    </label>
-                  </td>
-                  <td>{item.hsn || "—"}</td>
-                  <td>{formatINR(expensePaise(item.price))}</td>
-                  <td>
-                    <Button type="button" onClick={() => onEdit(item)}>
-                      Edit
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+          ))}
+        </WorkspaceTable>
         {!items.length && (
           <p className="expense-empty">
             No expense items yet. Create an expense item to add it here.

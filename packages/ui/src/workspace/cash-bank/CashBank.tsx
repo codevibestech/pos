@@ -1,3 +1,6 @@
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
+import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
@@ -247,12 +250,12 @@ export function CashBankView() {
 
   return (
     <section className="cash-bank-page">
-      <header>
-        <div className="cash-bank-heading">
-          <h1>Cash and Bank</h1>
-          <span>Session preview</span>
-        </div>
-        <div className="cash-bank-actions">
+      <WorkspaceHeader
+        title="Cash and Bank"
+        headingClassName="cash-bank-heading"
+        badge={<span>Session preview</span>}
+        actionsClassName="cash-bank-actions"
+        actions={<>
           <Button type="button" variant="neutral" onClick={() => openMovement("add")}>
             <Plus size={15} />
             Add/Reduce Money
@@ -265,8 +268,8 @@ export function CashBankView() {
             <Plus size={15} />
             Add New Account
           </Button>
-        </div>
-      </header>
+        </>}
+      />
       <div className="cash-bank-layout">
         <nav className="cash-bank-accounts" aria-label="Cash and bank accounts">
           <div className="cash-bank-total">
@@ -411,7 +414,7 @@ export function CashBankView() {
               </div>
             </div>
           )}
-          <div className="cash-bank-filters">
+          <WorkspaceFilterSection className="cash-bank-filters" label="Cash and bank filters">
             <DateRangeFilter
               label="Transaction period"
               fromLabel="From date"
@@ -438,7 +441,7 @@ export function CashBankView() {
                 <Download size={16} />
               </IconButton>
             )}
-          </div>
+          </WorkspaceFilterSection>
           {invalidRange && (
             <p role="alert" className="cash-bank-error">
               Choose a valid start and end date with the end on or after the start.
@@ -451,51 +454,47 @@ export function CashBankView() {
           )}
           {visible.length && !selectionMissing ? (
             <TableRegion className="cash-bank-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    {["Date", "Type", "Txn No", "Party", "Mode", "Paid", "Received", "Balance"].map(
-                      (c) => (
-                        <th key={c}>{c}</th>
-                      ),
-                    )}
+              <WorkspaceTable
+                embedded
+                header={<tr>
+                  {["Date", "Type", "Txn No", "Party", "Mode", "Paid", "Received", "Balance"].map(
+                    (c) => (
+                      <th key={c}>{c}</th>
+                    ),
+                  )}
+                </tr>}
+                footer={<tr>
+                  <th colSpan={5}>Total</th>
+                  <td>{formatINR(paid)}</td>
+                  <td>{formatINR(received)}</td>
+                  <td />
+                </tr>}
+              >
+                {visible.map((row) => (
+                  <tr
+                    key={row.id}
+                    onClick={() => setTransaction(row)}
+                    className="cash-bank-transaction-row"
+                  >
+                    <td>{row.date.split("-").reverse().join("-")}</td>
+                    <td>
+                      <Button
+                        type="button"
+                        className="cash-bank-link"
+                        onClick={() => setTransaction(row)}
+                      >
+                        {row.type}
+                      </Button>
+                    </td>
+                    <td>{row.number}</td>
+                    <td>—</td>
+                    <td>{selectedId === "cash" ? "Cash" : "Bank Transfer"}</td>
+                    <td>{row.paid ? formatINR(row.paid) : "—"}</td>
+                    <td>{row.received ? formatINR(row.received) : "—"}</td>
+                    <td>{formatINR(row.balance)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {visible.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setTransaction(row)}
-                      className="cash-bank-transaction-row"
-                    >
-                      <td>{row.date.split("-").reverse().join("-")}</td>
-                      <td>
-                        <Button
-                          type="button"
-                          className="cash-bank-link"
-                          onClick={() => setTransaction(row)}
-                        >
-                          {row.type}
-                        </Button>
-                      </td>
-                      <td>{row.number}</td>
-                      <td>—</td>
-                      <td>{selectedId === "cash" ? "Cash" : "Bank Transfer"}</td>
-                      <td>{row.paid ? formatINR(row.paid) : "—"}</td>
-                      <td>{row.received ? formatINR(row.received) : "—"}</td>
-                      <td>{formatINR(row.balance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th colSpan={5}>Total</th>
-                    <td>{formatINR(paid)}</td>
-                    <td>{formatINR(received)}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+                ))}
+              </WorkspaceTable>
             </TableRegion>
           ) : (
             <div className="cash-bank-empty">

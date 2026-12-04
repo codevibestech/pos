@@ -1,3 +1,5 @@
+import { Button } from "../Button.tsx";
+import { WorkspaceForm } from "../WorkspaceForm.tsx";
 import { PendingButton } from '../AsyncState.tsx';
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -41,9 +43,9 @@ function LockedPhone({ phone, onEdit }: { phone: string; onEdit?: () => void }) 
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-xs font-semibold text-ink-muted">Mobile number</span>
         {onEdit && (
-          <button type="button" onClick={onEdit} className="text-xs font-semibold text-primary underline-offset-2 hover:underline">
+          <Button type="button" onClick={onEdit} className="text-xs font-semibold text-primary underline-offset-2 hover:underline">
             Change number
-          </button>
+          </Button>
         )}
       </div>
       <p className="rounded-[10px] border border-border bg-surface-alt px-3.5 py-2.5 text-sm font-semibold tabular-nums text-ink-muted">
@@ -171,15 +173,14 @@ export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: Lo
           <QrLoginPanel />
           <OrDivider />
 
-          <button type="button" onClick={() => setStep("phone")} className={darkButtonClass}>
+          <Button type="button" onClick={() => setStep("phone")} className={darkButtonClass}>
             <Smartphone className="size-4" />
             Login with Mobile Number
-          </button>
+          </Button>
         </div>
       ) : (
-        <form inert={action.pending}
-          onSubmit={(event) => {
-            event.preventDefault();
+        <WorkspaceForm noValidate={false} inert={action.pending}
+          onSubmit={() => {
             void action.run(submit);
           }}
           className="space-y-5"
@@ -207,13 +208,13 @@ export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: Lo
                 inputRef={loginPasswordRef}
               />
 
-              <button
+              <Button
                 type="button"
                 onClick={() => { void action.run(async () => { await sendOtp(); setStep("otp"); }); }}
                 className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
               >
                 Forgot password?
-              </button>
+              </Button>
             </>
           )}
 
@@ -265,13 +266,13 @@ export function LoginDrawer({ open, onClose, auth: suppliedAuth, onSuccess }: Lo
           {step === "phone" && (
             <>
               <OrDivider />
-              <button type="button" onClick={() => setStep("qr")} className={darkButtonClass}>
+              <Button type="button" onClick={() => setStep("qr")} className={darkButtonClass}>
                 <QrCode className="size-4" />
                 Login by scanning QR code
-              </button>
+              </Button>
             </>
           )}
-        </form>
+        </WorkspaceForm>
       )}
     </Drawer>
   );

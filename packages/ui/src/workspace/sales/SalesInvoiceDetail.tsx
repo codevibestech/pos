@@ -1,6 +1,9 @@
+import { IconButton, Button } from "../../components/Button.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useState } from 'react'
-import { ArrowLeft, Keyboard, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Keyboard, X } from 'lucide-react'
 import type { TransactionsResponse } from '@pos/contracts'
 import { formatINR, formatQty } from '@pos/domain'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
@@ -35,12 +38,17 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
   const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
 
   return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoice-detail-title">
-    <header className="flex shrink-0 flex-wrap items-center gap-3">
-      <Link to={SALES_INVOICES_PATH} className={control} aria-label="Back to Sales Invoices"><ArrowLeft size={17} /></Link>
-      <h1 id="sales-invoice-detail-title" className="text-lg font-semibold text-ink">{audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}</h1>
-      {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
-      <button type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></button>
-    </header>
+    <WorkspaceHeader
+      className="flex shrink-0 flex-wrap items-center gap-3"
+      titleId="sales-invoice-detail-title"
+      title={audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}
+      titleClassName="text-lg font-semibold text-ink"
+      leading={<WorkspaceBackButton className={control} label="Back to Sales Invoices" iconSize={17} to={SALES_INVOICES_PATH} />}
+      actions={<>
+        {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
+        <IconButton type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></IconButton>
+      </>}
+    />
     {!invoice ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role={loading ? undefined : 'status'}>
       {loading ? <SkeletonLayout as="article" label="Loading invoice preview" className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6" pulse>
         <SkeletonBlock solid className="h-5 w-1/2" />
@@ -48,13 +56,13 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
         <div className="my-3 border-t border-border" aria-hidden="true" />
         {Array.from({ length: 5 }, (_, index) => <SkeletonBlock key={index} solid className="h-4" />)}
         <SkeletonBlock solid className="ml-auto mt-3 h-4 w-1/3" />
-      </SkeletonLayout> : failed ? <>Could not load this invoice. <button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</button></> : 'Sales invoice not found.'}
+      </SkeletonLayout> : failed ? <>Could not load this invoice. <Button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</Button></> : 'Sales invoice not found.'}
     </div> : <>
       {!audit && <div className="flex shrink-0 flex-wrap gap-2 border-b border-border pb-3">
         {['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice'].map(label =>
-          <button type="button" key={label} className={control} disabled>{label}</button>)}
-        {!paymentsOpen && <button type="button" className={control + ' cursor-pointer'} onClick={() => setPaymentsOpen(true)}>Payment History</button>}
-        {canRecord && <button type="button" className={control + ' ml-auto cursor-pointer border-primary bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setPaymentOpen(true)}>Record Payment In</button>}
+          <Button type="button" key={label} className={control} disabled>{label}</Button>)}
+        {!paymentsOpen && <Button type="button" className={control + ' cursor-pointer'} onClick={() => setPaymentsOpen(true)}>Payment History</Button>}
+        {canRecord && <Button type="button" className={control + ' ml-auto cursor-pointer border-primary bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setPaymentOpen(true)}>Record Payment In</Button>}
       </div>}
       <div className={'grid min-h-0 flex-1 gap-3 overflow-auto ' + (paymentsOpen ? 'lg:grid-cols-[minmax(0,5fr)_minmax(15rem,2fr)]' : '')}>
         <div className="min-h-0 overflow-auto rounded bg-surface-sunken p-3 md:p-5" tabIndex={0} aria-label="Invoice preview">
@@ -70,14 +78,19 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[510px] border-collapse text-left [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:p-2">
-                <thead className="bg-amber-50"><tr>{['No.', 'Items', 'HSN', 'Quantity', 'Price/Item', 'Discount', 'Total'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-                <tbody>{invoice ? invoice.lines.map((line, index) => <tr key={line.id}>
+              <WorkspaceTable
+                embedded
+                tableClassName="w-full min-w-[510px] border-collapse text-left [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:p-2"
+                headClassName="bg-amber-50"
+                header={<tr>{['No.', 'Items', 'HSN', 'Quantity', 'Price/Item', 'Discount', 'Total'].map(label => <th key={label} scope="col">{label}</th>)}</tr>}
+                footClassName="bg-amber-50"
+                footer={<tr><th colSpan={6}>Total</th><td>{formatINR(amount)}</td></tr>}
+              >
+                {invoice ? invoice.lines.map((line, index) => <tr key={line.id}>
                   <td>{index + 1}</td><td>{line.nameSnapshot}{line.batchSnapshots?.map(batch => <small key={batch.batchId} className="block">Batch: {batch.number}{batch.expiresOn ? ' · Exp ' + batch.expiresOn : ''}</small>)}{line.serialNumbersSnapshot?.length ? <small className="block">Serials: {line.serialNumbersSnapshot.map(serial => serial.number).join(', ')}</small> : null}</td><td>{line.hsnSnapshot ?? '—'}</td><td>{formatQty(line.qtyMilli)} {line.unitSnapshot}</td>
                   <td>{formatINR(line.ratePaise)}</td><td>{formatINR(line.discountPaise)}</td><td>{formatINR(line.totalPaise)}</td>
-                </tr>) : null}</tbody>
-                <tfoot className="bg-amber-50"><tr><th colSpan={6}>Total</th><td>{formatINR(amount)}</td></tr></tfoot>
-              </table>
+                </tr>) : null}
+              </WorkspaceTable>
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-2 border border-border p-3">
               <dt>Taxable Value</dt><dd className="text-right">{formatINR(invoice?.totals.taxablePaise ?? amount)}</dd>
@@ -98,7 +111,7 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
         </aside> : paymentsOpen && <aside className="flex min-h-52 flex-col rounded-xl border border-border bg-white">
           <div className="border-b border-border p-4">
             <header className="mb-3 flex items-center justify-between gap-2"><h2 className="text-base font-semibold">Payment History</h2>
-              <button type="button" className="cursor-pointer text-ink-muted" aria-label="Close Payment History" onClick={() => setPaymentsOpen(false)}><X size={17} /></button></header>
+              <IconButton type="button" className="cursor-pointer text-ink-muted" aria-label="Close Payment History" onClick={() => setPaymentsOpen(false)}><X size={17} /></IconButton></header>
             <dl className="grid grid-cols-2 gap-2"><dt>Invoice Amount</dt><dd className="text-right">{formatINR(amount)}</dd>
               <dt>Initial Amount Received</dt><dd className="text-right">{formatINR(initial)}</dd></dl>
           </div>

@@ -1,3 +1,4 @@
+import { IconButton, Button } from "../../components/Button.tsx";
 import type { InputHTMLAttributes } from "react";
 import { ExternalLink, Info, Pencil, Plus, Trash2 } from "lucide-react";
 import { isPhoneInputEdit, type PartyPreviewDraft, type PartySettingsPreview } from "@pos/contracts";
@@ -135,13 +136,13 @@ export function PartyAddressSection({ form, live, onEditShipping }: {
               )}
               <p>{[address.city, address.state, address.pincode].filter(Boolean).join(", ")}</p>
             </div>
-            <button type="button" aria-label={`Edit shipping address ${index + 1}`} onClick={() => onEditShipping(index)}><Pencil size={17} /></button>
-            <button type="button" aria-label={`Remove shipping address ${index + 1}`} onClick={() => remove(index)}><Trash2 size={17} /></button>
+            <IconButton type="button" aria-label={`Edit shipping address ${index + 1}`} onClick={() => onEditShipping(index)}><Pencil size={17} /></IconButton>
+            <IconButton type="button" aria-label={`Remove shipping address ${index + 1}`} onClick={() => remove(index)}><Trash2 size={17} /></IconButton>
           </div>
         ))}
-        <button type="button" className="party-add-shipping" disabled={draft.shipping.length >= 20} onClick={() => onEditShipping(-1)}>
+        <Button type="button" className="party-add-shipping" disabled={draft.shipping.length >= 20} onClick={() => onEditShipping(-1)}>
           <Plus size={16} />Add New Shipping Address
-        </button>
+        </Button>
       </section>
     </>
   );
@@ -216,7 +217,7 @@ export function PartyCustomValueFields({ form, fields, onOpenSettings }: {
       )}
       <p className="party-custom-note">
         <Info size={17} />To add/manage party custom fields go to{" "}
-        <button type="button" onClick={onOpenSettings}>Party Settings<ExternalLink size={15} /></button>
+        <Button type="button" onClick={onOpenSettings}>Party Settings<ExternalLink size={15} /></Button>
       </p>
     </section>
   );

@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button.tsx";
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Search, Users } from "lucide-react";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { AsyncError, TableSkeletonRows } from "../../components/AsyncState.tsx";
@@ -37,14 +38,14 @@ export function PartiesTable({
       return (
         <div className="parties-no-results" role="status">
           <Users size={26} /><h2>No parties yet</h2>
-          {live?.canWrite && <button type="button" onClick={onCreate}>Add Party</button>}
+          {live?.canWrite && <Button type="button" onClick={onCreate}>Add Party</Button>}
         </div>
       );
     }
     return (
       <div className="parties-no-results" role="status">
         <Search size={26} /><h2>No matching parties</h2><p>Try a different search or filter.</p>
-        <button type="button" onClick={onClearFilters}>Clear filters</button>
+        <Button type="button" onClick={onClearFilters}>Clear filters</Button>
       </div>
     );
   }
@@ -60,20 +61,20 @@ export function PartiesTable({
         header={
           <tr>
             <th scope="col" aria-sort={nameSort}>
-              <button type="button" onClick={onToggleNameSort}>Party Name<ArrowUpDown size={15} /></button>
+              <Button type="button" onClick={onToggleNameSort}>Party Name<ArrowUpDown size={15} /></Button>
             </th>
             <th scope="col">Category</th>
             <th scope="col">Mobile Number</th>
             <th scope="col">Party type</th>
             <th scope="col" aria-sort={query?.sortBy === "balance" ? sortDirection : "none"}>
               {live ? (
-                <button type="button" title="Sort by signed balance: payables first in ascending order, receivables first in descending order."
+                <Button type="button" title="Sort by signed balance: payables first in ascending order, receivables first in descending order."
                   onClick={() => live.setQuery({
                     sortBy: "balance",
                     sortOrder: query?.sortBy === "balance" && query.sortOrder === "asc" ? "desc" : "asc",
                   })}>
                   Balance<ArrowUpDown size={15} />
-                </button>
+                </Button>
               ) : "Balance"}
             </th>
             <th scope="col"><span className="sr-only">Actions</span></th>
@@ -136,7 +137,7 @@ function PartyTableRow({ party, canOpenRow, canWrite, live, onOpen, onEdit, onRe
         }
       }}
     >
-      <td><button type="button" onClick={() => onOpen(party)} className="parties-name">{party.name}</button></td>
+      <td><Button type="button" onClick={() => onOpen(party)} className="parties-name">{party.name}</Button></td>
       <td>{party.category || "—"}</td>
       <td>{party.phone || "—"}</td>
       <td>{party.type}</td>

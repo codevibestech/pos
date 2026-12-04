@@ -1,3 +1,5 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useId, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Info, Package, Server, Trash2 } from 'lucide-react'
@@ -115,14 +117,13 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initi
   const close = () => { if (!action.pending) guard.requestClose() }
 
   return <><Modal title="Item Settings" className="party-create-dialog party-settings-dialog" onClose={close}>
-    <form className="party-create-form" noValidate inert={action.pending} onSubmit={event => {
-      event.preventDefault()
+    <WorkspaceForm className="party-create-form" noValidate inert={action.pending} onSubmit={() => {
       void saveDraft().then(saved => { if (saved) onClose() })
     }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Item settings sections">
-          <button type="button" aria-current={section === 'basic' ? 'step' : undefined} onClick={() => setSection('basic')}><Package size={20} />Basic Details</button>
-          <button type="button" aria-current={section === 'custom' ? 'step' : undefined} onClick={() => setSection('custom')}><Server size={20} />Custom Field</button>
+          <Button type="button" aria-current={section === 'basic' ? 'step' : undefined} onClick={() => setSection('basic')}><Package size={20} />Basic Details</Button>
+          <Button type="button" aria-current={section === 'custom' ? 'step' : undefined} onClick={() => setSection('custom')}><Server size={20} />Custom Field</Button>
         </nav>
         <div className="party-section-content"><fieldset disabled={!save} className="party-form-card inventory-settings-fields">
           {!live && <p className="text-ink-muted">Preview</p>}
@@ -152,21 +153,21 @@ function ItemSettingsForm({ initial: loadedValues, version: loadedVersion, initi
             {draft.customFields.filter(field => !field.archived).map((field, index) => <div key={field.id} className="flex items-center gap-2">
               <FormInput className="min-w-0 flex-1" aria-label={`Custom field ${index + 1} name`} maxLength={120} value={field.name}
                 onChange={event => change('customFields', draft.customFields.map(row => row.id === field.id ? { ...row, name: event.target.value } : row))} />
-              <button type="button" aria-label={`Remove custom field ${index + 1}`} onClick={() => {
+              <IconButton type="button" aria-label={`Remove custom field ${index + 1}`} onClick={() => {
                 change('customFields', initial.customFields.some(row => row.id === field.id)
                   ? draft.customFields.map(row => row.id === field.id ? { ...row, archived: true } : row)
                   : draft.customFields.filter(row => row.id !== field.id))
-              }}><Trash2 size={16} /></button>
+              }}><Trash2 size={16} /></IconButton>
             </div>)}
-            <button type="button" className="party-add-shipping" disabled={draft.customFields.length >= 100}
-              onClick={() => change('customFields', [...draft.customFields, { id: uuidv7(), name: '', archived: false }])}>+ Add New Field</button>
+            <Button type="button" className="party-add-shipping" disabled={draft.customFields.length >= 100}
+              onClick={() => change('customFields', [...draft.customFields, { id: uuidv7(), name: '', archived: false }])}>+ Add New Field</Button>
           </>}
         </fieldset></div>
       </div>
       <footer className="party-dialog-footer party-settings-footer">
-        <button type="button" onClick={close}>Cancel</button>
+        <Button type="button" onClick={close}>Cancel</Button>
         <PendingButton type="submit" pending={action.pending} className="party-dialog-save" disabled={!save || !dirty}>Save</PendingButton>
       </footer>
-    </form>
+    </WorkspaceForm>
   </Modal>{guard.confirmation}</>
 }

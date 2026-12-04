@@ -1061,6 +1061,7 @@ function queryString(input: Record<string, unknown>): string {
 
 export { createSessionController } from "./session.ts";
 export { createBusinessReadBatch } from "./business-read-batch.ts";
+export { deduplicateRead } from "./deduplicate-read.ts";
 export { createSessionPersistence, SessionStorageError } from "./session-persistence.ts";
 export { createRotationJournal } from "./rotation-journal.ts";
 export {

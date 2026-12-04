@@ -1,3 +1,4 @@
+import { Button } from "../Button.tsx";
 import type { Ref } from "react";
 import { DEMO_OTP } from "../../hooks/useOtpStep.ts";
 import { authFieldClass, authFieldLabelClass } from "./fieldStyles.ts";
@@ -52,13 +53,13 @@ export function OtpFields({
             Enter your mobile number
           </label>
           {phoneReadOnly && onEditPhone && (
-            <button
+            <Button
               type="button"
               onClick={onEditPhone}
               className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
             >
               Change number
-            </button>
+            </Button>
           )}
         </div>
         <div className="outlined-phone-control flex items-stretch gap-2">
@@ -105,9 +106,9 @@ export function OtpFields({
                 You can request another OTP in <span className="font-semibold text-ink">{secondsLeft}</span> seconds
               </>
             ) : (
-              <button type="button" onClick={onResend} className="font-semibold text-primary underline-offset-2 hover:underline">
+              <Button type="button" onClick={onResend} className="font-semibold text-primary underline-offset-2 hover:underline">
                 Resend OTP
-              </button>
+              </Button>
             )}
           </p>
           {demo && <p className="mt-2 text-center text-xs text-ink-faint">

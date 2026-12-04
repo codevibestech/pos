@@ -41,6 +41,30 @@ Account/business navigation uses Don't Save / Save Changes, including async save
 They receive the app's brand and auth operations. The shared `AuthProvider` and
 `AuthGate` validate the session before rendering protected routes.
 
+## Compose workspace controls
+
+Use `WorkspaceHeader` for a workspace title with an optional badge and actions.
+Staff Attendance and Manage Users supply their heading IDs, action contents,
+and existing layout classes to the shared header.
+Cash & Bank and the other live and preview pages use the same primitives for
+their matching headers, tabs, back actions, filters, forms and tables.
+
+Use `WorkspaceTabGroup` with a stable group ID, an option list and the current
+value. Pair it with `WorkspaceTabPanel`. The group supplies the shared tab
+buttons, selection, ARIA relationships and arrow, Home and End navigation.
+Modules own the option labels and icons, content, selection state and styles.
+Use separate panels when hidden content needs to stay mounted, such as store
+settings forms.
+
+`WorkspaceBackButton` accepts a route or a callback. Use
+`WorkspaceFilterSection` to group controlled filter fields, with
+`WorkspaceFilterSelect` for supplied option lists and `DateRangeFilter` for
+date presets and ranges. Modules own their query state and validation.
+`WorkspaceForm` accepts the screen's submit action and retains native validation
+when requested. `WorkspaceTable` renders rows, headers and totals, and can be
+embedded in an existing scroll area or print layout. `pnpm check:shared` checks
+for direct workspace markup that bypasses these components.
+
 ## Current integration status
 
 Both apps use backend auth through platform adapters and `@pos/api-client`.

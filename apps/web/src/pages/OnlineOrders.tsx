@@ -4,7 +4,8 @@ import { readBusiness, sessionController } from "../platform/session";
 import { executeOnlineOrderAttempt, readOnlineOrderAttempt } from "../platform/onlineOrderRecovery";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import {
+import { Button,
+  WorkspaceTitle,
   OnlineOrdersView,
   ContentSkeleton,
   OnlineOrderQuotationView,
@@ -50,18 +51,13 @@ function ScopedOnlineOrders({
     { orderId = "" } = useParams();
   const location = useLocation();
   const preview = location.pathname.startsWith("/preview/");
+  const isSettings = settingsPage || location.pathname.endsWith("/general-settings");
   const userId = context?.userId ?? "demo",
     businessId = context?.businessId ?? "demo";
   const businessName =
     session?.businesses.find((business) => business.id === businessId)?.name ??
     "BALAJI POS ( BARELLY)";
-  const scope = { userId, businessId };
-  const business = useQuery({
-    ...workspaceReadPolicy,
-    queryKey: ["online-store-business", userId, businessId],
-    enabled: !preview && !!context?.businessId,
-    queryFn: () => readBusiness(scope, (api) => api.businesses.current()),
-  });
+  const previewName = preview ? businessName : "";
   const [pending, setPending] = useState(() => {
     try {
       return { attempt: preview ? null : readOnlineOrderAttempt(userId, businessId), error: "" };
@@ -72,18 +68,27 @@ function ScopedOnlineOrders({
       };
     }
   });
+  const profile = useQuery({
+    ...workspaceReadPolicy,
+    queryKey: ["online-store-business", userId, businessId],
+    enabled: !preview && !conversion && Boolean(context?.businessId) && (isSettings || quotationPage)
+      && !pending.attempt && !pending.error,
+    queryFn: () => readBusiness({ userId, businessId }, (api) => api.businesses.current()),
+  });
+  const businessPhone = profile.data?.business.phone ?? null;
+  const settingsPhone = isSettings ? businessPhone : null;
   const recovery = useUIAction();
   const client = useMemo<OnlineOrdersIntegration>(() => {
     if (preview)
       return {
-        ...createMerchantOrdersPreview(businessId, businessName),
+        ...createMerchantOrdersPreview(businessId, previewName),
         storeBase: "/preview/store/",
       };
     return createLiveMerchantOrders(
       (work) => readBusiness({ userId, businessId }, work),
       (work) => sessionController.withBusiness(userId, businessId, work),
       userId + ":" + businessId,
-      business.data?.business.phone ?? null,
+      settingsPhone,
       {
         settings: async (input) => {
           const result = await executeOnlineOrderAttempt(userId, businessId, {
@@ -97,17 +102,17 @@ function ScopedOnlineOrders({
         },
       },
     );
-  }, [preview, userId, businessId, businessName, business.data]);
+  }, [preview, userId, businessId, previewName, settingsPhone]);
   if (!preview && (pending.attempt || pending.error))
     return (
       <section className="oo-panel">
-        <h1>Recover online-store action</h1>
+        <WorkspaceTitle>Recover online-store action</WorkspaceTitle>
         <p>
           {pending.error ||
             "An earlier action has an unconfirmed result. Retry the original request."}
         </p>
         {pending.attempt && (
-          <button
+          <Button
             disabled={recovery.pending}
             onClick={() =>
               void recovery.run(async () => {
@@ -118,15 +123,15 @@ function ScopedOnlineOrders({
             }
           >
             Retry original action
-          </button>
+          </Button>
         )}
       </section>
     );
-  if (settingsPage && !preview && !business.data)
+  if (isSettings && !preview && !profile.data)
     return (
       <section className="oo-panel">
-        {business.isError ? <p role="alert">Could not load the business phone for store settings.</p> : <ContentSkeleton label="Loading store settings" />}
-        {business.isError && <button onClick={() => void business.refetch()}>Retry</button>}
+        {profile.isError ? <p role="alert">Could not load the business phone for store settings.</p> : <ContentSkeleton label="Loading store settings" />}
+        {profile.isError && <Button onClick={() => void profile.refetch()}>Retry</Button>}
       </section>
     );
   if (conversion && !preview) return <LiveOnlineConversion orderId={orderId} />;
@@ -140,6 +145,7 @@ function ScopedOnlineOrders({
         canWrite={preview || context?.role === "owner"}
         orderId={orderId}
         businessName={businessName}
+        businessPhone={preview ? undefined : businessPhone}
         backHref={preview ? "/preview/online-orders" : "/app/home/vouchers/online_orders"}
         convertHref={
           (preview
@@ -154,10 +160,10 @@ function ScopedOnlineOrders({
     );
   return (
     <OnlineOrdersView
-      key={userId + businessId + settingsPage + location.pathname}
+      key={userId + businessId + location.pathname}
       client={client}
       canWrite={preview || context?.role === "owner"}
-      settingsPage={settingsPage || location.pathname.endsWith("/general-settings")}
+      settingsPage={isSettings}
       basePath={preview ? "/preview/online-orders" : undefined}
       onOpenOrder={(order) => {
         void navigate(quotationBase + "/" + order.id);

@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import { workspaceDatePresets } from "./dateRange.ts";
-import { FormInput, FormSelect } from "../components/FormControls.tsx";
+import { FormInput } from "../components/FormControls.tsx";
+import { WorkspaceFilterSelect } from "../components/WorkspaceFilters.tsx";
 
 const boundedPresets = workspaceDatePresets.filter((preset) => preset !== "All Dates");
 
@@ -18,6 +20,10 @@ type DateRangeFilterProps = {
   wrapPresetLabel?: boolean;
   constrainDates?: boolean;
   invalid?: boolean;
+  presetOptions?: readonly { value: string; label: string }[];
+  customValue?: string;
+  maxDate?: string;
+  children?: ReactNode;
 };
 
 export function DateRangeFilter({
@@ -35,32 +41,21 @@ export function DateRangeFilter({
   wrapPresetLabel = false,
   constrainDates = false,
   invalid,
+  presetOptions,
+  customValue = "Custom",
+  maxDate,
+  children,
 }: DateRangeFilterProps) {
-  const select = (
-    <FormSelect
-      aria-label={label}
-      value={period}
-      onChange={(event) => onPeriodChange(event.target.value)}
-    >
-      {(allowAllDates ? workspaceDatePresets : boundedPresets).map((preset) => (
-        <option key={preset} value={preset}>
-          {preset === "Custom" ? customLabel : preset}
-        </option>
-      ))}
-    </FormSelect>
-  );
+  const options = presetOptions ?? (allowAllDates ? workspaceDatePresets : boundedPresets).map((preset) => ({
+    value: preset,
+    label: preset === "Custom" ? customLabel : preset,
+  }));
 
   return (
     <>
-      {wrapPresetLabel ? (
-        <label>
-          <span className="sr-only">{label}</span>
-          {select}
-        </label>
-      ) : (
-        select
-      )}
-      {period === "Custom" && (
+      <WorkspaceFilterSelect label={label} value={period} onChange={onPeriodChange} options={options} wrapLabel={wrapPresetLabel} />
+      {children}
+      {period === customValue && (
         <>
           <label>
             From
@@ -68,7 +63,7 @@ export function DateRangeFilter({
               type="date"
               aria-label={fromLabel}
               value={from}
-              max={constrainDates ? to : undefined}
+              max={constrainDates ? to || maxDate : maxDate}
               aria-invalid={invalid}
               onChange={(event) => onFromChange(event.target.value)}
             />
@@ -80,6 +75,7 @@ export function DateRangeFilter({
               aria-label={toLabel}
               value={to}
               min={constrainDates ? from : undefined}
+              max={maxDate}
               aria-invalid={invalid}
               onChange={(event) => onToChange(event.target.value)}
             />

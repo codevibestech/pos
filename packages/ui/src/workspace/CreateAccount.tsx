@@ -1,7 +1,10 @@
+import { WorkspaceBackButton } from "../components/WorkspaceBackButton.tsx";
+import { WorkspaceForm } from "../components/WorkspaceForm.tsx";
+import { WorkspaceTitle } from "../components/WorkspaceHeader.tsx";
 import { PendingButton } from '../components/AsyncState.tsx';
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ShieldCheck, Store } from 'lucide-react'
+import { ShieldCheck, Store } from 'lucide-react'
 import { OtpFields } from '../components/auth/OtpFields.tsx'
 import { PasswordField } from '../components/auth/PasswordField.tsx'
 import { usePhoneField } from '../hooks/usePhoneField.ts'
@@ -55,13 +58,14 @@ export default function CreateAccountView({ brand: BRAND, auth, onSuccess }: { b
   return (
     <div className="flex min-h-dvh flex-col bg-bg px-4 py-[clamp(0.75rem,3dvh,2.5rem)] text-ink-body">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
-        <Link
-          to="/"
+        <WorkspaceBackButton
           className="mb-3 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-ink-muted transition hover:text-ink"
+          label="Back to home"
+          iconClassName="size-4"
+          to="/"
         >
-          <ArrowLeft className="size-4" />
           Back to home
-        </Link>
+        </WorkspaceBackButton>
 
         <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
           <div className="px-6 py-[clamp(1.25rem,3.5dvh,2rem)] sm:px-8">
@@ -72,12 +76,11 @@ export default function CreateAccountView({ brand: BRAND, auth, onSuccess }: { b
               <span className="font-display text-lg font-bold tracking-tight text-ink">{BRAND}</span>
             </div>
 
-            <h1 className="mt-5 font-display text-2xl font-bold tracking-tight text-ink">{copy[step].title}</h1>
+            <WorkspaceTitle className="mt-5 font-display text-2xl font-bold tracking-tight text-ink">{copy[step].title}</WorkspaceTitle>
             <p className="mt-1.5 text-sm text-ink-muted">{copy[step].subtitle}</p>
 
-            <form inert={action.pending}
-              onSubmit={(event) => {
-                event.preventDefault()
+            <WorkspaceForm noValidate={false} inert={action.pending}
+              onSubmit={() => {
                 void action.run(submit)
               }}
               className="mt-5 space-y-4"
@@ -130,7 +133,7 @@ export default function CreateAccountView({ brand: BRAND, auth, onSuccess }: { b
               >
                 {copy[step].button}
               </PendingButton>
-            </form>
+            </WorkspaceForm>
           </div>
 
           <div className="flex items-center justify-center border-t border-border bg-surface-alt px-6 py-3 text-xs font-medium text-ink-muted">

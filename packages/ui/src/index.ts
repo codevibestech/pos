@@ -5,6 +5,11 @@ export { FormInput, FormSelect, FormTextarea } from "./components/FormControls.t
 export { WorkspaceForm } from "./components/WorkspaceForm.tsx";
 export { WorkspaceTable, TableHeaderRow } from "./components/WorkspaceTable.tsx";
 export { LoadMoreButton, PagePagination, PaginationControls } from "./components/Pagination.tsx";
+export { WorkspaceBackButton } from "./components/WorkspaceBackButton.tsx";
+export { WorkspaceHeader, WorkspaceTitle } from "./components/WorkspaceHeader.tsx";
+export { WorkspaceFilterSection, WorkspaceFilterSelect } from "./components/WorkspaceFilters.tsx";
+export { DateRangeFilter } from "./workspace/DateRangeFilter.tsx";
+export { WorkspaceTab, WorkspaceTabGroup, WorkspaceTabPanel, workspaceTabPanelAttributes, type WorkspaceTabOption } from "./components/WorkspaceTabs.tsx";
 export { OutlinedField } from "./components/OutlinedField.tsx";
 export { Switch } from "./components/Switch.tsx";
 export { Drawer } from "./components/Drawer.tsx";
@@ -51,6 +56,8 @@ export { default as CompanySettingsView } from './workspace/settings/CompanySett
 export { default as InvoiceSettingsView } from './workspace/settings/invoice/InvoiceSettings.tsx';
 export { PrintSettingsView } from './workspace/settings/PrintSettings.tsx';
 export { default as ManageUsersView } from './workspace/settings/ManageUsers.tsx';
+export { CAReportsSharingView } from './workspace/settings/CAReportsSharing.tsx';
+export type { ManageUsersIntegration } from './workspace/settings/manageUsersData.ts';
 export { default as TallyExportView } from './workspace/settings/TallyExport.tsx';
 export { default as AuditVoucherView } from './workspace/reports/AuditVoucher.tsx';
 export { default as PartyOutstandingView } from './workspace/reports/PartyOutstanding.tsx';

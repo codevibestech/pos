@@ -27,7 +27,7 @@
 .barcode-settings-tabs { display: flex; gap: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--color-border); }
 .barcode-settings-tabs > * { padding: 8px 0; font-size: 12px; }
 .barcode-settings-tabs button:disabled { color: var(--color-ink-muted); }
-.barcode-settings-tabs [aria-current] { border-bottom: 2px solid var(--color-primary); color: var(--color-primary-deep); font-weight: 600; }
+.barcode-settings-tabs [aria-selected=true] { border-bottom: 2px solid var(--color-primary); color: var(--color-primary-deep); font-weight: 600; }
 .barcode-controls { max-height: max(420px, calc(100dvh - 135px)); overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; }
 .barcode-controls section { display: grid; gap: 12px; padding: 14px; }
 .barcode-controls section + section { border-top: 1px solid var(--color-border); }

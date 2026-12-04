@@ -16,12 +16,11 @@ test('password signup and second business creation through the original modal', 
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   await expect(page.getByRole('button', { name: /^Switch business:/ })).toHaveAccessibleName('Switch business: Browser signup shop');
-  await expect(page.getByTitle('Manage Business', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   let creates = 0;
   page.on('request', outgoing => { if (outgoing.method() === 'POST' && outgoing.url().endsWith('/account/businesses')) creates++; });
   await page.getByRole('button', { name: /^Switch business:/ }).click();
   await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: '+ Create New Business', exact: true }).click();
-  await expect(page.getByTitle('Manage Business', { exact: true })).toHaveCount(0);
   const modal = page.getByRole('dialog', { name: 'Create Business', exact: true });
   await expect(modal).toBeVisible();
   await expect(modal.getByLabel('State / territory')).toHaveCount(0);
@@ -117,7 +116,7 @@ test('rapid sidebar selection rotates once and disables further selection while 
   await page.getByRole('group', { name: 'Switch Business', exact: true }).getByRole('button', { name: 'Rapid first shop', exact: true }).evaluate(button => {
     for (let n = 0; n < 3; n++) (button as HTMLButtonElement).click();
   });
-  await expect(page.getByText('Switching business…', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Switching business' })).toBeVisible();
   await expect(dropdown).toBeDisabled();
   expect(count).toBe(1);
   release();

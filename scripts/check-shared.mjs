@@ -72,6 +72,30 @@ const formControlOwner = "packages/ui/src/components/FormControls.tsx";
 const filePickerOwner = "packages/ui/src/components/FilePicker.tsx";
 const nativeInputOwner = "apps/mobile/src/components/NativeTextInput.tsx";
 const nativeFormTags = new Set(["input", "select", "textarea"]);
+const nativeWorkspaceOwners = new Map([
+  ["h1", ["packages/ui/src/components/WorkspaceHeader.tsx", "WorkspaceHeader or WorkspaceTitle"]],
+  ["form", ["packages/ui/src/components/WorkspaceForm.tsx", "WorkspaceForm"]],
+  ["table", ["packages/ui/src/components/WorkspaceTable.tsx", "WorkspaceTable"]],
+  ["button", ["packages/ui/src/components/Button.tsx", "Button or IconButton"]],
+]);
+const workspaceTabsOwner = "packages/ui/src/components/WorkspaceTabs.tsx";
+
+function containsWorkspaceTitle(node) {
+  if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+    if (node.tagName.getText() === "WorkspaceTitle") return true;
+  }
+  return ts.forEachChild(node, containsWorkspaceTitle);
+}
+
+function isBackControl(node) {
+  const element = ts.isJsxSelfClosingElement(node) ? node.parent : node.parent.parent;
+  if (!ts.isJsxElement(element) ||
+      !["Button", "IconButton", "Link", "a", "button"].includes(element.openingElement.tagName.getText()))
+    return false;
+  const label = jsxString(element.openingElement, "aria-label") ?? jsxString(element.openingElement, "title") ??
+    element.children.filter(ts.isJsxText).map((child) => child.text).join(" ").trim();
+  return /^(back|return|exit)\b/i.test(label);
+}
 
 function jsxString(node, name) {
   const attribute = node.attributes.properties.find(
@@ -128,6 +152,15 @@ function sharedUIIssue(node, relative) {
   }
   if (nativeFormTags.has(tag) && relative !== formControlOwner)
     return "Use FormInput, FormSelect, FormTextarea, or FilePicker for native web form controls.";
+  const owner = nativeWorkspaceOwners.get(tag);
+  if (owner && relative !== owner[0]) return `Use the shared ${owner[1]}.`;
+  if (tag === "ArrowLeft" && relative !== "packages/ui/src/components/WorkspaceBackButton.tsx" && isBackControl(node))
+    return "Use WorkspaceBackButton for back navigation.";
+  if (tag === "header" && relative !== nativeWorkspaceOwners.get("h1")[0] &&
+      ts.isJsxElement(node.parent) && containsWorkspaceTitle(node.parent))
+    return "Compose page titles and actions with WorkspaceHeader.";
+  if (relative !== workspaceTabsOwner && ["tablist", "tab", "tabpanel"].includes(jsxString(node, "role")))
+    return "Use WorkspaceTabGroup, WorkspaceTab or WorkspaceTabPanel for workspace tabs.";
   if (tag === "FormInput" && jsxString(node, "type") === "file" && relative !== filePickerOwner)
     return "Use FilePicker for file selection and reselecting the same file.";
   const classes = jsxString(node, "className")?.split(/\s+/) ?? [];
@@ -160,11 +193,8 @@ function sharedUIIssue(node, relative) {
     return "Use the shared Modal or Drawer instead of a native dialog.";
   if (!manualPopoverOwners.has(relative) && jsxString(node, "popover") === "manual")
     return "Use the shared PopoverPanel for manual workspace popovers.";
-  if (
-    tag === "button" &&
-    /^packages\/ui\/src\/workspace\/(cash-bank|expenses|staff)\//.test(relative)
-  )
-    return "Use the shared Button or IconButton in this migrated workspace.";
+  if (tag === "div" && classes.some((name) => /(?:^|-)filters$/.test(name)))
+    return "Group workspace filters with WorkspaceFilterSection.";
   if (
     tag === "div" &&
     classes.some((name) => migratedTableClasses.has(name))

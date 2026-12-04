@@ -1,3 +1,6 @@
+import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
+import { IconButton, Button } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { SearchSelect } from '../../components/SearchSelect.tsx'
@@ -35,28 +38,30 @@ export function ItemGodownPreview({ name, unit, quantity, batch, extraBatches, i
     : extraBatches.find(row => row.number === selectedBatch.id)?.quantity ?? 0
 
   return <>
-    <section className="party-profile-card inventory-tracking" aria-label="Stock by godown">
+    <WorkspaceDetailCard className="inventory-tracking" label="Stock by godown">
       <header>
         {batch ? <div className="inventory-batch-search">
           <SearchSelect label="Search Batch" placeholder="Search Batch" hideLabel options={batchOptions} value={selectedBatch?.id ?? ''} onChange={value => { if (value) setSearch(value) }} />
-          {selectedBatch && <button type="button" aria-label="Clear batch filter" title="Clear batch filter" onClick={() => setSearch('')}><X size={15} /></button>}
+          {selectedBatch && <IconButton type="button" aria-label="Clear batch filter" title="Clear batch filter" onClick={() => setSearch('')}><X size={15} /></IconButton>}
         </div> : <div className="inventory-godown-search">
           <Search size={15} aria-hidden="true" />
           <FormInput aria-label="Search godown" placeholder="Search godown" value={search} onChange={event => setSearch(event.target.value)} />
-          {search && <button type="button" aria-label="Clear search" title="Clear search" onClick={() => setSearch('')}><X size={15} /></button>}
+          {search && <IconButton type="button" aria-label="Clear search" title="Clear search" onClick={() => setSearch('')}><X size={15} /></IconButton>}
         </div>}
-        <button type="button" className="party-detail-button inventory-actions" disabled={inventory && (!inventory.canWrite || (inventory.godowns.data?.filter(row => !row.archived).length ?? 0) < 2)} onClick={() => { if (inventory) onTransfer?.(); else setTransfer(true) }}>Transfer Stock</button>
+        <Button type="button" className="workspace-record-button inventory-actions" disabled={inventory && (!inventory.canWrite || (inventory.godowns.data?.filter(row => !row.archived).length ?? 0) < 2)} onClick={() => { if (inventory) onTransfer?.(); else setTransfer(true) }}>Transfer Stock</Button>
       </header>
       {inventory?.balances.error && <AsyncError title="Could not load item stock by godown." onRetry={inventory.balances.retry} />}
       {inventory?.balances.refreshing && <RefreshIndicator />}
       {inventory?.balances.pending ? <ContentSkeleton label="Loading item stock by godown" /> : <div className="inventory-table-wrap">
-        <table>
-          <thead><tr><th scope="col">Godown Name</th><th scope="col">Stock Available</th><th scope="col">Address</th></tr></thead>
-          <tbody>{inventory ? (rows?.length ? rows.map(row => <tr key={row.godownId}><td>{row.name}</td><td>{formatQty(row.qtyMilli)} {unit}</td><td>{row.address || '—'}</td></tr>) : !inventory.balances.error && <tr><td colSpan={3}>No godown stock matches your search.</td></tr>) : visible ? <tr><td>{location}</td><td>{formatQty(available)} {unit}</td><td>—</td></tr>
-            : <tr><td colSpan={3}>No godown stock matches your search.</td></tr>}</tbody>
-        </table>
+        <WorkspaceTable
+          embedded
+          header={<tr><th scope="col">Godown Name</th><th scope="col">Stock Available</th><th scope="col">Address</th></tr>}
+        >
+          {inventory ? (rows?.length ? rows.map(row => <tr key={row.godownId}><td>{row.name}</td><td>{formatQty(row.qtyMilli)} {unit}</td><td>{row.address || '—'}</td></tr>) : !inventory.balances.error && <tr><td colSpan={3}>No godown stock matches your search.</td></tr>) : visible ? <tr><td>{location}</td><td>{formatQty(available)} {unit}</td><td>—</td></tr>
+          : <tr><td colSpan={3}>No godown stock matches your search.</td></tr>}
+        </WorkspaceTable>
       </div>}
-    </section>
+    </WorkspaceDetailCard>
     {transfer && <TransferBatchPreview title={'Transfer Stock · ' + name} unit={unit} onClose={() => setTransfer(false)} />}
   </>
 }

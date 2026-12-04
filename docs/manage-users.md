@@ -36,9 +36,13 @@ transaction from a verified, signed invitation capability, never a raw tenant ID
 
 ## Frontend integration with the existing UI
 
-The screen layouts can be retained. Their fixtures/local callbacks still need to
-be connected; this guide does not claim the current UI already calls the API.
-Reviewed source: [ManageUsers.tsx](../packages/ui/src/workspace/settings/ManageUsers.tsx),
+Both Web entry points, `/app/manage-users` and `/app/settings/users`, now use the
+live Manage Users API through a validated selected-business session. The Web
+route injects transport into the common view in `@pos/ui`. Owners see one
+directory with membership and invitation statuses, a Manage User detail view,
+and management activity. Other members see their own membership.
+The shared UI retains a preview mode for consumers without a live adapter.
+See [ManageUsers.tsx](../packages/ui/src/workspace/settings/ManageUsers.tsx),
 [AddUserDialog.tsx](../packages/ui/src/workspace/settings/AddUserDialog.tsx),
 [UserActivities.tsx](../packages/ui/src/workspace/settings/UserActivities.tsx), and the
 [display-only role reference](../packages/ui/src/referenceUserRoles.ts).
@@ -60,44 +64,39 @@ All tenant paths below start with `/businesses/current`.
 
 | Existing UI/control                  | API or typed client                                             | Integration behavior                                                                                                                                                                                                                                                        |
 | ------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Screen load and Number of Users card | `manageUsers.self()`, `roles()`, `summary()`, `list()`          | Require real selected-business auth. Card reads summary.activeMembers; list.totalCount is the filtered count used for pagination. Include the owner returned by the API; remove the synthetic demo-admin row.                                                               |
-| User table                           | GET `/users`                                                    | Use member.id as row/mutation key. Name is displayName ?? phone; mobile is phone; role label comes from the shared catalog. API active status can display Joined. Owner may retain the current blank status/action cells as presentation.                                   |
+| Screen load and Number of Users card | `manageUsers.self()`, `roles()`, `summary()`, `list()`          | The card counts active members and pending invitations. The unified user list loads pages from the member and invitation endpoints as available. |
+| User table                           | GET `/users`                                                    | The signed-in owner appears as You with the Owner role and no status or row actions. Other members show the server name, phone, role and membership status. Staff rows link to Staff Attendance. |
 | Search input                         | `list({ search, page: 1 })`                                     | Debounce and reset page; server search matches name/phone. Existing preview also searches role/status text: use explicit role/status filters for those, or adjust the placeholder. Do not claim free-text role search is supported.                                         |
-| User Name sort                       | `list({ sortBy: "name", sortOrder: "asc" or "desc", page: 1 })` | Apply on the server across all rows. Do not sort only the current fetched page or pin the owner row.                                                                                                                                                                        |
+| User Name sort                       | `list({ sortBy: "name", sortOrder: "asc" or "desc", page: 1 })` | Membership ordering runs on the server. Web sorts the combined loaded results by name. Invitation reads have their own server order and independent pagination. |
 | Add New User → Save                  | POST `/user-invitations`, `manageUsers.invite(input)`           | Name → displayName; normalize/validate phone as E.164; role → catalog ID. Generate UUIDv7 id, membershipId and mutationId. Keep the returned invitation pending; no Joined user or sent-message success toast yet.                                                          |
-| Pending invitations                  | GET `/user-invitations`, `invitations({ status: "pending" })`   | Keep invitation rows/state distinct from members (for example a pending section using the same table styling). Show expiresAt/status and offer resend/cancel. Initial filter omits expired/cancelled/accepted; fetch those explicitly when needed.                          |
+| Pending invitations                  | GET `/user-invitations`, `invitations({ status: "pending" })`   | Render Pending rows in the same list as Joined members. The user status filter also opens expired, cancelled and accepted invitation records. Invitation search and role filters apply to loaded results, with Load more available for additional pages. |
+| Open Manage User                     | `manageUsers.get(memberId)` or an invitation page                | A selected row opens a detail page with directory search, role, status and authorized actions. Invitation links retain the source page/status for an exact-ID lookup after refresh. Reopen from the list if the invitation moves to a different page or status. |
 | Resend / Cancel                      | POST `/user-invitations/{id}/resend` or `/cancel`               | Send invitation.id, invitation.version as baseVersion and a new mutationId. Resend returns a new manual token; cancellation returns no token. Refetch invitation list, summary and activities.                                                                              |
-| Add Your CA                          | Same invite API, role preset `accountant`                       | Distinguish this button's mode from Add New User; the current mock opens the same generic dialog. Optional email can be added by the UI owner. No automatic reports or CA entitlement promise.                                                                              |
-| Edit User → Save                     | PATCH `/users/{id}`, `manageUsers.patch(id, input)`             | Preserve the current disabled name/mobile fields if desired; submit only changes.role. Use member.version as baseVersion. API also supports local displayName/email if later exposed. Skip a completely unchanged save.                                                     |
+| Add Your CA                          | Same invite API, fixed role `accountant`                        | Opens Add User with Name, Mobile Number, a CA-only role picker, optional Email ID and the selected Business. Save sends the validated email or null and generates a manual share link. |
+| Edit User → Save (joined member)     | PATCH `/users/{id}`, `manageUsers.patch(id, input)`             | Name and mobile are locked. Submit only `changes.role` with `member.version` as `baseVersion`. Skip an unchanged save. The API also supports business-local displayName/email. |
+| Edit User (pending or expired invite) | Existing invitation record                                   | The table and detail view open the shared Edit User dialog with the current name, mobile and role. Role and Save are disabled until there is an active membership. There is no invitation update endpoint. |
 | Delete User → confirmation           | POST `/users/{id}/revoke`, `manageUsers.revoke(id, input)`      | Use membership id/version. Hide owner actions. On success remove from active list/refetch; this revokes business access and preserves global identity/history. No global-user DELETE API is needed.                                                                         |
 | Business field in Add User           | Existing selected-business profile/token                        | Keep the selector locked to the selected business. Never send businessId in the invitation body. Switch businesses through auth first if needed.                                                                                                                            |
 | Role options/help                    | GET `/user-roles` and shared `USER_ROLE_CATALOG`                | Option value must be role.id and only assignable=true may be selected. The preview's Admin choice cannot be submitted. The static permissions dialog is reference information; it is not an enforced POS permission matrix.                                                 |
+
+Web groups Search, Role and Status with `WorkspaceFilterSection`. Manage User
+uses the same shared directory, search and detail-card components as the Parties
+and Inventory detail views. The feature owns invitation actions and URLs.
 | Activities Performed card            | GET `/user-activities/stats`, `activityStats(filters)`          | Pass the date bounds used for the card. Supply only dates for a date-wide card, or include actor/action for a filtered count. Replace the preview activities.length with the server count.                                                                                  |
 | Activity rows                        | GET `/user-activities`, `activities(filters)`                   | Time → createdAt; actor → actorName/actorUserId and historical actorRole; details → action/targetName/targetType/targetId/previousRole/role. Use targetType for navigation; never route every event to audit-voucher.                                                       |
 | Activity user filter                 | `activities({ actorUserId })` and matching stats if desired     | Use member.userId, not membership.id. All Users omits the filter. Include revoked members when constructing historical-actor choices; deleted actors may still appear in event snapshots.                                                                                   |
-| Last7/Last30/All Time selector       | `from` inclusive / `to` exclusive RFC3339 timestamps            | Existing UI uses a rolling7/30-day window: send its computed start and current end. All Time omits both bounds. Format timestamps in the UI's Asia/Kolkata timezone; if later changing to calendar-day presets, compute explicit local boundaries before converting to ISO. |
+| Activity date selector              | `from` inclusive / `to` exclusive RFC3339 timestamps            | The count and table share the selected Asia/Kolkata calendar dates. The end timestamp is midnight after the final date. Custom Date Range validates both dates and applies on OK. All Time omits both bounds. |
 
 ### Required adapter details
 
-Teammates moved the common views into `packages/ui/src/workspace` on main;
-app route files are thin wrappers. Connect each app's existing
-`platform/workspaceAdapter.ts` through `WorkspaceUIProvider`, following
-[the shared UI integration guide](desktop-shared-ui.md). The current
-`WorkspaceUIAdapter` callbacks include addUser/updateUser/deleteUser, but its
-preview-shaped data still needs adaptation for membership versions, pagination,
-invitation state and management activity. Keep those portable DTOs in
-`@pos/contracts`; platform token/storage and server calls remain in app adapters.
-Do not copy shared views back into each app. Preserve the existing useUIAction
-submission guard: return false/throw on API failure so the form stays open.
-
-Use real API sessions. The web/desktop `@pos/ui` mockAuthStore and local currentUser
-are not bearer authentication and cannot be used as proof of owner access.
-Set up the platform's real token-storage adapter and selected business first.
-Web/desktop currently also need to declare `@pos/api-client: workspace:*` in their
-own dependencies when adopting it; the module is available in the monorepo but
-is not already linked into those apps. Use the public API base URL only; never
-import API/server code or a database URL. With the existing Vite proxy, use `/api`
-as the client's baseUrl; direct local API callers use `http://localhost:3000`.
+The shared view accepts a scoped `ManageUsersIntegration`. Web uses its
+existing session controller and read batch, with member, role, summary,
+invitation and activity queries scoped to the verified user and business.
+The wrapper supplies the selected business name and the Web invitation URL.
+Manage Users writes use the shared `useUIAction` guard and the existing
+mutation ID and record version. A failed save keeps the dialog open. Repeat a
+network-failed submission from the same unchanged draft to replay the command.
+Use [the shared UI integration guide](desktop-shared-ui.md) for platform details.
 
 Current preview labels differ from the shared API IDs:
 
@@ -121,29 +120,31 @@ not the invitation schema.
 
 ### Gaps after wiring the available APIs
 
-1. **Invitation handoff.** Save creates a pending invitation. The API returns a
-   manual token, and the invited person must sign in with the invited phone and
-   accept before they get access. The screen still needs a pending section,
-   manual handoff and an invitee acceptance screen. List, resend, cancel and
-   accept already have endpoints. Automatic SMS, WhatsApp or email delivery
-   would need a separate backend capability if required.
-2. **Financial activity.** The existing activity table expects party names,
-   amounts, voucher references and created/edited/deleted transaction filters.
-   The API supplies invitation and membership events. Decide whether this tab
-   should show management events using the existing API or keep the financial
-   view for a future audit API. Server-wide free-text activity search and
-   ascending activity sort also need API support if those controls are retained.
+1. **Invitation handoff.** Web shows pending invitations in the user directory.
+   The owner copies the link from the create or renew result and shares it
+   directly. SMS, WhatsApp and email delivery remain separate work. The Pending
+   status reflects the API's state before acceptance.
+2. **Financial activity.** Web shows management events with actor, event type
+   and date filters. The transaction filter choices remain visible and explain
+   that their data is unavailable. Search and ascending order operate on the
+   current activity page. Server-wide search and ascending order need API support.
 3. **Role permissions and ownership.** The role picker can use the existing
    catalog. The detailed permission matrix and Partner access checkbox are
    reference displays. Cross-module restrictions and per-user overrides are
    deferred. Adding another owner or transferring ownership would need a
    separate flow if requested.
-4. **CA report delivery.** Add Your CA can use the existing accountant invitation.
-   Automatic report sharing still needs decisions on report scope, consent,
-   scheduling and delivery. The API reports `caReportDelivery: false`.
+4. **CA report delivery.** CA Reports Sharing shows the settings and CA details
+   controls in read-only mode, and its Add Your CA shortcut opens the real
+   invitation form for owners. Automatic report sharing still needs report
+   scope, consent, scheduling and delivery. The API reports
+   `caReportDelivery: false`.
 5. **Seat limits.** The summary can populate the user count. It reports
    `seats.enforced: false` and `limit: null`. Any seat cap or upgrade gate needs
    a subscription policy and backend enforcement if it becomes a requirement.
+6. **Staff detail controls.** The Manage User view links active Staff members
+   to Staff Attendance. Get Staff App link, geo-tracking, order-taking and
+   collections remain visible as unavailable controls. These controls require
+   Staff App permission, link and collection workflow contracts.
 
 ### Save, retry and refresh behavior
 
@@ -200,9 +201,13 @@ await client.manageUsers.patch(member.id, {
 Invitee acceptance needs its own integration flow: sign in with the invited phone
 (or development self-registration), call `manageUsers.accept(invitationId,
 { mutationId, token })`, then switch to result.member.businessId through auth.
-There is currently no hosted invitation landing page. Store/share a manual token
-only as a secret; never add it to telemetry, persistent query-cache records or
-server logs.
+Web serves `/accept-user-invitation/:id` with the token in the URL fragment.
+It opens before business selection, reuses the existing account sign-in and
+enabled development registration, and asks the authenticated user to accept
+explicitly. After acceptance, Web switches into the invited business and replaces
+the invitation route with the dashboard. The owner-side share dialog only holds
+the token in memory. Opening or refreshing the invitations list cannot recover
+an earlier link. Use Resend Invitation to generate a replacement.
 
 ### Roles and the deferred permission boundary
 
@@ -353,7 +358,26 @@ all4 builds passed. All87 integration tests passed with zero skips on disposable
 PostgreSQL and an isolated Neon clone. Real migration upgrade/repeat passed; the
 clone was deleted. Shared Neon has migrations through0007/manual0003 and16
 FORCE-RLS tables; health/Swagger returned200 and unauthenticated members returned401.
-Client screen integration and granular permissions remain open in the backlog.
+
+On 2026-12-03, the Web browser suite used disposable PostgreSQL to verify both
+Manage Users entry points, owner invitations, wrong-account rejection, Staff
+acceptance and roster linkage, role changes, management activity, revocation,
+and the CA variant of Add User at desktop and narrow browser widths. The suite
+also verifies the CA Reports Sharing shortcut, its disabled save controls,
+optional email validation and submission, the CA-only role, lost-response retry,
+link copy, renewal, cancellation and preset/custom activity date ranges. The
+test database and temporary browser artifacts were removed. Desktop/mobile
+integration and granular permissions remain open in the backlog.
+
+The directory follow-up verifies Pending and Joined in the same table,
+staff access panels and edit/revoke, invitation renew/cancel on a narrow
+viewport, and reopening a later-page invitation after refresh. The browser
+fixtures used disposable PostgreSQL. The test databases and temporary browser
+artifacts were removed.
+
+On 2026-12-04, the focused Web browser suite verified filter alignment, the
+read-only Edit User dialog for pending invitations, joined role saves, and the
+shared detail layout across Manage Users, Parties, Inventory and Staff Attendance.
 
 ## Reference findings needed for later permissions
 
@@ -407,6 +431,58 @@ unverified. Remaining actions are USERS-01..13 in the single backlog.
   signed context. The HAR's one POST was background firebase_token registration,
   not user management. A normal browser navigation to the list URL returned
   ERR0010 while app XHR succeeded; no credentials were extracted or guessed.
+
+### Live Web inspection — 2026-12-03
+
+Observed in the selected business on myBillBook Web 9.30.1. This pass inspected
+the browser UI and opened settings, dialogs and a voucher. No forms were
+submitted and no network capture or account data was saved.
+
+- **Users list.** Number of Users and Activities Performed switch the content
+  under a shared header. The user list has name/mobile search, a sort control
+  on User Name, role and status. The current user appeared as You / Admin
+  without row actions. Staff rows showed Joined or Invitation Sent and a hint
+  directing role changes to Staff Management. The header help opened a
+  feature-by-role permissions matrix.
+- **Add Your CA.** The button opens a dialog titled Add User even when the
+  general user action is seat-gated. It asks for Name, Mobile Number, optional
+  Email ID and the current Business. The role is preselected as CA, and its
+  dropdown contains CA alone. The Business field directs the user to switch
+  businesses first. The information panel describes access except changing
+  Settings and automatic email/WhatsApp report sharing. The blank form shows
+  Cancel and a disabled Save. Saving, invitation delivery and permission
+  enforcement remain unverified. POS matches the observed form fields and uses
+  the existing accountant invitation API to generate the manual share link.
+- **Add New User and Edit.** This business showed “You’ve reached your user
+  limit” and an upgrade offer from Add New User. The create form with a free
+  seat remains unverified. Both sampled Partner menus and the sampled joined
+  and pending Staff menus exposed Edit User alone in this session. The earlier
+  capture recorded Delete for Partners. Edit locks name/mobile. The Partner
+  role picker showed Staff disabled, plus the two Salesman roles, Delivery Boy,
+  Stock Manager and Partner. Editing an existing Staff row showed Staff and
+  information about attendance, payslips, location tracking and taking orders
+  in the Staff app. Actual role changes and Staff permissions remain unverified.
+- **Activity.** Search, user (including You), transaction-action and date
+  filters sit above the time, action, transaction and actor columns. Created,
+  edited and deleted vouchers were visible. The Today preset changed the card
+  from 19 for Last 30 Days to 0 and showed the filtered empty state. A sampled
+  sales activity opened its voucher with Version History. Custom date controls
+  were opened and dismissed before applying a range.
+- **CA Reports Sharing.** The separate Settings page opened a CA Details dialog
+  with required name and WhatsApp number, optional email and Save Details.
+  The page also showed Enable Sharing and Save Changes. It states that GSTR
+  reports are scheduled for the first of each month. The UI displayed the next
+  scheduled start as 2027-01-01. Actual scheduling and delivery were not tested.
+
+### Manage User detail reference
+
+The user-supplied screenshot shows a Manage User view with searchable user
+navigation containing joined and invited Staff. The selected staff member has
+Role and Access, Attendance & location, Orders and Collect payment cards, with
+Edit, delete and Get Staff App link actions. POS uses its standard header,
+directory and shared controls to surface the same navigation and the
+capabilities described above. The original screenshot contains account data
+and was kept in the conversation without creating a repository copy.
 
 ## Captured permission identifiers
 

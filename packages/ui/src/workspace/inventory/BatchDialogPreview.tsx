@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { useState } from 'react'
 import { calendarDaySchema, MAIN_GODOWN } from '@pos/contracts'
 import { formatScaledInteger, parseScaledDecimal } from '@pos/domain'
@@ -37,8 +39,7 @@ export function BatchDialogPreview({ initial, numbers, unit, onClose, onSave }: 
   }
 
   return <Modal title={initial ? 'Edit Batch' : 'Create New Batch'} className="party-shipping-dialog inventory-batch-dialog" onClose={onClose}>
-    <form className="party-create-form" onSubmit={event => {
-      event.preventDefault()
+    <WorkspaceForm noValidate={false} className="party-create-form" onSubmit={() => {
       if (valid) onSave({ ...draft, number, sale, purchase, quantity: initial?.quantity ?? quantity, openingQuantity: quantity, created: initial?.created ?? today })
     }}>
       <div className="inventory-batch-fields party-form-grid">
@@ -51,8 +52,8 @@ export function BatchDialogPreview({ initial, numbers, unit, onClose, onSave }: 
         <label className="party-form-field">Mfg Date<FormInput type="date" max={draft.expiryDate || undefined} {...field('manufacturingDate')} /></label>
         {(duplicate || invalidDates || invalidValues) && <p className="party-form-error party-form-wide" role="alert">{duplicate ? 'This batch number already exists.' : invalidDates ? 'Check the opening date and ensure expiry follows manufacturing.' : 'Enter valid, non-negative prices and opening quantity.'}</p>}
       </div>
-      <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="party-dialog-save" disabled={!valid}>Save</button></footer>
-    </form>
+      <footer className="party-dialog-footer party-settings-footer"><Button type="button" onClick={onClose}>Cancel</Button><Button type="submit" className="party-dialog-save" disabled={!valid}>Save</Button></footer>
+    </WorkspaceForm>
   </Modal>
 }
 
@@ -66,6 +67,6 @@ export function TransferBatchPreview({ title, unit, onClose }: { title: string; 
       <label className="party-form-field">Transfer To *<FormSelect disabled><option>Select Godown</option></FormSelect></label>
       <p className="text-ink-muted">A second godown is required to transfer stock.</p>
     </div>
-    <footer className="party-dialog-footer party-settings-footer"><button type="button" onClick={onClose}>Cancel</button><button type="button" className="party-dialog-save" disabled>Transfer</button></footer>
+    <footer className="party-dialog-footer party-settings-footer"><Button type="button" onClick={onClose}>Cancel</Button><Button type="button" className="party-dialog-save" disabled>Transfer</Button></footer>
   </Modal>
 }

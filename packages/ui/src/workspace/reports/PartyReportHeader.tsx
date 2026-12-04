@@ -1,8 +1,20 @@
+import { Button } from "../../components/Button.tsx";
+import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
+import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
 
 export function PartyReportHeader({ title, titleId, backTo, previewLabel, actions }: { title: string; titleId: string; backTo: string; previewLabel?: string | undefined; actions?: ReactNode }) {
   const [favourite, setFavourite] = useState(false)
-  return <header className="outstanding-header"><Link to={backTo} aria-label="Back to parties"><ArrowLeft size={22} /></Link><h1 id={titleId}>{title}</h1><button type="button" className="outstanding-favourite" aria-pressed={favourite} onClick={() => setFavourite((current) => !current)}><Star size={19} fill={favourite ? 'currentColor' : 'none'} />{favourite ? 'Favourited' : 'Favourite'}</button>{previewLabel && <span className="outstanding-preview">{previewLabel}</span>}{actions}</header>
+  return <WorkspaceHeader
+    className="outstanding-header"
+    titleId={titleId}
+    title={title}
+    leading={<WorkspaceBackButton label="Back to parties" iconSize={22} to={backTo} />}
+    actions={<>
+      <Button type="button" className="outstanding-favourite" aria-pressed={favourite} onClick={() => setFavourite((current) => !current)}><Star size={19} fill={favourite ? 'currentColor' : 'none'} />{favourite ? 'Favourited' : 'Favourite'}</Button>
+      {previewLabel && <span className="outstanding-preview">{previewLabel}</span>}
+      {actions}
+    </>}
+  />
 }

@@ -578,21 +578,31 @@ not a verified range. See [Invoice Settings](invoice-settings.md) for settings m
 Detailed permissions remain deferred by user. Existing owner checks and online
 revocation must continue to work while that project is deferred. The retained
 reference permission matrix lives in [Manage Users](manage-users.md).
+Manage User, Parties and Inventory now compose the shared directory, search
+and detail cards. The Manage Users overview uses the shared filter toolbar.
 
 | ID       | Remaining scope                                                                                                                                                                                                         |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| USERS-01 | Reference large lists, role/plan differences and client acceptance; list API exists.                                                                                                                                    |
+| USERS-01 | Reference large lists and role/plan differences. Web combines independently paged members and invitations in one directory. Full-list pending invitation name search and sort need API support. |
 | USERS-02 | Automatic invitation SMS/email delivery and successful reference invitation/acceptance capture; manual capability delivery already works.                                                                               |
-| USERS-03 | Reference edit locks/global account identity boundaries and client acceptance; member name/email/role mutations exist.                                                                                                  |
+| USERS-03 | Reference edit locks and global identity boundaries. Web supports joined member role edits and revocation, plus invitation renewal and cancellation. Edit User shows pending and expired invitation details with Save disabled. In-place invitation role updates need an API. Name/mobile stay locked in Web; member name/email editing remains API-only. The CA invite form accepts optional email. |
 | USERS-04 | Ownership transfer/recovery policy and reference revoke/re-add checks; POS protected-owner handling and revoke/re-add exist.                                                                                            |
-| USERS-05 | Deferred granular role/action/data visibility rules. Stored role labels do not enforce the full reference matrix.                                                                                                       |
-| USERS-06 | CA report consent, entitlement, report scope, scheduling and delivery; ordinary accountant invitations exist.                                                                                                           |
-| USERS-07 | Cross-module financial/settings activity feed, missing filter/search/sort behavior and producers; immutable management audit already exists.                                                                            |
+| USERS-05 | Deferred granular role/action/data visibility rules. Staff App link, location, order-taking and collections stay visible on Manage User with unavailable controls. Staff App permissions and workflows remain under STAFF-UI-03/04 and USERS-08. |
+| USERS-06 | CA report consent, entitlement, report scope, scheduling and delivery. Web preserves the report settings and CA Details controls in read-only mode. Its Add Your CA shortcut opens the CA-only invitation form with optional email and manual link delivery. |
+| USERS-07 | Cross-module financial/settings activity feed, missing full-list search/sort and audit producers. Management audit supports shared calendar presets, an applied custom range and date-synchronized card counts. |
 | USERS-08 | Deferred cross-module authorization and denied-path tests, including reports/sync visibility. Item CRUD now enforces the current owner policy (PLAN-005); granular permissions and wider visibility checks remain open. |
 | USERS-09 | Client/offline cache invalidation and in-flight access limits; next-request live membership/session-epoch revocation exists.                                                                                            |
 | USERS-10 | Production verified enrollment and recovery; reuse AUTH-SIGNUP-02.                                                                                                                                                      |
 | USERS-11 | Seat counting/plan-limit policy and enforcement; replay/version/audit/sync safety for management mutations already exists.                                                                                              |
-| USERS-13 | Web/mobile/desktop adapters, actual invite delivery workflow and role/platform acceptance; backend integration tests do not prove these.                                                                                |
+| USERS-13 | Desktop/mobile adapters and platform acceptance remain open. Web uses the existing APIs for owner management, manual invitation delivery and recipient acceptance. Automated delivery remains under USERS-02. |
+
+On 2026-12-03, live myBillBook Web 9.30.1 inspection verified the CA form's
+Add User title, CA-only role and optional email, the current business's user-limit
+gate, Staff/Partner edit UI, one sales-voucher Version History link, and the
+separate CA Reports Sharing setup. Retained evidence is in the
+[Manage Users guide](manage-users.md#live-web-inspection--2026-12-03).
+Successful reference saves, inviting with a free seat, report delivery, and
+permission enforcement remain open under USERS-01/02/03/05/06/11.
 
 ## Parties
 
@@ -1083,7 +1093,7 @@ teammate edits were preserved.
 | [x] | WAPI-11 | **Current Swagger/web audit, 2026-12-01.** Read all 114 operation summaries/descriptions, all 496 distinct documentation descriptions, request/query/success envelopes and Session/Error references; trace shared client to actual web/shared-UI callers. Inventory identifies 74 reachable operations and 40 without web callers, with partial-capability limits. Findings consolidated in docs/web-api-performance.md. This is source/contract review plus synthetic regression, not 114 live API executions or exhaustive nested-field certification. |
 | [ ] | WAPI-12 | **Existing financial API adapters.** Connect Party ledger/as-of balance and invoice-scoped outstanding/ageing with correct pagination, as-of dates and server summaries. Current reports use workspace party rows; do not treat a page as a complete report or combine posted-invoice outstanding with original opening balances. Reuse TXN/PART/report tasks. |
 | [ ] | WAPI-13 | **Invoice revision UI and stale capability copy.** GET/POST transactions/{id}/revisions already exist. Web edit still claims API editing unavailable. Connect restricted owner/device/version revision/history workflow under TXN-12; preserve original facts and checkout shipping. Do not recommend cancellation merely because the web revision adapter is missing. |
-| [ ] | WAPI-14 | **Existing master/settings APIs without web adapters.** Manage Users (14 operations), Invoice Settings (3), bank metadata mutation/detail/QR (6), advanced item pricing (4), Party category/custom-field restore (2) and serial opening POST exist. Respect teammate settings ownership and existing module tasks; distinguish these integration gaps from genuine missing bank-ledger/accounting/provider contracts. |
+| [ ] | WAPI-14 | **Existing master/settings APIs without web adapters.** Invoice Settings (3), bank metadata mutation/detail/QR (6), advanced item pricing (4), Party category/custom-field restore (2) and serial opening POST exist. Manage Users is wired on Web. Respect teammate settings ownership and existing module tasks; distinguish these integration gaps from genuine missing bank-ledger/accounting/provider contracts. |
 | [ ] | WAPI-15 | **Partial transaction capability.** Existing web uses sales posting, sales returns and invoice-linked Payment In. API support for purchases, Payment Out, standalone advances and advance allocations does not mean those UI flows are integrated. Complete using the existing module plan and original mutation/device/stock rules. |
 | [ ] | WAPI-16 | **Backend Swagger refinements/docs follow-up.** Generated party creditLimitPaise advertises signed safe minimum although shared validator rejects negative input; catalogue/voucher bounds remain PLAN-008/142. Inventory movement description mentions dates but query has itemId/godownId/limit/offset only. Backend owner should reconcile descriptions/generated bounds/refinements without silently narrowing client contracts. Backend left unchanged in frontend audit. |
 | [ ] | WAPI-17 | **Remaining online-store capability mapping.** Merchant status filtering exists without an inbox control; delivery GST is preserved read-only; explicit null slug release needs a deliberate UI action. Live web uses the store-scoped shopper profile and Past Orders list. Full shopper order detail, account recovery and server-side sign-out remain open. See ONORD-12 and ONORD-13. |
@@ -1113,8 +1123,8 @@ Merge integration verification (2026-11-28): Resolved all four main-pull conflic
 ### Staff Management navigation — 2026-11-28
 
 - [x] STAFF-NAV-01: Group Attendance & Payroll and Manage Users under Staff Management in shared navigation. Web Manage Users opens at /app/manage-users and remains available at /app/settings/users through the retained Settings tab, as clarified by the user. Legacy settings/user-management links preserve query/hash.
-- [ ] STAFF-NAV-02: Attendance/payroll now has the session UI under STAFF-UI-01.
-      Live payroll integration and the reference Activity screen remain unconnected;
+- [ ] STAFF-NAV-02: Web Attendance reads and writes staff and attendance. The
+      Payroll controls and reference Activity screen still need live integration;
       see STAFF-UI-02..05.
 
 ### Staff attendance and payroll backend
@@ -1145,22 +1155,25 @@ Merge integration verification (2026-11-28): Resolved all four main-pull conflic
 ### Staff attendance and payroll UI — 2026-11-28
 
 See [Staff attendance UI](staff-attendance.md) for the current routes, connections
-and screenshot provenance. This is UI preview work, with no financial or
-membership API changes.
+and screenshot provenance.
 
 - [x] STAFF-UI-01: Shared first-visit empty state, zero summaries, Add Staff form,
       populated/filtered lists, staff details/edit/deactivation, attendance codes,
       same-day check-in/out, overtime draft, settings and payment draft/history.
       Web route is connected; Manage Users remains in Settings too.
       Shared schemas infer draft types and shared domain helpers handle paise.
-- [ ] STAFF-UI-02: Connect the session-only screen to the existing durable Staff
-      roster, attendance and settings APIs. Manage Users staff are already linked by
-      the backend. Add API wiring for payments only after STAFF-API-04 is implemented.
-- [ ] STAFF-UI-03: Connect overtime snapshots and the verified payroll formula to
-      the payroll preview. Salary accrual/proration, last-cycle dues, expense posting,
-      payment corrections and granular permissions remain open. Preview balances
-      currently include only opening balances less preview payments; no ledger or
-      expense entry is created and no money is transferred.
+      Add to attendance uses the default Staff type at enrollment.
+- [x] STAFF-UI-02: Web uses the existing owner-scoped API for staff profiles,
+      enrollment, manual attendance and supported settings. Manage Users linked
+      staff appear in the live roster and the existing editor supports initial
+      `pay: null` setup. Daily totals and CSV use saved marks. Payroll and payment
+      posting remain under STAFF-UI-03. Web Manage Users can invite staff and
+      link them to the roster after acceptance.
+- [ ] STAFF-UI-03: Payroll salary accrual/proration, last-month dues, cycle rules,
+      overtime pay, expense posting, payment corrections and permissions remain
+      unimplemented. Web preserves the existing Payroll, Clear Dues, Make/Collect
+      Payment and Transactions surfaces. Live drafts validate, with posting
+      unavailable. Live payroll balances and payment history remain unavailable.
 - [ ] STAFF-UI-04: Staff app invitations/link delivery, reminders, geo-location,
       payslips and the reference Activity module need contracts and verified behavior.
       Session activity and Get Staff App link were removed at the user's request on
@@ -1203,6 +1216,43 @@ Header/mock verification: all four staff browser scenarios passed after adding t
 
 - [x] STAFF-UI-12 (2026-11-30): Reference-aligned compact Details cards for staff/salary/app-access, transaction date/type filters with distinct filtered empty state, and monthly Payroll totals/breakdown with collapsible attendance categories. Real session payments/collections are summed through shared integer helpers. Earnings, previous-month payroll balance, loan and app access remain explicitly unavailable; no inferred salary accrual or fabricated Active app-access badges. Custom range requires a nonempty ordered range through today.
       Tab layout verification: UI typecheck, web production build and shared-boundary checks passed. Four staff browser scenarios passed, including filtered transactions, grouped detail cards and expandable payroll rows. Desktop Details/Payroll screenshots were visually reviewed and then deleted along with task screenshots and last-run output; original user screenshots retained. Financial/API limitations unchanged.
+
+- [x] STAFF-UI-13 (2026-12-03): Make the roster header, staff detail sidebar,
+      roster rows and detail panels explicit components. Use the shared tabs,
+      back navigation and filter controls documented in
+      [Web and desktop UI](desktop-shared-ui.md#compose-workspace-controls).
+      Staff Attendance and Manage Users compose their headings and actions
+      with the shared `WorkspaceHeader`.
+      Keep the existing layout, Payroll, Clear Dues and payment draft flows.
+      Verification: 66 browser scenarios passed across Staff, Parties, Inventory,
+      Online Orders, Cash & Bank and Expenses. Staff checks covered keyboard tabs,
+      sidebar selection, opening Add Staff and retaining a transaction filter
+      between tabs. Shared checks, all 18 workspace tasks and Web/desktop builds
+      passed. The header and sidebar were visually reviewed and the temporary
+      browser captures and runner output were deleted.
+
+Live Web verification (2026-12-03): Seven browser scenarios passed against
+disposable PostgreSQL. They covered reload persistence, lifecycle actions,
+defaults and manual clears, CSV navigation, linked staff salary setup, duplicate
+submit, a lost write response, stale-version recovery, business switching and the
+preserved payment drafts. A focused rerun verified stale recovery for a staff
+record with an international mobile number. The desktop-width Payroll panel
+and narrow enrollment dialog were visually reviewed. Temporary review
+screenshots and runner output were deleted.
+
+### Shared workspace component coverage
+
+- [x] UI-SHARED-01 (2026-12-03): Migrate matching headers, tabs, back actions,
+      forms, tables, filters and buttons across live and preview Web and desktop
+      screens, including Cash & Bank. Module styling and submission rules stay
+      with the caller. The shared-boundary check used by CI catches direct markup
+      that bypasses the common components.
+      Verification: 127 of 129 browser scenarios passed on the main run.
+      Two stale auth selectors were updated to the current Settings button and
+      switching status. Both scenarios passed on rerun, along with a new Print
+      and Invoice Settings tab test. All 18 workspace tasks, shared checks and
+      Web/desktop builds passed. Cash & Bank was visually checked at desktop
+      and narrow widths. Temporary browser captures and results were removed.
 
 ### Web invoice handoff carried across the merge
 
@@ -1342,6 +1392,8 @@ Compact-card verification: web build/shared checks and both desktop/mobile catal
 - [x] UI-FOCUS-01 (2026-12-01): user's global single-border policy implemented in shared theme. Native fields use one 1px emerald focus border, with duplicate outlines/rings/shadows suppressed; compound bordered controls own their outer boundary and suppress the child's duplicate edge. Keyboard actions use one inset 1px green indicator; forced-colors keeps a system focus indicator. Shared checks, 18 workspace tasks, web/desktop builds and 37 synthetic browser cases passed across regression/focused runs. The initial focus assertion inspected unused outline width even when outline-style was none; corrected it to check rendered outline style. Search screenshot visually reviewed. Ignored screenshot output remains under the existing cleanup restriction.
 
 - [x] ONORD-25 (2026-12-01): replace visible Loading Orders/Quotation/settings/store/account/order sentences with existing shared ContentSkeleton/LoadingSpinner; background prices/catalogue use RefreshIndicator. Accessible loading labels and error/retry controls remain. Two browser regressions hold list/detail API responses, assert shared skeleton plus screen-reader-only label, release the response and assert loaded content. All 24 online/storefront browser scenarios, web build, 18 workspace checks and shared checks pass. No backend/database changes. Existing ignored test-output cleanup restriction remains; no new investigation captures/scripts were authored.
+
+- [x] ONORD-26 (2026-12-03) — Duplicate merchant reads on initial load. Before the fix, production Web fixtures recorded two identical order-list or order-detail GETs and two store-settings GETs per screen. Web now keeps the inbox and quotation adapters stable as profile data arrives, reads the business phone only where shown, and shares matching pending merchant reads within each adapter. Request counts and manual refresh passed in two Vite development and 24 production-build browser scenarios, including pagination. All 18 workspace tasks, the shared check, and Web/Desktop builds passed. Disposable PostgreSQL, synthetic traces and generated browser artifacts were removed.
 
 ## Shared UI centralization
 

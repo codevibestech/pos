@@ -1,4 +1,4 @@
-import { ApiError, type createApiClient } from "@pos/api-client";
+import { ApiError, deduplicateRead, type createApiClient } from "@pos/api-client";
 import {
   defaultStoreSettings,
   normalizeLoginPhone,
@@ -12,6 +12,7 @@ import {
   type LiveShopperSession,
   type PublicStore,
   type OnlineQuote,
+  type MerchantOnlineOrdersQuery,
 } from "@pos/contracts";
 import { calcLine, calculateStorefrontQuote, selectInvoiceSalePrice, sumPaise } from "@pos/domain";
 import type { OnlineOrdersIntegration, StorefrontIntegration } from "./integration.ts";
@@ -97,10 +98,33 @@ export function createLiveMerchantOrders(
       hideOutOfStock: saved.values.hideOutOfStock,
     },
   });
-  const readSettings = async () => {
+  const readSettings = deduplicateRead(() => "settings", async () => {
     saved = (await read((api) => api.onlineStore.current())).onlineStore;
     return mapSettings(saved);
-  };
+  });
+  const readOrders = deduplicateRead(
+    (query: MerchantOnlineOrdersQuery) => JSON.stringify(query),
+    async (query) => {
+      const response = await read((api) => api.onlineOrders.list(query));
+      return {
+        orders: response.orders.map((order) => ({
+          id: order.id,
+          number: order.quotationNumber,
+          createdAt: order.createdAt,
+          status: order.status,
+          payment: order.paymentMethod === "cod" ? ("cash-on-delivery" as const) : ("upi" as const),
+          phone: order.customerPhone,
+          recipient: { name: order.customerName },
+          totalPaise: order.totalPaise,
+          version: order.version,
+          invoiceId: order.invoiceId,
+          expiresOn: order.expiresOn,
+        })),
+        total: null,
+        hasMore: response.nextOffset !== null,
+      };
+    },
+  );
   return {
     mode: "live",
     scope,
@@ -144,39 +168,22 @@ export function createLiveMerchantOrders(
     },
     orders: async (input = {}) => {
       if (input.sort === "asc") unavailable("Ascending server sorting");
-      const response = await read((api) =>
-        api.onlineOrders.list({
-          q: input.search || undefined,
-          startDate: input.startDate,
-          endDate: input.endDate,
-          offset: ((input.page ?? 1) - 1) * (input.perPage ?? 25),
-          limit: input.perPage ?? 25,
-        }),
-      );
-      return {
-        orders: response.orders.map((order) => ({
-          id: order.id,
-          number: order.quotationNumber,
-          createdAt: order.createdAt,
-          status: order.status,
-          payment: order.paymentMethod === "cod" ? ("cash-on-delivery" as const) : ("upi" as const),
-          phone: order.customerPhone,
-          recipient: { name: order.customerName },
-          totalPaise: order.totalPaise,
-          version: order.version,
-          invoiceId: order.invoiceId,
-          expiresOn: order.expiresOn,
-        })),
-        total: null,
-        hasMore: response.nextOffset !== null,
-      };
+      return readOrders({
+        q: input.search || undefined,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        offset: ((input.page ?? 1) - 1) * (input.perPage ?? 25),
+        limit: input.perPage ?? 25,
+      });
     },
-    order: async (id) => ({
+    order: deduplicateRead((id: string) => id, async (id) => ({
       order: displayMerchantOrder((await read((api) => api.onlineOrders.detail(id))).order),
-    }),
+    })),
     history: async () => unavailable("Quotation edit history"),
     deleteOrder: async () => unavailable("Quotation deletion"),
-    bankAccounts: async () => (await read((api) => api.bankAccounts.list())).bankAccounts,
+    bankAccounts: deduplicateRead(() => "bank accounts", async () => (
+      (await read((api) => api.bankAccounts.list())).bankAccounts
+    )),
     cancel: async (id, baseVersion, reason, mutationId) => {
       if (mutations) await mutations.cancel(id, { baseVersion, reason, mutationId });
       else await write((api) => api.onlineOrders.cancel(id, { baseVersion, reason, mutationId }));

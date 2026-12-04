@@ -1,3 +1,6 @@
+import { Button, IconButton } from "../../components/Button.tsx";
+import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
+import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { Boxes, CloudUpload, ExternalLink, Search, ClipboardList, Info, Layers, ReceiptText, ScanBarcode, Server, Trash2 } from 'lucide-react'
 import { barcodeCodeSchema, calendarDaySchema, createItemSchema, ITEM_MEASURING_UNITS, ITEM_GST_RATE_PRESETS_BP, ITEM_SERIAL_MAX_LENGTH, MAIN_GODOWN, itemAlternativeUnitError, itemBatchMutationSchema, itemSerialNumberSchema, openingStockSchema, type ItemCustomFields, type OpeningStockRequest } from '@pos/contracts'
 import { formatQty, formatScaledInteger, parseScaledDecimal } from '@pos/domain'
@@ -277,12 +280,12 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
   }
 
   return <><Modal title={item ? 'Edit Item' : 'Create New Item'} className="party-create-dialog party-settings-dialog" onClose={() => { if (!action.pending) onClose() }}>
-    <form inert={action.pending} className="party-create-form inventory-item-form" noValidate onSubmit={event => { event.preventDefault(); if (item || inventory?.canWrite) save() }}>
+    <WorkspaceForm inert={action.pending} className="party-create-form inventory-item-form" noValidate onSubmit={() => { if (item || inventory?.canWrite) save() }}>
       <div className="party-dialog-layout">
         <nav className="party-section-nav" aria-label="Item details sections">
           {sections.filter(label => (label !== 'Batch Details' || batch) && (label !== 'IMEI/Serial No' || serialised)).map(label => <div key={label}>
             {label === 'Stock Details' && <h3>Advanced Details</h3>}
-            <button type="button" aria-current={section === label ? 'step' : undefined} onClick={() => setSection(label)}>{(() => { const Icon = sectionIcons[label]; return <Icon size={17} /> })()}{label}{(label === 'Basic Details' || label === 'Batch Details' || label === 'IMEI/Serial No') && <em>*</em>}</button>
+            <Button type="button" aria-current={section === label ? 'step' : undefined} onClick={() => setSection(label)}>{(() => { const Icon = sectionIcons[label]; return <Icon size={17} /> })()}{label}{(label === 'Basic Details' || label === 'Batch Details' || label === 'IMEI/Serial No') && <em>*</em>}</Button>
           </div>)}
         </nav>
         <div className="party-section-content">
@@ -364,8 +367,11 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
               {measuringUnit}
               <p className="party-form-note party-form-wide"><Info size={16} /> You can copy Serial Numbers from Excel or Google Sheets and paste here.</p>
               <div className="inventory-table-wrap party-form-wide inventory-serial-entry">
-                <table><thead><tr><th scope="col">IMEI/Serial No</th><th scope="col">Date Created</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-                  <tbody>{serials.map((row, index) => {
+                <WorkspaceTable
+                  embedded
+                  header={<tr><th scope="col">IMEI/Serial No</th><th scope="col">Date Created</th><th scope="col"><span className="sr-only">Actions</span></th></tr>}
+                >
+                  {serials.map((row, index) => {
                     const value = row.number.trim()
                     const invalid = !!row.number && !itemSerialNumberSchema.safeParse(row.number).success
                     const duplicate = !!value && serials.some(other => other.id !== row.id && other.number.trim().toLowerCase() === value.toLowerCase())
@@ -379,10 +385,10 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                         event.preventDefault()
                         setSerials(current => current.flatMap(entry => entry.id === row.id ? [{ ...entry, number: values[0]! }, ...values.slice(1).map(newSerial)] : [entry]))
                       }} />{(invalid || duplicate) && <small className="party-form-error" role="alert">{invalid ? `Serial number length must be between 1 and ${ITEM_SERIAL_MAX_LENGTH}.` : 'This serial number already exists.'}</small>}</td>
-                      <td>{row.created}</td><td><button type="button" disabled={!!item?.serials} aria-label={`Remove serial number ${index + 1}`} onClick={() => setSerials(current => current.filter(entry => entry.id !== row.id))}><Trash2 size={16} /></button></td></tr>
-                  })}</tbody>
-                </table>
-                <div className="inventory-actions"><button type="button" disabled={!!item?.serials} onClick={() => addSerial()}>+ Add New Serial Number</button><button type="button" disabled={!!item?.serials} onClick={() => addSerial(true)}><ScanBarcode size={16} /> Scan Serial No</button></div>
+                      <td>{row.created}</td><td><IconButton type="button" disabled={!!item?.serials} aria-label={`Remove serial number ${index + 1}`} onClick={() => setSerials(current => current.filter(entry => entry.id !== row.id))}><Trash2 size={16} /></IconButton></td></tr>
+                  })}
+                </WorkspaceTable>
+                <div className="inventory-actions"><Button type="button" disabled={!!item?.serials} onClick={() => addSerial()}>+ Add New Serial Number</Button><Button type="button" disabled={!!item?.serials} onClick={() => addSerial(true)}><ScanBarcode size={16} /> Scan Serial No</Button></div>
               </div>
             </div>
           </div>}
@@ -392,25 +398,25 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                 <label className="outlined-field-caption" htmlFor={fieldId + '-sku'}>Item Code / SKU</label>
                 <div className="party-input-group inventory-sku-group">
                   <FormInput id={fieldId + '-sku'} disabled={!inventory} maxLength={100} value={inventory ? sku : item?.code ?? ''} onChange={event => setSku(event.target.value)} placeholder="Enter code" />
-                  {!item && inventory && !canViewBarcode && <button type="button" onClick={() => setSku(generateItemBarcodeCode())}>Generate Barcode</button>}
-                  {(item || (inventory && canViewBarcode)) && <button type="button" disabled={!canViewBarcode} title={canViewBarcode ? 'Preview the item barcode' : 'Save a printable item code to view its barcode'}
-                    onClick={() => setBarcodeOpen(true)}>View Barcode</button>}
+                  {!item && inventory && !canViewBarcode && <Button type="button" onClick={() => setSku(generateItemBarcodeCode())}>Generate Barcode</Button>}
+                  {(item || (inventory && canViewBarcode)) && <Button type="button" disabled={!canViewBarcode} title={canViewBarcode ? 'Preview the item barcode' : 'Save a printable item code to view its barcode'}
+                    onClick={() => setBarcodeOpen(true)}>View Barcode</Button>}
                 </div>
               </div>
               <div className="party-form-field">
                 <label className="outlined-field-caption" htmlFor={fieldId + '-hsn'}>HSN Code</label>
                 <FormInput id={fieldId + '-hsn'} disabled={!inventory} maxLength={8} value={hsn} onChange={event => setHsn(event.target.value)} placeholder="Enter HSN code" />
-                {inventory && <button className="inventory-stock-link" type="button" onClick={() => setHsnFinderOpen(true)}>Find HSN Code</button>}
+                {inventory && <Button className="inventory-stock-link" type="button" onClick={() => setHsnFinderOpen(true)}>Find HSN Code</Button>}
               </div>
               {measuringUnit}
               <div className="party-form-wide">
-                {!alternativeOpen || service ? <button type="button" className="inventory-stock-link" disabled={!inventory || service} onClick={() => setAlternativeOpen(true)}>+ Alternative Unit</button>
+                {!alternativeOpen || service ? <Button type="button" className="inventory-stock-link" disabled={!inventory || service} onClick={() => setAlternativeOpen(true)}>+ Alternative Unit</Button>
                   : <div className="party-form-grid inventory-stock-options">
                     <div className="party-form-field"><SearchSelect label="Secondary Unit" placeholder="Select Secondary Unit" options={alternativeOptions} value={alternative} onChange={setAlternative} clearOnSearch={false} /></div>
                     <label className="party-form-field"><span className="outlined-field-caption" data-persistent>Conversion Rate <em>*</em></span>
                       <span className="party-input-group"><span>1 {alternative || 'unit'} =</span><FormInput inputMode="decimal" value={conversion} onChange={event => setConversion(event.target.value)} /><span>{unit}</span></span>
                     </label>
-                    <button type="button" className="inventory-stock-link party-form-wide" onClick={() => { setAlternativeOpen(false); setAlternative(''); setConversion('') }}>× Remove Alternative Unit</button>
+                    <Button type="button" className="inventory-stock-link party-form-wide" onClick={() => { setAlternativeOpen(false); setAlternative(''); setConversion('') }}>× Remove Alternative Unit</Button>
                   </div>}
               </div>
               {canSetOpeningStock ? <div className="party-form-wide inventory-stock-options inventory-opening-rows">
@@ -428,11 +434,11 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                   <label className="party-form-field"><span>As of Date</span>
                     <FormInput type="date" max={today} aria-label={`Opening stock date ${index + 1}`} value={row.date} onChange={event => changeOpening(row.mutationId, 'date', event.target.value)} />
                   </label>
-                  {openingRows.length > 1 && <button type="button" className="inventory-stock-link" onClick={() => setOpeningRows(current => current.filter(entry => entry.mutationId !== row.mutationId))}>Remove godown</button>}
+                  {openingRows.length > 1 && <Button type="button" className="inventory-stock-link" onClick={() => setOpeningRows(current => current.filter(entry => entry.mutationId !== row.mutationId))}>Remove godown</Button>}
                 </div>)}
-                <button type="button" className="inventory-stock-link" disabled={!nextGodown} onClick={() => {
+                <Button type="button" className="inventory-stock-link" disabled={!nextGodown} onClick={() => {
                   if (nextGodown) setOpeningRows(current => [...current, newOpeningRow(nextGodown.id, today)])
-                }}>+ Add Stock to Another Godown</button>
+                }}>+ Add Stock to Another Godown</Button>
               </div> : <>
                 <label className="party-form-field"><span className="outlined-field-caption">Godown</span><FormSelect disabled><option>Main Godown</option></FormSelect></label>
                 <FieldHint label="Opening Stock" hint={openingStockHint}><label className="party-form-field"><span className="outlined-field-caption">Opening Stock</span><FormInput disabled value={liveItem ? '—' : item ? formatQty(item.quantity) : ''} placeholder="Enter quantity" /></label></FieldHint>
@@ -443,19 +449,19 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
                   <span className="party-input-group"><FormInput inputMode="decimal" placeholder="Enter Low Stock Quantity" value={threshold} onChange={event => setThreshold(event.target.value)} /><span>{unit}</span></span>
                 </label>}
                 <FieldHint label="Low stock quantity warning" hint={lowStockHint} inline>
-                  <button type="button" className="inventory-stock-link" disabled={!inventory || service} aria-expanded={thresholdOpen && !service}
+                  <Button type="button" className="inventory-stock-link" disabled={!inventory || service} aria-expanded={thresholdOpen && !service}
                     onClick={() => { if (thresholdOpen) setThreshold(''); setThresholdOpen(!thresholdOpen) }}>
                     {thresholdOpen && !service ? '× Remove Low Stock Quantity Warning' : '+ Enable Low Stock Quantity Warning'}
-                  </button>
+                  </Button>
                 </FieldHint>
               </div>
               <label className="party-form-field party-form-wide"><span className="outlined-field-caption">Description</span><FormTextarea disabled={!inventory} maxLength={2000} placeholder="Enter description" value={description} onChange={event => setDescription(event.target.value)} /></label>
               <div className="party-form-wide inventory-image-upload">
                 <CloudUpload size={24} aria-hidden="true" />
                 <div><p>{hasImagePlaceholder ? 'Image placeholder added' : 'Item image'}</p><small>Save a placeholder for now. File upload is unavailable.</small></div>
-                <button type="button" disabled={!inventory?.canWrite} onClick={() => setHasImagePlaceholder(value => !value)}>
+                <Button type="button" disabled={!inventory?.canWrite} onClick={() => setHasImagePlaceholder(value => !value)}>
                   {hasImagePlaceholder ? 'Remove image placeholder' : 'Add image placeholder'}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -499,7 +505,7 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
           </div>
           {section === 'Custom Fields' && <div className="party-form-card">
             <p className="party-custom-note"><Info size={15} aria-hidden="true" /> To add or manage item custom fields, go to
-              <button type="button" className="inline-flex items-center gap-1" disabled={!onSettings} onClick={onSettings}>Item Settings <ExternalLink size={12} aria-hidden="true" /></button>
+              <Button type="button" className="inline-flex items-center gap-1" disabled={!onSettings} onClick={onSettings}>Item Settings <ExternalLink size={12} aria-hidden="true" /></Button>
             </p>
             {itemSettings && fieldSettings.isFetching && !fieldSettings.data && <ContentSkeleton label="Loading custom fields" cards={1} />}
             {itemSettings && (fieldSettings.isError || fieldSettings.isPaused) && !fieldSettings.data &&
@@ -515,11 +521,11 @@ export function CreateItemPreview({ categories, category, onCategoryChange, onEd
         </div>
       </div>
       <footer className="party-dialog-footer">
-        <button type="button" onClick={onClose}>Cancel</button>
+        <Button type="button" onClick={onClose}>Cancel</Button>
         {trackingNeedsApi && <small>Saving item tracking requires API support.</small>}
         <div>{!item && <PendingButton type="button" pending={action.pending && saveAnother} disabled={!inventory?.canWrite || action.pending || trackingNeedsApi} onClick={() => save(true)}>Save &amp; New</PendingButton>}<PendingButton type="submit" pending={action.pending && !saveAnother} disabled={(inventory ? !inventory.canWrite : !item) || action.pending || trackingNeedsApi} className="party-dialog-save">Save Item</PendingButton></div>
       </footer>
-    </form>
+    </WorkspaceForm>
   </Modal>
     {barcodeOpen && <ViewBarcodePreview businessName={businessName} printHref={printHref}
       item={{ name: item?.name ?? (name.trim() || 'New Item'), code: barcodeCode, sale: item?.sale ?? parseScaledDecimal(sale, 2) ?? 0 }} onClose={() => setBarcodeOpen(false)} />}
