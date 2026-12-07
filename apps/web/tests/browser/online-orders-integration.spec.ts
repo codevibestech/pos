@@ -262,12 +262,12 @@ async function fixture(page: Page) {
   let quoteCount = 0;
   const shopperResult = () => {
     const {
-      customerName,
-      customerPhone,
-      invoiceId,
-      quote,
-      upiBankAccountId,
-      cancellationReason,
+      customerName: _customerName,
+      customerPhone: _customerPhone,
+      invoiceId: _invoiceId,
+      quote: _quote,
+      upiBankAccountId: _upiBankAccountId,
+      cancellationReason: _cancellationReason,
       ...summary
     } = order;
     return {
@@ -290,11 +290,11 @@ async function fixture(page: Page) {
       ...totals
     } = calcInvoiceWithPricing(input.lines, input.supplyType, input);
     const {
-      mutationId,
-      roundOff,
-      additionalCharges,
-      invoiceDiscount,
-      manualRoundOffPaise,
+      mutationId: _mutationId,
+      roundOff: _roundOff,
+      additionalCharges: _additionalCharges,
+      invoiceDiscount: _invoiceDiscount,
+      manualRoundOffPaise: _manualRoundOffPaise,
       ...facts
     } = input;
     return postedTransactionSchema.parse({
@@ -380,7 +380,12 @@ async function fixture(page: Page) {
     }
     if (path === "/api/online-orders") {
       calls.push(tracked);
-      const { quote, upiBankAccountId, cancellationReason, ...summary } = order;
+      const {
+        quote: _quote,
+        upiBankAccountId: _upiBankAccountId,
+        cancellationReason: _cancellationReason,
+        ...summary
+      } = order;
       return ok({
         orders: [summary],
         nextOffset: url.searchParams.get("offset") === "0" ? 25 : null,
@@ -405,12 +410,12 @@ async function fixture(page: Page) {
         number: "INV/C7/2627/0001",
         mutationId: deviceId,
       });
-      const { number, mutationId, ...normalized } = resolved;
+      const { number: _requestedNumber, mutationId: _mutationId, ...normalized } = resolved;
       const {
-        number: ignored,
-        createdAt,
-        createdByUserId,
-        deviceId: ignoredDevice,
+        number: _postedNumber,
+        createdAt: _createdAt,
+        createdByUserId: _createdByUserId,
+        deviceId: _deviceId,
         ...invoice
       } = makeInvoice(resolved);
       const preview = previewInvoiceResponseSchema.parse({
@@ -539,7 +544,7 @@ async function fixture(page: Page) {
           return route.fulfill({ status: control.historyFailure, json: { error: { code: "unavailable", message: "History unavailable" } } });
         const page = Number(url.searchParams.get("page"));
         const perPage = Number(url.searchParams.get("perPage"));
-        const { upi, ...summary } = shopperResult().order;
+        const { upi: _upi, ...summary } = shopperResult().order;
         const row = { ...summary, itemCount: order.quote.lines.length };
         const orders = control.historyPaged && page === 1
           ? Array.from({ length: perPage }, (_, index) => ({ ...row, id: crypto.randomUUID(), quotationNumber: `ON-PAGED-${index + 1}` }))
@@ -871,7 +876,7 @@ test("conversion seeds original price and delivery, requires review, and posts o
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Open Preview Mode");
   expect(state.posts).toHaveLength(0);
-  await page.getByRole("button", { name: "Preview Mode", exact: true }).click();
+  await page.getByRole("tab", { name: "Preview Mode", exact: true }).click();
   await expect(page.getByLabel("Invoice preview")).toContainText("₹129.80");
   await page
     .getByRole("checkbox", { name: "I reviewed the original and proposed invoice", exact: true })
@@ -898,7 +903,7 @@ test("lost conversion response survives reload and replays one original linked r
   const state = await fixture(page);
   state.control.lostInvoice = true;
   await state.conversion();
-  await page.getByRole("button", { name: "Preview Mode", exact: true }).click();
+  await page.getByRole("tab", { name: "Preview Mode", exact: true }).click();
   await page
     .getByRole("checkbox", { name: "I reviewed the original and proposed invoice", exact: true })
     .check();
@@ -919,6 +924,12 @@ test("owner cancellation validates a reason and retains the cancelled quotation;
 }) => {
   const state = await fixture(page);
   await page.goto("/app/home/vouchers/quotation/view/" + orderId);
+  const share = page.getByRole("button", { name: "Share", exact: true });
+  await share.click();
+  const shareOptions = page.getByRole("group", { name: "Share options", exact: true });
+  await expect(shareOptions.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
   await page.getByRole("button", { name: "Cancel order", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Cancel order", exact: true });
   await dialog.getByRole("button", { name: "Confirm cancellation", exact: true }).click();
@@ -929,8 +940,10 @@ test("owner cancellation validates a reason and retains the cancelled quotation;
   });
   await expect(page.locator(".oo-status")).toContainText("cancelled");
   expect(state.calls.filter((call) => call.path.endsWith("/cancel"))).toHaveLength(1);
-  await page.getByLabel("More quotation actions", { exact: true }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "More quotation actions", exact: true }).click();
+  const menu = page.getByRole("group", { name: "More quotation actions options", exact: true });
+  await expect(menu.getByRole("button", { name: "Edit History", exact: true })).toHaveCSS("display", "flex");
+  await menu.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Delete", exact: true })).toContainText(
     "not available yet",
   );
@@ -943,7 +956,7 @@ test("new conversion preview clears stale approval after a review rejection at a
   const state = await fixture(page);
   state.control.rejectInvoice = true;
   await state.conversion();
-  await page.getByRole("button", { name: "Preview Mode", exact: true }).click();
+  await page.getByRole("tab", { name: "Preview Mode", exact: true }).click();
   const approval = page.getByRole("checkbox", {
     name: "I reviewed the original and proposed invoice",
     exact: true,
@@ -951,7 +964,7 @@ test("new conversion preview clears stale approval after a review rejection at a
   await approval.check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Preview and review again");
-  await page.getByRole("button", { name: "Preview Mode", exact: true }).click();
+  await page.getByRole("tab", { name: "Preview Mode", exact: true }).click();
   await expect(approval).not.toBeChecked();
   expect(state.posts).toHaveLength(1);
   expect(state.previews).toHaveLength(2);

@@ -7,10 +7,9 @@
 .party-create-invoice .pos-pending-label > svg:last-child { margin-left: auto; box-sizing: content-box; padding-left: 10px; border-left: 1px solid var(--color-border-strong); }
 .party-create-invoice:is(:focus-visible, [aria-expanded=true]) { border-color: var(--color-primary-deep); outline: 1px solid transparent; outline-offset: -1px; }
 .party-create-options { padding: 0; }
-.party-create-options > button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border-radius: 0; border-bottom: 1px solid var(--color-border-strong); font-size: 13px; color: var(--color-ink-body); }
+.party-create-options > button { gap: 10px; min-height: 40px; padding: 8px 14px; border-radius: 0; border-bottom: 1px solid var(--color-border-strong); font-size: 13px; color: var(--color-ink-body); }
 .party-create-options > button:is(:hover, :focus-visible) { background: var(--color-primary-tint-weak); color: var(--color-primary-deep); outline-offset: -2px; }
 .party-create-options > button:last-child { border-bottom: 0; }
-.party-create-options svg { flex-shrink: 0; }
 .party-detail-filters { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; flex-shrink: 0; }
 .party-detail-filters > select, .party-detail-period { min-height: 38px; border: 1px solid var(--color-border-strong); border-radius: 4px; color: var(--color-ink-muted); background: white; }
 .party-detail-filters > select { padding: 8px 12px; min-width: 150px; }

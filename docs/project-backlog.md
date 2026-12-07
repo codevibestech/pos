@@ -368,7 +368,7 @@ of detailed work; Built portions are reused, not added to the queue again.
 | Submodule                    | Current backend                                                                                                                       | Completion scope                                                                                                                                                                                                                                              | Task IDs                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Sales Invoices               | Built core post/preview/list/detail, payments, allocations, stock/credit checks, restricted unpaid revisions/history and cancellation | Edit-aware preview; explicit supported broader edits; duplicate/persistent drafts; full document metadata/terms/bank/QR/signature snapshots; search/summaries; all line modes and settings consumers; history/printing/sharing; provider/fiscal dependencies. | TXN-09/10/11/12/13/14/15, DOC-01/02 |
-| Quotation / Estimate         | Missing                                                                                                                               | Create/preview/list/detail/edit/revision/duplicate, validity/expiry, open/closed/cancel behavior, share/print and conversion. Verify whether any advance is separate; draft quotation must not be treated as posted debt/stock.                               | FLOW-01                             |
+| Quotation / Estimate         | Manual quotation API missing. Web has a session-only demo.                                                                             | Create/preview/list/detail/edit/revision/duplicate, validity/expiry, open/closed/cancel behavior, share/print and conversion. Verify whether any advance is separate; draft quotation must not be treated as posted debt/stock.                               | FLOW-01, QUOTE-01–05                |
 | Payment In                   | Built receipts/advances/initial split tenders and later allocations                                                                   | Payment/line settlement discounts, write-offs, unallocate/reallocate/correct/cancel, overpayment/negative party cases, receipt numbering/reference and print/share, account mapping and reconciliation.                                                       | TXN-02, PAY-01                      |
 | Sales Return                 | Built original-linked partial/full returns and reversals                                                                              | Standalone/unlinked path if supported; paid/part-paid refund/credit, charges/rounding proration, used/revised source, alternate units/batches/serials, damaged stock policy, repeat/concurrent returns and cancellation.                                      | TXN-03/09/16, PAY-01, STOCK-01      |
 | Credit Note                  | Missing distinct standalone workflow                                                                                                  | Research distinction from Sales Return, link/unlink and reason, amount/quantity adjustments, GST and stock effects, settlement/refund, lifecycle/history and reporting. Do not merely rename the existing linked-return API.                                  | TXN-03, NOTE-01                     |
@@ -1408,6 +1408,7 @@ Compact-card verification: web build/shared checks and both desktop/mobile catal
 - [x] UI-07 — Compose numbered, offset and Load more controls from shared pagination components. Use shared spinner and skeleton primitives across web and desktop, including pending buttons, table rows and the invoice preview. Use the shared native spinner in mobile login. Screens retain request state and layout. The repository instructions require component composition and the shared check covers common inline pagination and loading markup.
 - [ ] UI-07-F1 — Two existing auth browser assertions fail on both the pre-change and updated web builds. Signup expects a Manage Business shortcut and rapid business switching expects visible text with an ellipsis. Review the assertions against the current sidebar and announced spinner label in the auth workstream.
 - [x] UI-08 — Migrate native inputs, radio and checkbox inputs, basic dropdowns and textareas to `FormInput`, `FormSelect` and `FormTextarea` across the shared web and desktop UI. Use `FilePicker` for the three logo and signature selectors and `NativeTextInput` for mobile entry fields. Preserve labels, refs, native form behavior, existing style variants and local image-preview policies. The shared check rejects raw form controls in consumers and direct file input use outside `FilePicker`.
+- [x] UI-09 — Reuse `ActionMenu` in Inventory rows, live and preview batch rows, preview serial rows, inventory reports and bulk actions, and Online Orders quotation actions and sharing. Manual and Online Orders quotations share the four document actions. Existing Sales, Parties, Expenses, Staff, Reports and Manage Users menus use the same control. Keep form popovers and workspace navigation on their existing components.
 
 Pilot verification: all three synthetic Cash & Bank browser scenarios passed before and after the change, including keyboard activation, rapid saves, dirty dialogs and CSV download. The desktop-width, 390×600, bank form and adjustment detail screenshots were byte-identical. All 21 synthetic Online Orders/Storefront regression cases passed. Web and Desktop builds, all 18 workspace typecheck/test tasks, shared boundary checks and the shared UI TypeScript 6 check passed. Task screenshots and test output were removed after comparison. Desktop packaging and live database checks were outside pilot verification.
 
@@ -1443,3 +1444,207 @@ The two known auth assertions in UI-07-F1 were excluded from the browser run.
 The new file-picker test covered logo and signature triggers, preview and removal,
 and selecting the same file again. Browser tests used disposable PostgreSQL and
 synthetic responses. Native device runtime was outside this verification.
+## Manual Quotations on Web
+
+Reference inspected on 2026-12-04 in the authenticated myBillBook web workspace.
+The list default was Open and Last 365 Days. The status menu offered All, Open
+and Closed. Search modes used quotation number/party name or mobile number.
+Rows showed Date, Quotation Number, Party Name, Due In, Amount and Status.
+The row and detail menus showed Edit, Edit History, Duplicate and Delete.
+Edit History opened a document with a Version History sidebar.
+
+The create and update editor had Edit/Preview modes, Bill To and Ship To,
+quotation number/date, optional validity days/date, catalogue and barcode item
+entry, description, HSN, batch/manufacture/expiry, quantity, rate, line discount,
+tax and amount. It exposed notes, terms, bank account, payment QR, taxable
+charges, quotation discount, round-off and signature. Add Due Date started at
+30 days in the inspected blank editor. Selecting a party with a 7-day credit
+term changed it to 7 days. The detail offered PDF download, PDF/thermal print,
+WhatsApp, SMS, Copy Link, and a theme browser. Convert to Invoice opened a
+prefilled sales invoice editor. One tracked item could not carry over its
+quantity without stock selection. The reference editor and conversion draft
+were exited before saving. No reference record was edited, deleted or converted,
+and no message was sent. Reference wire, closed-record mutations, and any
+accounting effect of payment-looking fields remain unverified.
+
+| ID | Status | Scope |
+| --- | --- | --- |
+| QUOTE-01 | Web demo implemented | Sales → Quotation / Estimate, quick-create and Alt+Q use the web route. Search, date/status filters, sorting, draft/preview, sample parties/catalogue, exact pricing, revision snapshots, duplicate, delete and the editable conversion draft use shared UI. Demo records reset with reload or workspace change. Manual routes use a separate segment from online-order voucher links. |
+| QUOTE-02 | Backend pending | Define tenant-scoped numbering, replay, permissions, source and revision snapshots, deletion/restore policy and sync. Integrate real parties/items, shipping choices and settings once the contract is implemented. Quotations should remain non-posting. |
+| QUOTE-03 | Backend pending | Link a quoted source to one successfully posted invoice atomically. Define expiry, closed and cancellation behavior, stock tracking, revised prices, quantity handling, and any advance/settlement policy. Saving the current draft closes the quotation and links one session-only demo invoice. |
+| QUOTE-04 | Partial web demo | Direct A4 PDF download, separate browser print and 80 mm option, and text/device sharing. Bank and UPI QR selections read active accounts through the existing API. Signature can be a local session image or an empty box. Persistent media, live templates, WhatsApp/SMS delivery and customer-accessible links still need live quotation/output integration. |
+| QUOTE-05 | Reference verification pending | Confirm successful saves, duplicate/delete results, closed and expired behavior, payment-looking fields, sharing delivery, print output, role differences and wire contracts with authorized disposable fixtures. |
+
+Public reference: [myBillBook Quotation / Estimate](https://mybillbook.in/s/features/quotation/).
+
+Web verification used the production build and disposable PostgreSQL for the
+existing session and invoice APIs. Both quotation browser scenarios passed,
+including narrow layout, item creation, barcode lookup, exact totals, PDF
+print rendering, duplicate-submit prevention, revisions and demo conversion.
+The selected live Sales Invoice and Online Orders conversion regressions
+passed. The shared boundary check and all 16 non-desktop Turbo tasks passed.
+Desktop's current script returned TS5096. Its renderer typechecked with the
+repository's previous no-emit invocation. No reference captures were saved.
+
+The web editors now share the voucher layout, header, keyboard-accessible
+Edit/Preview tabs, address and document-detail layout, and item actions.
+The quotation validity and save flow still use demo records. Invoice preview,
+payments, inventory allocation, and posting continue through their existing
+handlers. All eight follow-up browser checks passed directly in Playwright with
+mocked API responses and no database. The shared boundary check, 28 shared UI
+tests, and the Web and shared UI typechecks passed.
+
+The supplied saved-record screenshot shows the separate Download PDF, Print
+PDF, Share and Convert to Invoice actions above an independently scrolling
+document. Reopening the supplied edit link confirmed the visible item/date
+columns, the HSN finder, paired discount amounts and percentages, add/subtract
+round-off, separate bank and UPI QR pickers, and the image/empty signature box
+choices. Change Shipping Address opened the party address editor. Quick
+Settings showed document, party and item-table sections. The inspection used
+the selected record without saving changes, sending messages or keeping
+reference screenshots in the repository.
+
+The web demo displays these editor fields, draft-level numbering/custom-field
+and column preferences, shipping selection, document bank/QR, local signature,
+calculated balance and a dedicated PDF toolbar. Editing a line total adjusts
+the unit rate only when the result is exactly representable in paise. The HSN
+finder searches the loaded catalogue. Purchase-price history, global custom
+settings and full party master-data editing are separate from this demo.
+Downloaded PDFs render snapshots as images; browser printing is also available.
+
+The production Web build, shared boundary check, 46 domain tests, 60 contract
+tests and 28 shared UI tests passed. Eight browser scenarios passed with mocked
+API responses, including quotation workflow and Sales Invoice, Credit Note and
+Online Orders regression checks. All three quotation scenarios passed again
+after the final PDF layout update. Poppler rendered the single-page and two-page
+A4 samples for visual review. Temporary PDF and PNG outputs were removed.
+
+The shared invoice and quotation item picker now uses the outer search field
+border as its focus indicator. Browser verification covers autofocus, Tab and
+Shift+Tab on a narrow viewport. The Sales Invoice preview flow also passed.
+
+Quotation Create/Edit Party uses the same form as Parties and Sales Invoice.
+The quotation demo keeps the editable party profile in its own session. Saved
+quotations retain the display fields used by the document. Signature and the
+smaller quotation dialogs use the shared centered modal layout. Quotation and
+Sales Invoice share their add-charge, round-off and amount-summary components.
+The web production build, shared boundaries, 16 non-desktop checks and 10
+mocked browser scenarios passed without Docker. Browser checks covered centered
+dialogs, Escape focus restoration, party profile retention and manual round-off
+values when toggling auto rounding. Desktop's normal script still reports
+TS5096. The renderer passed with `--noEmit --composite false`.
+
+The Quotation / Estimate list gear now opens Quick Settings over the list.
+List settings control the suggested prefix/sequence, custom field defaults,
+party phone display and item tracking columns for new demo quotations in the
+current workspace session. The editor applies its settings to the open draft.
+Quotation and Sales Invoice use the same settings navigation and controls.
+The shared action menu aligns icons beside labels and fits the standard four
+quotation actions without scrolling where the viewport has room.
+
+On 2026-12-07, clicking Convert to Invoice on the supplied open reference
+quotation #4 loaded the quotation create route with `convert_from_show=true`.
+The screen was titled Create Sales Invoice and prefilled Bill To, Ship To and
+editable lines. It also displayed invoice numbering/date, payment terms, due
+date, zero received amount, split payment, and Save and Save & New. The
+reference invoice was left unsaved. No reference captures were retained.
+
+POS manual conversion now opens an editable Create Sales Invoice draft using
+the shared voucher controls. It copies the source document data and uses the
+party's credit period to calculate a due date from the invoice date. Saving
+retains the invoice's edited snapshot separately and closes the source. The
+manual route continues to use its own segment alongside online-order conversion.
+Stock, ledger, payment collection and live numbering remain in QUOTE-03.
+
+The Web build, shared checks and 16 non-desktop typecheck/test tasks passed.
+Eleven mocked browser checks passed without Docker, including list and editor
+settings, Save/Cancel and validation on narrow viewports, and icon alignment
+and full action visibility on the quotation list and detail. Temporary browser
+test output was removed.
+
+The 2026-12-04 follow-up opened all three Quick Settings tabs on both the
+reference Sales Invoices and Quotation list pages. Their numbering card uses
+the document-specific prefix and sequence. In Quotation, expanding the card
+showed the next suggested number. Both show industry suggestions, party custom
+field definitions, item images, price history, fixed quantity/rate columns,
+item custom field controls and batch/expiry/manufacture switches. Purchase price
+visibility and the out-of-stock restriction were shown only on Sales Invoices.
+The quotation settings draft was cancelled. No reference settings were saved
+or captures retained.
+
+POS uses the same Quick Settings dialog in both lists and editors. Quotation
+party fields remain in the demo workspace, and item columns store line values in
+the quotation snapshot and display them in the document. QUOTE-02 still tracks
+live quotation settings and persistence. Sales Invoice Quick Settings remains a
+preview, with device numbering and stock validation governed by the existing
+posting flow. Image rendering and price history remain unavailable in this dialog.
+
+The Web production build, shared checks, 16 non-desktop typecheck/test tasks and
+the Desktop renderer typecheck passed. All 19 mocked browser scenarios passed
+on the final build, covering both Quick Settings entry points, saved quotation
+columns, inventory actions and disabled reasons, batch transfers, quotation
+sharing, and Escape focus. Two earlier route startup timeouts passed in the
+final run. Docker and the shared database were outside verification. Temporary
+browser test output was removed.
+
+The Quotation / Estimate and Sales Invoice editors use the same Bill To tile,
+billing settings gear, party search results and selected-party presentation.
+The shared picker supports Arrow keys, Enter and Escape. Quotation searches and
+edits its session contacts. Sales Invoice uses the existing Parties reads,
+write permissions and profile handling. The existing shipping and validity
+rules follow their respective document types.
+
+The Web production build, shared checks, 16 non-desktop typecheck/test tasks
+and Desktop renderer typecheck passed. Thirteen mocked Chromium scenarios passed
+across the final build, covering matching Bill To appearance, keyboard focus,
+billing settings, quotation editing, invoice validation, returns and order
+conversion. Temporary browser test output was removed. Docker was not used.
+
+The conversion follow-up passed the Web build, shared boundaries, 16
+non-desktop typecheck/test tasks and Desktop renderer typecheck. Six mocked
+Chromium scenarios passed on the final build, covering prefilled conversion
+fields, Quick Settings, discarding edits, saving an edited invoice once,
+Save & New, and the separate online-order conversion. Temporary browser outputs
+were removed. Docker was not used.
+## Payment In and Sales Return on Web
+
+On 2026-12-07, the signed-in reference showed Payment In under
+`/app/home/vouchers/payment_in` and Sales Return under
+`/app/home/vouchers/credit_note`. Sales Return was the selected Sales menu
+entry at that URL. The separate Credit Note menu entry was outside this pass.
+Payment In showed the Payment Received tab, date and search controls, received
+and settled totals, payment mode, Edit and Delete. Its draft exposed party
+selection, amount, discount, date, mode, number, notes, invoice settlement
+search and dates, and separate prefix/sequence settings. The receipt displayed
+payment details and the allocations table with a TDS column. Observed modes
+were Cash, UPI, Card, Netbanking, Bank Transfer and Cheque.
+
+Sales Return showed date and amount sorting, source invoice, status,
+Edit, Edit History, Duplicate and Delete. A draft could open party and invoice
+pickers. Selecting an invoice populated the original item rows, left quantity
+and removal editable, and locked source pricing. The draft also exposed edit
+and preview modes, Save & New, barcode and item selection, notes, terms,
+charges, discount, rounding and signature. Detail showed PDF, print, share
+and fiscal generation entry points. The reference drafts were discarded
+without saving. No reference capture was written to the repository.
+
+| ID | Status | Work |
+| --- | --- | --- |
+| WEB-PAYIN-01 | Web demo implemented | Sales navigation, quick-create and Alt+I lead to the list/editor. Includes filters, invoice settlement and discounts, advance, receipt, edit/delete, and demo numbering settings. The voucher list and settlement toolbar use the shared workspace search and date range filters, including custom dates. The supplied edit screenshot shows a fixed party and pending amounts under Invoice Amount beside a sortable Due Date column. The demo follows that layout and keeps party selection and clearing inside the create picker. Payment mode can be chosen before entering an amount. Uses synthetic parties and invoices in the workspace session. |
+| WEB-PAYIN-02 | Deferred | Wire live reads and payment posting by a separate request. Establish payment discount and TDS behavior, non-cash account/reference requirements, correction, reversal, document delivery and integration with party history. See TXN-02 and PAY-01. |
+| WEB-RETURN-01 | Web demo implemented | Sales navigation, quick-create and Alt+C lead to the list/editor. Includes linked and unlinked returns, an amount-only entry, edit/preview, draft settings, refund fields, version history, supported duplication, delete, paper layout choices and demo PDF, print and share. Uses existing bill-to, catalogue, pricing and document controls. The previously integrated invoice-to-credit-note route has its own path. |
+| WEB-RETURN-02 | Deferred | Verify reference amount-only posting, linked settlement/refund semantics, linked duplication limits, return-to-stock disposition, reference share and template options, and exact fiscal dialogs. Fiscal actions in this demo show the connection requirements. Live adapters and the separate Credit Note workflow remain under TXN-03, TXN-09, PAY-01 and NOTE-01. |
+
+The Web production build, shared-code check, 16 non-Desktop workspace checks
+and nine synthetic browser scenarios passed. The browser checks include the
+existing Quotation regression suite, voucher validation and repeated submits,
+linked settlement, narrow layouts and PDF download. The original full workspace
+run stopped at Desktop's existing `allowImportingTsExtensions` configuration
+error. Database integration cases were skipped without a test database.
+
+The Payment In and Sales Return shortcut drawers use the workspace shortcut
+catalogue. The Sales Return editor also shows F7 for adding selected items.
+Settled rows on demo Payment In receipts open the shared Sales Invoice detail
+with payment history and links back to demo receipts. The demo route reads the
+same session allocations and keeps amounts received distinct from discounts
+and return credits.

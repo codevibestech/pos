@@ -113,7 +113,13 @@ test('party server search, pagination, archive and restore', async ({ page, requ
   expect(pagesRequested).toEqual(['1', '2']);
   expect(balanceRequests).toEqual([]);
   await page.getByRole('button', { name: 'Search parties', exact: true }).click();
+  const filtered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.ok() && url.pathname === '/api/parties' && url.searchParams.get('search') === 'Party 02';
+  });
   await page.getByRole('textbox', { name: 'Search parties by name or mobile' }).fill('Party 02');
+  await filtered;
+  await expect(page.getByRole('row', { name: /^Open Party / })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Party 02', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Actions for Party 02', exact: true }).click();
   await page.getByRole('button', { name: 'Archive', exact: true }).click();

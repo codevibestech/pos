@@ -26,7 +26,14 @@ async function fixture(page: Page, failFirst = false) {
     const request = createTransactionSchema.parse(input)
     const calculated = calcInvoiceWithPricing(request.lines, request.supplyType, request)
     const { lines: amounts, pricing, ...totals } = calculated
-    const { mutationId, roundOff, additionalCharges, invoiceDiscount, manualRoundOffPaise, ...facts } = request
+    const {
+      mutationId: _mutationId,
+      roundOff: _roundOff,
+      additionalCharges: _additionalCharges,
+      invoiceDiscount: _invoiceDiscount,
+      manualRoundOffPaise: _manualRoundOffPaise,
+      ...facts
+    } = request
     return postedTransactionSchema.parse({ ...facts, businessId: auditBusinessId, createdByUserId: auditUserId, deviceId,
       partyNameSnapshot: 'Editable audit party', partyGstinSnapshot: null, partyAddressSnapshot: null, sourceId: null,
       lines: request.lines.map((line, index) => ({ ...line, ...amounts[index], nameSnapshot: 'Consultation', hsnSnapshot: null, unitSnapshot: 'UNT', itemTypeSnapshot: 'service', sourceLineId: null })),
@@ -43,8 +50,14 @@ async function fixture(page: Page, failFirst = false) {
     previews.push(draft)
     const input = createTransactionSchema.parse({ ...draft, supplyType: draft.supplyType ?? 'intra', number: 'INV/C7/2627/0001', mutationId: deviceId,
       lines: draft.lines.map((line: object) => ({ ratePaise: 10000, gstRateBp: 1800, ...line })) })
-    const { number, mutationId, ...normalized } = input
-    const { number: _number, createdAt, createdByUserId, deviceId: _device, ...candidate } = invoice(input)
+    const { number: _requestedNumber, mutationId: _mutationId, ...normalized } = input
+    const {
+      number: _postedNumber,
+      createdAt: _createdAt,
+      createdByUserId: _createdByUserId,
+      deviceId: _deviceId,
+      ...candidate
+    } = invoice(input)
     await route.fulfill({ json: previewInvoiceResponseSchema.parse({ input: normalized, invoice: candidate,
       party: { id: party.id, version: 1, name: 'Editable audit party', address: null, shipping: party.profile().shipping, balancePaise: 0, creditLimitPaise: null, suggestedDueDate: input.date },
       settings: { version: 0, values: defaultInvoiceSettingsValues(), terms: '', bankAccountId: null, paymentQrBankAccountId: null },
@@ -80,7 +93,7 @@ async function fixture(page: Page, failFirst = false) {
 test('server preview supplies final tax totals; Save reuses the preview and navigates to confirmed details once', async ({ page }) => {
   const state = await fixture(page)
   await state.fill()
-  await page.getByRole('button', { name: 'Preview Mode' }).click()
+  await page.getByRole('tab', { name: 'Preview Mode' }).click()
   await expect(page.getByLabel('Invoice preview').getByText('₹118.00', { exact: true }).first()).toBeVisible()
   await expect.poll(() => state.previews.length).toBe(1)
   await page.getByRole('button', { name: 'Save', exact: true }).click({ clickCount: 3 })
@@ -165,18 +178,42 @@ test('a later rejected replay cannot erase a previously ambiguous commit', async
 
 test('live list sends debounced search, sort and status to the server; cards use full-match summary', async ({ page }) => {
   await fixture(page)
+  await page.clock.install()
   const queries: URLSearchParams[] = []
   await page.route('**/api/transactions?*', async route => {
-    queries.push(new URL(route.request().url()).searchParams)
-    await route.fulfill({ json: { transactions: [], totalCount: 50, page: 1, perPage: 25, summary: { activeCount: 50, cancelledCount: 0, totalPaise: 990000, settledPaise: 1000, remainingPaise: 989000, overduePaise: 0, cancelledTotalPaise: 0 } } })
+    const query = new URL(route.request().url()).searchParams
+    queries.push(query)
+    await route.fulfill({ json: { transactions: [], totalCount: 50, page: Number(query.get('page')), perPage: 25, summary: { activeCount: 50, cancelledCount: 0, totalPaise: 990000, settledPaise: 1000, remainingPaise: 989000, overduePaise: 0, cancelledTotalPaise: 0 } } })
   })
   await page.goto(base)
   await expect(page.getByRole('button', { name: /Total Sales/ })).toContainText('9,900')
+  const settings = page.getByRole('button', { name: 'Quick Invoice Settings', exact: true })
+  await settings.click()
+  const quick = page.getByRole('dialog', { name: 'Quick Settings', exact: true })
+  await expect(quick.getByRole('switch', { name: 'Invoice Prefix & Sequence Number' })).toBeVisible()
+  await quick.getByRole('tab', { name: 'Party Details' }).click()
+  await expect(quick.getByRole('heading', { name: 'Add party custom fields' })).toBeVisible()
+  await quick.getByRole('tab', { name: 'Item Table Details' }).click()
+  await expect(quick.getByRole('switch', { name: 'Show Purchase Price while adding Items', exact: true })).toBeVisible()
+  await expect(quick.getByRole('switch', { name: 'Restrict sales of out-of-stock items', exact: true })).toBeDisabled()
+  await expect(quick.getByRole('checkbox', { name: 'Price/Item (₹)', exact: true })).toBeChecked()
+  await expect(quick.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await quick.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(settings).toBeFocused()
   await page.getByRole('button', { name: 'Search sales invoices' }).click()
-  await page.getByRole('textbox', { name: 'Search by invoice number or party name' }).fill('Example')
+  const search = page.getByRole('textbox', { name: 'Search by invoice number or party name' })
+  await search.fill('Example')
   await expect.poll(() => queries.at(-1)?.get('search')).toBe('Example')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect.poll(() => queries.at(-1)?.get('page')).toBe('2')
+  const requestsOnSecondPage = queries.length
+  await search.fill('Example ')
+  await page.clock.runFor(350)
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible()
+  expect(queries).toHaveLength(requestsOnSecondPage)
   await page.getByRole('button', { name: 'Amount ↕' }).click()
   await expect.poll(() => queries.at(-1)?.get('sortBy')).toBe('totalPaise')
+  expect(queries.at(-1)?.get('page')).toBe('1')
   await page.getByRole('button', { name: /^Unpaid/ }).click()
   await expect.poll(() => queries.at(-1)?.get('status')).toBe('unpaid')
 })
@@ -250,17 +287,17 @@ test('credit note restores the original editor and saves a partial return at ' +
     await route.fulfill({ status: 201, json: { ...state.response(postedTransactionSchema.parse({ ...source, id: input.id, kind: 'sales-return', sourceId: source.id, number: input.number })), status: 'posted' } })
   })
   await page.goto('/app/home/vouchers/credit_memo/create?convertible_id=' + source.id)
-  await expect(page.getByRole('button', { name: 'Edit Mode', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Preview Mode', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Edit Mode', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Preview Mode', exact: true })).toBeVisible()
   await expect(page.getByLabel('Link to Invoice', { exact: true })).toHaveValue(source.number)
   await expect(page.getByRole('columnheader', { name: 'HSN', exact: true })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Batch No.', exact: true })).toBeVisible()
   await page.getByRole('textbox', { name: 'Credit note sequence' }).fill('2')
   await page.getByRole('textbox', { name: 'Return quantity for Consultation' }).fill('0.5')
   await page.screenshot({ path: testInfo.outputPath('restored-credit-note.png') })
-  await page.getByRole('button', { name: 'Preview Mode', exact: true }).click()
+  await page.getByRole('tab', { name: 'Preview Mode', exact: true }).click()
   await expect(page.getByLabel('Invoice preview', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Edit Mode', exact: true }).click()
+  await page.getByRole('tab', { name: 'Edit Mode', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click({ clickCount: 3 })
   await expect(page).toHaveURL(base + '/view/' + source.id)
   expect(returns).toHaveLength(1)
@@ -309,7 +346,7 @@ test('non-owners cannot preview or submit financial invoices', async ({ page }) 
   await page.route('**/api/account/me', route => route.fulfill({ json: { userId: auditUserId, businessId: auditBusinessId, role: 'staff', deviceId } }))
   await page.goto(base + '/create')
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Preview Mode' }).click()
+  await page.getByRole('tab', { name: 'Preview Mode' }).click()
   await expect(page.getByRole('alert')).toContainText('owner')
   expect(state.previews).toHaveLength(0)
   expect(state.posts).toHaveLength(0)
@@ -343,11 +380,26 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 })
     const state = await fixture(page)
     await state.fill()
+    const settings = page.getByRole('button', { name: 'Quick Settings', exact: true })
+    await settings.click()
+    const quick = page.getByRole('dialog', { name: 'Quick Settings', exact: true })
+    await expect(quick.getByRole('switch', { name: 'Invoice Prefix & Sequence Number' })).toBeVisible()
+    await quick.getByRole('tab', { name: 'Item Table Details' }).click()
+    await expect(quick.getByText('Show or Hide Item Table Columns')).toBeVisible()
+    await quick.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(settings).toBeFocused()
     const sequence = await page.getByRole('textbox', { name: 'Invoice sequence' }).boundingBox()
     const invoiceDate = await page.getByLabel('Sales Invoice Date', { exact: true }).boundingBox()
     expect(Math.abs(sequence!.y - invoiceDate!.y)).toBeLessThanOrEqual(1)
     expect(Math.abs(sequence!.height - invoiceDate!.height)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('invoice-editor.png') })
+    const roundOff = page.getByRole('checkbox', { name: 'Auto Round Off', exact: true })
+    const manualRoundOff = page.getByRole('textbox', { name: 'Round Off Amount (₹, max 0.99)', exact: true })
+    await manualRoundOff.fill('0.25')
+    await roundOff.check()
+    await expect(manualRoundOff).toHaveCount(0)
+    await roundOff.uncheck()
+    await expect(manualRoundOff).toHaveValue('0.25')
     await page.getByRole('button', { name: '+ Add / Split Payment', exact: true }).click()
     await expect(page.getByLabel('Amount received', { exact: true })).toBeVisible()
     await expect(page.getByLabel('Payment method', { exact: true })).toBeVisible()

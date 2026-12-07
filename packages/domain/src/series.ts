@@ -13,3 +13,7 @@ export function financialYearTag(year: number, month: number): string {
 export function formatInvoiceNumber(counterCode: string, finYear: string, serial: number): string {
   return `INV/${counterCode}/${finYear}/${String(serial).padStart(4, "0")}`;
 }
+
+export function formatQuotationNumber(prefix: string, sequence: number, minimumDigits = 4): string {
+  return prefix + String(sequence).padStart(Math.max(4, minimumDigits), '0');
+}

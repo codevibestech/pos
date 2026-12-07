@@ -31,7 +31,14 @@
   color: var(--color-ink-muted);
 }
 
-.workspace-directory-search:focus-within { border-color: var(--color-primary); }
+.workspace-directory-search:focus-within { border-color: var(--color-primary-deep); }
+:root label.workspace-directory-search:focus-within > input.pos-form-control:focus {
+  border-width: 0 !important;
+  outline: none !important;
+}
+@media (forced-colors: active) {
+  .workspace-directory-search:focus-within { border-color: Highlight; }
+}
 .workspace-directory-search svg { flex-shrink: 0; }
 .workspace-directory-search input { flex: 1; min-width: 0; }
 .workspace-directory-picker { display: none; }

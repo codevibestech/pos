@@ -42,10 +42,17 @@
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
-.invoice-picker .invoice-picker-search > input:focus-visible {
-  outline: none;
-  box-shadow: none;
+/* The surrounding search field owns focus styling for its icon and input. */
+:root .invoice-picker label.invoice-picker-search > input.pos-form-control:focus {
+  border-width: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
 }
 .invoice-picker-search:focus-within {
-  border-color: var(--color-primary);
+  border-color: var(--color-primary-deep);
+}
+@media (forced-colors: active) {
+  :root .invoice-picker label.invoice-picker-search:focus-within {
+    border-color: Highlight !important;
+  }
 }

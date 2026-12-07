@@ -1,0 +1,9 @@
+.voucher-bill-to-search:focus-within { border-color: var(--color-primary-deep); }
+:root .voucher-bill-to-search.border:focus-within > input.pos-form-control:focus {
+  border-width: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+@media (forced-colors: active) {
+  :root .voucher-bill-to-search.border:focus-within { border-color: Highlight !important; }
+}

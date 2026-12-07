@@ -13,7 +13,7 @@ type Schema<T> = {
     | { success: true; data: T }
     | { success: false; error: { issues: { path: (string | number)[]; message: string }[] } };
 };
-export function PreviewDraftDialog<T extends object>({
+export function PreviewDraftDialog<T extends object, Saved = T>({
   title,
   initial,
   schema,
@@ -21,13 +21,21 @@ export function PreviewDraftDialog<T extends object>({
   onClose,
   children,
   className = "expense-dialog",
+  saveLabel = "Save Preview",
+  disablePristineSave = false,
+  onInvalid,
+  footerHint,
 }: {
   className?: string;
+  saveLabel?: string;
   title: string;
   initial: T;
-  schema: Schema<T>;
-  onSave: (value: T) => boolean;
+  schema: Schema<Saved>;
+  onSave?: (value: Saved) => boolean | Promise<boolean>;
   onClose: () => void;
+  disablePristineSave?: boolean;
+  onInvalid?: (field: string | undefined) => void;
+  footerHint?: ReactNode;
   children: (
     draft: T,
     set: <K extends keyof T>(key: K, value: T[K]) => void,
@@ -39,29 +47,32 @@ export function PreviewDraftDialog<T extends object>({
   const validation = useFormValidation(schema, draft);
   const action = useUIAction();
   const revision = useMemo(() => ({}), [draft]);
+  const dirty = Boolean(onSave) && JSON.stringify(draft) !== JSON.stringify(initial);
   const save = async () => {
+    if (!onSave || (disablePristineSave && !dirty)) return false;
     const value = validation.validate();
     if (!value) {
+      onInvalid?.(validation.firstError);
       requestAnimationFrame(() =>
         form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(),
       );
       return false;
     }
-    return action.run(() => {
-      if (onSave(value) === false) return false;
+    return action.run(async () => {
+      if (!(await onSave(value))) return false;
       onClose();
       return true;
     }, revision);
   };
   const guard = useUnsavedClose({
-    dirty: JSON.stringify(draft) !== JSON.stringify(initial),
+    dirty,
     onClose,
     onSave: save,
     savingDisabled: action.pending,
   });
   return (
     <UnsavedDraftScope
-      dirty={JSON.stringify(draft) !== JSON.stringify(initial)}
+      dirty={dirty}
       onSave={save}
       onDiscard={onClose}
       savingDisabled={action.pending}
@@ -88,11 +99,12 @@ export function PreviewDraftDialog<T extends object>({
             )}
           </fieldset>
           <footer>
+            {footerHint}
             <Button type="button" onClick={guard.requestClose}>
               Cancel
             </Button>
-            <Button type="submit" className="expense-primary" disabled={action.pending}>
-              Save Preview
+            <Button type="submit" className="expense-primary" disabled={!onSave || action.pending || (disablePristineSave && !dirty)}>
+              {saveLabel}
             </Button>
           </footer>
         </WorkspaceForm>

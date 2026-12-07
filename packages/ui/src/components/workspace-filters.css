@@ -12,7 +12,8 @@
   margin-inline-start: auto;
 }
 
-.workspace-filter-fields > .pos-form-control {
+.workspace-filter-fields > .pos-form-control,
+:where(.workspace-filter-control) {
   width: auto;
   max-width: 100%;
   min-height: var(--workspace-control-height, 36px);

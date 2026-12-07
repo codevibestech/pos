@@ -22,7 +22,7 @@ export function VoucherVersionHistory({
   selectedId,
   onSelect,
 }: {
-  entries: readonly VoucherHistoryEntry[];
+  entries: readonly (Omit<VoucherHistoryEntry, 'action'> & { action: VoucherHistoryEntry['action'] | 'updated' | 'converted' })[];
   selectedId?: string;
   onSelect?: (id: string) => void;
 }) {
@@ -39,7 +39,7 @@ export function VoucherVersionHistory({
             <span>
               {dates.format(new Date(entry.at))} {times.format(new Date(entry.at))}
               <small>
-                {entry.action === "deleted" ? "Deleted" : "Created"} by{" "}
+                {{ created: "Created", updated: "Updated", deleted: "Deleted", converted: "Converted" }[entry.action]} by{" "}
                 <span>{entry.actorName}</span>
               </small>
             </span>

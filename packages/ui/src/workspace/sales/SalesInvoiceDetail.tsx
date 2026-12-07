@@ -3,9 +3,10 @@ import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Keyboard, X } from 'lucide-react'
-import type { TransactionsResponse } from '@pos/contracts'
-import { formatINR, formatQty } from '@pos/domain'
+import type { PostedTransaction, PostedTransactionLine, TransactionsResponse } from '@pos/contracts'
+import { formatINR, formatQty, sumPaise } from '@pos/domain'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
 import { SkeletonBlock, SkeletonLayout } from '../../components/AsyncState.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
@@ -18,10 +19,31 @@ import { RecordInvoicePayment, type InvoicePaymentActions } from './RecordInvoic
 const control = workspaceButton
 const dateLabel = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' })
 
-export function SalesInvoiceDetailView({ businessName, data, loading, failed, onRetry, audit = false, paymentActions }: {
+export type SalesInvoiceDetailData = Pick<TransactionsResponse['transactions'][number], 'status' | 'settledPaise' | 'remainingPaise'> & {
+  transaction: Pick<PostedTransaction, 'number' | 'date' | 'dueDate' | 'partyNameSnapshot' | 'partyAddressSnapshot' |
+    'payments' | 'pricing' | 'totals' | 'shippingAddressSnapshot' | 'note' | 'createdAt'> & {
+    lines: readonly Pick<PostedTransactionLine, 'id' | 'nameSnapshot' | 'batchSnapshots' | 'serialNumbersSnapshot' |
+      'hsnSnapshot' | 'qtyMilli' | 'unitSnapshot' | 'ratePaise' | 'discountPaise' | 'totalPaise'>[]
+  }
+}
+export type InvoicePaymentHistoryEntry = {
+  id: string
+  number: string
+  date: string
+  mode: string
+  amountPaise: number
+  discountPaise: number
+  href: string
+}
+
+export function SalesInvoiceDetailView({ businessName, data, loading, failed, onRetry, audit = false, paymentActions, paymentHistory,
+  backTo = { to: SALES_INVOICES_PATH, label: 'Back to Sales Invoices' }, preview = false }: {
   paymentActions?: InvoicePaymentActions | undefined
+  paymentHistory?: readonly InvoicePaymentHistoryEntry[]
+  backTo?: { to: string; label: string }
+  preview?: boolean
   audit?: boolean
-  invoiceId: string; businessName: string; data: TransactionsResponse['transactions'][number] | undefined
+  invoiceId: string; businessName: string; data: SalesInvoiceDetailData | undefined
   loading: boolean; failed: boolean; onRetry: () => void
 }) {
   const [paymentsOpen, setPaymentsOpen] = useState(true)
@@ -35,6 +57,7 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
   const balance = data?.remainingPaise ?? (amount - received)
   const canRecord = !audit && (!invoice || !!paymentActions) && (!!paymentActions?.initialAttempt || ((status === 'unpaid' || status === 'partial') && balance > 0))
   const initial = invoice?.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) ?? received
+  const historyReceived = paymentHistory && sumPaise([initial, ...paymentHistory.map(entry => entry.amountPaise)])
   const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
 
   return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoice-detail-title">
@@ -43,7 +66,8 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
       titleId="sales-invoice-detail-title"
       title={audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}
       titleClassName="text-lg font-semibold text-ink"
-      leading={<WorkspaceBackButton className={control} label="Back to Sales Invoices" iconSize={17} to={SALES_INVOICES_PATH} />}
+      leading={<WorkspaceBackButton className={control} label={backTo.label} iconSize={17} to={backTo.to} />}
+      badge={preview && <span className="rounded bg-bg px-2 py-1 text-xs text-ink-muted">Demo invoice</span>}
       actions={<>
         {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
         <IconButton type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></IconButton>
@@ -115,8 +139,19 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
             <dl className="grid grid-cols-2 gap-2"><dt>Invoice Amount</dt><dd className="text-right">{formatINR(amount)}</dd>
               <dt>Initial Amount Received</dt><dd className="text-right">{formatINR(initial)}</dd></dl>
           </div>
+          {paymentHistory && <ul className="min-h-0 overflow-y-auto divide-y divide-border">
+            {paymentHistory.map(entry => <li key={entry.id} className="grid grid-cols-2 gap-2 p-4 text-sm">
+              <Link to={entry.href} className="font-semibold text-primary-deep hover:underline">Payment In #{entry.number}</Link>
+              <span className="text-right">{formatINR(entry.amountPaise)}</span>
+              <time className="text-ink-muted" dateTime={entry.date}>{dateLabel.format(new Date(entry.date))}</time>
+              <span className="text-right text-ink-muted">{entry.mode}</span>
+              {entry.discountPaise > 0 && <><span className="text-ink-muted">Discount</span><span className="text-right">{formatINR(entry.discountPaise)}</span></>}
+            </li>)}
+            {!paymentHistory.length && <li className="p-4 text-sm text-ink-muted">No payments allocated to this invoice.</li>}
+          </ul>}
           <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-border p-4">
-            <dt>Total Settled (payments + returns)</dt><dd className="text-right">{formatINR(received)}</dd>
+            <dt>{historyReceived === undefined ? 'Total Settled (payments + returns)' : 'Total Amount Received'}</dt>
+            <dd className="text-right">{formatINR(historyReceived ?? received)}</dd>
             <dt className="font-semibold">Balance Amount</dt><dd className={'text-right font-semibold ' + (balance > 0 ? 'text-danger' : '')}>{formatINR(balance)}</dd>
           </dl>
         </aside>}

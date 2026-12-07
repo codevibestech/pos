@@ -1,15 +1,12 @@
 import { IconButton, Button } from "../../components/Button.tsx";
-import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
-import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import './invoice-editor.css'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { uuidv7 } from 'uuidv7'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, CircleX, Eye, FilePenLine, Keyboard, ScanBarcode, Settings } from 'lucide-react'
+import { CircleX, Settings } from 'lucide-react'
 import { formatShopperDeliveryAddress, type BankAccount, type PartyProfile, type PostedTransaction, type OnlineOrder } from '@pos/contracts'
 import { KeyboardShortcuts } from '../../components/KeyboardShortcuts.tsx'
-import { LoadingSpinner } from '../../components/AsyncState.tsx'
 import { BUSINESS_SHORTCUT_GROUPS } from '../config/keyboardShortcuts.ts'
 import { SALES_INVOICES_PATH } from './routes.ts'
 import CreatePartyDialog from '../parties/CreatePartyDialog.tsx'
@@ -25,18 +22,18 @@ import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { OnlineInvoiceReview } from '../online-orders/OnlineInvoiceReview.tsx'
 import { invoiceUnitIssue } from './invoiceDraft.ts'
 import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
+import { VoucherEditorDetails, VoucherEditorHeader, VoucherEditorLayout, VoucherEditorPanel, VoucherEditorSection, VoucherItemActions } from './VoucherEditorLayout.tsx'
+import { VoucherBillTo, type VoucherBillingParty } from './VoucherBillTo.tsx'
 
 const button = workspaceButton
 const add = 'rounded border border-dashed border-current text-sm text-primary-deep'
 const field = workspaceField + ' w-full'
-const sectionHeader = 'flex min-h-10 items-center justify-between border-b border-border px-3 text-xs font-semibold text-ink-muted'
 const columns = ['No', 'Items', 'HSN', 'Batch No.', 'Exp. Date', 'Mfg Date', 'Qty', 'Price/Item (₹)', 'Discount', 'Tax', 'Amount (₹)']
 
 function SettingsButton({ label, onClick }: { label: string; onClick?: () => void }) {
   return <IconButton className={button + ' px-2 enabled:cursor-pointer'} type="button" aria-label={label} disabled={!onClick} onClick={onClick}><Settings size={16} /></IconButton>
 }
 
-type InvoiceParty = { id: string; name: string; phone: string | null }
 export type CreditNoteEditor = {
   serial: string; prefix: string | undefined; date: string; note: string; error: string
   busy: boolean; uncertain: boolean; canWrite: boolean
@@ -59,7 +56,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   invoiceId?: string | undefined
   posted?: PostedTransaction | undefined
   partyScope: string
-  loadParties: (search: string) => Promise<InvoiceParty[]>
+  loadParties: (search: string) => Promise<VoucherBillingParty[]>
   loadParty: (id: string) => Promise<PartyProfile>
   loadBankAccounts: () => Promise<BankAccount[]>
   loadItems: Parameters<typeof InvoiceItemPicker>[0]["loadItems"]
@@ -101,7 +98,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     return date.toISOString().slice(0, 10)
   })() : ''
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [party, setParty] = useState<InvoiceParty | null>(() => posted
+  const [party, setParty] = useState<VoucherBillingParty | null>(() => posted
     ? { id: posted.partyId, name: posted.partyNameSnapshot, phone: null }
     : initialParty ? { id: initialParty.id, name: initialParty.name, phone: initialParty.phone }
     : initialOrder ? { id: initialOrder.id, name: initialOrder.recipient.name, phone: initialOrder.phone } : null)
@@ -161,6 +158,8 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
   const liveEnabled = !!liveActions && !isEdit && !creditNote
   const [discarded, setDiscarded] = useState(false)
   const formRef = useRef<HTMLElement>(null)
+  const titleId = useId()
+  const modeId = useId()
   useEffect(() => {
     if (live.error) { setPreview(false); requestAnimationFrame(() => (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"]'))?.focus()) }
   }, [live.error])
@@ -174,29 +173,18 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     return () => document.removeEventListener('keydown', keydown)
   }, [liveEnabled, creatingParty, itemPickerOpen, quickSettingsSection, live, creditEditor])
   return <UnsavedDraftScope dirty={liveEnabled && live.dirty && !discarded} savingDisabled={live.busy || live.uncertain}
-    onSave={() => live.save(false, false)} onDiscard={() => setDiscarded(true)}><section ref={formRef} className="sales-invoice-editor flex h-dvh flex-col gap-2 p-2 text-ink-body" aria-labelledby="create-sales-invoice-title">
-    <WorkspaceHeader
-      className="grid shrink-0 items-center gap-3 rounded-lg border border-border bg-white p-3 shadow-sm xl:grid-cols-[1fr_auto_1fr]"
-      titleId="create-sales-invoice-title"
-      title={title}
-      titleClassName="text-lg font-semibold text-ink"
-      headingClassName="flex items-center gap-4"
-      leading={<WorkspaceBackButton className={button} label="Exit" iconSize={16} to={backHref}>
-        Exit
-      </WorkspaceBackButton>}
-      actions={<>
-        <div className="flex w-fit rounded-lg bg-bg p-0.5 text-sm">
-          <Button type="button" aria-pressed={!preview} className={'inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ' + (!preview ? 'bg-white font-medium text-primary-deep' : 'text-ink-muted')} onClick={() => setPreview(false)}><FilePenLine size={16} /> Edit Mode</Button>
-          <Button type="button" disabled={live.busy || live.uncertain} aria-pressed={preview} className={'inline-flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ' + (preview ? 'bg-white font-medium text-primary-deep' : 'text-ink-muted')} onClick={() => { if (liveEnabled) void live.showPreview().then(ok => { if (ok) setPreview(true) }); else setPreview(true) }}><Eye size={16} /> Preview Mode</Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 xl:justify-end">
-          <SettingsButton label="Quick Settings" onClick={() => setQuickSettingsSection('invoice')} />
-          {!isEdit && <Button type="button" disabled={!!onlineSource || !liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} title={onlineSource?'One invoice can be linked to this order':undefined} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</Button>}
-          <Button type="button" disabled={creditEditor ? !creditEditor.canWrite || creditEditor.busy : !liveEnabled || !liveActions?.canWrite || live.busy} onClick={() => { if (creditEditor) creditEditor.save(); else void live.save() }} className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{(creditEditor?.busy ?? live.busy) ? 'Saving…' : (creditEditor?.uncertain ?? live.uncertain) ? 'Retry same save' : isEdit ? title : 'Save'}</Button>
-          <IconButton type="button" className={button} aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></IconButton>
-        </div>
-      </>}
-    />
+    onSave={() => live.save(false, false)} onDiscard={() => setDiscarded(true)}><VoucherEditorLayout ref={formRef} className="sales-invoice-editor" titleId={titleId}>
+    <VoucherEditorHeader titleId={titleId} title={title} backTo={backHref} modeId={modeId} mode={preview ? 'preview' : 'edit'}
+      onModeChange={mode => {
+        if (mode === 'edit') setPreview(false)
+        else if (liveEnabled) void live.showPreview().then(ok => { if (ok) setPreview(true) })
+        else setPreview(true)
+      }}
+      previewDisabled={live.busy || live.uncertain} onSettings={() => setQuickSettingsSection('invoice')}
+      shortcutsOpen={shortcutsOpen} onShortcuts={() => setShortcutsOpen(true)}>
+      {!isEdit && <Button type="button" disabled={!!onlineSource || !liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} title={onlineSource?'One invoice can be linked to this order':undefined} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</Button>}
+      <Button type="button" disabled={creditEditor ? !creditEditor.canWrite || creditEditor.busy : !liveEnabled || !liveActions?.canWrite || live.busy} onClick={() => { if (creditEditor) creditEditor.save(); else void live.save() }} className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{(creditEditor?.busy ?? live.busy) ? 'Saving…' : (creditEditor?.uncertain ?? live.uncertain) ? 'Retry same save' : isEdit ? title : 'Save'}</Button>
+    </VoucherEditorHeader>
     {creditEditor?.error && <p role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{creditEditor.error}</p>}
     {creditEditor && <p className="px-2 text-xs text-ink-muted">Original invoice amounts are shown. Earlier returns may reduce availability. Final credit amount is confirmed on save.{creditEditor.uncertain && ' Save is unconfirmed; retry the same request before editing.'}</p>}
     {creditEditor && !creditEditor.prefix && <Button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</Button>}
@@ -207,57 +195,24 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     </div>}
     {isEdit && <p className="text-sm">Posted invoices cannot be edited through the current API. Use cancellation and a new invoice for corrections.</p>}
     {liveEnabled && duplicate && <p className="text-sm">Duplicate copies the saved item quantities and rates. Invoice-level discounts, charges and payments start empty; review pricing and stock before saving.</p>}
-    <div inert={(liveEnabled && (live.busy || live.uncertain)) || !!(creditEditor && (creditEditor.busy || creditEditor.uncertain))} className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-white shadow-sm" hidden={preview}>
-      <div className={'grid border-b border-border ' + (party || isEdit ? 'md:grid-cols-[3fr_3fr_4fr]' : 'md:grid-cols-[3fr_2fr]')}>
-        <section className="border-b border-border md:border-r md:border-b-0">
-          <header className={sectionHeader}>Bill To <div className="flex flex-wrap items-center gap-2">
-            {party && <Button type="button" disabled={creditNote} className={button + ' enabled:cursor-pointer'} onClick={openPartyPicker}>Change Party</Button>}
-            <SettingsButton label="Billing settings" onClick={() => setQuickSettingsSection('party')} />
-          </div></header>
-          <div className="relative p-3" onBlur={event => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setPickerOpen(false)
-          }} onKeyDown={event => {
-            if (event.key === 'Escape' && pickerOpen) {
-              event.preventDefault()
-              setPickerOpen(false)
-            }
-          }}>
-            {pickerOpen ? <>
-              <div className="flex items-center rounded border border-primary bg-white pr-3">
-                <FormInput autoFocus className="min-h-9 min-w-0 flex-1 px-3 text-sm outline-none" aria-label="Search party by name or number"
-                  placeholder="Search party by name or number" value={search} onChange={event => setSearch(event.target.value)} />
-                <ChevronDown size={16} aria-hidden="true" />
-              </div>
-              <div className="absolute inset-x-3 top-full z-10 -mt-3 rounded border border-border bg-white text-sm shadow-lg">
-                <div className="flex justify-between bg-surface-sunken px-3 py-2 text-xs"><span>Party Name</span><span>Balance</span></div>
-                <div className="max-h-64 overflow-y-auto">
-                  {parties.isError ? <p className="p-3">Could not load parties. <Button type="button" className="underline" onClick={() => { void parties.refetch() }}>Retry</Button></p>
-                    : parties.isPending || query !== search.trim() ? <LoadingSpinner compact label="Searching parties" />
-                    : !parties.data?.length ? <p className="p-3">No parties found.</p>
-                    : parties.data.map(row => <Button type="button" key={row.id} className="flex w-full cursor-pointer items-center justify-between border-b border-border px-3 py-3 text-left hover:bg-primary/5 focus-visible:bg-primary/5"
-                      onClick={() => { setParty(row); setShippingChoice(undefined); setChangingShipping(false); setPickerOpen(false) }}>
-                      <span>{row.name}{row.phone && <small className="ml-2 text-ink-muted">{row.phone}</small>}</span><span aria-label="Balance unavailable">—</span>
-                    </Button>)}
-                </div>
-                {partyIntegration?.canWrite && <div className="p-2">
-                  <Button type="button" title="Shift + Y" className={add + ' grid min-h-9 w-full cursor-pointer place-items-center'}
-                    onClick={() => { setPickerOpen(false); setCreatingParty(true) }}>+ Create Party</Button>
-                </div>}
-              </div>
-            </> : party ? <div className="min-h-32 space-y-2">
-              <h3 className="text-base font-semibold text-ink">{party.name}</h3>
-              {creditEditor && posted?.partyAddressSnapshot && <p className="whitespace-pre-line text-sm">{posted.partyAddressSnapshot}</p>}
-              {partyProfile.data?.address && <p className="whitespace-pre-line text-sm">{partyProfile.data.address}</p>}
-              {partyProfile.data?.archivedAt && <p role="alert" className="text-sm text-danger">This party is archived. Choose an active party.</p>}
-              {(partyProfile.isError || partyProfile.isPaused) && <p role="alert">Could not load billing and shipping details. <Button type="button" onClick={() => { void partyProfile.refetch() }}>Retry</Button></p>}
-              {initialOrder && party.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
-              {party.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
-            </div> : <><Button type="button" aria-invalid={liveEnabled && live.attempted && !party} className={add + ' h-36 w-52 max-w-full cursor-pointer'} onClick={openPartyPicker}>+ Add Party</Button>{liveEnabled && live.attempted && !party && <p className="text-sm text-danger">Choose a party.</p>}</>}
-          </div>
-        </section>
-        {(party || isEdit) && <section className="border-b border-border md:border-r md:border-b-0">
-          <header className={sectionHeader}>Ship To <Button type="button" className={button + ' enabled:cursor-pointer'} disabled={!!onlineSource || !shipping?.addresses.length} title={onlineSource ? "Checkout shipping is preserved on the linked invoice" : undefined}
-            aria-expanded={changingShipping} onClick={() => setChangingShipping(open => !open)}>Change Shipping Address</Button></header>
+    <VoucherEditorPanel modeId={modeId} mode="edit" inert={(liveEnabled && (live.busy || live.uncertain)) || !!(creditEditor && (creditEditor.busy || creditEditor.uncertain))} hidden={preview}>
+      <VoucherEditorDetails billing={
+        <VoucherBillTo party={party} changeDisabled={creditNote} onSettings={() => setQuickSettingsSection('party')}
+          error={liveEnabled && live.attempted && !party ? 'Choose a party.' : undefined}
+          address={creditEditor ? posted?.partyAddressSnapshot : partyProfile.data?.address}
+          details={<>
+            {partyProfile.data?.archivedAt && <p role="alert" className="text-sm text-danger">This party is archived. Choose an active party.</p>}
+            {(partyProfile.isError || partyProfile.isPaused) && <p role="alert">Could not load billing and shipping details. <Button type="button" onClick={() => { void partyProfile.refetch() }}>Retry</Button></p>}
+            {initialOrder && party?.id === initialOrder.id && <p className="whitespace-pre-line text-sm"><span className="text-ink-muted">Address: </span>{formatShopperDeliveryAddress(initialOrder.recipient)}</p>}
+          </>}
+          picker={{ open: pickerOpen, search, rows: parties.data ?? [], pending: parties.isPending || query !== search.trim(),
+            failed: parties.isError || parties.isPaused, onRetry: () => { void parties.refetch() },
+            onOpen: openPartyPicker, onClose: () => setPickerOpen(false), onSearch: setSearch,
+            onSelect: row => { setParty(row); setShippingChoice(undefined); setChangingShipping(false) },
+            onCreate: partyIntegration?.canWrite ? () => setCreatingParty(true) : undefined }} />
+      } shipping={(party || isEdit) && <VoucherEditorSection heading="Ship To"
+          actions={<Button type="button" className={button + ' enabled:cursor-pointer'} disabled={!!onlineSource || !shipping?.addresses.length} title={onlineSource ? "Checkout shipping is preserved on the linked invoice" : undefined}
+            aria-expanded={changingShipping} onClick={() => setChangingShipping(open => !open)}>Change Shipping Address</Button>}>
           <div className="space-y-2 p-3">
             <h3 className="text-base font-semibold text-ink">{address?.name ?? party?.name ?? '—'}</h3>
             {party?.phone && <p className="text-sm"><span className="text-ink-muted">Phone Number </span>{party.phone}</p>}
@@ -268,15 +223,11 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               setChangingShipping(false)
             }}><option value="">Use billing address</option>{shipping?.addresses.map(row => <option key={row.id} value={row.id}>{row.name} · {row.address}</option>)}</FormSelect>}
           </div>
-        </section>}
-        <section>
-          <header className={sectionHeader}>
-            <span>Invoice Details</span>
-            <div className="flex items-center gap-2">
+        </VoucherEditorSection>} details={
+        <VoucherEditorSection heading="Invoice Details" actions={<div className="flex items-center gap-2">
               {!creditNote && <label className="flex items-center gap-2 font-normal"><FormInput type="checkbox" role="switch" disabled /> Repeat this Invoice</label>}
               <SettingsButton label="Invoice detail settings" onClick={() => setQuickSettingsSection('invoice')} />
-            </div>
-          </header>
+            </div>}>
           <div className="invoice-details-grid grid grid-cols-2 gap-3 p-3">
             <label className="grid gap-1 text-sm">{documentLabel} No.{creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><FormInput className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><FormInput className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <FormInput className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
             <label className="grid gap-1 text-sm">{documentLabel} Date<FormInput className={field} type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} aria-invalid={liveEnabled && live.attempted && !invoiceDate} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
@@ -303,8 +254,8 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
                 </label>
               </div>}
           </div>
-        </section>
-      </div>
+        </VoucherEditorSection>
+      } />
       <div className="overflow-x-auto">
         <WorkspaceTable
           embedded
@@ -360,8 +311,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               })
             }}><CircleX size={16} /></IconButton></td>
           </tr>)}{!creditNote && <tr><td colSpan={12} className="p-3">
-            <div className="flex gap-3"><Button type="button" className={add + ' min-h-10 flex-1 cursor-pointer'} onClick={() => { setScanMode(false); setItemPickerOpen(true) }}>+ Add Item</Button>
-              <Button type="button" className={button + ' cursor-pointer'} onClick={() => { setScanMode(true); setItemPickerOpen(true) }}><ScanBarcode size={16} /> Scan Barcode</Button></div>
+            <VoucherItemActions onAdd={() => { setScanMode(false); setItemPickerOpen(true) }} onScan={() => { setScanMode(true); setItemPickerOpen(true) }} />
           </td></tr>}
         </WorkspaceTable>
         {liveEnabled && live.current && <div className="mt-3 grid gap-2 border border-border p-3"><p>Taxable amount: {formatINR(live.current.invoice.totals.taxablePaise)}</p><p>CGST: {formatINR(live.current.invoice.totals.cgstPaise)} · SGST: {formatINR(live.current.invoice.totals.sgstPaise)} · IGST: {formatINR(live.current.invoice.totals.igstPaise)} · Cess: {formatINR(live.current.invoice.totals.cessPaise)}</p><p>Round off: {formatINR(live.current.invoice.totals.roundOffPaise)}</p>{live.current.invoice.note && <p className="whitespace-pre-line">{live.current.invoice.note}</p>}{live.current.settings.terms && <p className="whitespace-pre-line">Terms: {live.current.settings.terms}</p>}{live.current.warnings.map((warning, index) => <p key={index}>{warning}</p>)}{live.current.issues.map((issue, index) => <p role="alert" key={index}>{issue.message}</p>)}</div>}
@@ -369,9 +319,9 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
       {liveEnabled ? live.footer : <InvoiceFooterFields creditNoteInput={creditEditor ? { note: creditEditor.note, onNote: creditEditor.setNote } : undefined} scope={partyScope} loadBankAccounts={loadBankAccounts} posted={isEdit ? posted : undefined} previewQuote={initialOrder ? calculateStorefrontQuote(initialOrder.quote.lines.filter(line => !removed.includes(line.itemId)), { minimumOrderPaise: 0, deliveryChargePaise: initialOrder.quote.deliveryPaise, freeDeliveryEnabled: false, freeDeliveryMinimumPaise: 0 }) : undefined} creditTotals={creditEditor && posted ? posted.totals : creditNote ? {
         taxablePaise: savedLines.reduce((sum, line) => sum + line.total - line.tax, 0), totalPaise: subtotal ?? 0,
       } : undefined} />}
-    </div>
-    {preview && <div tabIndex={0} aria-label="Invoice preview" className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface-sunken">
-      <article className="mx-auto min-w-[660px] max-w-4xl bg-white p-6 text-sm text-ink md:p-9">
+    </VoucherEditorPanel>
+    <VoucherEditorPanel modeId={modeId} mode="preview" aria-labelledby={undefined} aria-label="Invoice preview" hidden={!preview}>
+      {preview && <article className="mx-auto min-w-[660px] max-w-4xl bg-white p-6 text-sm text-ink md:p-9">
         <p className="mb-4">{documentLabel.toUpperCase()} <span className="ml-2 rounded border border-border px-1 text-xs text-ink-muted">PREVIEW</span></p>
         {onlineSource && live.current && <OnlineInvoiceReview original={liveActions!.onlineQuote!} preview={live.current} reviewed={live.reviewed} onReview={live.setReviewed} disabled={live.busy || live.uncertain}/>}
         <div className="grid grid-cols-2 border border-ink">
@@ -416,14 +366,14 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
             <td>{formatINR(line.cgstPaise + line.sgstPaise + line.igstPaise + line.cessPaise)}</td>
           </tr>)}
         </WorkspaceTable>}
-      </article>
-    </div>}
+      </article>}
+    </VoucherEditorPanel>
     {creatingParty && <CreatePartyDialog onSave={createParty} onClose={() => setCreatingParty(false)} />}
     {itemPickerOpen && <InvoiceItemPicker scanMode={scanMode} scope={partyScope} loadItems={loadItems} loadGodowns={loadGodowns} {...(pagedItems !== undefined && { pagedItems })} initial={lines} showPurchasePrice={showPurchasePrice} renderCreateItem={renderCreateItem}
       onClose={() => setItemPickerOpen(false)} onConfirm={selection => { setLines(selection); setItemPickerOpen(false) }} />}
-    {quickSettingsSection && <InvoiceQuickSettings initialSection={quickSettingsSection} onClose={() => setQuickSettingsSection(null)} />}
+    {quickSettingsSection && <InvoiceQuickSettings initialSection={quickSettingsSection} showPurchasePrice={showPurchasePrice} onClose={() => setQuickSettingsSection(null)} />}
     <KeyboardShortcuts enabled={!creatingParty && !itemPickerOpen && !quickSettingsSection} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} onToggle={() => setShortcutsOpen(open => !open)} groups={BUSINESS_SHORTCUT_GROUPS} />
-  </section></UnsavedDraftScope>
+  </VoucherEditorLayout></UnsavedDraftScope>
 }
 
 function LineValue({ label, value, prefix, suffix, onChange, validate = false }: { label: string; value: string; prefix?: string; suffix?: string; onChange?: ((value: string) => void) | undefined; validate?: boolean }) {

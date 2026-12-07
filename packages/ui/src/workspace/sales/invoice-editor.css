@@ -65,8 +65,7 @@
 }
 
 .sales-invoice-footer .invoice-payment-row,
-.sales-invoice-footer .invoice-discount-row,
-.sales-invoice-footer .invoice-rounding-row {
+.sales-invoice-footer .invoice-discount-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
@@ -94,13 +93,6 @@
   cursor: pointer;
 }
 
-.sales-invoice-footer .invoice-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-}
-
 .sales-invoice-footer .invoice-charge-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
@@ -126,6 +118,5 @@
 @media (max-width: 420px) {
   .sales-invoice-footer .invoice-payment-row,
   .sales-invoice-footer .invoice-discount-row,
-  .sales-invoice-footer .invoice-rounding-row,
   .sales-invoice-footer .invoice-charge-row { grid-template-columns: minmax(0, 1fr); }
 }

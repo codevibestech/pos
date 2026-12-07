@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { UnsavedChangesDialog } from "../components/UnsavedChangesDialog.tsx";
 import { useUIAction } from "./useUIAction.ts";
 
@@ -14,7 +15,12 @@ export function useUnsavedClose({ dirty, onClose, onSave, onDiscard, savingDisab
   const action = useUIAction();
   const requestClose = () => { if (action.pending) return; if (dirty) setOpen(true); else onClose(); };
   const confirmation = open ? <UnsavedChangesDialog onClose={() => setOpen(false)} savingDisabled={savingDisabled || action.pending}
-    onDiscard={() => { setOpen(false); onDiscard?.(); onClose(); }}
+    onDiscard={() => {
+      // Remove the confirmation before closing its parent so both dialogs can restore focus.
+      flushSync(() => setOpen(false));
+      onDiscard?.();
+      onClose();
+    }}
     onSave={() => {
       setOpen(false);
       requestAnimationFrame(() => {

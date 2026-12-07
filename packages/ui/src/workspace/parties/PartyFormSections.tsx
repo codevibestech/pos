@@ -148,7 +148,7 @@ export function PartyAddressSection({ form, live, onEditShipping }: {
   );
 }
 
-export function PartyCreditFields({ form, live }: { form: PartyFormFields; live: boolean }) {
+export function PartyCreditFields({ form, wholeDayCredit }: { form: PartyFormFields; wholeDayCredit: boolean }) {
   const { draft, errors, change } = form;
   return (
     <section className="party-form-card party-form-grid" aria-label="Credit settings">
@@ -160,7 +160,7 @@ export function PartyCreditFields({ form, live }: { form: PartyFormFields; live:
             onChange={(event) => change("creditUnit", event.target.value as PartyPreviewDraft["creditUnit"])}>
             <option value="days">Days</option>
             <option value="weeks">Weeks</option>
-            <option value="months" disabled={live}>Months{live ? " (pending clarification)" : ""}</option>
+            <option value="months" disabled={wholeDayCredit}>Months{wholeDayCredit ? " (pending clarification)" : ""}</option>
           </FormSelect>
         </div>
       </PartyField>
