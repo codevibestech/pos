@@ -47,7 +47,7 @@ integer paise, quantities scaled by 1000 and basis-point rates. The existing
 src/utils/taxCalculator.ts uses decimal arithmetic and is legacy noncompliant
 scaffold. Do not extend or connect it; replacement needs scoped integration and tests.
 
-**Barcode input.** `src/hooks/useBarcodeScanner.ts` distinguishes a hardware scanner from human typing purely by inter-keystroke timing on a capture-phase document listener. The threshold is `MAX_KEY_INTERVAL_MS = 35` — that constant is the single source of truth and a calibration knob, not a magic number. A slow scanner or a fast typist changes behavior; tune it there.
+**Barcode input.** The shared `useBarcodeScanner` hook from `@pos/ui` owns scanner timing and capture-phase handling. Inventory and invoice item picking already use it.
 
 **Styling.** Tailwind **v4** via the `@tailwindcss/vite` plugin in `vite.config.ts`. There is deliberately **no `tailwind.config.js`** — v4 is CSS-first: `src/index.css` is a single `@import 'tailwindcss'`, and theme tokens (colors, fonts, spacing, thermal print widths) go in a `@theme { }` block in that file, not in a JS config. `postcss` and `autoprefixer` were removed; v4 prefixes via Lightning CSS internally, so don't reintroduce a PostCSS chain.
 
@@ -88,7 +88,6 @@ API files, tests and test runners are read-only for this frontend task.
 
 - **Unused deps** — `react-hook-form`, `zod`, `@tanstack/react-virtual`, `clsx`, `tailwind-merge` are installed but unreferenced. (`lucide-react` is now used throughout auth/landing.)
 - **Not built yet** — `usePermission()`, client-side UUID generation for invoices and print/thermal layouts. The auth route guard already exists; the remaining conventions are target behavior.
-- `README.md` is still the stock Vite template.
 
 ---
 
@@ -127,14 +126,16 @@ Rules for new code. Where a rule names a file or hook that doesn't exist yet, bu
 
 ## 4. Hardware Integration Rules
 
-- Hardware scanners pipe keystrokes far faster than humans type. Always route barcode input through `useBarcodeScanner.ts` so the payload is captured before it reaches a focused input field. Do not hardcode a second timing threshold — use the constant in that hook.
+- Route hardware scanner input through the shared `useBarcodeScanner` hook so the payload is captured before it reaches a focused input field.
 - Print layouts must strictly isolate screen CSS from `@media print` rules. POS thermal prints require strict pixel-width styling (`58mm` / `80mm`).
 
 ## Directory Conventions
 
-Routes and platform adapters stay in src/. Common screens, forms and reusable UI
-behavior live in @pos/ui. Portable validation/types and money logic must not be
-recreated under local types/ or utils/ folders.
+Keep domain route wrappers, browser storage, and data adapters together under
+`src/features/`. Keep the route table in `src/App.tsx` and cross-feature workspace
+wiring in `src/app/workspace/`. Common screens, forms, and reusable UI behavior
+live in @pos/ui. Portable validation, types, and money logic stay in their
+shared packages.
 
 ## Integration boundary and shared-code responsibility
 
@@ -167,7 +168,7 @@ Back. Refresh/tab close uses the browser's native unsaved-changes warning.
 
 All implemented workspace presentation now lives in `@pos/ui`, shared with desktop.
 Route files remain local wrappers. Supply web behavior through
-`src/platform/workspaceAdapter.ts`; see root `docs/desktop-shared-ui.md`.
+`src/app/workspace/useWorkspaceAdapter.ts`; see root `docs/desktop-shared-ui.md`.
 
 ## Work ownership and alignment
 

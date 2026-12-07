@@ -7,9 +7,10 @@ import { useDebouncedItemSearch } from "./useItemSearch.ts";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
+  Barcode,
+  Boxes,
   ChevronDown,
   CloudUpload,
-  EllipsisVertical,
   FileSpreadsheet,
   FileUp,
   Info,
@@ -31,6 +32,7 @@ import {
 import { AsyncError, ContentSkeleton, RefreshIndicator, TableSkeletonRows } from "../../components/AsyncState.tsx";
 import { PagePagination } from "../../components/Pagination.tsx";
 import { Button, IconButton } from "../../components/Button.tsx";
+import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu.tsx";
 import { BatchConversionEditor, InventoryForm, StockEditor, type StockAction } from "./InventoryEditors.tsx";
 import { useUIAction } from "../../hooks/useUIAction.ts";
 import { useBarcodeScanner } from "../../hooks/useBarcodeScanner.ts";
@@ -51,7 +53,7 @@ import { ItemDetailsPreview } from "./ItemDetailsPreview.tsx";
 import { inventorySearchQuerySchema, type BarcodePrintSettings } from "@pos/contracts";
 import { ViewBarcodePreview } from "./ViewBarcodePreview.tsx";
 import { AdjustStockPreview } from "./AdjustStockPreview.tsx";
-import { StockAdjustmentAction, stockAdjustmentBlockReason } from "./StockAdjustmentAction.tsx";
+import { stockAdjustmentBlockReason } from "./StockAdjustmentAction.tsx";
 import { formatINR, formatQty } from "@pos/domain";
 import { ItemSettingsPreview } from "./ItemSettingsPreview.tsx";
 import "../parties.css";
@@ -337,6 +339,24 @@ export default function InventoryView({
     item.live?.tracking.mode ?? (item.serials ? "serial" : undefined),
     inventory?.canWrite,
   );
+  const itemActions = (item: (typeof items)[number]): ActionMenuItem[] => {
+    const live = item.live;
+    const canEdit = !inventory || inventory.canWrite;
+    const actions: ActionMenuItem[] = [
+      { label: "Edit", icon: <SquarePen size={15} />, disabled: !canEdit, onClick: () => {
+        setItemCategory(inventory ? (live?.categoryId ?? "") : item.category);
+        setEditCode(item.code);
+      } },
+      { label: "Adjust Stock", icon: <Boxes size={15} />, disabledReason: adjustmentBlockReason(item), onClick: () => selectAdjustment(item.code) },
+    ];
+    if (inventory?.canWrite && !inventory.itemManagement && inventory.convertToBatch && live?.type === "product" &&
+      live.tracking.mode === "none" && live.stockQtyMilli > 0) {
+      actions.push({ label: "Convert Stock to Batch", icon: <Layers size={15} />, onClick: () => setBatchConversion(live) });
+    }
+    if (!item.serials) actions.push({ label: "Print Barcode", icon: <Barcode size={15} />, onClick: () => openBarcode(item.code) });
+    actions.push({ label: "Delete", icon: <Trash2 size={15} />, danger: true, disabled: !canEdit, onClick: () => setDeleteCode(item.code) });
+    return actions;
+  };
   const adjustedItem = items.find((item) => item.code === adjustCode && !adjustmentBlockReason(item));
   const editedItem = items.find((item) => item.code === editCode);
   const query = search.trim().toLowerCase();
@@ -498,31 +518,9 @@ export default function InventoryView({
                 </IconButton>
               )}
               <Button disabled>Manage Offer</Button>
-              <Button
-                type="button"
-                popoverTarget={actionId + "-reports"}
-                title="Open inventory reports"
-              >
-                <BarChart3 size={16} /> Reports <ChevronDown size={14} />
-              </Button>
-              <nav
-                id={actionId + "-reports"}
-                popover="auto"
-                className="inventory-popover inventory-reports-menu"
-                aria-label="Inventory reports"
-              >
-                {reports.map(([label, href]) => (
-                  <Link
-                    key={href}
-                    to={href}
-                    onClick={(event) => {
-                      event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                    }}
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </nav>
+              <ActionMenu label="Reports" title="Open inventory reports" menuWidth={183} menuHeight={224}
+                triggerClassName="cursor-pointer" trigger={<><BarChart3 size={16} />Reports<ChevronDown size={14} /></>}
+                actions={reports.map(([label, to]) => ({ label, to }))} />
               <IconButton
                 type="button"
                 onClick={openSettings}
@@ -676,19 +674,9 @@ export default function InventoryView({
                   <Button type="button" disabled>
                     <Printer size={15} /> Print ({selected.length})
                   </Button>
-                  <details className="inventory-edit-actions">
-                    <summary>
-                      <SquarePen size={15} /> Edit ({selected.length}) <ChevronDown size={14} />
-                    </summary>
-                    <div className="inventory-edit-options">
-                      <Button type="button" disabled>
-                        Edit Items
-                      </Button>
-                      <Button type="button" disabled>
-                        Assign Category
-                      </Button>
-                    </div>
-                  </details>
+                  <ActionMenu label={`Edit (${selected.length})`} triggerClassName="cursor-pointer"
+                    trigger={<><SquarePen size={15} />Edit ({selected.length})<ChevronDown size={14} /></>}
+                    actions={[{ label: "Edit Items", disabled: true }, { label: "Assign Category", disabled: true }]} />
                   <IconButton
                     type="button"
                     className="inventory-delete"
@@ -700,19 +688,9 @@ export default function InventoryView({
                 </>
               ) : (
                 <>
-                  <Button
-                    type="button"
-                    popoverTarget={actionId + "-bulk"}
-                    title="Actions for the full inventory list"
-                  >
-                    <Layers size={15} /> Bulk Actions <ChevronDown size={14} />
-                  </Button>
-                  <div
-                    id={actionId + "-bulk"}
-                    popover="auto"
-                    className="inventory-popover inventory-bulk-menu"
-                    aria-label="Bulk actions"
-                  >
+                  <ActionMenu label="Bulk Actions" title="Actions for the full inventory list" menuWidth={300} menuHeight={260}
+                    triggerClassName="cursor-pointer" trigger={<><Layers size={15} />Bulk Actions<ChevronDown size={14} /></>}
+                    menuClassName="inventory-bulk-menu">
                     <p className="text-ink-muted">
                       Bulk workflows are unavailable in this preview.
                     </p>
@@ -764,7 +742,7 @@ export default function InventoryView({
                         Edit GST Rates
                       </Button>
                     </details>
-                  </div>
+                  </ActionMenu>
                 </>
               )}
               <div className="inventory-create-shortcut">
@@ -896,71 +874,8 @@ export default function InventoryView({
                   <td>{formatINR(item.sale)}</td>
                   <td>{formatINR(item.purchase)}</td>
                   <td className="inventory-row-action">
-                    <IconButton
-                      type="button"
-                      className="inventory-icon"
-                      popoverTarget={actionId + item.code}
-                      aria-label={"Actions for " + item.name}
-                      title={"Actions for " + item.name}
-                    >
-                      <EllipsisVertical size={17} />
-                    </IconButton>
-                    <div
-                      id={actionId + item.code}
-                      popover="auto"
-                      className="inventory-popover"
-                      aria-label={"Actions for " + item.name}
-                    >
-                      <Button
-                        type="button"
-                        onClick={(event) => {
-                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                          setItemCategory(
-                            inventory ? (item.live?.categoryId ?? "") : item.category,
-                          );
-                          setEditCode(item.code);
-                        }}
-                        disabled={inventory && !inventory.canWrite}
-                      >
-                        Edit
-                      </Button>
-                      <StockAdjustmentAction
-                        reason={adjustmentBlockReason(item)}
-                        onClick={(event) => {
-                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                          selectAdjustment(item.code);
-                        }}
-                      />
-                      {inventory?.canWrite && !inventory.itemManagement && inventory.convertToBatch && item.live?.type === "product" &&
-                        item.live.tracking.mode === "none" && item.live.stockQtyMilli > 0 && (
-                        <Button type="button" onClick={(event) => {
-                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                          setBatchConversion(item.live);
-                        }}>Convert Stock to Batch</Button>
-                      )}
-                      {!item.serials && (
-                        <Button
-                          type="button"
-                          onClick={(event) => {
-                            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                            openBarcode(item.code);
-                          }}
-                        >
-                          Print Barcode
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        className="inventory-delete"
-                        onClick={(event) => {
-                          event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-                          setDeleteCode(item.code);
-                        }}
-                        disabled={inventory && !inventory.canWrite}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+                    <ActionMenu label={"Actions for " + item.name} menuWidth={190} menuHeight={200}
+                      triggerClassName="inventory-icon cursor-pointer" actions={itemActions(item)} />
                   </td>
                 </tr>
               ))}

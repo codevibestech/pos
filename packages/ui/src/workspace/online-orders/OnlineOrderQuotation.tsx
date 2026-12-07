@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button.tsx";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
@@ -6,7 +7,8 @@ import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { uuidv7 } from "uuidv7";
-import { Download, Printer, Share2, ChevronDown, MoreVertical, Pencil, History, Copy, Trash2 } from "lucide-react";
+import { Download, Printer, Share2, ChevronDown, Copy, Trash2 } from "lucide-react";
+import { QuotationActionMenu } from "../quotations/QuotationActionMenu.tsx";
 import { calcLine, formatINR, formatQty } from "@pos/domain";
 import {
   formatShopperDeliveryAddress,
@@ -153,33 +155,9 @@ export function OnlineOrderQuotationView({
               ? "Deleted"
               : order.status}
           </span>
-          <details className="oo-quotation-menu">
-            <summary aria-label="More quotation actions" title="More actions">
-              <MoreVertical size={18} />
-            </summary>
-            <div>
-              {[
-                { label: "Edit", icon: Pencil },
-                { label: "Edit History", icon: History },
-                { label: "Duplicate", icon: Copy },
-                { label: "Delete", icon: Trash2 },
-              ].map(({ label, icon: Icon }) => (
-                <Button
-                  key={label}
-                  className={label === "Delete" ? "oo-error" : undefined}
-                  onClick={(event) => {
-                    event.currentTarget.closest("details")?.removeAttribute("open");
-                    if (label === "Edit History") {
-                      void navigate(historyHref);
-                    } else setAction(label);
-                  }}
-                >
-                  <Icon size={15} />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </details>
+          <div className="ms-auto"><QuotationActionMenu label="More quotation actions" title="More actions" triggerClassName="oo-action-trigger"
+            onEdit={() => setAction("Edit")} onHistory={() => { void navigate(historyHref); }}
+            onDuplicate={() => setAction("Duplicate")} onDelete={() => setAction("Delete")} /></div>
         </>}
       />
       <div className="oo-toolbar oo-quotation-actions">
@@ -192,29 +170,15 @@ export function OnlineOrderQuotationView({
           Print PDF
           <ChevronDown size={14} />
         </Button>
-        <details className="oo-quotation-share">
-          <summary className="oo-button">
-            <Share2 size={15} />
-            Share
-            <ChevronDown size={14} />
-          </summary>
-          <Button
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(window.location.href)
-                .then(() =>
-                  setNotice(
-                    client.mode === "live"
-                      ? "Merchant link copied. The recipient needs authorized business access."
-                      : "Quotation link copied",
-                  ),
-                )
-                .catch(() => setNotice("Could not copy the link."));
-            }}
-          >
-            Copy link
-          </Button>
-        </details>
+        <ActionMenu label="Share" align="start" triggerClassName="oo-button"
+          trigger={<><Share2 size={15} />Share<ChevronDown size={14} /></>}
+          actions={[{ label: "Copy link", icon: <Copy size={15} />, onClick: () => {
+            void navigator.clipboard.writeText(window.location.href)
+              .then(() => setNotice(client.mode === "live"
+                ? "Merchant link copied. The recipient needs authorized business access."
+                : "Quotation link copied"))
+              .catch(() => setNotice("Could not copy the link."));
+          } }]} />
         <Link
           title={!canWrite ? "Only the current owner can convert orders" : undefined}
           aria-disabled={!canWrite || order.status !== "open"}

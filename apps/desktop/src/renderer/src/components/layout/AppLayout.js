@@ -1,0 +1,63 @@
+import { jsx as _jsx } from "react/jsx-runtime";
+import { HybridWorkspace, LoadingSpinner, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui';
+import { useAuth, useBusinessSwitch } from '@pos/ui/auth';
+import { useCallback, useMemo, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useWorkspaceAdapter } from '../../platform/workspaceAdapter';
+import { desktopAuth } from '../../platform/auth';
+import { BRAND } from '../../config';
+export default function AppLayout() {
+    const [collapsed, setCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('pos.desktop.sidebar.collapsed') === 'true';
+        }
+        catch {
+            return false;
+        }
+    });
+    const changeCollapsed = (value) => {
+        setCollapsed(value);
+        try {
+            localStorage.setItem('pos.desktop.sidebar.collapsed', String(value));
+        }
+        catch { /* Keep the layout usable when storage is unavailable. */ }
+    };
+    const location = useLocation();
+    const navigate = useNavigate();
+    const auth = useAuth();
+    const adapter = useWorkspaceAdapter();
+    const logoutAction = useUIAction();
+    const logoutIntent = useMemo(() => ({}), []);
+    const readSession = useCallback(() => auth.session && ({
+        businesses: auth.session.businesses,
+        businessId: auth.context?.businessId ?? null,
+    }), [auth.session, auth.context?.businessId]);
+    const businessSwitch = useBusinessSwitch(readSession, desktopAuth.switchBusiness, auth.reload);
+    const business = auth.session?.businesses.find(row => row.id === auth.context?.businessId);
+    const sidebar = {
+        currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname,
+        canCreateInvoice: false,
+        businessSelection: {
+            selectedId: auth.context?.businessId ?? null,
+            options: auth.session?.businesses ?? [],
+            pending: businessSwitch.pending || logoutAction.pending,
+            onSelect: businessSwitch.select,
+        },
+        onNavigate: (path) => { if (!businessSwitch.pending)
+            void navigate(path); },
+        onLogout: () => {
+            if (businessSwitch.pending)
+                return;
+            void logoutAction.run(async () => {
+                const confirmed = await desktopAuth.logout();
+                if (!confirmed) {
+                    toast.warning('Signed out on this device. Server logout could not be confirmed.');
+                }
+                await auth.reload();
+                void navigate('/', { replace: true });
+            }, logoutIntent);
+        },
+        onCreateInvoice: () => { void navigate('/app/sales/invoices/new'); },
+    };
+    return _jsx(WorkspaceUIProvider, { value: adapter, children: _jsx("div", { className: "min-h-dvh bg-bg", children: _jsx(HybridWorkspace, { ...sidebar, brand: BRAND, collapsed: collapsed, onCollapsedChange: changeCollapsed, children: businessSwitch.pending ? _jsx(LoadingSpinner, { label: "Switching business" }) : _jsx(Outlet, {}) }) }) });
+}

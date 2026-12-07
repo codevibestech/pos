@@ -22,9 +22,10 @@ export const shippingAddressDraftSchema = partyAddressDraftSchema.extend({
 const amountText = z.string().trim().max(20).regex(/^\d+(?:\.\d{1,2})?$/, 'Use a non-negative amount with up to two decimal places.');
 export const MAX_PARTY_SHIPPING_ADDRESSES = 20;
 export const MAX_PARTY_CUSTOM_FIELDS = 20;
+export const partyPreviewNameSchema = text.min(1, 'Enter the party name.');
 export const partyPreviewDraftSchema = z.object({
   type: z.enum(['Customer', 'Supplier']), category: text,
-  name: text.min(1, 'Enter the party name.'), phone: optionalContactPhoneInputSchema,
+  name: partyPreviewNameSchema, phone: optionalContactPhoneInputSchema,
   gstin: optional(partyGstinSchema), pan: optional(panNumberSchema),
   email: optional(z.string().trim().max(254).email('Enter a valid email.')),
   openingBalance: amountText, openingDirection: z.enum(['collect', 'pay']), openingAsOfDate: optional(calendarDaySchema).optional(),
@@ -56,17 +57,19 @@ export const partyDraftSchemaForDate = (today: string) => partyPreviewDraftSchem
 
 export const partyCategoryNameSchema = text.min(1, 'Enter a category name.');
 export const partyCategoryDraftSchema = z.object({ name: partyCategoryNameSchema });
+export const partyCustomFieldDefinitionsSchema = z.array(z.object({ id: z.string().min(1), name: text.min(1, 'Enter the field name.') }))
+  .max(MAX_PARTY_CUSTOM_FIELDS).superRefine((fields, context) => {
+    const names = new Set<string>(); const ids = new Set<string>();
+    fields.forEach((field, index) => {
+      const key = field.name.toLowerCase();
+      if (names.has(key) || ids.has(field.id)) context.addIssue({ code: 'custom', path: [index, 'name'], message: 'Field names must be unique.' });
+      names.add(key); ids.add(field.id);
+    });
+  });
 export const partySettingsPreviewSchema = z.object({
   milestonesEnabled: z.boolean(), milestoneTemplate: z.enum(['thanks', 'together', 'achievement']),
   birthdayEnabled: z.boolean(), birthdayTemplate: z.enum(['smiles', 'journey', 'business']),
-  customFields: z.array(z.object({ id: z.string().min(1), name: text.min(1, 'Enter the field name.') })).max(MAX_PARTY_CUSTOM_FIELDS),
-}).superRefine((value, context) => {
-  const names = new Set<string>(); const ids = new Set<string>();
-  value.customFields.forEach((field, index) => {
-    const key = field.name.toLowerCase();
-    if (names.has(key) || ids.has(field.id)) context.addIssue({ code: 'custom', path: ['customFields', index, 'name'], message: 'Field names must be unique.' });
-    names.add(key); ids.add(field.id);
-  });
+  customFields: partyCustomFieldDefinitionsSchema,
 });
 export type PartySettingsPreview = z.infer<typeof partySettingsPreviewSchema>;
 

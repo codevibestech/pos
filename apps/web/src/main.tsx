@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
-import { WebAuthProvider } from './platform/AuthProvider'
+import { WebAuthProvider } from './features/auth/AuthProvider.tsx'
 import { workspaceReadPolicy } from '@pos/ui/query-policy'
 
 const router = createBrowserRouter([{ path: '*', element: <App /> }])

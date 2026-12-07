@@ -5,6 +5,7 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "noUncheckedSideEffectImports": true,
+    "noEmit": true,
     "allowImportingTsExtensions": true,
     "declaration": false
   },

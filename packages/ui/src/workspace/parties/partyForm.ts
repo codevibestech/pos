@@ -1,8 +1,21 @@
-import { createPartySchema, setPartyBankDetailsSchema, type PartyProfile, type PartyBankDetails, type PartyPreviewDraft } from '@pos/contracts'
+import { createPartySchema, setPartyBankDetailsSchema, type PartyAddressDraft, type PartyProfile, type PartyBankDetails, type PartyPreviewDraft } from '@pos/contracts'
 import { formatScaledInteger, parseScaledDecimal } from '@pos/domain'
 
 const text = (value: string) => value.trim() || null
 const amount = (paise: number) => formatScaledInteger(paise, 2)
+
+export function emptyPartyAddress(): PartyAddressDraft {
+  return { address: '', pincode: '', state: '', city: '' };
+}
+
+export function formatPartyAddress(value: PartyAddressDraft) {
+  return [value.address, value.city, value.state, value.pincode].filter(Boolean).join(', ');
+}
+
+export function partyCreditPeriodDays(draft: Pick<PartyPreviewDraft, 'creditPeriod' | 'creditUnit'>) {
+  if (draft.creditUnit === 'months') throw new Error('Months conversion is pending backend clarification. Choose Days or Weeks.');
+  return Number(draft.creditPeriod) * (draft.creditUnit === 'weeks' ? 7 : 1);
+}
 
 /** UI state keeps API address and definition identities; balances are never inferred. */
 export function partyForm(profile: PartyProfile, category: string, bank: PartyBankDetails | null): PartyPreviewDraft {
@@ -20,7 +33,7 @@ export function partyForm(profile: PartyProfile, category: string, bank: PartyBa
 }
 
 export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | null, id: string, mutationId: string, openingId?: string) {
-  if (draft.creditUnit === 'months') throw new Error('Months conversion is pending backend clarification. Choose Days or Weeks.');
+  const creditPeriodDays = partyCreditPeriodDays(draft);
   const limit = draft.creditLimit === '' ? null : parseScaledDecimal(draft.creditLimit, 2);
   if (draft.creditLimit !== '' && limit === null) throw new Error('Enter a valid credit limit.');
   const shipping = draft.shipping.map(row => {
@@ -35,7 +48,7 @@ export function partyFormInput(draft: PartyPreviewDraft, categoryId: string | nu
     id, mutationId, name: draft.name, type: draft.type === 'Customer' ? 'customer' : 'supplier', categoryId,
     phone: text(draft.phone), email: text(draft.email), gstin: text(draft.gstin), pan: text(draft.pan),
     address: text(draft.billing.address), stateCode: draft.billing.state === '' ? null : Number(draft.billing.state), city: text(draft.billing.city), pincode: text(draft.billing.pincode),
-    contactName: text(draft.contactName), dateOfBirth: text(draft.dateOfBirth), creditPeriodDays: Number(draft.creditPeriod) * (draft.creditUnit === 'weeks' ? 7 : 1), creditLimitPaise: limit,
+    contactName: text(draft.contactName), dateOfBirth: text(draft.dateOfBirth), creditPeriodDays, creditLimitPaise: limit,
     shipping: { addresses: shipping, defaultAddressId: defaults[0]?.id ?? null },
     customValues: Object.entries(draft.customValues).filter(([, value]) => value.trim()).map(([fieldId, value]) => ({ fieldId, value })),
     ...(openingId && openingPaise ? { openingEntry: {

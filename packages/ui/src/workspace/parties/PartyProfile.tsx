@@ -5,14 +5,16 @@ import { formatINR, parseScaledDecimal } from '@pos/domain'
 import { GST_STATES } from '@pos/contracts'
 import type { PartyRow } from '../types.ts'
 import { useWorkspaceUI } from '../useWorkspaceUI.ts'
+import { formatPartyAddress } from './partyForm.ts'
 
 const money = (value?: string) => value === undefined ? '—' : formatINR(parseScaledDecimal(value, 2) ?? 0)
-const address = (value?: { address: string; city: string; state: string; pincode: string }) => value ? [value.address, value.city, value.state, value.pincode].filter(Boolean).join(', ') || '—' : '—'
 
 export function PartyProfile({ party, onEdit }: { party: PartyRow; onEdit: (section: 'address' | 'bank') => void }) {
   const draft = party.details
   const { partySettings, partyIntegration: live } = useWorkspaceUI()
-  const displayAddress = (value: Parameters<typeof address>[0]) => address(live && value ? {...value,state:GST_STATES.find(row=>String(row.code)===value.state)?.label ?? value.state} : value)
+  const displayAddress = (value?: Parameters<typeof formatPartyAddress>[0]) => value && formatPartyAddress(live ? {
+    ...value, state: GST_STATES.find(row => String(row.code) === value.state)?.label ?? value.state,
+  } : value) || '—'
   const bank = draft && [draft.bankNumber, draft.upi].some(Boolean)
   return <div className="workspace-detail-columns">
     <div>

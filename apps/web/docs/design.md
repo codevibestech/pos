@@ -220,7 +220,7 @@ That yields `bg-primary`, `text-ink-muted`, `border-border-strong`, `font-displa
 
 ## Status
 
-Resolved. `src/pages/Landing.tsx` now consumes these tokens — no raw palette classes remain. The
+Resolved. `src/features/auth/Landing.tsx` now consumes these tokens — no raw palette classes remain. The
 `@theme` block above is live in `src/index.css`, and Inter + Poppins load from `index.html`.
 
 ## Interaction and integration acceptance

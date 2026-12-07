@@ -68,11 +68,18 @@ the source of installed versions.
 ```text
 apps/web/src/
   main.tsx                       Browser router and Query provider
-  App.tsx                        App routes
-  components/layout/             Layout and shared sidebar wiring
-  pages/                         Thin wrappers around shared views
-  platform/workspaceAdapter.ts   Web-owned data/action integration point
-  config.ts                      Placeholder brand
+  App.tsx                        Route URLs, redirects, and lazy entry points
+  app/workspace/                 Layout, sidebar, and workspace adapter
+  features/auth/                  Auth routes, session storage, and browser locks
+  features/sales/                 Invoices, credit notes, stock reads, and recovery
+  features/inventory/             Items, godowns, and browser barcode printing
+  features/parties/               Party routes and data adapter
+  features/online-orders/         Merchant routes and public storefront runtime
+  features/accounting/           Cash, bank, and Expenses routes
+  features/reports/               Report routes and query-string dispatch
+  features/settings/              Settings route wrappers
+  features/staff/                 Staff attendance route
+  config.ts                      Brand and web-specific route constants
   index.css                      Tailwind and shared theme/source scanning
 ```
 
@@ -87,6 +94,13 @@ Search shared packages before implementing reusable behavior. Keep routes,
 browser storage and platform configuration in the app. Supply data/actions through
 the web adapter; do not import desktop or API internals. See
 [shared UI architecture](../../docs/desktop-shared-ui.md).
+
+Keep route components focused on composing shared views and route state.
+Put browser persistence and API wiring next to the feature that owns them.
+In sales, the invoice list uses server-side paging, search, filtering, and sorting.
+Keep result rows and totals on the same query. The workspace shell and route
+wrappers load lazily, with separate entry points for credit notes, barcode
+printing, and live order conversion.
 
 All money is integer paise, quantities are scaled by 1000 and rates are basis
 points. Do not calculate financial values locally or duplicate shared schemas.

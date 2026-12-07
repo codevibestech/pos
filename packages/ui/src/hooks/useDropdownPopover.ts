@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** Keep an anchored menu in the top layer, within its dialog/viewport bounds. */
-export function useDropdownPopover(open: boolean, onClose: () => void, preferredHeight = 176, minimumWidth = 0) {
+export function useDropdownPopover(open: boolean, onClose: () => void, preferredHeight = 176, minimumWidth = 0,
+  placement?: { width: number; align: "start" | "end" }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 176 });
+  const { width: preferredWidth, align = "start" } = placement ?? {};
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -26,8 +28,9 @@ export function useDropdownPopover(open: boolean, onClose: () => void, preferred
       const upwards = below < preferredHeight && above > below;
       const maxHeight = Math.min(preferredHeight, upwards ? above : below);
       const height = Math.min(menu.scrollHeight, maxHeight);
-      const width = Math.min(Math.max(rect.width, minimumWidth), window.innerWidth - 16);
-      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: upwards ? rect.top - height - 4 : rect.bottom + 4, width, maxHeight });
+      const width = Math.min(preferredWidth ?? Math.max(rect.width, minimumWidth), window.innerWidth - 16);
+      const left = align === "end" ? rect.right - width : rect.left;
+      setPosition({ left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: upwards ? rect.top - height - 4 : rect.bottom + 4, width, maxHeight });
     };
     menu.showPopover();
     place();
@@ -53,7 +56,7 @@ export function useDropdownPopover(open: boolean, onClose: () => void, preferred
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, onClose, preferredHeight, minimumWidth]);
+  }, [open, onClose, preferredHeight, minimumWidth, preferredWidth, align]);
 
   return { rootRef, anchorRef, menuRef, position };
 }

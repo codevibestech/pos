@@ -95,6 +95,9 @@ Use shared primitives for the UI patterns they already cover:
 - Use `Button` and `IconButton` for new actions. The neutral and primary variants
   are compact workspace buttons. Preserve local styling for intentionally
   different controls, such as split actions, row links and calendar buttons.
+- Use `ActionMenu` for row, document and toolbar menus. Pass commands as
+  callbacks and route destinations as `to` links. Supply disabled reasons where
+  users need them and keep composite menu contents inside the shared popover.
 - `OutlinedField` supports preview and invoice captions. Reuse its error wiring
   for compatible forms. Use `Switch` for the compact checkbox styled as a switch.
 - Compose native fields with `FormInput` (including radio and checkbox types),
@@ -111,7 +114,9 @@ Use shared primitives for the UI patterns they already cover:
   grouped headers and totals. Pass rows, loading states and action callbacks
   from the feature. Use the embedded variant inside an existing scroll region
   or document layout.
-- Open dialogs with `Modal` or `Drawer`. Use `PopoverPanel` with
+- Open dialogs with `Modal` or `Drawer`. `Modal` has a compact centered default.
+  Use `pos-modal-content` for scrollable content and include `pos-modal` when an
+  additional class extends that default. Use `PopoverPanel` with
   `useDropdownPopover` for manually positioned workspace menus. Panel content,
   roles and menu-specific keyboard behavior remain with the consumer. A panel
   whose existing CSS handles scrolling can clear the default inline overflow

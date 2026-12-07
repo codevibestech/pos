@@ -28,7 +28,7 @@ export function WorkspaceFilterSelect({ label, value, onChange, options, labelCl
   wrapLabel?: boolean;
 }) {
   const select = (
-    <FormSelect aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+    <FormSelect className="workspace-filter-control" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>{option.label}</option>
       ))}

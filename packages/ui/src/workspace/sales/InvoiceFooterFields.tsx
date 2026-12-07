@@ -11,6 +11,7 @@ import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
 import './invoice-item-picker.css'
 import { FormInput, FormSelect } from '../../components/FormControls.tsx'
+import { AddVoucherChargeButton, VoucherRoundOffFields } from './VoucherPricingFields.tsx'
 
 const field = workspaceField
 const action = 'cursor-pointer text-left font-semibold text-primary-deep'
@@ -44,6 +45,8 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
   const [charges, setCharges] = useState<string[]>([])
   const [discount, setDiscount] = useState(false)
   const [roundOff, setRoundOff] = useState(false)
+  const [roundOffNegative, setRoundOffNegative] = useState(false)
+  const [roundOffAmount, setRoundOffAmount] = useState('')
   const [payments, setPayments] = useState<{ id: string; amount: string; method: PaymentMethod }[]>([{ id: 'initial', amount: '', method: 'Cash' }])
   const [picker, setPicker] = useState<AccountKind | null>(null)
   const [selections, setSelections] = useState<Partial<Record<AccountKind, BankAccount>>>({})
@@ -85,7 +88,7 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
           </FormSelect>
           <Remove label={'Remove charge ' + (index + 1)} onClick={() => setCharges(rows => rows.filter(row => row !== id))} />
         </div>)}
-        <Button type="button" className={action} onClick={addCharge}>{charges.length ? '+ Add Another Charge' : '+ Add Additional Charges'}</Button>
+        <AddVoucherChargeButton count={charges.length} onAdd={addCharge} />
         <div className="flex justify-between"><strong>Taxable Amount</strong><span>{formatINR(posted?.totals.taxablePaise ?? 0)}</span></div>
         {discount ? <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
           <FormSelect className={field} aria-label="Discount timing"><option>After Tax</option><option>Before Tax</option></FormSelect>
@@ -95,11 +98,8 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
         </div> : <Button type="button" className={action} onClick={() => setDiscount(true)}>+ Add Discount</Button>}
       </div>
       <div className="grid grid-cols-2 items-center gap-3 p-3">
-        <label className="flex items-center gap-2"><FormInput type="checkbox" checked={roundOff} onChange={event => setRoundOff(event.target.checked)} /> Auto Round Off</label>
-        <div className="flex min-w-0 rounded border border-border">
-          <FormSelect className="bg-bg px-2" aria-label="Round off direction" disabled={roundOff}><option>+ Add</option><option>− Subtract</option></FormSelect>
-          <FormInput className="min-h-9 min-w-0 flex-1 px-2" aria-label="Round off amount" inputMode="decimal" placeholder="0" disabled={roundOff} />
-        </div>
+        <div className="col-span-2"><VoucherRoundOffFields automatic={roundOff} negative={roundOffNegative} amount={roundOffAmount}
+          onAutomaticChange={setRoundOff} onNegativeChange={setRoundOffNegative} onAmountChange={setRoundOffAmount} /></div>
         <strong className="text-lg">Total Amount</strong><FormInput className={field} aria-label="Total Amount" placeholder="Enter payment amount" value={posted ? formatINR(posted.totals.totalPaise) : ''} readOnly />
       </div>
       <div className="grid gap-3 p-3">
@@ -128,15 +128,16 @@ export function InvoiceFooterFields({ scope, loadBankAccounts, posted, creditTot
       <div className="flex justify-between p-3 font-semibold text-primary-deep"><span>Balance Amount</span><span>₹0</span></div>
       <div className="flex justify-end p-3"><Button type="button" disabled className="h-24 w-48 rounded border border-dashed border-current text-primary-deep opacity-60">+ Add Signature</Button></div>
     </div>}
-    {picker && <AccountPicker kind={picker} accounts={accounts.data ?? []} loading={accounts.isPending && !accounts.isPaused}
+    {picker && <VoucherAccountPicker kind={picker} accounts={accounts.data ?? []} loading={accounts.isPending && !accounts.isPaused}
       failed={accounts.isError || accounts.isPaused} retry={() => { void accounts.refetch() }} selectedId={selections[picker]?.id}
       onClose={() => setPicker(null)} onSave={account => { setSelections(current => ({ ...current, [picker]: account })); setPicker(null) }} />}
   </div>
 }
 
-function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onClose, onSave }: {
+export function VoucherAccountPicker({ kind, accounts, loading, failed, retry, selectedId, onClose, onSave, pending = false }: {
   kind: AccountKind; accounts: BankAccount[]; loading: boolean; failed: boolean; retry: () => void; selectedId: string | undefined
   onClose: () => void; onSave: (account: BankAccount) => void
+  pending?: boolean
 }) {
   const title = kind === 'bank' ? 'Select Bank Account' : 'Select Payment QR Code'
   const eligible = accounts.filter(account => !account.archivedAt && (kind === 'bank' ? account.details : account.upiId))
@@ -146,11 +147,11 @@ function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onC
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'F7') return
       event.preventDefault()
-      if (selected && !failed) onSave(selected)
+      if (selected && !failed && !pending) onSave(selected)
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [selected, failed, onSave])
+  }, [selected, failed, pending, onSave])
   return <Modal title={title} onClose={onClose} className="invoice-picker">
     <div className="max-h-72 overflow-y-auto text-sm">
       {loading ? <ContentSkeleton label="Loading accounts" cards={1} /> : failed ? <p className="p-4">Could not load accounts. <Button type="button" className={action} onClick={retry}>Retry</Button></p>
@@ -163,7 +164,7 @@ function AccountPicker({ kind, accounts, loading, failed, retry, selectedId, onC
     <div className="border-y border-border bg-bg px-4 py-2 text-xs text-ink-muted">Keyboard shortcuts · Save <kbd>F7</kbd> · Move between focused accounts <kbd>↑</kbd> <kbd>↓</kbd></div>
     <footer className="invoice-picker-footer">
       <Button type="button" className={workspaceButton + ' cursor-pointer hover:bg-bg'} onClick={onClose}>Cancel [ESC]</Button>
-      <Button type="button" className={workspaceButton + ' enabled:cursor-pointer border-transparent bg-primary font-semibold text-white enabled:hover:bg-primary-hover'} disabled={!selected || failed} onClick={() => { if (selected) onSave(selected) }}>Save [F7]</Button>
+      <Button type="button" className={workspaceButton + ' enabled:cursor-pointer border-transparent bg-primary font-semibold text-white enabled:hover:bg-primary-hover'} pending={pending} disabled={!selected || failed} onClick={() => { if (selected) onSave(selected) }}>Save [F7]</Button>
     </footer>
   </Modal>
 }

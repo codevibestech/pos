@@ -1,9 +1,10 @@
 import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
-import { Button, IconButton } from "../../components/Button.tsx";
+import { Button } from "../../components/Button.tsx";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
-import { useId, useState } from 'react'
-import { ArrowDownUp, EllipsisVertical, SquarePen, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowDownUp, SquarePen, Trash2 } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { BatchDialogPreview, TransferBatchPreview, type BatchRowPreview } from './BatchDialogPreview.tsx'
 import { Modal } from '../../components/Modal.tsx'
@@ -27,7 +28,6 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
   onDeleteBatch: (row: BatchRowPreview) => void
   onRenameSerial: (previous: string, next: string) => void
 }) {
-  const menuId = useId()
   const [batchEditor, setBatchEditor] = useState<BatchRowPreview | null>()
   const [transfer, setTransfer] = useState<string>()
   const [deleting, setDeleting] = useState<BatchRowPreview>()
@@ -66,23 +66,16 @@ export function ItemTrackingPreview({ batch, serials, sale, purchase, quantity, 
     <div className="inventory-table-wrap">
       <WorkspaceTable embedded header={<tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr>}>
         {visibleBatches.map(row => <tr key={row.number}><td>{row.created || '—'}</td><td>{row.number}</td><td>{formatINR(row.sale)}</td><td>{formatINR(row.purchase)}</td><td>{formatQty(row.quantity)} {unit}</td><td>{row.expiryDate || '—'}</td><td>{row.manufacturingDate || '—'}</td>
-          <td><IconButton type="button" popoverTarget={menuId + encodeURIComponent(row.number)} aria-label={'Actions for ' + row.number} title="Batch actions"><EllipsisVertical size={16} /></IconButton>
-            <div id={menuId + encodeURIComponent(row.number)} popover="auto" className="inventory-popover inventory-tracking-menu" onClick={event => event.currentTarget.hidePopover()}>
-              <Button type="button" className="workspace-record-button" onClick={() => setBatchEditor(row)}><SquarePen size={15} /> Edit Batch</Button>
-              <Button type="button" className="workspace-record-button" onClick={() => setTransfer(row.number)}><ArrowDownUp size={15} /> Transfer Batch</Button>
-              <Button type="button" className="workspace-record-button inventory-delete" disabled={row === base || row.quantity !== 0} title="Only added batches with zero stock can be deleted in this preview" onClick={() => setDeleting(row)}><Trash2 size={15} /> Delete Batch</Button>
-            </div>
-          </td></tr>)}
+          <td><ActionMenu label={'Actions for ' + row.number} title="Batch actions" menuWidth={184} actions={[
+            { label: 'Edit Batch', icon: <SquarePen size={15} />, onClick: () => setBatchEditor(row) },
+            { label: 'Transfer Batch', icon: <ArrowDownUp size={15} />, onClick: () => setTransfer(row.number) },
+            { label: 'Delete Batch', icon: <Trash2 size={15} />, danger: true, onClick: () => setDeleting(row),
+              disabledReason: row === base || row.quantity !== 0 ? 'Only added batches with zero stock can be deleted in this preview' : undefined },
+          ]} /></td></tr>)}
         {!batch && visibleSerials.map(serial => <tr key={serial.number}><td>{serial.number}</td><td>{serial.created}</td><td>—</td><td>{serial.reduced ? 'Reduced' : 'Available'}</td>
-          <td><IconButton type="button" popoverTarget={menuId + encodeURIComponent(serial.number)} aria-label={'Actions for ' + serial.number} title="Serial number actions"><EllipsisVertical size={16} /></IconButton>
-            <div id={menuId + encodeURIComponent(serial.number)} popover="auto" className="inventory-popover">
-              <Button type="button" className="workspace-record-button" onClick={event => {
-                event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()
-                setDraft(serial.number)
-                setEditing(serial)
-              }}><SquarePen size={15} /> Edit Serial Number</Button>
-            </div>
-          </td></tr>)}
+          <td><ActionMenu label={'Actions for ' + serial.number} title="Serial number actions" menuWidth={176} actions={[
+            { label: 'Edit Serial Number', icon: <SquarePen size={15} />, onClick: () => { setDraft(serial.number); setEditing(serial) } },
+          ]} /></td></tr>)}
         {!(batch ? visibleBatches.length : visibleSerials.length) && <tr><td colSpan={columns.length}>No matching {batch ? 'batches' : 'serial numbers'}.</td></tr>}
       </WorkspaceTable>
     </div>

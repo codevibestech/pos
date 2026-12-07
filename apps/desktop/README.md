@@ -42,7 +42,7 @@ pnpm --filter desktop dev     # launches the Electron app with HMR
 | `build` | typecheck, then `electron-vite build` |
 | `build:win` | `build`, then package a Windows installer via electron-builder |
 | `test` | placeholder until there's UI worth testing |
-| `typecheck` | `tsc --noEmit` for both the node (main/preload) and web (renderer) configs |
+| `typecheck` | Type checking through the no-emit configs for main/preload and renderer |
 
 Import shared logic from `@pos/domain` (money/tax) and `@pos/ui` (design
 system, auth flow) — never recompute tax locally, never fork a component

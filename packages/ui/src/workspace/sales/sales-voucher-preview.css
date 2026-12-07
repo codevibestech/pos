@@ -1,0 +1,35 @@
+.sales-voucher-panel { min-width: 0; }
+.sales-voucher-tab-panel { min-height: 0; display: flex; flex: 1; flex-direction: column; gap: 10px; }
+.sales-voucher-table { flex: 1; min-height: 80px; }
+.payment-in-tabs { display: flex; border-bottom: 1px solid var(--color-border); }
+.payment-in-tabs button { display: flex; align-items: center; gap: 6px; padding: 8px 4px; border-bottom: 2px solid var(--color-primary); color: var(--color-primary-deep); font-weight: 600; }
+.payment-in-draft { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 12px; overflow-y: auto; }
+.payment-in-form-grid { display: grid; grid-template-columns: minmax(235px, 2fr) minmax(0, 3fr); gap: 12px; }
+.sales-voucher-card { border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); min-width: 0; }
+.payment-in-fields, .payment-in-amounts { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.payment-in-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.payment-empty { display: grid; justify-items: center; align-content: center; min-height: 185px; flex: 1; gap: 9px; color: var(--color-ink-muted); text-align: center; }
+.payment-empty h2 { color: var(--color-ink); font-size: 15px; font-weight: 650; }
+.payment-settlement { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.payment-settlement > .quote-table-region { margin-inline: 8px; max-height: 48dvh; }
+.payment-settlement td .quote-field { min-width: 86px; }
+.payment-settlement-summary { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 4px 12px; }
+.payment-settlement-summary strong { margin-inline-start: 4px; }
+.payment-receipt { min-width: 0; display: grid; gap: 12px; padding: 14px; background: var(--color-surface); border-radius: 6px; color: var(--color-ink); }
+.payment-receipt-heading { display: grid; gap: 3px; }
+.payment-receipt-heading h2 { font-size: 17px; font-weight: 650; }
+.payment-receipt .workspace-detail-values { grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); }
+.payment-receipt .quote-table { min-width: 620px; }
+.payment-receipt .quote-link-row > td:last-child { position: static; }
+.quote-document[data-voucher-paper="compact"] { gap: 10px; padding: 14px; }
+.quote-document[data-voucher-paper="compact"] :is(th, td) { padding-block: 4px; }
+@media (max-width: 800px) {
+  .payment-in-form-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .payment-in-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print {
+  .quotation-print-portal .payment-receipt .quote-table { min-width: 0; }
+}
+
