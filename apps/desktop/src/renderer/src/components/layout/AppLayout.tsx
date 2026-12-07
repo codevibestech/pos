@@ -54,6 +54,12 @@ export default function AppLayout() {
   return <WorkspaceUIProvider value={adapter}>
     <div className="min-h-dvh bg-bg">
       <HybridWorkspace {...sidebar} brand={BRAND} collapsed={collapsed} onCollapsedChange={changeCollapsed}>
+        {auth.offlineAccess && <p role="status" className="border-b border-border bg-amber-50 px-3 py-2 text-sm">
+          {auth.offlineAccess.reason === 'bootstrap_required' ? 'Reconnect to finish downloading this business before using it offline.'
+            : auth.offlineAccess.reason === 'clock_rollback' ? 'The system clock changed. Changes are paused; reconnect to authorize this business.'
+            : auth.offlineAccess.reason === 'offline_expired' ? 'Offline authorization expired. Changes are paused; reconnect to authorize this business.'
+            : auth.offlineAccess.canWrite ? 'Working offline.' : 'Working offline with read access.'}
+        </p>}
         {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}
       </HybridWorkspace>
     </div>

@@ -1,4 +1,6 @@
 import { registerStaffPaths } from "./staff-openapi.ts";
+import { registerOfflinePaths } from './offline-openapi.ts';
+import { registerDownloadPaths } from './download-openapi.ts';
 import { registerOnlineOrderPaths } from "./online-orders-openapi.ts";
 import {
   itemSerialQuerySchema,
@@ -1058,6 +1060,8 @@ registry.registerPath({
 });
 
 registerStaffPaths(registry);
+registerOfflinePaths(registry);
+registerDownloadPaths(registry);
 registerOnlineOrderPaths(registry, invoiceExample, invoiceExampleResponses.intraState!.value);
 
 const unsavedStoreExample = {
@@ -2377,7 +2381,7 @@ export function buildOpenApiDocument() {
         "- **Set up billing.** Select a business, load its profile and invoice settings, then load parties, items and any needed stock locations.\n" +
         "- **Create an invoice.** Preview the draft with `POST /transactions/preview`, fix issues, then post the resolved input to `POST /transactions`. Use `GET /transactions/{id}` to refresh its status.\n" +
         "- **Record a payment.** Use `POST /transactions/payments` for money received or paid. Use its payment ID with `POST /transactions/{id}/allocations` to apply an advance later.\n" +
-        "- **Refresh an offline workspace.** Pull changes with `GET /sync/pull` and keep the returned cursor for the next request.\n\n" +
+        "- **Download an offline workspace.** Register the selected-business device, capture with `POST /sync/downloads`, stage its pages, and publish data plus the opaque cursor only after completion. `GET /sync/pull` remains the existing raw invalidation feed with a separate numeric cursor.\n\n" +
         "### Conventions\n" +
         "- Money is an integer number of **paise**. ₹1,181.00 is `118100`.\n" +
         "- Quantities are integers scaled by 1000. 1.5 kg is `1500`.\n" +

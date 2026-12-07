@@ -39,3 +39,7 @@ export * from './cash-bank-preview.ts';
 export * from './online-orders-ui.ts';
 
 export * from "./staff.ts";
+export * from './local-storage.ts';
+export * from './financial-facts.ts';
+export * from './workspace-download.ts';
+export * from './offline-access.ts';

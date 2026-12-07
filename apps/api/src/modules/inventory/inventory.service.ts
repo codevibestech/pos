@@ -44,7 +44,7 @@ import type { RequestContext } from "../../http/context.ts";
 import { serializeItem } from "../items/items.service.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 
-const main: Godown = {
+export const main: Godown = {
   id: MAIN_GODOWN,
   name: "Main Godown",
   address: null,
@@ -57,7 +57,7 @@ const calendar = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
-const movementDate = sql<string>`coalesce(${stockMovements.effectiveDate}, (${stockMovements.createdAt} at time zone 'Asia/Kolkata')::date)::text`;
+export const movementDate = sql<string>`coalesce(${stockMovements.effectiveDate}, (${stockMovements.createdAt} at time zone 'Asia/Kolkata')::date)::text`;
 const sum = sql<string>`sum(${stockMovements.qtyMilli})::text`;
 
 function checkDate(date: string) {
@@ -70,7 +70,7 @@ function locationFilter(id?: string) {
   return id === MAIN_GODOWN ? isNull(stockMovements.godownId) : eq(stockMovements.godownId, id);
 }
 
-function serializeGodown(row: typeof godowns.$inferSelect): Godown {
+export function serializeGodown(row: typeof godowns.$inferSelect): Godown {
   return {
     id: row.id,
     name: row.name,
@@ -279,7 +279,7 @@ export function balances(ctx: RequestContext, query: StockBalanceQuery) {
   });
 }
 
-function serializeMovement(row: typeof stockMovements.$inferSelect, date: string) {
+export function serializeMovement(row: typeof stockMovements.$inferSelect, date: string) {
   return {
     id: row.id,
     itemId: row.itemId,

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AccountContext, AuthConfig, SessionContextSnapshot } from "@pos/contracts";
+import type { AccountContext, AuthConfig, SessionContextSnapshot, OfflineAccessView } from "@pos/contracts";
 
 type SessionView =
   | { status: "checking" | "signed-out" | "expired"; session: null; context: null; error: "" }
@@ -15,6 +15,7 @@ type SessionView =
       status: "ready" | "needs-business";
       session: SessionContextSnapshot["session"];
       context: AccountContext;
+      offlineAccess?: OfflineAccessView;
       error: "";
     }
   | { status: "unavailable"; session: null; context: null; error: string };
@@ -22,6 +23,7 @@ interface AuthState {
   status: SessionView["status"];
   session: SessionContextSnapshot["session"] | null;
   context: AccountContext | null;
+  offlineAccess: OfflineAccessView | null;
   config: AuthConfig | null;
   checking: boolean;
   error: string;
@@ -100,6 +102,7 @@ export function AuthProvider({
                     status: restored.context.businessId ? "ready" : "needs-business",
                     session: restored.session,
                     context: restored.context,
+                    ...(restored.offlineAccess ? { offlineAccess: restored.offlineAccess } : {}),
                     error: "",
                   }
                 : rejected
@@ -166,7 +169,7 @@ export function AuthProvider({
     };
   }, [queries, reload, source]);
   return (
-    <AuthContext.Provider value={{ ...view, config, checking: view.status === "checking", reload }}>
+    <AuthContext.Provider value={{ ...view, offlineAccess: 'offlineAccess' in view ? view.offlineAccess ?? null : null, config, checking: view.status === "checking", reload }}>
       {children}
     </AuthContext.Provider>
   );

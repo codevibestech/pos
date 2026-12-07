@@ -42,7 +42,7 @@ const authenticateSession = (businessRequired: boolean): RequestHandler => async
     businessId: selected ? claims.biz : null, userId: claims.sub,
     role: selected ? membership.role : null, deviceId: selected ? claims.did : null,
   };
-  if (selected) req.ctx = { businessId: claims.biz!, userId: claims.sub, role: membership.role, deviceId: claims.did };
+  if (selected) req.ctx = { businessId: claims.biz!, userId: claims.sub, role: membership.role, deviceId: claims.did, membershipSessionVersion: claims.mv ?? 1 };
   next();
 };
 

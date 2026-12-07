@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
+import { localLedgerFactSchema } from '@pos/contracts';
 
 /** Openings are separate immutable facts and are included exactly once. */
-function partyEntries(businessId: string, partyIds?: readonly string[]) {
+export function partyEntries(businessId: string, partyIds?: readonly string[]) {
   const ids = partyIds ? sql.join(partyIds.map(id => sql`${id}::uuid`), sql`, `) : undefined;
   return sql`
     SELECT id, party_id, as_of_date AS date, 'opening'::text AS kind, NULL::uuid AS reference_id,
@@ -28,6 +29,16 @@ export function safePaise(value: unknown): number {
   if (!Number.isSafeInteger(amount))
     throw new RangeError("Party balance exceeds safe integer paise");
   return amount;
+}
+
+/** Full original party facts for workspace hydration; no paging or derived balances. */
+export async function readPartyFacts(tx: Tx, businessId: string) {
+  const result = await tx.execute(sql`SELECT id, party_id, date::text, kind, reference_id, note, amount_paise::text, created_at, priority
+    FROM (${partyEntries(businessId)}) facts WHERE party_id IS NOT NULL`);
+  return result.rows.map(row => localLedgerFactSchema.parse({
+    id: row.id, partyId: row.party_id, date: row.date, kind: row.kind, referenceId: row.reference_id, note: row.note,
+    amountPaise: safePaise(row.amount_paise), createdAt: new Date(String(row.created_at)).toISOString(), source: row.priority === 0 ? 'party-opening' : 'ledger',
+  }));
 }
 export async function readPartyBalances(
   tx: Tx,

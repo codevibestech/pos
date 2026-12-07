@@ -1,0 +1,263 @@
+import { z } from "zod";
+import { uuidSchema } from "./primitives.ts";
+import {
+  partySchema,
+  partyDefinitionSchema,
+  partyBankDetailsResponseSchema,
+  createPartySchema,
+  patchPartySchema,
+  createPartyOpeningEntrySchema,
+  partyMutationSchema,
+  setPartyBankDetailsSchema,
+  createPartyDefinitionSchema,
+  renamePartyDefinitionSchema,
+} from "./parties.ts";
+import {
+  itemSchema,
+  itemCategorySchema,
+  createItemSchema,
+  updateItemSchema,
+  deleteItemSchema,
+  restoreItemSchema,
+  createItemCategorySchema,
+  updateItemCategorySchema,
+} from "./items.ts";
+import {
+  godownSchema,
+  godownIdSchema,
+  stockMovementSchema,
+  createGodownSchema,
+  patchGodownSchema,
+  openingStockSchema,
+  adjustStockSchema,
+  transferStockSchema,
+} from "./inventory.ts";
+import {
+  businessProfileSchema,
+  businessCatalogsResponseSchema,
+  patchBusinessSchema,
+} from "./businesses.ts";
+import { itemSettingsResponseSchema, patchItemSettingsSchema } from "./item-settings.ts";
+import {
+  itemPricingSchema,
+  patchItemPricingSchema,
+  putItemPartyPriceSchema,
+  deleteItemPartyPriceSchema,
+} from "./item-pricing.ts";
+import { itemBatchMutationSchema } from "./item-batches.ts";
+import { itemSerialOpeningSchema } from "./item-serials.ts";
+import { postedTransactionSchema, partyLedgerResponseSchema } from "./transactions.ts";
+import { invoiceRevisionFactSchema, cancellationFactSchema, allocationFactSchema, legacyInvoiceFactSchema } from './financial-facts.ts';
+
+// Local persistence contracts, not new HTTP endpoints or an offline authorization grant.
+export const localWorkspaceScopeSchema = z
+  .object({ userId: uuidSchema, businessId: uuidSchema })
+  .strict();
+export type LocalWorkspaceScope = z.infer<typeof localWorkspaceScopeSchema>;
+
+export const localRecordValidators = {
+  party: partySchema,
+  "party-category": partyDefinitionSchema.refine((value) => value.kind === "category"),
+  "party-custom-field": partyDefinitionSchema.refine((value) => value.kind === "custom-field"),
+  "party-bank": partyBankDetailsResponseSchema,
+  item: itemSchema,
+  "item-category": itemCategorySchema,
+  godown: godownSchema,
+  business: businessProfileSchema,
+  "business-catalogs": businessCatalogsResponseSchema,
+  "item-settings": itemSettingsResponseSchema.shape.itemSettings,
+  "item-pricing": itemPricingSchema,
+  transaction: postedTransactionSchema,
+  'transaction-revision': invoiceRevisionFactSchema,
+  'transaction-cancellation': cancellationFactSchema,
+  'payment-allocation': allocationFactSchema,
+  'legacy-invoice': legacyInvoiceFactSchema,
+} as const;
+export const localRecordEntitySchema = z.enum([
+  "party",
+  "party-category",
+  "party-custom-field",
+  "party-bank",
+  "item",
+  "item-category",
+  "godown",
+  "business",
+  "business-catalogs",
+  "item-settings",
+  "item-pricing",
+  "transaction",
+  'transaction-revision',
+  'transaction-cancellation',
+  'payment-allocation',
+  'legacy-invoice',
+]);
+export const localRecordSchema = z
+  .object({
+    entity: localRecordEntitySchema,
+    recordId: godownIdSchema,
+    version: z.number().int().safe().nonnegative(),
+    value: z.unknown(),
+  })
+  .strict()
+  .transform((record, ctx) => {
+    const parsed = localRecordValidators[record.entity].safeParse(record.value);
+    if (!parsed.success) {
+      ctx.addIssue({ code: "custom", message: "Invalid local record payload", path: ["value"] });
+      return z.NEVER;
+    }
+    const value = parsed.data;
+    const identity =
+      "id" in value
+        ? value.id
+        : "partyId" in value
+          ? value.partyId
+          : "itemId" in value
+            ? value.itemId
+            : "businessId" in value
+              ? value.businessId
+              : record.recordId;
+    if (identity !== record.recordId || ("version" in value && value.version !== record.version)) {
+      ctx.addIssue({ code: "custom", message: "Local record identity/version mismatch" });
+      return z.NEVER;
+    }
+    return { ...record, value };
+  });
+export type LocalRecord = z.infer<typeof localRecordSchema>;
+
+export const localCommandValidators = {
+  "party.create": createPartySchema,
+  "party.patch": patchPartySchema,
+  "party.opening": createPartyOpeningEntrySchema,
+  "party.archive": partyMutationSchema,
+  "party.restore": partyMutationSchema,
+  "party.bank": setPartyBankDetailsSchema,
+  "party-category.create": createPartyDefinitionSchema,
+  "party-category.rename": renamePartyDefinitionSchema,
+  "party-category.archive": partyMutationSchema,
+  "party-custom-field.create": createPartyDefinitionSchema,
+  "party-custom-field.rename": renamePartyDefinitionSchema,
+  "party-custom-field.archive": partyMutationSchema,
+  "item.create": createItemSchema,
+  "item.update": updateItemSchema,
+  "item.delete": deleteItemSchema,
+  "item.restore": restoreItemSchema,
+  "item-category.create": createItemCategorySchema,
+  "item-category.update": updateItemCategorySchema,
+  "item-settings.patch": patchItemSettingsSchema,
+  "godown.create": createGodownSchema,
+  "godown.patch": patchGodownSchema,
+  "stock.opening": openingStockSchema,
+  "stock.adjust": adjustStockSchema,
+  "stock.transfer": transferStockSchema,
+  "batch.mutate": itemBatchMutationSchema,
+  "serial.opening": itemSerialOpeningSchema,
+  "item-pricing.patch": patchItemPricingSchema,
+  "item-pricing.put-party": putItemPartyPriceSchema,
+  "item-pricing.delete-party": deleteItemPartyPriceSchema,
+  "business.patch": patchBusinessSchema,
+} as const;
+
+export const localCommandOperationSchema = z.enum(Object.keys(localCommandValidators) as [keyof typeof localCommandValidators, ...(keyof typeof localCommandValidators)[]]);
+
+export const localCommandSchema = z
+  .object({
+    formatVersion: z.literal(1).default(1),
+    mutationId: uuidSchema,
+    operation: localCommandOperationSchema,
+    resourceId: uuidSchema,
+    relatedId: uuidSchema.optional(),
+    payload: z.unknown(),
+    dependsOn: z.array(uuidSchema).max(100).default([]),
+  })
+  .strict()
+  .transform((command, ctx) => {
+    const validator = Object.hasOwn(localCommandValidators, command.operation)
+      ? localCommandValidators[command.operation]
+      : undefined;
+    const parsed = validator?.safeParse(command.payload);
+    if (
+      !parsed?.success ||
+      parsed.data.mutationId !== command.mutationId ||
+      ("id" in parsed.data && parsed.data.id !== command.resourceId) ||
+      ("itemId" in parsed.data && parsed.data.itemId !== command.resourceId) ||
+      new Set(command.dependsOn).size !== command.dependsOn.length ||
+      command.dependsOn.includes(command.mutationId) ||
+      command.operation.includes("-party") !== Boolean(command.relatedId)
+    ) {
+      ctx.addIssue({ code: "custom", message: "Invalid local command or retry identity" });
+      return z.NEVER;
+    }
+    return { ...command, payload: parsed.data };
+  });
+
+// A normalized ledger fact omits the derived running balance. Hydration is Phase 4.
+export const localLedgerFactSchema = partyLedgerResponseSchema.shape.entries.element
+  .omit({ runningBalancePaise: true })
+  .extend({
+    partyId: uuidSchema,
+    source: z.enum(["party-opening", "ledger"]),
+    createdAt: z.string().datetime({ offset: true }),
+  });
+export const localSaveSchema = z
+  .object({
+    command: localCommandSchema,
+    records: z.array(localRecordSchema).max(200).default([]),
+    stock: z.array(stockMovementSchema).max(200).default([]),
+    ledger: z.array(localLedgerFactSchema).max(200).default([]),
+  })
+  .strict();
+export type LocalSave = z.infer<typeof localSaveSchema>;
+
+export const localStorageRequestSchema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("status"), scope: localWorkspaceScopeSchema }).strict(),
+  z
+    .object({
+      operation: z.literal("readRecord"),
+      scope: localWorkspaceScopeSchema,
+      entity: localRecordEntitySchema,
+      recordId: godownIdSchema,
+    })
+    .strict(),
+  z.object({ operation: z.literal("backup"), scope: localWorkspaceScopeSchema }).strict(),
+  z.object({ operation: z.literal("restore"), scope: localWorkspaceScopeSchema }).strict(),
+  z.object({ operation: z.literal("exportRecovery"), scope: localWorkspaceScopeSchema }).strict(),
+]);
+export type LocalStorageRequest = z.infer<typeof localStorageRequestSchema>;
+export const localStorageStatusSchema = z
+  .object({
+    schemaVersion: z.number().int().nonnegative(),
+    pendingCount: z.number().int().nonnegative(),
+    conflictCount: z.number().int().nonnegative(),
+    bootstrapComplete: z.boolean(),
+    requiresOnlineValidation: z.boolean(),
+  })
+  .strict();
+export const localStorageErrorCodeSchema = z.enum([
+  "invalid_request",
+  "forbidden",
+  "storage_full",
+  "storage_busy",
+  "storage_unavailable",
+  "migration_failed",
+  "invalid_backup",
+  "pending_work",
+  "conflict",
+  "offline_not_enrolled", "offline_expired", "clock_rollback", "bootstrap_required", "offline_locked", "offline_permission_denied",
+]);
+export type LocalStorageErrorCode = z.infer<typeof localStorageErrorCodeSchema>;
+export const localStorageResultSchema = z.discriminatedUnion("ok", [
+  z
+    .object({
+      ok: z.literal(true),
+      value: z.union([
+        localStorageStatusSchema,
+        localRecordSchema.nullable(),
+        z.object({ cancelled: z.boolean() }).strict(),
+      ]),
+    })
+    .strict(),
+  z
+    .object({ ok: z.literal(false), code: localStorageErrorCodeSchema, message: z.string() })
+    .strict(),
+]);
+export type LocalStorageResult = z.infer<typeof localStorageResultSchema>;

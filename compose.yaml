@@ -37,6 +37,8 @@ services:
       DATABASE_PROVIDER: ${DATABASE_PROVIDER:-neon}
       JWT_SECRET: ${JWT_SECRET:?Run pnpm docker:setup first}
       AUTH_METHOD: ${AUTH_METHOD:-password}
+      OFFLINE_GRANT_PRIVATE_KEY: ${OFFLINE_GRANT_PRIVATE_KEY:-}
+      OFFLINE_GRANT_PUBLIC_KEY: ${OFFLINE_GRANT_PUBLIC_KEY:-}
     ports:
       - "${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-3000}:3000"
     depends_on:

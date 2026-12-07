@@ -3,7 +3,15 @@ import { uuidSchema } from "./primitives.ts";
 
 /** Relative router paths and base paths used by Express, docs and clients. */
 export const apiRoutes = {
-  staff: { base: "/staff", collection: "/", member: "/:staffId", attendance: "/:staffId/attendance", day: "/:staffId/attendance/:date", settings: "/attendance-settings", daily: "/daily-attendance" },
+  staff: {
+    base: "/staff",
+    collection: "/",
+    member: "/:staffId",
+    attendance: "/:staffId/attendance",
+    day: "/:staffId/attendance/:date",
+    settings: "/attendance-settings",
+    daily: "/daily-attendance",
+  },
   ops: { base: "", health: "/health" },
   auth: {
     base: "/auth",
@@ -16,6 +24,7 @@ export const apiRoutes = {
     refresh: "/refresh",
     switchBusiness: "/switch-business",
     logout: "/logout",
+    offlineGrant: "/offline-grant",
   },
   account: { base: "/account", businesses: "/businesses", me: "/me", profile: "/profile" },
   businesses: {
@@ -131,7 +140,7 @@ export const apiRoutes = {
     invoicePreview: "/:id/invoice-preview",
     invoice: "/:id/invoice",
   },
-  sync: { base: "/sync", pull: "/pull" },
+  sync: { base: "/sync", pull: "/pull", downloads: '/downloads', downloadPage: '/downloads/:downloadId/pages' },
 } as const;
 
 export function apiPath<T extends { base: string }>(
@@ -153,21 +162,34 @@ export function storefrontPath(
   slug: string,
   orderId?: string,
 ): string {
-  const path = apiPath(apiRoutes.storefronts, operation)
-    .replace(":slug", encodeURIComponent(onlineStoreSlugSchema.parse(slug)));
-  return operation === "order" ? path.replace(":id", encodeURIComponent(uuidSchema.parse(orderId))) : path;
+  const path = apiPath(apiRoutes.storefronts, operation).replace(
+    ":slug",
+    encodeURIComponent(onlineStoreSlugSchema.parse(slug)),
+  );
+  return operation === "order"
+    ? path.replace(":id", encodeURIComponent(uuidSchema.parse(orderId)))
+    : path;
 }
 
 export function storefrontCatalogPath(slug: string): string {
   return storefrontPath("catalog", slug);
 }
 
-export function onlineOrderPath(operation: "byId" | "cancel" | "invoicePreview" | "invoice", id: string): string {
-  return apiPath(apiRoutes.onlineOrders, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+export function onlineOrderPath(
+  operation: "byId" | "cancel" | "invoicePreview" | "invoice",
+  id: string,
+): string {
+  return apiPath(apiRoutes.onlineOrders, operation).replace(
+    ":id",
+    encodeURIComponent(uuidSchema.parse(id)),
+  );
 }
 
 export function itemPath(id: string, operation: "byId" | "restore" | "activity" = "byId"): string {
-  return apiPath(apiRoutes.items, operation).replace(":id", encodeURIComponent(uuidSchema.parse(id)));
+  return apiPath(apiRoutes.items, operation).replace(
+    ":id",
+    encodeURIComponent(uuidSchema.parse(id)),
+  );
 }
 
 export function bankAccountPath(

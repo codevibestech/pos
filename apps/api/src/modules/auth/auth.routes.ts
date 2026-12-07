@@ -9,21 +9,29 @@ import {
   verifyOtpSchema,
   loginSchema,
   registerSchema,
+  offlineGrantRequestSchema,
 } from "@pos/contracts";
 import { Router } from "express";
 
-import { authenticateAccount } from "../../http/auth.ts";
-import { requireAccount } from "../../http/context.ts";
+import { authenticateAccount, authenticate } from "../../http/auth.ts";
+import { requireAccount, requireContext } from "../../http/context.ts";
 import { validateBody, validateQuery } from "../../http/validate.ts";
 import * as service from "./auth.service.ts";
 import * as profileService from "./account-profile.service.ts";
+import { issueOfflineGrant } from './offline-grant.service.ts';
 
 /** Unauthenticated. Mounted before the authenticate middleware. */
 export const authRouter: Router = Router();
+
 authRouter.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+authRouter.post(apiRoutes.auth.offlineGrant, authenticate, validateQuery(emptyQuerySchema), validateBody(offlineGrantRequestSchema), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await issueOfflineGrant(requireContext(req), req.body));
+});
+
 authRouter.get(apiRoutes.auth.config, (_req, res) => {
   res.json(service.authConfig());
 });

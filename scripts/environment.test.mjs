@@ -9,6 +9,7 @@ const configured = {
   NODE_ENV: 'development', WEB_API_URL: '/api', DESKTOP_API_URL: 'http://localhost:3000',
   MOBILE_API_URL: 'http://10.0.2.2:3000', CLIENT_SENTRY_DSN: 'https://public@example.invalid/1',
   DESKTOP_UPDATE_FEED_URL: 'https://updates.example.invalid', UNKNOWN_SECRET: 'do-not-forward',
+  OFFLINE_GRANT_PRIVATE_KEY: 'server-only-offline-private', OFFLINE_GRANT_PUBLIC_KEY: 'public-offline-pin',
 };
 test('client processes receive public projection, without root or inherited server credentials', () => {
   for (const target of ['web', 'desktop', 'mobile']) {
@@ -16,7 +17,7 @@ test('client processes receive public projection, without root or inherited serv
       PATH: '/usr/bin', DATABASE_URL: configured.DATABASE_URL, JWT_SECRET: configured.JWT_SECRET,
       INHERITED_PRIVATE_KEY: 'private', UNKNOWN_SECRET: 'inherited', GSP_CLIENT_ID: 'private-id',
     });
-    for (const key of ['DATABASE_URL', 'JWT_SECRET', 'NEON_ADMIN_DATABASE_URL', 'POS_DB_PASSWORD', 'S3_SECRET_ACCESS_KEY',
+    for (const key of ['DATABASE_URL', 'JWT_SECRET', 'OFFLINE_GRANT_PRIVATE_KEY', 'NEON_ADMIN_DATABASE_URL', 'POS_DB_PASSWORD', 'S3_SECRET_ACCESS_KEY',
       'GSP_CLIENT_SECRET', 'INHERITED_PRIVATE_KEY', 'UNKNOWN_SECRET', 'GSP_CLIENT_ID']) assert.equal(env[key], undefined, `${target}:${key}`);
     assert.equal(env.PATH, '/usr/bin');
     assert.equal(env.NODE_ENV, undefined);
@@ -24,6 +25,9 @@ test('client processes receive public projection, without root or inherited serv
   assert.equal(appEnvironment('web', configured, {}).VITE_API_URL, '/api');
   assert.equal(appEnvironment('desktop', configured, {}).VITE_API_URL, 'http://localhost:3000');
   assert.equal(appEnvironment('desktop', configured, {}).VITE_UPDATE_FEED_URL, configured.DESKTOP_UPDATE_FEED_URL);
+  assert.equal(appEnvironment('desktop', configured, {}).VITE_OFFLINE_GRANT_PUBLIC_KEY, configured.OFFLINE_GRANT_PUBLIC_KEY);
+  assert.equal(appEnvironment('web', configured, {}).VITE_OFFLINE_GRANT_PUBLIC_KEY, undefined);
+  assert.equal(appEnvironment('api', configured, {}).OFFLINE_GRANT_PRIVATE_KEY, configured.OFFLINE_GRANT_PRIVATE_KEY);
   assert.equal(appEnvironment('mobile', configured, {}).EXPO_PUBLIC_API_URL, configured.MOBILE_API_URL);
   assert.equal(appEnvironment('mobile', configured, {}).EXPO_NO_DOTENV, '1');
   const different = { ...configured, WEB_SENTRY_DSN: 'web-public-dsn', DESKTOP_SENTRY_DSN: 'desktop-public-dsn', MOBILE_SENTRY_DSN: 'mobile-public-dsn' };

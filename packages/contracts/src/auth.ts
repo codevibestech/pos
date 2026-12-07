@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OfflineAccessView } from './offline-access.ts';
 import { roleSchema } from "./roles.ts";
 import { BUSINESS_NAME_MAX_LENGTH, authMethodSchema, loginPasswordSchema, otpCodeSchema, passwordSchema, phoneSchema, platformSchema, stateCodeSchema } from "./primitives.ts";
 
@@ -82,6 +83,7 @@ export type AccountContext = z.infer<typeof accountContextResponseSchema>;
 export type SessionContextSnapshot = {
   session: Pick<SessionResponse, "businesses">;
   context: AccountContext;
+  offlineAccess?: OfflineAccessView;
 };
 
 export const otpRequestResponseSchema = z.object({ sent: z.literal(true) });

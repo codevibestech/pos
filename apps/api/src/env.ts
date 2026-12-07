@@ -9,6 +9,8 @@ const schema = z.object({
   DATABASE_PROVIDER: z.enum(["neon", "local"]).default("neon"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   AUTH_METHOD: authMethodSchema.default("password"),
+  OFFLINE_GRANT_PRIVATE_KEY: z.string().default(''),
+  OFFLINE_GRANT_PUBLIC_KEY: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);

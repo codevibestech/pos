@@ -9,6 +9,8 @@ export interface RequestContext {
   userId: string;
   role: Role;
   deviceId: string | null;
+  /** Verified access-token epoch, used when issuing offline authorization. */
+  membershipSessionVersion?: number;
 }
 
 declare global {
