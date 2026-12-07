@@ -10,11 +10,12 @@ import { useUIAction } from '../../hooks/useUIAction.ts'
 import { PartyAddressFields, PartyInput } from './PartyFields.tsx'
 import { FormInput } from '../../components/FormControls.tsx'
 import { WorkspaceForm } from '../../components/WorkspaceForm.tsx'
+import { emptyPartyAddress } from './partyForm.ts'
 
 export function ShippingAddressDialog({ billing, initial, onSave, onClose }: {
   billing: PartyAddressDraft; initial?: ShippingAddressDraft | undefined; onSave: (address: ShippingAddressDraft) => void; onClose: () => void;
 }) {
-  const baseline = initial ?? { name: '', address: '', pincode: '', state: '', city: '' }
+  const baseline = initial ?? { ...emptyPartyAddress(), name: '' }
   const [draft, setDraft] = useState(baseline)
   const [same, setSame] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)

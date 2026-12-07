@@ -16,6 +16,7 @@ type DateRangeFilterProps = {
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
   allowAllDates?: boolean;
+  allDatesLabel?: string;
   customLabel?: string;
   wrapPresetLabel?: boolean;
   constrainDates?: boolean;
@@ -37,6 +38,7 @@ export function DateRangeFilter({
   onFromChange,
   onToChange,
   allowAllDates = true,
+  allDatesLabel = "All Dates",
   customLabel = "Custom",
   wrapPresetLabel = false,
   constrainDates = false,
@@ -48,7 +50,7 @@ export function DateRangeFilter({
 }: DateRangeFilterProps) {
   const options = presetOptions ?? (allowAllDates ? workspaceDatePresets : boundedPresets).map((preset) => ({
     value: preset,
-    label: preset === "Custom" ? customLabel : preset,
+    label: preset === "Custom" ? customLabel : preset === "All Dates" ? allDatesLabel : preset,
   }));
 
   return (
@@ -60,6 +62,7 @@ export function DateRangeFilter({
           <label>
             From
             <FormInput
+              className="workspace-filter-control"
               type="date"
               aria-label={fromLabel}
               value={from}
@@ -71,6 +74,7 @@ export function DateRangeFilter({
           <label>
             To
             <FormInput
+              className="workspace-filter-control"
               type="date"
               aria-label={toLabel}
               value={to}

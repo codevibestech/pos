@@ -16,6 +16,7 @@ import '../parties.css'
 import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, SALES_INVOICE_DETAIL_PATH } from './routes.ts'
 import { InvoiceLifecycleDialog, type CancelInvoice } from './InvoiceLifecycleDialog.tsx'
+import { InvoiceQuickSettings } from './InvoiceQuickSettings.tsx'
 import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 type DateRange = { startDate: string; endDate: string }
@@ -58,11 +59,6 @@ const dateLabel = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'sho
 const button = workspaceButton + ' bg-white hover:bg-bg'
 const primary = workspaceButton + ' border-transparent bg-primary font-semibold text-white hover:bg-primary-hover'
 const input = workspaceField
-const previewOptions = [
-  ['Show Purchase Price while adding Items', 'Add purchase price while adding items'],
-  ['Show Item Image on Invoice', 'Applies to vouchers except Payment In and Payment Out'],
-  ['Price History', 'Show the last five prices for the selected party and item'],
-]
 
 export function SalesInvoicesView({ data, page, onPage, range, onRange, status, onCancelInvoice, onQueryChange }: {
   onQueryChange?: ((query: Pick<TransactionsQuery, 'search' | 'status' | 'overdue' | 'sortBy' | 'sortDirection'>) => void) | undefined
@@ -130,7 +126,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       actions={<>
         <ActionMenu label="Reports" triggerClassName={button} trigger={<><FileChartColumn size={16} /> Reports <ChevronDown size={14} /></>}
         actions={salesReports.map(({ label, path }) => ({ label, onClick: () => { void navigate(path) } }))} />
-        <IconButton className={button} type="button" aria-label="Quick Invoice Settings" onClick={() => setPanel('Quick Invoice Settings')}><Settings size={16} /></IconButton>
+        <IconButton className={button} type="button" aria-label="Quick Invoice Settings" aria-haspopup="dialog" onClick={() => setPanel('Quick Invoice Settings')}><Settings size={16} /></IconButton>
         <IconButton className={button} type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen(true)}><Keyboard size={16} /></IconButton>
       </>}
     />
@@ -237,7 +233,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
             <td>{formatINR(invoice.totals.totalPaise)}{!row.cancellation && row.remainingPaise > 0 && <small className="block text-ink-muted">({formatINR(row.remainingPaise)} unpaid)</small>}</td>
             <td><span className={'rounded-md px-2 py-1 text-xs font-medium ' + (row.status === 'paid' ? 'bg-green-50 text-green-800' : row.status === 'partial' ? 'bg-amber-50 text-amber-800' : row.status === 'unpaid' ? 'bg-red-50 text-red-700' : 'bg-bg')}>{statusLabels[row.status]}</span></td>
             <td><ActionMenu label={'Actions for invoice ' + invoice.number} menuWidth={190} menuHeight={290}
-              menuClassName="[&>button]:flex [&>button]:items-center [&>button]:gap-2 [&>button]:py-3 [&>button:nth-child(n+4)]:border-t [&>button:nth-child(n+4)]:border-border"
+              menuClassName="[&>button]:py-3 [&>button:nth-child(n+4)]:border-t [&>button:nth-child(n+4)]:border-border"
               actions={invoiceActions.map(({ label, icon: Icon, danger }) => ({
                 label, danger: danger ?? false, icon: <Icon size={16} aria-hidden="true" />,
                 onClick: () => {
@@ -261,7 +257,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
       <PagePagination page={page} pageInfo={data} onPageChange={changePage} status={`Page ${page}`} buttonClassName={button} />
     </footer>
     {panel === 'Quick Invoice Settings'
-      ? <QuickInvoiceSettings onClose={() => setPanel('')} />
+      ? <InvoiceQuickSettings onClose={() => setPanel('')} />
       : <Drawer compact open={!!panel} title={panel} onClose={() => setPanel('')}>
         <p className="text-sm">This action is not connected yet.</p>
       </Drawer>}
@@ -272,30 +268,4 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
   </section>
 }
 
-function QuickInvoiceSettings({ onClose }: { onClose: () => void }) {
-  const [numbering, setNumbering] = useState(false)
-  const [prefix, setPrefix] = useState('')
-  const [sequence, setSequence] = useState('')
-  return <Drawer open compact title="Quick Invoice Settings" onClose={onClose} widthClass="w-full max-w-xl"
-    footer={<div className="flex justify-end gap-2"><Button className={button} type="button" onClick={onClose}>Cancel</Button><Button className={primary} type="button" disabled>Save</Button></div>}>
-    <div className="grid gap-3">
-      <div className="rounded-lg border border-border p-3">
-        <label className="flex items-center justify-between gap-3">
-          <span>Invoice Prefix &amp; Sequence Number<small className="mt-1 block text-ink-muted">Add a custom prefix and sequence for invoice numbering</small></span>
-          <FormInput type="checkbox" role="switch" checked={numbering} onChange={event => setNumbering(event.target.checked)} />
-        </label>
-        {numbering && <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm">
-          <label className="grid gap-1">Prefix<FormInput className={input + ' min-w-0'} value={prefix} onChange={event => setPrefix(event.target.value)} /></label>
-          <label className="grid gap-1">Sequence Number<FormInput className={input + ' min-w-0'} inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value.replace(/\D/g, ''))} /></label>
-          <p className="col-span-2 text-ink-muted">Invoice Number {prefix + sequence || '—'}</p>
-        </div>}
-      </div>
-      {previewOptions.map(([label, detail]) => <label key={label} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-        <span>{label}<small className="mt-1 block text-ink-muted">{detail}</small></span><FormInput type="checkbox" role="switch" />
-      </label>)}
-      <label className="flex items-center justify-between gap-3">Choose Invoice Theme<FormSelect className={input} disabled><option>Select</option></FormSelect></label>
-      <p className="rounded-lg bg-bg p-3 text-sm">Quick settings preview. <Link to="/app/settings/invoice" className="font-semibold text-primary-deep">Full Invoice Settings →</Link></p>
-    </div>
-  </Drawer>
-}
 import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";

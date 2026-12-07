@@ -1,0 +1,73 @@
+export declare function useWorkspaceAdapter(): {
+    getBusinessCreationDraft: () => Promise<{
+        id: string;
+        name: string;
+        industry: string;
+        mutationId: string;
+        registration: string;
+        businessType: string;
+    } | undefined>;
+    createBusiness: (input: {
+        id: string;
+        name: string;
+        industry: string;
+        mutationId: string;
+        registration: string;
+        businessType: string;
+    }) => Promise<void>;
+    partyReportCategories?: {
+        options: readonly import("@pos/contracts").PartyDefinition[];
+        pending: boolean;
+        error: boolean;
+        retry: () => void;
+    };
+    partyIntegration?: import("@pos/ui").PartyIntegration;
+    parties: readonly import("@pos/ui").PartyRow[];
+    partyCategories: readonly string[];
+    partySettings: import("@pos/contracts").PartySettingsPreview;
+    partySummary: {
+        count: string;
+        collect: string;
+        pay: string;
+    };
+    savePartyCategory: (previous: string | null, name: string) => import("@pos/ui").ActionResult;
+    deletePartyCategory: (name: string) => import("@pos/ui").ActionResult;
+    savePartySettings: (value: import("@pos/contracts").PartySettingsPreview) => import("@pos/ui").ActionResult;
+    deleteParty: (id: string) => import("@pos/ui").ActionResult;
+    partyFinancials?: import("node_modules/@pos/ui/src/workspace/parties/partyFinancials").PartyFinancials;
+    preview: boolean;
+    invoiceSettingsScope: string;
+    invoiceSettings: import("@pos/contracts").InvoiceDesignerSettings | null;
+    saveInvoiceSettings: (value: import("@pos/contracts").InvoiceDesignerSettings) => import("@pos/ui").ActionResult;
+    invoiceBankAccounts: readonly import("@pos/contracts").InvoiceBankPreview[];
+    invoicePaymentQrs: readonly import("@pos/contracts").PaymentQrPreview[];
+    createInvoiceBankAccount: (id: string, value: import("@pos/contracts").BankAccountPreviewDraft) => import("@pos/ui").ActionResult;
+    subscription: {
+        name: string;
+        endsOn: string;
+    };
+    currentUser: import("@pos/ui").UserProfile | null;
+    account: import("@pos/ui").AccountPreview | null;
+    saved: import("@pos/ui").SettingsPreview | null;
+    users: readonly import("@pos/ui").WorkspaceUser[];
+    activities: readonly import("@pos/ui").ActivityRow[];
+    voucherLines: Readonly<Record<string, import("@pos/ui").VoucherLine>>;
+    billing: readonly import("@pos/ui").BillingPayment[];
+    saveAccount: (value: import("@pos/ui").AccountPreview) => import("@pos/ui").ActionResult;
+    save: (value: import("@pos/ui").SettingsPreview) => import("@pos/ui").ActionResult;
+    businessCreationDraft?: import("@pos/ui").NewBusinessInput;
+    businessCreationUnavailableReason?: string;
+    createParty: (value: import("@pos/contracts").PartyPreviewDraft) => import("@pos/ui").ActionResult;
+    updateParty: (id: string, value: import("@pos/contracts").PartyPreviewDraft) => import("@pos/ui").ActionResult;
+    deleteBusiness: () => import("@pos/ui").ActionResult;
+    addUser: (value: import("@pos/ui").UserInput) => import("@pos/ui").ActionResult;
+    updateUser: (id: string, value: import("@pos/ui").UserInput) => import("@pos/ui").ActionResult;
+    deleteUser: (id: string) => import("@pos/ui").ActionResult;
+    exportParties: (rows: readonly import("@pos/ui").PartyRow[]) => import("@pos/ui").ActionResult;
+    exportTally: (value: import("@pos/ui").TallyExportInput) => import("@pos/ui").ActionResult;
+    applyReferral: (code: string) => import("@pos/ui").ActionResult;
+    support: () => import("@pos/ui").ActionResult;
+    closeFinancialYear: () => import("@pos/ui").ActionResult;
+    upgradePlan: () => import("@pos/ui").ActionResult;
+    downloadReceipt: (payment: import("@pos/ui").BillingPayment) => import("@pos/ui").ActionResult;
+};

@@ -1,4 +1,4 @@
-/** Presentation reference only. Action shortcuts are not wired to navigation yet. */
+/** Shared shortcut labels and keys. Workspace adapters handle supported actions. */
 export const BUSINESS_SHORTCUT_GROUPS = [
   { title: 'AI', items: [
     { label: 'Search', keys: ['Ctrl', 'K'] },

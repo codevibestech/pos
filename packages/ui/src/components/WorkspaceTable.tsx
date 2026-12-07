@@ -40,6 +40,8 @@ export function WorkspaceTable({
   );
 }
 
-export function TableHeaderRow({ columns }: { columns: readonly string[] }) {
-  return <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>;
+export function TableHeaderRow({ columns }: { columns: readonly (string | { id: string; label: ReactNode })[] }) {
+  return <tr>{columns.map(column => typeof column === "string"
+    ? <th key={column} scope="col">{column}</th>
+    : <th key={column.id} scope="col">{column.label}</th>)}</tr>;
 }

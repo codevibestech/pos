@@ -24,7 +24,7 @@ const action = workspaceButton + ' enabled:cursor-pointer'
 const primary = action + ' bg-primary font-semibold text-white'
 const add = action + ' bg-primary/10 font-semibold text-primary-deep'
 
-export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pagedItems = false, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm }: {
+export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pagedItems = false, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm, draftDocument }: {
   scanMode: boolean
   scope: string
   loadItems: (query?: InventorySearchQuery) => Promise<InvoiceItemCatalog>
@@ -32,6 +32,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
   loadGodowns: (itemId: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
   initial: InvoiceItemSelection[]
   showPurchasePrice: boolean
+  draftDocument?: 'Quotation' | 'Sales Return'
   renderCreateItem?: ((onClose: () => void) => ReactNode) | undefined
   onClose: () => void
   onConfirm: (items: InvoiceItemSelection[]) => void
@@ -117,13 +118,14 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
   }, [editing, creatingItem, canConfirm, onConfirm, selected])
 
   const loadingItems = !ready && !catalog.isError && !catalog.isPaused
+  const documentLabel = draftDocument ?? 'Bill'
 
   return <>
-    <Modal title="Add Items to Bill" className="invoice-picker invoice-picker-wide" onClose={onClose}>
+    <Modal title={'Add Items to ' + documentLabel} className="invoice-picker invoice-picker-wide" onClose={onClose}>
       <div className="flex flex-wrap items-center gap-2 p-3">
-        <label className="invoice-picker-search flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3 focus-within:border-primary">
+        <label className="invoice-picker-search flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded border border-border px-3">
           <Search size={16} aria-hidden="true" />
-          <FormInput autoFocus aria-label="Search items" className="min-w-0 flex-1 outline-none" placeholder="Search by item, HSN, SKU or category" value={search} maxLength={200}
+          <FormInput autoFocus aria-label="Search items" className="min-w-0 flex-1" placeholder="Search by item, HSN, SKU or category" value={search} maxLength={200}
             onChange={event => { scanRequest.current++; setSearch(event.target.value); setScanMessage(''); setPage(1) }}
             onKeyDown={event => { if (scanMode && event.key === 'Enter') { event.preventDefault(); scan(search) } }} />
           {scanMode && <ScanBarcode size={16} aria-hidden="true" />}
@@ -144,7 +146,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
         >
           {loadingItems ? <TableSkeletonRows columns={showPurchasePrice ? 6 : 5} /> : !ready || !rows.length ? <tr><td colSpan={showPurchasePrice ? 6 : 5}>
             {catalog.isError || catalog.isPaused ? <>Could not load items. <Button type="button" className="cursor-pointer underline" onClick={() => { void catalog.refetch() }}>Retry</Button></> : scanMode && !search.trim()
-              ? <div className="grid min-h-64 place-items-center text-ink-muted">Scan items to add them to your invoice</div>
+              ? <div className="grid min-h-64 place-items-center text-ink-muted">Scan items to add them to your {draftDocument?.toLowerCase() ?? 'invoice'}</div>
               : 'No items found.'}
           </td></tr> : rows.map(item => {
             const quantity = selected.find(entry => entry.item.id === item.id)?.quantity
@@ -166,9 +168,9 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
         <span>{total === null ? 'Amount exceeds supported range; reduce quantity.' : formatINR(total)}</span><span>{formatQty(selected.reduce((sum, line) => sum + line.quantity, 0))}</span>
       </div>
       <footer className="invoice-picker-footer">
-        <span className="mr-auto text-xs text-ink-muted">Tab to choose an item · F7 to add to bill</span>
+        <span className="mr-auto text-xs text-ink-muted">Tab to choose an item · F7 to add to {documentLabel.toLowerCase()}</span>
         <Button type="button" className={action} onClick={onClose}>Cancel [ESC]</Button>
-        <Button type="button" className={primary} disabled={!canConfirm} onClick={() => onConfirm(selected)}>Add to Bill [F7]</Button>
+        <Button type="button" className={primary} disabled={!canConfirm} onClick={() => onConfirm(selected)}>Add to {documentLabel} [F7]</Button>
       </footer>
     </Modal>
     {creatingItem && renderCreateItem?.(() => {
@@ -176,7 +178,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
       // Confirmed item writes invalidate this query through the integration.
       // Closing/cancelling the editor alone must not reload the catalogue.
     })}
-    {editing?.type === 'service' ? <ServiceQuantity item={editing} initial={selected.find(line => line.item.id === editing.id)?.quantity ?? 1000} onClose={() => setEditing(null)} onSave={quantity => {
+    {editing && (draftDocument || editing.type === 'service') ? <VoucherItemQuantity label={draftDocument ? 'Quantity' : 'Service quantity'} item={editing} initial={selected.find(line => line.item.id === editing.id)?.quantity ?? 1000} onClose={() => setEditing(null)} onSave={quantity => {
       setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities: {} }] : [])]); setEditing(null)
     }} /> : editing && <GodownPicker scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
       onClose={() => setEditing(null)} onSave={(quantities, locations) => {
@@ -228,8 +230,8 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
   </Modal>
 }
 
-function ServiceQuantity({ item, initial, onSave, onClose }: { item: InventoryItem; initial: number; onSave: (quantity: number) => void; onClose: () => void }) {
+function VoucherItemQuantity({ item, initial, label, onSave, onClose }: { item: InventoryItem; initial: number; label: string; onSave: (quantity: number) => void; onClose: () => void }) {
   const [text, setText] = useState(() => formatScaledInteger(initial, 3))
   const quantity = parseExactScaledDecimal(text, 3)
-  return <Modal title={'Quantity: ' + item.name} onClose={onClose} className="invoice-picker"><label className="grid gap-2 p-3">Service quantity<FormInput autoFocus className="rounded border border-border p-2" inputMode="decimal" value={text} aria-invalid={quantity === null || quantity < 0} onChange={event => setText(event.target.value)} /></label><footer className="invoice-picker-footer"><Button type="button" onClick={onClose}>Cancel</Button><Button type="button" disabled={quantity === null || quantity < 0} onClick={() => { if (quantity !== null && quantity >= 0) onSave(quantity) }}>Save</Button></footer></Modal>
+  return <Modal title={'Quantity: ' + item.name} onClose={onClose} className="invoice-picker"><label className="grid gap-2 p-3">{label}<FormInput autoFocus className="rounded border border-border p-2" inputMode="decimal" value={text} aria-invalid={quantity === null || quantity < 0} onChange={event => setText(event.target.value)} /></label><footer className="invoice-picker-footer"><Button type="button" onClick={onClose}>Cancel</Button><Button type="button" disabled={quantity === null || quantity < 0} onClick={() => { if (quantity !== null && quantity >= 0) onSave(quantity) }}>Save</Button></footer></Modal>
 }

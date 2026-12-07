@@ -1,4 +1,6 @@
 import { WorkspaceDetailCard } from '../../components/WorkspaceDetailCard.tsx'
+import { ActionMenu } from '../../components/ActionMenu.tsx'
+import { Archive, ArrowDownUp, SquarePen } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { itemBatchMutationSchema, type Godown } from '@pos/contracts'
@@ -53,12 +55,14 @@ export function ItemBatchesPanel({ item, inventory, management }: {
         <td>{batch.manufacturedOn ?? '—'}</td><td>{batch.expiresOn ?? '—'}</td>
         <td><strong>{formatQty(batch.totalQtyMilli)} {item.unit}</strong>{batch.balances.map(row =>
           <small className="block" key={row.godownId}>{names.get(row.godownId) ?? 'Unknown godown'} · {formatQty(row.qtyMilli)} {item.unit}</small>)}</td>
-        <td>{write && !batch.archivedAt && <div className="flex flex-wrap gap-1">
-          <Button className="workspace-record-button" onClick={() => open({ kind: 'edit', batch })}>Edit Batch</Button>
-          <Button className="workspace-record-button" disabled={locations.length < 2 || !batch.balances.some(row => row.qtyMilli > 0 && locations.some(location => row.godownId === location.id))}
-            onClick={() => open({ kind: 'transfer', batch })}>Transfer Batch</Button>
-          <Button className="workspace-record-button" onClick={() => open({ kind: 'archive', batch })}>Archive Batch</Button>
-        </div>}</td>
+        <td>{write && !batch.archivedAt && <ActionMenu label={'Actions for ' + batch.number} title="Batch actions" menuWidth={182} actions={[
+          { label: 'Edit Batch', icon: <SquarePen size={15} />, onClick: () => open({ kind: 'edit', batch }) },
+          { label: 'Transfer Batch', icon: <ArrowDownUp size={15} />, onClick: () => open({ kind: 'transfer', batch }),
+            disabledReason: locations.length < 2 ? 'Create a second active godown to transfer batch stock.'
+              : !batch.balances.some(row => row.qtyMilli > 0 && locations.some(location => row.godownId === location.id))
+                ? 'This batch has no stock in an active godown.' : undefined },
+          { label: 'Archive Batch', icon: <Archive size={15} />, danger: true, onClick: () => open({ kind: 'archive', batch }) },
+        ]} />}</td>
       </tr>)}
       {!batches.length && <tr><td colSpan={columns.length}>No matching batches.</td></tr>}
     </WorkspaceTable>}

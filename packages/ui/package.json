@@ -13,11 +13,15 @@
     "./query-policy": "./src/workspace/readPolicy.ts",
     "./online-orders-preview": "./src/workspace/online-orders/preview.ts",
     "./parties": "./src/workspace/parties/usePartiesAdapter.ts",
+    "./quotations": "./src/quotations.ts",
+    "./quotations/model": "./src/workspace/quotations/quotationViewModel.ts",
+    "./sales-vouchers": "./src/sales-vouchers.ts",
+    "./sales-vouchers/model": "./src/workspace/sales/salesVoucherPreview.ts",
     "./theme.css": "./src/theme.css"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.103.0",
@@ -29,8 +33,10 @@
     "@pos/api-client": "workspace:*",
     "@pos/contracts": "workspace:*",
     "@pos/domain": "workspace:*",
+    "html-to-image": "1.11.13",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.46.0",
+    "pdf-lib": "1.17.1",
     "uuidv7": "^1.0.2",
     "zustand": "^5.0.15"
   },

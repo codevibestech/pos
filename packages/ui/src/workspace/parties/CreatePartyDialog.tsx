@@ -18,6 +18,7 @@ import {
 } from "./PartyFormSections.tsx";
 import { PartySettingsDialog } from "./PartySettingsDialog.tsx";
 import { ShippingAddressDialog } from "./ShippingAddressDialog.tsx";
+import { emptyPartyAddress } from "./partyForm.ts";
 import "./party-dialog.css";
 
 const sections = [
@@ -30,10 +31,10 @@ const sections = [
 ] as const;
 type Section = typeof sections[number]["id"];
 
-function emptyDraft(live: boolean): PartyPreviewDraft {
+export function emptyPartyDraft(live: boolean): PartyPreviewDraft {
   return {
     type: "Customer", category: "", name: "", phone: "", gstin: "", pan: "", email: "", openingBalance: "0",
-    openingDirection: "collect", billing: { address: "", pincode: "", state: "", city: "" }, shipping: [],
+    openingDirection: "collect", billing: emptyPartyAddress(), shipping: [],
     creditPeriod: "30", creditUnit: "days", creditLimit: live ? "" : "0", customValues: {},
     contactName: "", dateOfBirth: "", bankNumber: "", bankConfirm: "", ifsc: "",
     accountHolder: "", bankName: "", branchName: "", upi: "",
@@ -41,9 +42,9 @@ function emptyDraft(live: boolean): PartyPreviewDraft {
 }
 
 function initialDraft(party: PartyRow | undefined, live: boolean): PartyPreviewDraft {
-  if (!party) return emptyDraft(live);
+  if (!party) return emptyPartyDraft(live);
   return party.details ?? {
-    ...emptyDraft(false), name: party.name, phone: party.phone, category: party.category, type: party.type,
+    ...emptyPartyDraft(false), name: party.name, phone: party.phone, category: party.category, type: party.type,
     openingBalance: party.displayBalance.replaceAll(",", "").trim(),
     openingDirection: party.direction === "pay" ? "pay" : "collect",
   };
@@ -79,11 +80,12 @@ function PartyFormNavigation({ selected, errors, onSelect }: {
   );
 }
 
-export default function CreatePartyDialog({ onClose, onSave, initial, initialSection = "basic" }: {
+export default function CreatePartyDialog({ onClose, onSave, initial, initialSection = "basic", wholeDayCredit = false }: {
   onClose: () => void;
   onSave: (draft: PartyPreviewDraft) => ActionResult;
   initial?: PartyRow;
   initialSection?: Section;
+  wholeDayCredit?: boolean;
 }) {
   const { partySettings, partyIntegration: live } = useWorkspaceUI();
   // Embedded invoice creation loads definitions when this dialog opens.
@@ -178,7 +180,7 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
       return;
     }
 
-    const fresh = emptyDraft(isLive);
+    const fresh = emptyPartyDraft(isLive);
     setDraft(fresh);
     setBaseline(JSON.stringify(fresh));
     setOperationId(crypto.randomUUID());
@@ -218,7 +220,7 @@ export default function CreatePartyDialog({ onClose, onSave, initial, initialSec
                     hasOpening={hasOpening} onEditCategory={(name) => setCategoryEditor({ initial: name })} />
                 )}
                 {section === "address" && <PartyAddressSection form={form} live={isLive} onEditShipping={setShippingIndex} />}
-                {section === "credit" && <PartyCreditFields form={form} live={isLive} />}
+                {section === "credit" && <PartyCreditFields form={form} wholeDayCredit={isLive || wholeDayCredit} />}
                 {section === "contact" && <PartyContactFields form={form} today={today} />}
                 {section === "bank" && <PartyBankFields form={form} />}
                 {section === "custom" && (

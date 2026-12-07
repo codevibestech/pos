@@ -125,6 +125,10 @@ integration workflows and relevant research; open tasks live only in the backlog
 
 ## Checks
 
+Installing host dependencies with `pnpm install --frozen-lockfile` enables the
+Husky pre-commit hook. It runs `pnpm lint` (currently web only) and
+`pnpm check:shared` before each commit.
+
 Run from the root after installing host dependencies:
 
 ```sh

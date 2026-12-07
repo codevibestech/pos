@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Search } from "lucide-react";
 import { FormInput } from "./FormControls.tsx";
 import "./workspace-directory.css";
@@ -38,18 +38,19 @@ export function WorkspaceDirectorySidebar({ label, toolbar, mobilePicker, cardRo
   );
 }
 
-export function WorkspaceDirectorySearch({ label, placeholder = label, value, maxLength, onChange }: {
+export function WorkspaceDirectorySearch({ label, placeholder = label, value, maxLength, onChange, inputProps }: {
   label: string;
   placeholder?: string;
   value: string;
   maxLength?: number;
   onChange: (value: string) => void;
+  inputProps?: Pick<ComponentProps<typeof FormInput>, "type" | "autoFocus" | "onKeyDown">;
 }) {
   return (
     <label className="workspace-directory-search">
       <Search size={16} aria-hidden="true" />
       <span className="sr-only">{label}</span>
-      <FormInput placeholder={placeholder} value={value} maxLength={maxLength}
+      <FormInput {...inputProps} placeholder={placeholder} value={value} maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)} />
     </label>
   );

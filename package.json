@@ -7,6 +7,7 @@
   },
   "scripts": {
     "offline:keys": "node scripts/offline-keys.mjs",
+    "prepare": "node .husky/install.mjs",
     "build": "turbo run build",
     "test": "node --test scripts/environment.test.mjs scripts/offline-keys.test.mjs && turbo run test",
     "lint": "turbo run lint",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@neon/config": "^1.10.0",
     "@neon/env": "^1.6.8",
+    "husky": "^9.1.7",
     "prettier": "3.9.10",
     "turbo": "^2.3.0",
     "typescript": "^5.7.0"
