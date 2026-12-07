@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-12-01, Asia/Kolkata**.
+Updated: **2026-12-06, Asia/Kolkata**.
 
 This is the single backlog for all modules. It records open implementation,
 product decisions and verification gaps. An implemented API does not establish
@@ -770,6 +770,23 @@ missing. Coordinate with the UI owners before editing their screens.
 | UX-LOAD-01                                | Loading/empty/error/submit behavior as live modules are wired; preserve drafts and retries. Historical Docker denial is not an outstanding backend blocker.                                                                      |
 | CLIENT-01                                 | Settings integration: selected-business tokens, defaults/null, catalogs, version conflicts and replay; teammates own these screens. Verify their current work before labelling it absent.                                        |
 | CLIENT-02                                 | Tenant-isolated local state, bootstrap/sync materialization, mobile outbox/push and offline snapshots. Backend currently has sync pull, not the full push loop. Mobile billing reads local SQLite; web scope is offline reading. |
+
+### Desktop offline migration
+
+2026-12-06. The user requested a phase-wise implementation checklist for the
+workflows already connected to desktop. Track its tasks in
+[existing desktop migration](../apps/desktop/docs/existing_migration.md),
+OFF-001 through OFF-045. Implementation remains open under CLIENT-02,
+DAUTH-02, RECOVERY-01/02, PART-16, Items INV-09 and NEON-04.
+
+Confirmed coverage is offline reads and writes for Parties, Items/Inventory,
+Godowns and Business Settings, including required backend sync work. Offline
+writes expire seven days after server-issued authorization; local reading and
+unsynced data remain available for authorized access and recovery. The enrolled
+POS account resumes under the same Windows user. Conflicting commands are kept
+for authorized review and pause dependent uploads. Sync runs while the app is
+open and resumes on its next launch. New desktop module integrations follow
+this migration. Keep cross-module dependencies and deferred work in this backlog.
 
 ## Infrastructure and production readiness
 
