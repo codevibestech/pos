@@ -1,14 +1,15 @@
 {
   "name": "pos",
   "private": true,
-  "packageManager": "pnpm@11.0.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
+    "offline:keys": "node scripts/offline-keys.mjs",
     "prepare": "node .husky/install.mjs",
     "build": "turbo run build",
-    "test": "node --test scripts/environment.test.mjs && turbo run test",
+    "test": "node --test scripts/environment.test.mjs scripts/offline-keys.test.mjs && turbo run test",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "affected": "turbo run build test --filter=...[origin/main]",
@@ -27,7 +28,7 @@
     "docker:logs": "node scripts/dev.mjs logs",
     "neon:configure": "node scripts/with-env.mjs provision node apps/api/scripts/neon-configure.mjs",
     "neon:check": "pnpm --filter api run db:check",
-    "test:env": "node --test scripts/environment.test.mjs"
+    "test:env": "node --test scripts/environment.test.mjs scripts/offline-keys.test.mjs"
   },
   "devDependencies": {
     "@neon/config": "^1.10.0",

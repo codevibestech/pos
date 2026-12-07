@@ -14,12 +14,12 @@ import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 
-function serialize(row: typeof itemCategories.$inferSelect) {
+export function serializeCategory(row: typeof itemCategories.$inferSelect) {
   return { id: row.id, name: row.name, version: row.version, archived: row.archivedAt !== null };
 }
 
 function result(row: typeof itemCategories.$inferSelect, op: "create" | "update") {
-  const category = serialize(row);
+  const category = serializeCategory(row);
   return {
     response: { category },
     events: [
@@ -55,7 +55,7 @@ export function listItemCategories(ctx: RequestContext) {
         .select()
         .from(itemCategories)
         .orderBy(asc(itemCategories.name), asc(itemCategories.id))
-    ).map(serialize),
+    ).map(serializeCategory),
   }));
 }
 

@@ -18,7 +18,7 @@ import type { RequestContext } from "../../http/context.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 import { requirePartyVersion, writePartyResource } from "./parties.mutations.ts";
 
-const { bankDetails: _bankDetails, ...profileColumns } = getTableColumns(parties);
+export const { bankDetails: _bankDetails, ...profileColumns } = getTableColumns(parties);
 const businessCalendar = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -39,8 +39,12 @@ async function readParty(tx: Tx, ctx: RequestContext, id: string) {
     .leftJoin(partyOpeningEntries, and(eq(partyOpeningEntries.businessId, parties.businessId), eq(partyOpeningEntries.partyId, parties.id)))
     .where(partyWhere(ctx, id));
   if (!row) throw notFound("Party not found");
-  const openingEntry = row.opening ? partyOpeningEntrySchema.parse({ ...row.opening, createdAt: row.opening.createdAt.toISOString() }) : null;
-  return partyResponseSchema.parse({ party: { ...serializeDates(row.party), openingEntry } }).party;
+  return serializeParty(row.party, row.opening);
+}
+
+export function serializeParty(party: Omit<typeof parties.$inferSelect, 'bankDetails'>, opening: typeof partyOpeningEntries.$inferSelect | null) {
+  const openingEntry = opening ? partyOpeningEntrySchema.parse({ ...opening, createdAt: opening.createdAt.toISOString() }) : null;
+  return partyResponseSchema.parse({ party: { ...serializeDates(party), openingEntry } }).party;
 }
 
 function partyEvent(party: PartyProfile, op: "create" | "update" | "delete") {

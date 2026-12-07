@@ -30,8 +30,11 @@ async function activeItem(tx: Tx, itemId: string) {
 }
 async function current(tx: Tx, ctx: RequestContext, itemId: string) {
   const [row] = await tx.select().from(itemPricing).where(eq(itemPricing.itemId, itemId));
+  return serializeItemPricing(ctx.businessId, itemId, row);
+}
+export function serializeItemPricing(businessId: string, itemId: string, row?: typeof itemPricing.$inferSelect) {
   return {
-    businessId: ctx.businessId,
+    businessId,
     itemId,
     version: row?.version ?? 0,
     ...(row?.values ?? { wholesale: null, partyPrices: [] }),

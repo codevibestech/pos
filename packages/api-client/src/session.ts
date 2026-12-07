@@ -122,12 +122,12 @@ export function createSessionController(options: {
     requestRegistrationOtp: client.auth.requestRegistrationOtp,
     requestOtp: client.auth.requestOtp,
     verifyOtp: (phone: string, code: string) => options.exclusive(async () => { const session = await client.auth.verifyOtp({ phone, code, ...(options.platform ? { platform: options.platform } : {}) }); save(session); return session; }),
-    switchBusiness: (businessId: string, expectedUserId?: string) => checked(async () => {
+    switchBusiness: (businessId: string, expectedUserId?: string, device?: DeviceInput) => checked(async () => {
       if (expectedUserId !== undefined && (await client.account.me()).userId !== expectedUserId)
         throw new ApiError(409, 'conflict', 'Account changed. Reopen this screen before switching businesses.');
       const refreshToken = options.read()?.refreshToken;
       if (!refreshToken) throw new ApiError(401, "unauthorized", "Sign in again.");
-      return rotate(() => client.auth.switchBusiness({ refreshToken, businessId, ...(options.platform ? { platform: options.platform } : {}) }));
+      return rotate(() => client.auth.switchBusiness({ ...device, refreshToken, businessId, ...(options.platform ? { platform: options.platform } : {}) }));
     }),
     registerBusinessDevice: (userId: string, businessId: string, device: DeviceInput & { deviceId: string }) => checked(async () => {
       const current = options.read();

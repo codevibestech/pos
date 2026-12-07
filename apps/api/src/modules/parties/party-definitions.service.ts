@@ -15,7 +15,7 @@ import { requirePartyVersion, writePartyResource } from "./parties.mutations.ts"
 
 type DefinitionRow = typeof partyDefinitions.$inferSelect;
 
-function definitionFor({ createdAt, updatedAt, deletedAt, ...row }: DefinitionRow) {
+export function definitionFor({ createdAt, updatedAt, deletedAt, ...row }: DefinitionRow) {
   return { ...row, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), archivedAt: deletedAt?.toISOString() ?? null };
 }
 

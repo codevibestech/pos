@@ -2,6 +2,7 @@
 # out until there's a reason to build for them.
 appId: com.pos.desktop
 productName: POS Desktop
+afterPack: scripts/after-pack.cjs
 directories:
   buildResources: build
 files:
@@ -11,8 +12,10 @@ files:
   - '!{dev-app-update.yml,CHANGELOG.md,README.md,CLAUDE.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!{scripts/**,docs/**,.scratch/**}'
 asarUnpack:
   - resources/**
+  - '**/better-sqlite3/prebuilds/*.node'
 win:
   executableName: pos-desktop
 nsis:
@@ -20,4 +23,5 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+# better-sqlite3 13 ships Node-API binaries; validate them instead of forcing node-gyp.
 npmRebuild: false

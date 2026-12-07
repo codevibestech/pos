@@ -25,6 +25,32 @@ preview data. Check the specific adapter before claiming a flow is integrated.
 Each app must be rebuilt/released to receive a shared change; shared source does
 not update already shipped installations.
 
+`@pos/contracts/local-storage.ts` (exported through `@pos/contracts`) defines
+portable local record, validated pending-intent and storage IPC envelopes using
+the existing module schemas. These are local persistence contracts, not new
+HTTP upload/grant interfaces. Desktop SQLite migrations, payload encryption,
+backup/restore and authorization wiring stay in `apps/desktop/src/main/storage`.
+Mobile still owns its Expo SQLite adapter; outgoing synchronization and financial
+projections remain separate from this foundation.
+
+`@pos/contracts/offline-access.ts` owns signed grant/permission schemas, the
+seven-day policy, clock progression and renderer access status. `@pos/api-client`
+owns typed issuance with refresh-proof rebuilding, portable signature/scope
+verification through an injected crypto adapter and connectivity fallback rules.
+The API owns Ed25519 signing/current membership checks; desktop main owns pinned
+native verification, OS-protected enrollment/clocks and scoped SQLite access.
+Enrollment does not complete bootstrap or connect module screens to local data.
+
+`@pos/contracts/workspace-download.ts` owns typed manifests/pages, dataset
+invalidation dependencies and format/paging rules; financial source facts reuse
+the existing transaction/history schemas. `@pos/api-client` owns typed capture/
+page transport and resumable download coordination through injected async/sync
+storage operations. Desktop supplies scoped SQLite staging, atomic publication
+and main-process scheduling. The API supplies RLS-protected consistent captures
+and live authorization; no server/native driver enters shared packages. See
+[sync integration](sync.md). Mobile can reuse this coordinator when its adapter
+is implemented; it was not wired into mobile in this change.
+
 ## Required workflow for every AI change
 
 1. Read root `AGENTS.md`, root `CLAUDE.md`, this guide, and applicable app/package

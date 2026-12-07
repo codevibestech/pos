@@ -130,6 +130,138 @@ business from the existing Manage Business screen. See [Business Profile](busine
 
 ## Configuration
 
+### Desktop offline enrollment
+
+Implemented 2026-12-07 for Windows desktop (POS policy, not a claim of reference
+app parity). Initial sign-in, business creation and enrollment require online
+access. Existing module screens still use HTTP until their Phase 6 adapters;
+The [workspace download](sync.md) must finish consistent bootstrap before local business use is enabled.
+
+Run `pnpm offline:keys` from the repository root. It creates an Ed25519 pair in
+the existing root `.env`, preserves other values and an existing matching pair,
+and refuses a public-only or mismatched pair. It prints no keys. The local root
+pair was configured during implementation; restart the API and rebuild desktop
+to use it. For another deployment, configure that deployment's pair through the
+existing root environment/release setup:
+
+| Configuration | Format and consumer |
+| --- | --- |
+| `OFFLINE_GRANT_PRIVATE_KEY` | Base64 PKCS8 DER Ed25519 private key; API only. Never ship it to a client, image intended for clients, renderer, repository or HTTP response. |
+| `OFFLINE_GRANT_PUBLIC_KEY` | Matching base64 SPKI DER public key; API checks the pair, desktop main pins it at build time via the explicit public projection. This is not the JWT secret. |
+
+Both empty disables issuance with 503 `offline_not_configured`, while ordinary
+online access continues. A configured invalid/partial/mismatched pair fails
+configuration validation rather than signing with a different identity. Rotation
+requires an API restart, rebuilt desktop pin and fresh online enrollment; an old
+pin cannot accept a new signing key. Grants signed by a previous key cannot be
+unlocked by that new pin. Pending records are retained for authorized recovery.
+No PostgreSQL migration is added for this endpoint.
+
+`POST /auth/offline-grant` requires `Authorization: Bearer <accessToken>` for the
+selected business and `Content-Type: application/json`. It accepts no path/query
+parameters; unknown body/query fields are rejected. Call in this order:
+
+1. Sign in using the selected auth method and save the returned session securely.
+2. Generate/reuse a persistent device UUID for this API environment/account/
+   business. Call existing `POST /auth/switch-business` with the current
+   `refreshToken`, `businessId`, that `deviceId`, `platform: "windows"` and an
+   optional `deviceLabel`. Save both rotated tokens and the returned device ID.
+3. Send the grant request below through the trusted client. If access refreshes
+   during this call, rebuild its refresh proof from the newly saved token.
+4. Verify the signature against the pinned public key, then validate all claims
+   and expected account/business/device/key ID/nonce/policy. Keep the exact
+   signed bytes in OS-protected, scoped storage. Never use an unverified role.
+5. Complete bootstrap separately. Renew online before expiry (desktop renews in
+   the final day), or after clock/role/recovery changes. Only a new server grant
+   can renew writes. Uploads will recheck live membership independently.
+
+```json
+{
+  "deviceId": "01900000-0000-7000-8000-000000000001",
+  "nonce": "01900000-0000-7000-8000-000000000002",
+  "refreshToken": "current-opaque-refresh-token-from-secure-storage"
+}
+```
+
+The frontend/trusted client supplies all three fields. `deviceId` is the UUID
+already registered for this selected-business session. `nonce` is a fresh UUID
+per issuance attempt and must match the signed response. `refreshToken` is the
+current opaque token (20–256 characters), never a previously rotated token.
+Actor, tenant, role, permissions, timestamps and duration cannot be requested.
+The API serializes with session/membership changes and checks the current
+unrevoked/unused/unexpired refresh proof, device platform and membership epoch.
+Issuance does not rotate tokens, mutate business data or emit a sync event.
+
+Success is 200 with `Cache-Control: no-store` and exactly two required fields:
+
+| Field | Meaning |
+| --- | --- |
+| `payload` | Exact UTF-8 JSON string, 1–16384 characters, containing all claims below. Do not parse/reserialize before checking its signature. |
+| `signature` | 64-byte Ed25519 signature as 86 unpadded base64url characters. Verify over UTF-8 `POS-OFFLINE-GRANT-V1`, one NUL byte, then exact `payload` bytes. This grant is not an API bearer token. |
+
+Complete cryptographically verified owner and read-only-member request/response
+examples are included in generated Swagger (`/docs`, **auth → offline-grant**)
+and [its source](../apps/api/src/http/offline-openapi.ts). They use synthetic
+IDs and a discarded fixture signing key, not the deployment key. Every signed
+claim is required, non-null and supplied by the server:
+
+| Claim | Values, units and use |
+| --- | --- |
+| `version` | `1`, format version; reject unknown versions. |
+| `issuer`, `audience` | Exactly `pos-api`, `pos-offline`; domain separation from other tokens. |
+| `keyId` | 64 lowercase hexadecimal characters: SHA-256 of the deployment public SPKI DER; must equal the pinned key identity. Never trust a key from the response. |
+| `userId`, `businessId`, `deviceId` | UUIDs of the authenticated account, selected tenant and registered Windows workspace; all must match local scope. |
+| `businessName` | Current display name, 1–200 characters, used in the offline selector. |
+| `membershipSessionVersion` | Positive integer security epoch, checked against bearer/session/live membership during issuance. It does not make disconnected revocation immediate. |
+| `role` | `owner`, `partner`, `salesman_edit`, `salesman_view`, `delivery`, `stock_manager`, `accountant`, or legacy `manager`/`staff`, as defined by the shared role schema. Detailed cross-module permissions remain deferred. |
+| `permissions` | Unique array, up to 100 shared operation names. Owners receive `workspace.read`, `party-bank.read`, `recovery.export` and the supported local command operations; all other roles receive only `workspace.read`. Command names map to the existing module operations in the [migration operation tables](../apps/desktop/docs/existing_migration.md#operation-map-and-required-local-records) and [shared enum](../packages/contracts/src/local-storage.ts). This authorizes no new module UI or financial posting flow. |
+| `policyVersion` | `1`, supported offline policy. Reject unknown policies. |
+| `issuedAt`, `expiresAt` | Safe nonnegative integer Unix seconds. Expiry is exclusive and exactly `issuedAt + 604800` (seven days), calculated by the server. |
+| `nonce` | UUID copied from this request; reject a different issuance response. |
+
+Desktop returns only account/business summaries, context and optional
+`offlineAccess: {mode: "offline", reason, canWrite, expiresAt}` to the renderer.
+`reason` is `ready`, `bootstrap_required`, `offline_expired` or `clock_rollback`;
+`canWrite` is true only for a ready owner, and `expiresAt` is an ISO UTC timestamp.
+Signature/session credentials remain in the main process. A status banner and
+periodic check reflect the state; every trusted operation checks independently.
+
+Expiry/clock rollback pauses writes and retains authorized reads/recovery and
+all pending commands. Incomplete bootstrap blocks business reads and writes;
+only authorized recovery/status can operate. The protected clock high-water is
+outside SQLite recovery files, advances with wall/monotonic elapsed time and
+latches backward wall-clock changes until online renewal. Restored databases
+clear their grants and require online validation. These checks do not defeat a
+malicious Windows administrator restoring the entire OS/secure-storage state.
+
+Logout removes the protected offline unlock first and locks account entries,
+even if the server is unreachable; it retains device IDs/commands. A subsequent
+authorized online sign-in can recover them. Offline switching accepts only
+enrolled businesses of the active actor. Known online revocation, role change
+or denied session blocks cached authorization; a disconnected server cannot
+revoke a previously issued lease immediately. Never fall back after a known
+401/403, validation error or secure-storage failure. Transient fetch/timeouts or
+HTTP 408/429/5xx may use a verified cached grant.
+
+| Status / error | Trigger and next step |
+| --- | --- |
+| 400 `validation_failed` | Invalid UUID/token length or unsupported fields. `error.issues` contains validation objects: `path` (field path), `code` (validation category), `message` (reason), and rule-specific details such as `validation`. Correct input; no grant issued. |
+| 401 `unauthorized` | Missing/invalid/expired bearer. Refresh through the normal coordinated flow, then use the new refresh proof. |
+| 403 `business_required`, `membership_revoked`, `forbidden` | Missing selected-business context or live access denied. Lock local authorization; select/sign in online with an authorized account. |
+| 403 `offline_session_invalid` | Refresh proof is missing, used, revoked, expired, for another user/business/device or old membership epoch. Obtain the current authorized session; never reuse an old grant to bypass the denial. |
+| 403 `offline_device_required` | Request/device/session mismatch or non-Windows registration. Register the persistent Windows workspace and use its rotated session. |
+| 404 `not_found` | Business no longer exists; retain pending work for authorized recovery. |
+| 503 `offline_not_configured` | Configure the deployment pair and matching desktop pin; online use is still available. |
+| 503 `database_unavailable` | Retry online issuance using the current secure session and retained nonce. Issuance creates no business command or ledger effect. |
+
+Application errors contain `error: {code, message}`; validation errors contain
+`error: {code, issues}`. `code` identifies the action above; `message` is optional
+human-readable text, and `issues` is optional validation detail. Examples and
+the generated shared schema match the actual route/error handler. Desktop IPC
+also returns safe storage/access codes (`offline_not_enrolled`, `offline_locked`,
+`offline_permission_denied`, `bootstrap_required`, `offline_expired`,
+`clock_rollback`) without exposing tokens, signatures, paths or SQL.
+
 `AUTH_METHOD=password` is the default; set it explicitly in `.env` for
 clarity. `AUTH_METHOD=otp` enables the retained OTP entrypoints instead. The
 unselected method's signup/login endpoints return 403. Existing refresh sessions

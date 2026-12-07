@@ -14,7 +14,7 @@ import { withTenant } from "../../db/tenant.ts";
 import type { RequestContext } from "../../http/context.ts";
 import { badRequest, conflict } from "../../http/errors.ts";
 
-async function readSettings(tx: Tx, businessId: string) {
+export async function readSettings(tx: Tx, businessId: string) {
   const [row] = await tx
     .select()
     .from(businessItemSettings)

@@ -7,9 +7,10 @@ function invoke<K extends keyof DesktopAuthOperations>(name: K, ...args: Paramet
   return ipcRenderer.invoke(`pos:auth:${name}`, ...args);
 }
 
-const api: DesktopBridge = { auth: {
+const api: DesktopBridge = { storage: { request: input => ipcRenderer.invoke('pos:storage:request', input) }, auth: {
   config: () => invoke("config"),
   restore: () => invoke("restore"),
+  offlineStatus: () => invoke('offlineStatus'),
   login: (input: Parameters<DesktopAuthOperations["login"]>[0]) => invoke("login", input),
   register: (input: Parameters<DesktopAuthOperations["register"]>[0]) => invoke("register", input),
   requestRegistrationOtp: (phone: string) => invoke("requestRegistrationOtp", phone),

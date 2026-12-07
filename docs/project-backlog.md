@@ -776,8 +776,15 @@ missing. Coordinate with the UI owners before editing their screens.
 2026-12-06. The user requested a phase-wise implementation checklist for the
 workflows already connected to desktop. Track its tasks in
 [existing desktop migration](../apps/desktop/docs/existing_migration.md),
-OFF-001 through OFF-045. Implementation remains open under CLIENT-02,
-DAUTH-02, RECOVERY-01/02, PART-16, Items INV-09 and NEON-04.
+OFF-001 through OFF-045. Phase 1 (OFF-001–004) completed 2026-12-07 by source
+review: all 19 Party and 33 Inventory bridge operations, connected profile
+operations, local record requirements, permissions/dependencies and phase gates
+are mapped in that guide. Phase 2 storage implementation (OFF-005–008/010)
+landed locally on 2026-12-07; OFF-009 and the Windows runtime/restart exit gate
+remain open. Phase 3 access (OFF-011–015) was implemented locally on 2026-12-07;
+its Windows runtime gate remains open. Phases 4–8 remain under CLIENT-02,
+DAUTH-02, RECOVERY-01/02, PART-16, Items INV-09 and NEON-04; storage/access tests
+are not offline module acceptance.
 
 Confirmed coverage is offline reads and writes for Parties, Items/Inventory,
 Godowns and Business Settings, including required backend sync work. Offline
@@ -787,6 +794,102 @@ POS account resumes under the same Windows user. Conflicting commands are kept
 for authorized review and pause dependent uploads. Sync runs while the app is
 open and resumes on its next launch. New desktop module integrations follow
 this migration. Keep cross-module dependencies and deferred work in this backlog.
+
+Phase 3 completion: persistent scoped device registration, signed Ed25519
+seven-day grants, pinned verification, protected offline resume, expiry/clock
+rollback, enrolled-business switching and logout/known-revocation locks retain
+pending work. API checks live refresh proof and membership epoch; non-owners
+receive reads only. No new database migration. Local root signing keys are
+configured; API restart and rebuilt desktop must share the deployment pin.
+See [auth integration](auth-development.md#desktop-offline-enrollment) and
+the migration guide for contracts and setup. Twenty-one desktop tests and the
+disposable database suite (166 tests, zero skips) passed. Shared Neon was not
+modified. Signing examples use discarded synthetic keys; no raw capture or
+temporary investigation report was retained. All 18 workspace typecheck/test
+tasks, shared boundaries and API/web/desktop builds plus mobile three-platform
+export passed. Ordinary API checks skipped 15 DB-dependent tests, verified by
+the separate disposable run. Client artifact checks confirm the private signing
+key is absent and desktop main pins the configured public key.
+
+Remaining dependencies:
+
+- CLIENT-02 / RECOVERY-02, OFF-016–026: consistent resumable bootstrap, archived
+  records/defaults, complete stock/financial history or a reviewed baseline,
+  canonical stock/ledger effects from transaction producers, versioned deltas,
+  durable upload/result lookup and replay retention beyond seven-day authorization.
+- DAUTH-02 / RECOVERY-01, OFF-009/018/029/044: real Windows DPAPI/IPC and restart
+  acceptance remains blocked by the recorded Application Control/runtime issue.
+  Phase 4 must finish bootstrap before grants enable local business use; Phase 6
+  must connect the trusted permission/commit gate to module adapters. Owner-only
+  private bank hydration and module recovery remain. General sync excludes
+  private bank values; membership events are invalidations. Software-clock
+  checks do not defeat full OS-state rollback; disconnected revocation is delayed
+  until reconnect/lease expiry. Keep production key distribution/rotation in
+  release setup; changing the pin requires desktop rebuild and online renewal.
+- RECOVERY-02, OFF-022–026/035–039: Godown/item-category creates currently assign
+  IDs on the server; resolve compatible local identity and dependent commands.
+  Movement acknowledgements/echoes need stable correlation. Persist partial
+  Party/profile/bank/item/opening/definition steps and resource-version chains.
+- PART-16 / Items INV-09, OFF-028–034: preserve current desktop scope. Advanced
+  item-management panels are not enabled (`enableItemManagement=false`), although
+  bridge capabilities exist; batch setup/conversion/Godown transfers are live.
+  Serial definitions at create are not posted serial openings. Desktop Party
+  financial/report screens, wholesale/party pricing panels, printing and other
+  unconnected actions remain separate; accurate existing balance cards still
+  require financial facts. Business media remains preview-only.
+- NEON-04 / PART-16 / Items INV-09, OFF-040–045: actual offline, live API and
+  packaged Windows verification remains open. No database rollout or runtime
+  acceptance is established by Phase 1 documentation checks.
+
+Phase 1 verification: operation coverage (19 Party / 33 Inventory), 62 local
+links, completion flags and `git diff --check` passed. Shared boundaries and all
+18 workspace typecheck/test tasks passed; 14 API database tests skipped without
+a configured database, and desktop/mobile test scripts remain placeholders.
+No runtime/build/packaged Windows verification, code/database change or temporary
+capture/report/script file. Pre-existing root package/lockfile edits preserved.
+
+Phase 2 implementation — 2026-12-07:
+
+- OFF-005–008/010: scoped SQLite migration 1, WAL/FULL/FK durability, encrypted
+  validated payloads, atomic pending intents/effects/dependencies, immutable
+  integer stock/ledger facts, reserved grants/conflicts and sync state. Strict
+  main-process IPC provides status, confirmed-record reads and owner-only native
+  backup/restore/recovery export with live account/business authorization. No
+  renderer SQL/file paths/business-write injection; no new HTTP endpoint or
+  PostgreSQL migration. Existing live module adapters remain unchanged.
+- RECOVERY-01/02: SQLite backups include WAL commits; upgrades retain snapshots;
+  staged restore validates scope/schema/encryption/command effects, preserves the
+  original and resets grants/bootstrap authorization. Current pending work blocks
+  replacement. A flushed rename journal recovers interrupted replacement.
+  Encrypted payloads require the same Windows secure-storage identity; cross-user/
+  replacement-device portability remains a reviewed recovery dependency.
+- OFF-009 / NEON-04: driver 13.2.0 ships native Node-API binaries, so keep
+  `npmRebuild: false`, explicit ASAR unpacking and native/runtime package checks.
+  The old generic postinstall rebuild failed without Python; replaced with an
+  Electron native-load check. Windows Node loads SQLite, and package assembly
+  reached the mandatory packaged persistence check, but Windows Application
+  Control blocked `pos-desktop.exe`. Installed Electron also lacked executable/
+  path metadata despite install retries. No policy bypass or global config
+  change; actual Electron/DPAPI, installer/upgrade and Windows restart remain
+  unverified. OFF-009 stays unchecked and Phase 2 cannot claim full acceptance.
+- CLIENT-02 / RECOVERY-02 / PART-16 / Items INV-09: next phases still own device
+  identity and signed offline grants, complete bootstrap/historical projections,
+  worker/acknowledgement/replay reconciliation, indexed module queries and local
+  screen writes. Pending intent format is local-only; Godown/category server-ID
+  correlation and queued version chains still need the Phase 5 command contract.
+  Recovery must gain protected receipt/conflict-state validation with Phase 5/7;
+  Phase 2 rejects states it cannot interpret. No fake synchronization is enabled.
+
+Phase 2 final verification: 12 storage tests, two new shared contract tests,
+shared boundaries, all 18 workspace typecheck/test tasks (two cached), all four
+app builds/exports and 70 local documentation links passed. Fourteen API DB
+tests skipped without a configured test database. Mobile export passed after
+disabling telemetry only for that command to avoid a restricted global cache.
+Windows package assembly included native binaries but its required runtime
+probe failed under Application Control; Electron/DPAPI, installed upgrades and
+physical Windows restart remain OFF-009/044. Synthetic database fixtures and
+the failed unpacked output were removed. Original artifacts, unrelated edits and
+pre-existing package-manager changes were retained; no Neon/PG/commit/push change.
 
 ## Infrastructure and production readiness
 

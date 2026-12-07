@@ -5,6 +5,7 @@ export * from "./items.ts";
 export * from "./invoices.ts";
 export * from "./ledger.ts";
 export * from "./sync.ts";
+export * from './workspace-downloads.ts';
 export * from "./invoice-settings.ts";
 export * from "./online-store.ts";
 export * from "./online-orders.ts";

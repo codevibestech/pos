@@ -1,8 +1,10 @@
 import type { DesktopAuthOperations, DesktopAuthResult } from '../../../authBridge'
 import type { AuthSessionSource } from '@pos/ui/auth'
+import type { OfflineAccessView } from '@pos/contracts'
 
 type SessionListener = Parameters<NonNullable<AuthSessionSource['observe']>>[0]
 const listeners = new Set<SessionListener>()
+let offlineView: OfflineAccessView | null = null
 
 function notify(change: Parameters<SessionListener>[0]) {
   listeners.forEach(listener => listener(change))
@@ -20,7 +22,8 @@ async function unwrap<T>(
 
 export const desktopAuth = {
   config: () => unwrap(window.api.auth.config()),
-  restore: () => unwrap(window.api.auth.restore()),
+  restore: async () => { const restored = await unwrap(window.api.auth.restore()); offlineView = restored?.offlineAccess ?? null; return restored },
+  offlineStatus: () => unwrap(window.api.auth.offlineStatus()),
   login: input => unwrap(window.api.auth.login(input)),
   register: input => unwrap(window.api.auth.register(input)),
   requestRegistrationOtp: phone => unwrap(window.api.auth.requestRegistrationOtp(phone)),
@@ -37,6 +40,14 @@ export const desktopAuth = {
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {
     listeners.add(listener)
-    return () => { listeners.delete(listener) }
+    const reconnect = () => notify({ background: true })
+    window.addEventListener('online', reconnect)
+    const timer = window.setInterval(() => {
+      if (!offlineView) return
+      void unwrap(window.api.auth.offlineStatus()).then(view => {
+        if (JSON.stringify(view) !== JSON.stringify(offlineView)) { offlineView = view; notify({ background: true }) }
+      }).catch(() => {})
+    }, 30_000)
+    return () => { listeners.delete(listener); window.clearInterval(timer); window.removeEventListener('online', reconnect) }
   },
 } satisfies DesktopAuthOperations & AuthSessionSource

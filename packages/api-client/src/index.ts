@@ -1,4 +1,6 @@
 import {
+  startDownloadSchema, downloadManifestSchema, downloadPageSchema, downloadPageQuerySchema,
+  offlineGrantInputSchema, offlineGrantRequestSchema, offlineGrantResponseSchema,
   createStaffSchema, putStaffAttendanceSchema, putStaffSettingsSchema, staffAttendanceEntrySchema,
   staffAttendanceParamsSchema, staffAttendanceQuerySchema, staffAttendanceResponseSchema,
   staffListQuerySchema, staffListResponseSchema, staffMemberSchema, staffPath,
@@ -268,6 +270,7 @@ interface ResponseParser<T> {
 export type ApiRequestOptions<T> = RequestInit & {
   auth?: boolean;
   responseSchema?: ResponseParser<T>;
+  bodyFactory?: () => Promise<string>;
 };
 
 /** Portable transport; callers inject environment configuration and secure storage. */
@@ -329,12 +332,12 @@ export function createApiClient(options: {
     return refreshing;
   }
   async function api<T = unknown>(path: string, init: ApiRequestOptions<T> = {}): Promise<T> {
-    const { auth = true, responseSchema, ...rest } = init;
-    const send = (token: string | null) => {
+    const { auth = true, responseSchema, bodyFactory, ...rest } = init;
+    const send = async (token: string | null) => {
       const headers = new Headers(rest.headers);
       if (!headers.has("content-type")) headers.set("content-type", "application/json");
       if (token) headers.set("authorization", `Bearer ${token}`);
-      return request(baseUrl + path, { ...rest, headers });
+      return request(baseUrl + path, { ...rest, ...(bodyFactory ? { body: await bodyFactory() } : {}), headers });
     };
     const access = auth ? await tokens.getAccessToken() : null;
     let response = await send(access);
@@ -409,6 +412,11 @@ export function createApiClient(options: {
     health: () =>
       api(apiPath(apiRoutes.ops, "health"), { auth: false, responseSchema: healthResponseSchema }),
     auth: {
+      offlineGrant: (input: import('@pos/contracts').OfflineGrantInput) => {
+        const requestInput = offlineGrantInputSchema.parse(input);
+        return api(apiPath(apiRoutes.auth, 'offlineGrant'), { method: 'POST', responseSchema: offlineGrantResponseSchema,
+          bodyFactory: async () => JSON.stringify(offlineGrantRequestSchema.parse({ ...requestInput, refreshToken: await tokens.getRefreshToken() })) });
+      },
       refresh: (refreshToken: string) =>
         jsonRequest(
           apiPath(apiRoutes.auth, "refresh"),
@@ -1042,6 +1050,13 @@ export function createApiClient(options: {
         }),
     },
     sync: {
+      startDownload: (input: import('@pos/contracts').DownloadProgress['request']) =>
+        jsonRequest(apiPath(apiRoutes.sync, 'downloads'), 'POST', startDownloadSchema.parse(input), downloadManifestSchema),
+      downloadPage: (downloadId: string, offset = 0) => {
+        uuidSchema.parse(downloadId);
+        const query = downloadPageQuerySchema.parse({ offset });
+        return api(apiPath(apiRoutes.sync, 'downloadPage').replace(':downloadId', downloadId) + `?offset=${query.offset}`, { responseSchema: downloadPageSchema });
+      },
       pull: (since = 0, limit?: number) => {
         const query = pullQuerySchema.parse({ since, limit });
         return api(apiPath(apiRoutes.sync, "pull") + `?since=${query.since}&limit=${query.limit}`, {
@@ -1081,3 +1096,5 @@ export {
 export * from "./inventory-workspace.ts";
 
 export { definitiveWriteRejection } from "./write-recovery.ts";
+export { verifyOfflineGrant, permitsOfflineFallback } from './offline-access.ts';
+export { downloadWorkspace, type WorkspaceDownloadStore, type WorkspaceDownloadTransport } from './workspace-download.ts';
