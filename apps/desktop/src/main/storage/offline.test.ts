@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSessionController, executeLocalWorkspace, localWorkspacePermission } from '@pos/api-client';
-import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
+import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, offlineRegistrySchema, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
 import { DesktopWorkspace } from './workspace.ts';
 import { DesktopOfflineAccess } from './offline.ts';
 
@@ -67,6 +67,12 @@ async function fixture(t: TestContext) {
   return { requests: () => requests, get access() { return access; }, restart() { access = makeAccess(); }, open, complete, devices,
     network(value: boolean) { connected = value; }, deny() { denied = true; }, role(value: Role) { role = value; },
     advance(ms: number) { wall += ms; mono += ms; }, rollback(ms: number) { wall -= ms; mono += 1; },
+    remaining: async () => {
+      const view = await access.offlineStatus();
+      if (!view) throw new Error('Fixture must be enrolled');
+      const state = offlineRegistrySchema.parse(JSON.parse(memory.get('offline')!));
+      return Date.parse(view.expiresAt) - state.entries.find(entry => entry.scope.businessId === businessId)!.clock!.effectiveTimeMs;
+    },
     failState(value: boolean) { failStateWrite = value; },
   };
 }
@@ -122,6 +128,27 @@ test('seven-day expiry preserves commands/read recovery and requires online rene
   assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 1);
   f.network(true); await f.access.restore(); f.network(false); assert.equal((await f.access.restore())?.offlineAccess?.canWrite, true);
   assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 1);
+});
+
+test('daily offline restarts preserve writes until the exact exclusive lease cutoff', async t => {
+  const f = await fixture(t); await f.complete(); f.network(false);
+  const before = f.requests();
+  for (let day = 0; day < 7; day++) {
+    f.restart();
+    assert.equal((await f.access.resume()).offlineAccess?.canWrite, true);
+    await f.access.commit(scope, command());
+    if (day < 6) f.advance(24 * 60 * 60 * 1000);
+  }
+  f.advance(await f.remaining() - 1); f.restart();
+  await f.access.commit(scope, command());
+  f.advance(1); f.restart();
+  assert.equal((await f.access.resume()).offlineAccess?.reason, 'offline_expired');
+  await assert.rejects(f.access.commit(scope, command()), /before saving/);
+  assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 8);
+  assert.equal(f.requests(), before);
+  f.network(true); await f.access.restore(); f.network(false); f.restart();
+  await f.access.commit(scope, command());
+  assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 9);
 });
 test('rollback is latched through restart and an old database backup cannot reset authorization', async t => {
   const f = await fixture(t); await f.complete(); const workspace = await f.open(); const backup = join(workspace.filename, '..', 'test.pos-backup'); await workspace.backup(backup); workspace.close();

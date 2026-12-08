@@ -3,7 +3,7 @@ import { ApiError, type createApiClient } from "@pos/api-client";
 import { USER_ROLE_CATALOG, type Role } from "@pos/contracts";
 import { workspaceReadPolicy } from "../readPolicy.ts";
 
-type ManageUsersClient = ReturnType<typeof createApiClient>["manageUsers"];
+type ManageUsersClient = Omit<ReturnType<typeof createApiClient>["manageUsers"], 'accept'>;
 export type ManageUsersIntegration = {
   scope: string;
   businessName: string;

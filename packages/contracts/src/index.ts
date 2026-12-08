@@ -51,3 +51,5 @@ export * from './sales-voucher-preview.ts';
 export * from './canonical-json.ts';
 export * from './workspace-local.ts';
 export * from './workspace-conflicts.ts';
+export * from './workspace-paths.ts';
+export * from './desktop-workspace.ts';
