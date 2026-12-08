@@ -1011,6 +1011,14 @@ and the mobile export passed. The ordinary API run skipped
 17 database cases; database integration was not rerun for these client fixes.
 These fixes do not close the remaining packaged Windows acceptance gates.
 
+Desktop development runtime repair — 2026-12-08 (CLIENT-02): a dependency restore
+with install scripts disabled left Electron 39.8.10 without its executable,
+causing `pnpm run dev` to fail with `Electron uninstall`. Restored the cached
+Windows runtime after matching its SHA-256 against the installed package's
+checksums. The Electron native SQLite smoke passed and desktop dev reached
+`starting electron app` without the missing-runtime error. This repairs local
+dependencies; it does not establish packaged Windows acceptance or live sync.
+
 ## Infrastructure and production readiness
 
 | ID       | Status                          | Remaining scope                                                                                                                                                               |
