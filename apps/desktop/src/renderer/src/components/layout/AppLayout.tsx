@@ -7,6 +7,8 @@ import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { desktopAuth } from '../../platform/auth'
 import { BRAND } from '../../config'
 import { SyncStatus } from '../sync/SyncStatus'
+import { QuotationDemoProvider, SalesVoucherDemoProvider } from '@pos/ui/workspace-demos'
+import { desktopOnlineClient } from '../../platform/online'
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => {
@@ -58,7 +60,10 @@ export default function AppLayout() {
     },
     onCreateInvoice: () => { void navigate('/app/sales/invoices/new') },
   }
-  return <WorkspaceUIProvider value={adapter}>
+  const banks = auth.context?.businessId ? desktopOnlineClient(auth.context, 'bankAccounts') : null
+  return <WorkspaceUIProvider value={adapter}><QuotationDemoProvider key={auth.context?.userId + ':' + auth.context?.businessId}
+    accounts={banks && auth.context?.businessId ? { scope: auth.context.userId + ':' + auth.context.businessId,
+      list: async () => (await banks.list()).bankAccounts, loadQr: async id => (await banks.paymentQr(id)).paymentQr } : undefined}><SalesVoucherDemoProvider>
     <div className="min-h-dvh bg-bg">
       <HybridWorkspace {...sidebar} brand={BRAND} collapsed={collapsed} onCollapsedChange={changeCollapsed}>
         <SyncStatus>
@@ -72,5 +77,5 @@ export default function AppLayout() {
         </SyncStatus>
       </HybridWorkspace>
     </div>
-  </WorkspaceUIProvider>
+  </SalesVoucherDemoProvider></QuotationDemoProvider></WorkspaceUIProvider>
 }

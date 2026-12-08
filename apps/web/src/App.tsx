@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AsyncError, CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
 import { AuthGate } from '@pos/ui/auth'
@@ -19,9 +20,6 @@ const SalesInvoices = lazy(() => import('./features/sales/SalesInvoices.tsx'))
 const SalesInvoiceDetail = lazy(() => import('./features/sales/SalesInvoiceDetail.tsx'))
 const CreateSalesInvoice = lazy(() => import('./features/sales/CreateSalesInvoice.tsx'))
 const CreateSalesReturn = lazy(() => import('./features/sales/CreateSalesReturn.tsx'))
-const QuotationPage = lazy(() => import('./features/quotations/QuotationPage.tsx'))
-const SalesVoucherPage = lazy(() => import('./features/sales-vouchers/SalesVoucherPage.tsx'))
-const SettledInvoicePage = lazy(() => import('./features/sales-vouchers/SalesVoucherPage.tsx').then(module => ({ default: module.SettledInvoicePage })))
 const PartyDetails = lazy(() => import('./features/parties/PartyDetails.tsx'))
 const Landing = lazy(() => import('./features/auth/Landing.tsx'))
 const CompanySettings = lazy(() => import('./features/settings/CompanySettings.tsx'))

@@ -1,4 +1,4 @@
-import type { ConflictRequest, ConflictResult, AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView } from '@pos/contracts'
+import type { ConflictRequest, ConflictResult, AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView, OnlineWorkspaceRequest } from '@pos/contracts'
 import type { InventoryWorkspaceTransport, PartyWorkspaceOperation, PartyWorkspaceScope } from '@pos/api-client'
 
 export interface DesktopAuthOperations {
@@ -18,6 +18,7 @@ export interface DesktopAuthOperations {
   completeBusinessCreation(input: BusinessCreationDraft): Promise<void>
   partyRequest(scope: PartyWorkspaceScope, operation: PartyWorkspaceOperation, args: unknown[]): Promise<unknown>
   inventoryRequest: InventoryWorkspaceTransport
+  onlineRequest(input: OnlineWorkspaceRequest): Promise<unknown>
   logout(): Promise<boolean>
 }
 

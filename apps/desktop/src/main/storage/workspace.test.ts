@@ -205,3 +205,27 @@ test('a committed command survives abrupt process exit without a SQLite close/ch
   const store = await DesktopWorkspace.open({ ...options, protection: { encrypt: value => Buffer.from(value), decrypt: value => value.toString() } });
   assert.deepEqual(store.pending(), [saved]); store.close();
 });
+
+test('a process crash before the outer commit cannot leave a partial command or financial effects', async t => {
+  const options = { ...fixture(t), protection: { encrypt: (value: string) => Buffer.from(value), decrypt: (value: Buffer) => value.toString() } };
+  const retained = intent(), interrupted = intent();
+  const original = await DesktopWorkspace.open(options); original.commit(retained); original.close();
+  const moduleUrl = new URL('./workspace.ts', import.meta.url).href;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { DesktopWorkspace } from ${JSON.stringify(moduleUrl)};
+    const options = JSON.parse(process.argv[1]);
+    options.protection = {encrypt: value => Buffer.from(value), decrypt: value => value.toString()};
+    const store = await DesktopWorkspace.open(options);
+    store.localTransaction(() => { store.commit(JSON.parse(process.argv[2])); process.exit(73); });
+  `, JSON.stringify({ directory: options.directory, baseUrl: options.baseUrl, scope: options.scope }), JSON.stringify(interrupted)], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+  assert.equal(child.status, 73, child.stderr);
+  const recovered = await DesktopWorkspace.open(options);
+  try {
+    assert.deepEqual(recovered.pending(), [retained]);
+    const connection = (recovered as unknown as { db: Database.Database }).db;
+    assert.deepEqual(connection.prepare('SELECT id FROM stock_facts').all(), retained.stock.map(row => ({ id: row.id })));
+    assert.deepEqual(connection.prepare('SELECT id FROM ledger_facts').all(), retained.ledger.map(row => ({ id: row.id })));
+    recovered.commit(interrupted);
+    assert.deepEqual(recovered.pending(), [retained, interrupted]);
+  } finally { recovered.close(); }
+});

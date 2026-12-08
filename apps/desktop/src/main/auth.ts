@@ -4,8 +4,8 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, f
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
-import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import { localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
+import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
+import { onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
@@ -252,19 +252,19 @@ export function registerAuthHandlers(rendererUrl: string) {
   })
 
   function handle<Args extends unknown[], Value>(
-    name: keyof DesktopAuthOperations, operation: (...args: Args) => Promise<Value>,
+    name: keyof DesktopAuthOperations, operation: (...args: Args) => Promise<Value>, exclusive = true,
   ) {
     ipcMain.handle(`pos:auth:${name}`, async (event, ...args: Args): Promise<DesktopAuthResult<Value>> => {
       const frame = event.senderFrame
       if (!frame || frame.parent !== null || frame.url.split('#')[0] !== rendererUrl) {
         return { ok: false, message: 'Authentication is available only in the POS window.' }
       }
-      try { return { ok: true, value: await desktopExclusive(() => operation(...args)) } }
+      try { return { ok: true, value: await (exclusive ? desktopExclusive(() => operation(...args)) : operation(...args)) } }
       catch (error) {
         if (error instanceof DesktopStorageError) return { ok: false, code: error.code, message: error.message }
         if (error instanceof ApiError || error instanceof InventoryItemSetupError) {
           if (error instanceof ApiError && [401, 403].includes(error.status)) access.lockCurrent('revoked')
-          return { ok: false, ...(error.status !== undefined && { status: error.status }), message: error.message }
+          return { ok: false, ...(error.status !== undefined && { status: error.status }), ...(error instanceof ApiError ? { code: error.code } : {}), message: error.message }
         }
         if (error instanceof BusinessCreationError) return { ok: false, message: error.message }
         if (error instanceof SessionStorageError) {
@@ -276,6 +276,12 @@ export function registerAuthHandlers(rendererUrl: string) {
   }
 
   handle('config', () => access.config())
+  handle('onlineRequest', async (input: unknown) => {
+    const request = onlineWorkspaceRequestSchema.parse(input)
+    if (request.area === 'account') return controller.withAccount(request.scope.userId, api => executeOnlineWorkspaceRequest(api, request))
+    if (!request.scope.businessId) throw new DesktopStorageError('forbidden', 'Select the authorized business first.')
+    return controller.withBusiness(request.scope.userId, request.scope.businessId, api => executeOnlineWorkspaceRequest(api, request))
+  }, false)
   handle('restore', restoreAccess)
   handle('offlineStatus', async () => { try { return await access.offlineStatus() } catch { return null } })
   handle('login', async (input: Parameters<DesktopAuthOperations['login']>[0]) => {

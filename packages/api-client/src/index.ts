@@ -1105,3 +1105,7 @@ export { downloadWorkspace, type WorkspaceDownloadStore, type WorkspaceDownloadT
 export { uploadWorkspaceCommands, type WorkspaceUploadStore, type WorkspaceUploadTransport } from './workspace-upload.ts';
 export { executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea } from './workspace-local.ts';
 export { affectedLocalChanges, localChangeSummaries, inspectLocalChange, previewLocalResolution } from './workspace-conflicts.ts';
+export * from './online-workspace.ts';
+export * from './workspace-links.ts';
+
+export * from './barcode-preferences.ts';

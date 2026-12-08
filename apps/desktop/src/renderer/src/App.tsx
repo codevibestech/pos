@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Toaster } from '@pos/ui'
+import { Toaster, AsyncError } from '@pos/ui'
+import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH } from '@pos/contracts'
+import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
+import { DesktopCashBank, DesktopExpenses, DesktopInvoiceSettings, DesktopPrinting, DesktopStaff, DesktopLowStock } from './pages/ParityPages'
 import { AuthGate } from '@pos/ui/auth'
 import { InventoryReportPending } from '@pos/ui/inventory'
 import AppLayout from './components/layout/AppLayout'
@@ -11,7 +14,7 @@ import Landing from './pages/Landing'
 import CompanySettings from './pages/settings/CompanySettings'
 import AccountSettings from './pages/settings/AccountSettings'
 import TallyExport from './pages/settings/TallyExport'
-import ManageUsers from './pages/settings/ManageUsers'
+import ManageUsers, { DesktopCAReportsSharing } from './pages/settings/ManageUsers'
 import AuditVoucher from './pages/reports/AuditVoucher'
 
 function ManageUsersRedirect() {
@@ -19,6 +22,9 @@ function ManageUsersRedirect() {
   return <Navigate to={'/app/settings/users' + location.search} replace />
 }
 
+function ReportPage() {
+ const location=useLocation();return new URLSearchParams(location.search).get('report_type')==='low stock summary'?<DesktopLowStock/>:<InventoryReportPending backTo="/app/home/items"/>;
+}
 function App() {
   return (
     <>
@@ -31,7 +37,7 @@ function App() {
           <Route path="items" element={<Inventory />} />
           <Route path="items/godowns" element={<Inventory showGodowns />} />
           <Route path="reports/stock-summary" element={<InventoryReportPending backTo="/app/items" />} />
-          <Route path="reports/show" element={<InventoryReportPending backTo="/app/items" />} />
+          <Route path="reports/show" element={<ReportPage />} />
           <Route path="parties" element={<Parties />} />
           <Route path="parties/new" element={<Parties />} />
           <Route path="parties/:partyId" element={<PartyDetails />} />
@@ -41,7 +47,52 @@ function App() {
           <Route path="manage-users" element={<ManageUsersRedirect />} />
           <Route path="settings/users" element={<ManageUsers />} />
           <Route path="settings/user-management" element={<ManageUsersRedirect />} />
-          <Route path="*" element={null} />
+          <Route path="home/items" element={<Inventory/>}/>
+          <Route path="home/items/godowns" element={<Inventory showGodowns/>}/>
+          <Route path="home/parties" element={<Parties/>}/>
+          <Route path="home/parties/new" element={<Parties/>}/>
+          <Route path="home/parties/:partyId" element={<PartyDetails/>}/>
+          <Route path={BARCODE_PRINT_PATH} element={<DesktopPrinting/>}/>
+          <Route path="settings/print-settings" element={<DesktopPrinting settings/>}/>
+          <Route path="settings/invoice" element={<DesktopInvoiceSettings/>}/>
+          <Route path="settings/invoice/customise" element={<DesktopInvoiceSettings customize/>}/>
+          <Route path="settings/invoice-settings" element={<Navigate to="/app/settings/invoice" replace/>}/>
+          <Route path="settings/ca-reports-sharing" element={<DesktopCAReportsSharing/>}/>
+          <Route path="cash-bank/*" element={<DesktopCashBank/>}/>
+          <Route path="home/cash-bank/*" element={<DesktopCashBank/>}/>
+          <Route path="expenses/*" element={<DesktopExpenses/>}/>
+          <Route path="home/vouchers/expense" element={<Navigate to="/app/expenses" replace/>}/>
+          <Route path="home/vouchers/expense/create" element={<Navigate to="/app/expenses/new" replace/>}/>
+          <Route path="staff-attendance-payroll" element={<DesktopStaff/>}/>
+          <Route path="staff-management" element={<Navigate to="/app/staff-attendance-payroll" replace/>}/>
+          <Route path={QUOTATIONS_PATH} element={<QuotationPage page="list"/>}/>
+          <Route path={CREATE_QUOTATION_PATH} element={<QuotationPage page="new"/>}/>
+          <Route path="sales/quotations" element={<Navigate to={QUOTATIONS_PATH} replace/>}/>
+          <Route path="sales/quotations/new" element={<Navigate to={CREATE_QUOTATION_PATH} replace/>}/>
+          <Route path={DEMO_SALES_INVOICE_DETAIL_PATH} element={<SettledInvoicePage/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId'} element={<QuotationPage page="detail"/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId/edit'} element={<QuotationPage page="edit"/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId/duplicate'} element={<QuotationPage page="duplicate"/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId/history'} element={<QuotationPage page="history"/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId/convert'} element={<QuotationPage page="convert"/>}/>
+          <Route path={QUOTATIONS_PATH + '/manual/:quoteId/invoice'} element={<QuotationPage page="invoice"/>}/>
+          <Route path={PAYMENT_IN_PATH + ''} element={<SalesVoucherPage key="payment-list" kind="payment" page="list"/>}/>
+          <Route path={PAYMENT_IN_PATH + '/create'} element={<SalesVoucherPage key="payment-new" kind="payment" page="new"/>}/>
+          <Route path={PAYMENT_IN_PATH + '/view/:voucherId'} element={<SalesVoucherPage key="payment-detail" kind="payment" page="detail"/>}/>
+          <Route path={PAYMENT_IN_PATH + '/view/:voucherId/edit'} element={<SalesVoucherPage key="payment-edit" kind="payment" page="edit"/>}/>
+          <Route path={SALES_RETURNS_PATH + ''} element={<SalesVoucherPage key="return-list" kind="return" page="list"/>}/>
+          <Route path={SALES_RETURNS_PATH + '/create'} element={<SalesVoucherPage key="return-new" kind="return" page="new"/>}/>
+          <Route path={SALES_RETURNS_PATH + '/view/:voucherId'} element={<SalesVoucherPage key="return-detail" kind="return" page="detail"/>}/>
+          <Route path={SALES_RETURNS_PATH + '/view/:voucherId/edit'} element={<SalesVoucherPage key="return-edit" kind="return" page="edit"/>}/>
+          <Route path={SALES_RETURNS_PATH + '/view/:voucherId/history'} element={<SalesVoucherPage key="return-history" kind="return" page="history"/>}/>
+          <Route path={SALES_RETURNS_PATH + '/view/:voucherId/duplicate'} element={<SalesVoucherPage key="return-duplicate" kind="return" page="duplicate"/>}/>
+          <Route path="sales/payment-in" element={<Navigate to={PAYMENT_IN_PATH} replace/>}/>
+          <Route path="sales/payment-in/new" element={<Navigate to={PAYMENT_IN_PATH + '/create'} replace/>}/>
+          <Route path="sales/returns" element={<Navigate to={SALES_RETURNS_PATH} replace/>}/>
+          <Route path="sales/returns/new" element={<Navigate to={SALES_RETURNS_PATH + '/create'} replace/>}/>
+          <Route path="reports/staff-sales-summary" element={<AsyncError title="Sales Summary is still in development."/>}/>
+          <Route path="reports/gstr1" element={<AsyncError title="GSTR-1 is still in development."/>}/>
+          <Route path="*" element={<AsyncError title="This page is not connected yet."/>} />
         </Route>
       </Routes>
       <Toaster />
