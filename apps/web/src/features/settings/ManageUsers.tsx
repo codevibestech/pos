@@ -2,6 +2,7 @@ import { CAReportsSharingView, LoadingSpinner, ManageUsersView } from '@pos/ui'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { readBusiness, sessionController } from '../auth/session.ts'
 import { userInvitationLink } from '../auth/userInvitationLink.ts'
+import { guardInvitationLinks } from '@pos/api-client'
 
 export default function ManageUsers() {
   const auth = useAuth()
@@ -12,7 +13,7 @@ export default function ManageUsers() {
     scope: `${userId}:${businessId}`,
     businessName: auth.session?.businesses.find((business) => business.id === businessId)?.name ?? 'Selected business',
     read: (work) => readBusiness({ userId, businessId }, (api) => work(api.manageUsers)),
-    write: (work) => sessionController.withBusiness(userId, businessId, (api) => work(api.manageUsers)),
+    write: (work) => sessionController.withBusiness(userId, businessId, (api) => work(guardInvitationLinks(api.manageUsers, userInvitationLink))),
     invitationLink: userInvitationLink,
   }} />
 }

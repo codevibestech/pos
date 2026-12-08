@@ -14,6 +14,6 @@ export default function Inventory({ showGodowns = false }: { showGodowns?: boole
   return <InventoryWorkspaceView key={userId + ':' + businessId + ':' + showGodowns}
     userId={userId} businessId={businessId} businessName={businessName} canWrite={canWrite}
     showGodowns={showGodowns} request={desktopAuth.inventoryRequest} enableItemManagement invoiceSettingsHref="/app/settings/invoice"
-    barcodePrint={{ settings: readBarcodePrintSettings(localStorage, businessId), href: id => BARCODE_PRINT_PATH + '?' + new URLSearchParams({ printItems: id }),
+    barcodePrint={{ settings: readBarcodePrintSettings(localStorage, businessId, userId), href: id => BARCODE_PRINT_PATH + '?' + new URLSearchParams({ printItems: id }),
       open: id => { void navigate(BARCODE_PRINT_PATH + '?' + new URLSearchParams({ printItems: id })) } }} />
 }

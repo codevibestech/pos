@@ -460,3 +460,40 @@ run verified edited review, explicit apply, resumed dependent uploads and offlin
 restart/history. Temporary synthetic profiles/keys/scripts/captures were removed.
 This does not verify packaged Windows DPAPI, physical device replacement, shared
 Neon rollout or the Phase 8 long-outage/release acceptance scenarios.
+
+
+## Desktop financial reads for Web parity
+
+DWP-027 adds named `financialRequest` IPC operations: `transactions`,
+`transaction`, `ledger`, `outstanding` and `ageing`. These are local reads using
+existing HTTP response/query schemas; no HTTP endpoint or database migration is
+added. Main validates scope and operation, authorizes `workspace.read`, requires
+complete bootstrap and executes the shared financial projector over protected
+SQLite data. Renderer requests cannot supply records, SQL, URLs or financial
+writes. This does not enable invoice issuance, payments, returns or cancellation.
+
+`@pos/api-client/workspace-local-financials.ts` projects the existing original
+transactions, effective-date revisions, cancellations, dated payment allocations
+and ledger facts. Current transaction lists use current settlement independent
+of document-date filters; report dates select historical revisions and effective
+settlement. Ledger opening/closing totals include local one-time opening effects,
+retain opening-before-ledger ordering and carry running balances across pages.
+Outstanding/ageing describe posted invoices; openings and unallocated advances
+are not invoice debt. Amounts aggregate through `@pos/domain`; no derived total
+is persisted or synced. Matching page filters, global summaries and archived
+Party/category references reuse the existing contracts.
+
+Desktop Party Transactions/Ledger, Outstanding and Ageing routes now use these
+reads. Sales invoice links open downloaded snapshots in the existing shared
+view; financial write/print actions remain unavailable until their offline
+foundation is implemented. Views label the downloaded history and local opening
+effects; the existing record badges and queue banner identify pending changes.
+Desktop's QueryClient uses `networkMode: always` so Chromium's offline flag
+cannot pause native reads or local saves. Online account/user/store operations
+still require their live adapters and current server authorization.
+
+The user approved explicit owner review for future financial conflicts: retain
+issued numbers, original commands and history, pause affected descendants and
+recheck server stock/credit/payment/return entitlement. DWP-018–022 must implement
+that policy before posting is enabled. Generic master-data replacement/discard
+must not be applied to an issued financial document without this extension.

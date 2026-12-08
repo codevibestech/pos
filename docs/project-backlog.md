@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-12-06, Asia/Kolkata**.
+Updated: **2026-12-08, Asia/Kolkata**.
 
 This is the single backlog for all modules. It records open implementation,
 product decisions and verification gaps. An implemented API does not establish
@@ -13,56 +13,65 @@ its contract and useful reference findings stay in the existing module guides.
 User-approved roadmap: include every implemented Web screen; port session demos
 before their later API completion; issue numbered operational invoices offline.
 Account/user management and live store actions require a connection. Reuse the
-completed OFF foundation. Desktop currently lacks Web's live account/users,
-financial screens/reports, Staff, merchant orders, advanced inventory panels and
-barcode controls. Quotation, standalone payment/return, Cash & Bank, Expenses
-and Invoice Designer screens have preview/session boundaries in Web too.
-Dashboard/Tally and unavailable reports are not live integrations.
+OFF foundation, retaining its Windows acceptance limitations. A source audit at
+cc7b023 found shared desktop demos, live online account/users/Staff adapters,
+advanced offline Inventory and barcode/Low Stock routes already implemented.
+Phases 3 and 4 are now complete at code level; Phases 1/2/6/7 remain partial.
+Financial posting/number allocation/sync, offline Staff and merchant screens are
+still open. See the user-requested [integration plan](../apps/desktop/docs/new_integration_plan.md).
+
+The user approved explicit owner review for financial conflicts before financial
+writes are implemented: preserve issued numbers/original commands/history, pause
+affected dependencies and revalidate server stock/credit/payment/return eligibility.
+Never silently renumber, overwrite or discard an issued financial document.
+DWP-018–022 still must implement this policy; current financial IPC is read-only.
+Staff stale versions, attendance/settings changes and linked-membership conflicts
+must be discussed before DWP-030 write implementation.
 
 ### Phase 1 — Shared navigation and integration foundations
-- [ ] **DWP-001** Record the live/preview/unavailable/already-integrated matrix. In progress: source audit above; implementation begins in this working tree.
-- [ ] **DWP-002** Add canonical routes and legacy aliases; meaningful unavailable states.
-- [ ] **DWP-003** Share portable workflows/presentation and update existing Web consumers.
-- [ ] **DWP-004** Add validated, scoped IPC for additional named module operations.
+- [x] **DWP-001** Record the live/preview/unavailable/already-integrated matrix. Source matrix refreshed on 2026-12-08 against cc7b023 and the current adapters; live, demo and unavailable behavior are distinguished.
+- [ ] **DWP-002** Add canonical routes and legacy aliases; meaningful unavailable states. Partial: demo/account/inventory/Staff/report/detail routes and aliases exist. Full live Sales and merchant destinations are still missing; current fallback is explicit.
+- [x] **DWP-003** Share portable workflows/presentation and update existing Web consumers. Existing shared demo models/screens, printing controls and named clients are reused. New financial read contracts/projectors are shared; Web invitation preflight uses the same helper.
+- [ ] **DWP-004** Add validated, scoped IPC for additional named module operations. Partial: scoped named account/users/Staff/bank/store operations and read-only financial IPC exist. Durable financial/Staff write contracts remain DWP-018–022/030.
 
 ### Phase 2 — Existing Web demos on desktop
-- [ ] **DWP-005** Manual Quotation list/editor/detail/history/duplicate/demo conversion.
-- [ ] **DWP-006** Standalone Payment In/Sales Return demos and shortcuts.
-- [ ] **DWP-007** Cash & Bank session preview and statement/dialog flows.
-- [ ] **DWP-008** Expenses session preview with existing real selector reads.
-- [ ] **DWP-009** Invoice Designer/customization previews; retain save/media restrictions.
+- [x] **DWP-005** Manual Quotation list/editor/detail/history/duplicate/demo conversion. Shared QuotationPage/provider supplies list/editor/detail/history/duplicate and demo conversion. Session data resets with account/business scope and never enters the real queue.
+- [x] **DWP-006** Standalone Payment In/Sales Return demos and shortcuts. Shared SalesVoucherPage/provider supplies standalone payment/return demo routes and supported shortcuts; scope reset follows the enclosing demo provider.
+- [x] **DWP-007** Cash & Bank session preview and statement/dialog flows. Shared CashBankView supplies the preview accounts/movements/transfers/dialogs and resets with the selected account/business.
+- [ ] **DWP-008** Expenses session preview with existing real selector reads. Partial: shared Expenses demo and local Party selector exist; business bank selectors still call the API. Offline bank metadata hydration remains a prerequisite.
+- [x] **DWP-009** Invoice Designer/customization previews; retain save/media restrictions. Shared designer/customization previews are routed; desktop now remounts their draft on account/business changes. Authenticated save and media restrictions remain.
 
 ### Phase 3 — Account and business-access management
-- [ ] **DWP-010** Connect Account Settings GET/PATCH.
-- [ ] **DWP-011** Connect all current Manage Users operations and owner restrictions.
-- [ ] **DWP-012** CA navigation, existing Web invitation acceptance and membership refresh.
-- [ ] **DWP-013** Configure a public Web origin for invitation/storefront links.
+- [x] **DWP-010** Connect Account Settings GET/PATCH. ConnectedAccountSettings uses account-profile GET/PATCH through main-process withAccount. This account-management exception intentionally requires a connection.
+- [x] **DWP-011** Connect all current Manage Users operations and owner restrictions. ManageUsersView uses named scoped main-process operations with live owner/protected-owner checks at the existing API; detailed role permissions remain deferred.
+- [x] **DWP-012** CA navigation, existing Web invitation acceptance and membership refresh. CA navigation retains unavailable report-delivery controls. Existing Web invitation acceptance is reused; Refresh business access rotates the session and reloads memberships through main.
+- [x] **DWP-013** Configure a public Web origin for invitation/storefront links. DESKTOP_WEB_ORIGIN already exists in root public projection. Invitation issue/renewal now validates its link configuration before any write and shows the variable/setup instruction when absent.
 
 ### Phase 4 — Inventory and barcode parity
-- [ ] **DWP-014** Enable supported advanced inventory panels.
-- [ ] **DWP-015** Verify local pricing, batch and serial workflows.
-- [ ] **DWP-016** Barcode printing and device-local print settings.
-- [ ] **DWP-017** Local Low Stock report/navigation.
+- [x] **DWP-014** Enable supported advanced inventory panels. Desktop enables existing shared item management; its pricing, batch and serial operations already use the durable local planner/queue.
+- [x] **DWP-015** Verify local pricing, batch and serial workflows. Existing local and API upload tests cover wholesale/party price version chains, batch maintenance/conversion/transfers and serial opening/status; no second inventory engine was added.
+- [x] **DWP-016** Barcode printing and device-local print settings. Shared barcode/settings screens use local item/settings reads and local printing. Corrected a catalogue cache-shape collision and scoped desktop preferences by account/business/device storage. Physical Windows printing remains DWP-038.
+- [x] **DWP-017** Local Low Stock report/navigation. Low Stock Summary reads local search/stock projections and is reachable through report navigation. Local queries now run when Chromium reports offline.
 
 ### Phase 5 — Offline financial foundation
-- [ ] **DWP-018** Shared financial commands/planners and SQLite migrations.
-- [ ] **DWP-019** Capability-compatible downloads, grants and required metadata.
-- [ ] **DWP-020** Atomic device-series/financial-year number allocation and recovery.
-- [ ] **DWP-021** Shared local preview/validation with complete source facts.
-- [ ] **DWP-022** Upload/replay/dependencies/conflicts and exact effect reconciliation.
+- [ ] **DWP-018** Shared financial commands/planners and SQLite migrations. Pending: the new financial IPC is read-only. No durable financial command/planner or numbering migration is claimed.
+- [ ] **DWP-019** Capability-compatible downloads, grants and required metadata. Pending: financial facts are already downloaded; negotiated bank/settings/device-series coverage still needs implementation.
+- [ ] **DWP-020** Atomic device-series/financial-year number allocation and recovery. Pending: no durable desktop invoice sequence allocator is implemented.
+- [ ] **DWP-021** Shared local preview/validation with complete source facts. Pending: operational posting preview/eligibility must be added before enabling offline issuance.
+- [ ] **DWP-022** Upload/replay/dependencies/conflicts and exact effect reconciliation. Pending: approved financial conflict policy is recorded below; financial commands are not yet uploaded.
 
 ### Phase 6 — Live Sales and Party financial screens
-- [ ] **DWP-023** Local invoice list/detail/filter/totals/history.
+- [ ] **DWP-023** Local invoice list/detail/filter/totals/history. Partial: saved Sales Invoice detail links now read local snapshots. Full list/history/revision surfaces remain.
 - [ ] **DWP-024** Create/preview/duplicate/Save & New and supported revisions.
 - [ ] **DWP-025** Durable invoice-linked payments and returns.
 - [ ] **DWP-026** Append-only cancellation/reversal and dependencies.
-- [ ] **DWP-027** Party Transactions/Ledger/Outstanding/Ageing projections.
+- [x] **DWP-027** Party Transactions/Ledger/Outstanding/Ageing projections. Added native-authorized local Transactions, Ledger, Outstanding and Ageing adapters, dates/filtering/paging/global summaries and saved invoice links. Downloaded history and pending opening effects are labelled; all money uses domain helpers.
 - [ ] **DWP-028** Snapshot-based PDF/system printing and pending state.
 
 ### Phase 7 — Staff Attendance
-- [ ] **DWP-029** Live Staff roster/detail/settings routes.
-- [ ] **DWP-030** Local Staff records/commands and synchronization.
-- [ ] **DWP-031** Preserve current access and unavailable payroll capabilities.
+- [x] **DWP-029** Live Staff roster/detail/settings routes. Shared Staff roster/detail/settings routes and named API adapters already exist. They currently require a connection; DWP-030 is still open, so Phase 7 is incomplete.
+- [ ] **DWP-030** Local Staff records/commands and synchronization. Pending: Staff currently calls online APIs; local records, grants, commands, sync and conflict handling are absent.
+- [ ] **DWP-031** Preserve current access and unavailable payroll capabilities. Partial: online APIs preserve owner/linked-membership restrictions and unavailable payroll controls. Offline enforcement awaits DWP-030.
 
 ### Phase 8 — Merchant Online Orders
 - [ ] **DWP-032** Merchant list/detail/settings and quotation/history destinations.
@@ -70,10 +79,38 @@ Dashboard/Tally and unavailable reports are not live integrations.
 - [ ] **DWP-034** Public storefront links and truthful cached/online states.
 
 ### Phase 9 — Parity verification
-- [ ] **DWP-035** Routes, navigation, shortcuts, dialogs and responsive shared UI.
+- [ ] **DWP-035** Routes, navigation, shortcuts, dialogs and responsive shared UI. Partial: source audit and scoped regression/runtime checks cover this change; full parity acceptance remains.
 - [ ] **DWP-036** Offline issuance/expiry/crashes/numbering/conflicts/isolation.
-- [ ] **DWP-037** Shared/workspace/build/disposable DB checks and API examples.
+- [ ] **DWP-037** Shared/workspace/build/disposable DB checks and API examples. Partial: current checks are recorded below; this gate must also cover later financial/Staff/store/API phases.
 - [ ] **DWP-038** Other-PC installation/printing/upgrade/restart when user resumes the deferred acceptance.
+
+### Verification and limits for this integration pass
+
+Completed 2026-12-08: shared boundaries, all 22 workspace typecheck/test/build
+tasks and five root environment/key tests passed. The disposable PostgreSQL
+suite passed 183 tests with zero skips, including API/local comparisons for
+current transaction sorting/settlement, effective-date revisions, dated/cancelled
+allocations, opening/closing/running statements across pages and outstanding/
+ageing totals for both debt directions. Existing Party overdue cards and the new
+reports share the same effective-date source projector. No backend service, HTTP
+contract, database migration or shared Neon data was changed.
+
+The built Electron application with real IPC/SQLite and synthetic HTTP/signing/
+encryption fixtures passed: Chromium navigator offline mode; legacy-to-canonical
+Party navigation with query parameters; Transactions/Ledger/Outstanding/Ageing;
+saved invoice detail; Inventory-to-Barcode navigation; online membership refresh
+and reopening reports after an offline process relaunch. The print-job unsaved
+change guard was respected; no physical printer or real invitation was used.
+Temporary fixture keys, profile, scripts, screenshots and logs were deleted after
+consolidation. These host checks do not verify real Windows DPAPI/printing,
+other-PC installation, signing policy or physical restarts (DWP-038 remains open).
+
+Next implementation dependencies remain visible: DWP-008/019 offline bank and
+settings coverage; DWP-018–022 financial commands/preview/numbering/upload and the
+approved owner-review policy; DWP-023–026/028 full invoice lifecycle/output;
+DWP-030 offline Staff and its reviewed conflict rules; DWP-032–034 merchant
+screens and uncertain conversion recovery. DWP-039–043 deliberately remain the
+later backend/API milestone. No commit or push was requested or performed.
 
 ### Phase 10 — Later durable APIs for demos
 User chose desktop demos first; these are subsequent backend milestones with

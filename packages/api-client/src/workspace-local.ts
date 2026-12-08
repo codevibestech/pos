@@ -5,12 +5,15 @@ import { readLocalParties, readLocalInventory } from "./workspace-local-reads.ts
 import { localPartyWrites, planLocalParty } from "./workspace-local-parties.ts";
 import { localInventoryWrites, planLocalItem } from "./workspace-local-items.ts";
 import { planLocalStock } from "./workspace-local-stock.ts";
+import { readLocalFinancials } from './workspace-local-financials.ts';
 
-export type LocalWorkspaceArea = "parties" | "inventory" | "business";
+export type LocalWorkspaceArea = "parties" | "inventory" | "business" | "financials";
 export function localWorkspacePermission(
   area: LocalWorkspaceArea,
   operation: string,
 ): C.OfflinePermission {
+  if (area === 'financials' && C.financialWorkspaceOperationSchema.safeParse(operation).success)
+    return 'workspace.read';
   if (area === "business") {
     if (operation === "saveBusinessProfile") return "business.patch";
     if (operation === "businessProfile" || operation === "businessCatalogs")
@@ -197,6 +200,7 @@ export function executeLocalWorkspace(options: {
     );
   }
   const state = model();
+  if (area === 'financials') return readLocalFinancials(state, operation, args);
   if (area === "business") {
     if (operation === "businessProfile") {
       if (args[0] !== scope.businessId) localInvalid("Select this business first.");

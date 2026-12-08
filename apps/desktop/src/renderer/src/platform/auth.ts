@@ -39,6 +39,8 @@ export const desktopAuth = {
   partyRequest: (...args) => unwrap(window.api.auth.partyRequest(...args), 'read'),
   inventoryRequest: (...args) => unwrap(window.api.auth.inventoryRequest(...args), 'read'),
   onlineRequest: input => unwrap(window.api.auth.onlineRequest(input), 'read'),
+  financialRequest: input => unwrap(window.api.auth.financialRequest(input), 'read'),
+  refreshMemberships: () => unwrap(window.api.auth.refreshMemberships(), 'read'),
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {
     listeners.add(listener)

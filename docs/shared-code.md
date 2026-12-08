@@ -76,6 +76,17 @@ protected resolution audits, restore guards and secure IPC. Mobile can reuse
 the schemas/planner with its own authorized transactional adapter; it is not wired
 in this change. See [conflict recovery](sync.md#desktop-conflict-review-and-recovery).
 
+DWP financial read operations and their native envelope are defined in
+`@pos/contracts/financial-workspace.ts`. The shared client/projector in
+`@pos/api-client` reuses transaction/ledger/report schemas and domain aggregation;
+desktop supplies native scope/grant/bootstrap checks and existing SQLite facts.
+The optional shared financial-source note leaves Web presentation unchanged.
+Barcode preferences support optional account scoping for desktop, preserving
+existing business-only Web callers. Shared `guardInvitationLinks` validates
+invitation delivery configuration before issue/renewal in both apps. It prevents
+a successful invitation write from being followed by a missing-origin render
+failure; delivery capabilities remain private and never enter business sync.
+
 1. Read root `AGENTS.md`, root `CLAUDE.md`, this guide, and applicable app/package
    instructions. Identify all consumers of the behavior being changed.
 2. Search `packages/` for the schema, type, rule, catalog, formatter or client

@@ -47,6 +47,7 @@ export function LivePartyDetail({ financials, partyId, tab }: DetailProps & { ta
   }
   const valid = partyLedgerQuerySchema.safeParse(range).success
   return <>
+    {financials.sourceNote && <p role="status" className="px-4 py-2 text-xs">{financials.sourceNote}</p>}
     <WorkspaceFilterSection className="party-detail-filters" label="Party date filters">
       <DateRangeFilter label="Date range" fromLabel="Start date" toLabel="End date" period={period} from={from} to={to}
         invalid={!valid}

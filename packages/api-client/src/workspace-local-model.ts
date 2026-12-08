@@ -1,6 +1,7 @@
 import * as C from "@pos/contracts";
 import { sumPaise, sumQuantities, invoiceOutstandingPaise } from "@pos/domain";
 import { ApiError } from "./index.ts";
+import { financialSources } from "./workspace-financial-sources.ts";
 
 export function localConflict(message: string): never {
   throw new ApiError(409, "local_conflict", message);
@@ -135,28 +136,9 @@ export class LocalWorkspaceModel {
     );
   }
   overdue(date: string) {
-    const revisions = this.all("transaction-revision", C.invoiceRevisionFactSchema);
-    const cancelled = new Set(
-      this.all("transaction-cancellation", C.cancellationFactSchema)
-        .filter((row) => row.date <= date)
-        .map((row) => row.transactionId),
-    );
-    const docs = this.all("transaction", C.postedTransactionSchema)
-      .map(
-        (original) =>
-          revisions
-            .filter((row) => row.transactionId === original.id && row.effectiveDate <= date)
-            .sort((a, b) => b.version - a.version)[0]?.transaction ?? original,
-      )
-      .filter((row) => row.date <= date && !cancelled.has(row.id));
+    const { documents, cancelled, allocations } = financialSources(this, date);
+    const docs = documents.filter((row) => !cancelled.has(row.id));
     const payments = new Map(docs.map((row) => [row.id, row]));
-    const allocations = this.all("payment-allocation", C.allocationFactSchema).filter(
-      (row) =>
-        (row.date ??
-          new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
-            new Date(row.createdAt),
-          )) <= date,
-    );
     const activeParties = new Set(
       this.all("party", C.partySchema)
         .filter((row) => !row.archivedAt)

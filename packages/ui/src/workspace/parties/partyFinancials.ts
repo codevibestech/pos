@@ -5,6 +5,7 @@ import { workspaceReadPolicy } from '../readPolicy.ts'
 type Api = ReturnType<typeof createApiClient>
 
 export interface PartyFinancials {
+  sourceNote?: string
   scope: string
   transactions: Api['transactions']['list']
   ledger: Api['parties']['ledger']

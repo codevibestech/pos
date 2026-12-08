@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
 import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import { onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
+import { financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
@@ -284,6 +284,15 @@ export function registerAuthHandlers(rendererUrl: string) {
   }, false)
   handle('restore', restoreAccess)
   handle('offlineStatus', async () => { try { return await access.offlineStatus() } catch { return null } })
+  handle('refreshMemberships', async () => {
+    await controller.reloadBusinesses()
+    const snapshot = await access.restore()
+    if (snapshot?.offlineAccess) throw new ApiError(0, 'connection_required', 'Reconnect to refresh business access.')
+    onlineSnapshot = snapshot
+    downloadContext = snapshot?.context ?? null
+    if (snapshot?.context.businessId) changed({ userId: snapshot.context.userId, businessId: snapshot.context.businessId })
+    if (downloadContext) setImmediate(() => { void runDownloads() })
+  }, false)
   handle('login', async (input: Parameters<DesktopAuthOperations['login']>[0]) => {
     store.requireEncryption()
     downloadContext = null
@@ -334,6 +343,10 @@ export function registerAuthHandlers(rendererUrl: string) {
     if (!scope) throw new DesktopStorageError('offline_not_enrolled', 'Select an enrolled business first.')
     return scope
   }
+  handle('financialRequest', async input => {
+    const request = financialWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'financials', request.operation, request.args)
+  })
   handle('businessCatalogs', async () => {
     const scope = access.selectedScope()
     return scope ? runLocal(scope, 'business', 'businessCatalogs', []) : controller.businessCatalogs()

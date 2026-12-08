@@ -49,3 +49,12 @@ test('clients build without a private .env in CI and reject unsupported targets'
   assert.equal(appEnvironment('mobile', {}, {}).EXPO_PUBLIC_API_URL, 'http://10.0.2.2:3000');
   assert.throws(() => appEnvironment('other', {}, {}), /Unknown environment target/);
 });
+
+test('desktop invitation origin is a public root projection and never forwards server keys', () => {
+  const env = appEnvironment('desktop', {...configured, DESKTOP_WEB_ORIGIN:'https://pos.example.test'}, {});
+  assert.equal(env.VITE_WEB_ORIGIN,'https://pos.example.test');
+  assert.equal(env.DESKTOP_WEB_ORIGIN,undefined);
+  assert.equal(env.JWT_SECRET,undefined);
+  assert.equal(env.OFFLINE_GRANT_PRIVATE_KEY,undefined);
+  assert.equal(appEnvironment('desktop', {...configured, DESKTOP_WEB_ORIGIN:'https://saved.example.test'}, {DESKTOP_WEB_ORIGIN:'https://override.example.test'}).VITE_WEB_ORIGIN,'https://override.example.test');
+});

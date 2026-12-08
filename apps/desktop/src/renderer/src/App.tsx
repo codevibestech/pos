@@ -1,8 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Toaster, AsyncError } from '@pos/ui'
-import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH } from '@pos/contracts'
+import { Toaster, AsyncError, AgeingReportView } from '@pos/ui'
+import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH, AGEING_REPORT_PATH, SALES_INVOICE_DETAIL_PATH, WORKSPACE_PARTIES_PATH } from '@pos/contracts'
 import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
-import { DesktopCashBank, DesktopExpenses, DesktopInvoiceSettings, DesktopPrinting, DesktopStaff, DesktopLowStock } from './pages/ParityPages'
+import { DesktopCashBank, DesktopExpenses, DesktopInvoiceSettings, DesktopPrinting, DesktopStaff } from './pages/ParityPages'
 import { AuthGate } from '@pos/ui/auth'
 import { InventoryReportPending } from '@pos/ui/inventory'
 import AppLayout from './components/layout/AppLayout'
@@ -16,14 +16,19 @@ import AccountSettings from './pages/settings/AccountSettings'
 import TallyExport from './pages/settings/TallyExport'
 import ManageUsers, { DesktopCAReportsSharing } from './pages/settings/ManageUsers'
 import AuditVoucher from './pages/reports/AuditVoucher'
+import { PARTIES_PATH } from './config'
+import PartyReport from './pages/reports/PartyReport'
+import SalesInvoiceDetail from './pages/SalesInvoiceDetail'
 
 function ManageUsersRedirect() {
   const location = useLocation()
   return <Navigate to={'/app/settings/users' + location.search} replace />
 }
 
-function ReportPage() {
- const location=useLocation();return new URLSearchParams(location.search).get('report_type')==='low stock summary'?<DesktopLowStock/>:<InventoryReportPending backTo="/app/home/items"/>;
+function LegacyPartiesRedirect() {
+  const location = useLocation()
+  const suffix = location.pathname.slice('/app/parties'.length)
+  return <Navigate to={WORKSPACE_PARTIES_PATH + suffix + location.search + location.hash} state={location.state} replace />
 }
 function App() {
   return (
@@ -37,10 +42,12 @@ function App() {
           <Route path="items" element={<Inventory />} />
           <Route path="items/godowns" element={<Inventory showGodowns />} />
           <Route path="reports/stock-summary" element={<InventoryReportPending backTo="/app/items" />} />
-          <Route path="reports/show" element={<ReportPage />} />
-          <Route path="parties" element={<Parties />} />
-          <Route path="parties/new" element={<Parties />} />
-          <Route path="parties/:partyId" element={<PartyDetails />} />
+          <Route path="reports/show" element={<PartyReport />} />
+          <Route path={AGEING_REPORT_PATH} element={<AgeingReportView backTo={PARTIES_PATH} />} />
+          <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />
+          <Route path="parties" element={<LegacyPartiesRedirect />} />
+          <Route path="parties/new" element={<LegacyPartiesRedirect />} />
+          <Route path="parties/:partyId" element={<LegacyPartiesRedirect />} />
           <Route path="settings/account" element={<AccountSettings />} />
           <Route path="settings/company" element={<CompanySettings />} />
           <Route path="settings/tally-export" element={<TallyExport />} />

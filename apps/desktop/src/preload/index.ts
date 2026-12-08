@@ -36,6 +36,8 @@ const api: DesktopBridge = { storage: {
     invoke("partyRequest", ...args),
   inventoryRequest: (...args: Parameters<DesktopAuthOperations["inventoryRequest"]>) =>
     invoke("inventoryRequest", ...args),
+  financialRequest: input => invoke('financialRequest', input),
+  refreshMemberships: () => invoke('refreshMemberships'),
   onlineRequest: input => invoke('onlineRequest', input),
   logout: () => invoke("logout"),
 } };

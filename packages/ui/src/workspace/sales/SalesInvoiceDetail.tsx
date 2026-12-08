@@ -54,11 +54,11 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
   const status = data?.status
   const amount = invoice?.totals.totalPaise ?? 0
   const received = data?.settledPaise ?? 0
-  const balance = data?.remainingPaise ?? (amount - received)
+  const balance = data?.remainingPaise ?? sumPaise([amount, -received])
   const canRecord = !audit && (!invoice || !!paymentActions) && (!!paymentActions?.initialAttempt || ((status === 'unpaid' || status === 'partial') && balance > 0))
-  const initial = invoice?.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) ?? received
+  const initial = invoice ? sumPaise(invoice.payments.map(payment => payment.amountPaise)) : received
   const historyReceived = paymentHistory && sumPaise([initial, ...paymentHistory.map(entry => entry.amountPaise)])
-  const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
+  const tax = invoice ? sumPaise([invoice.totals.cgstPaise, invoice.totals.sgstPaise, invoice.totals.igstPaise, invoice.totals.cessPaise]) : 0
 
   return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoice-detail-title">
     <WorkspaceHeader

@@ -19,7 +19,7 @@ export function ConnectedBarcodePrinting({ userId, businessId, businessName, loa
 }) {
   const [params] = useSearchParams(), printItems = params.get('printItems') ?? '';
   const ids = [...new Set(printItems.split(',').filter(id => uuidSchema.safeParse(id).success))].slice(0, BARCODE_PRINT_JOB_LIMIT);
-  const items = useQuery({ queryKey: inventoryQueryKeys(userId, businessId).catalog, queryFn: loadItems, retry: false });
+  const items = useQuery({ queryKey: [...inventoryQueryKeys(userId, businessId).catalog, 'barcode-items'], queryFn: loadItems, retry: false });
   if (!items.data) return items.isError || items.isPaused ? <AsyncError title="Could not load items for barcode printing." onRetry={() => { void items.refetch(); }} /> : <ContentSkeleton label="Loading items for barcode printing" />;
   const initialItem = ids.find(id => items.data.some(item => item.id === id));
   return <BarcodePrintingView key={userId + ':' + businessId + ':' + printItems} items={items.data} initialIds={ids} businessName={businessName} settings={settings} onPrint={printBarcodes}

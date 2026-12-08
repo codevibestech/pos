@@ -49,6 +49,7 @@ export function LivePartyReport({ financials, report, backTo }: {
   const title = ageing ? 'Ageing Report' : 'Party Wise Outstanding'
   return <section className={`parties-page ${ageing ? 'ageing-report' : 'outstanding-page'}`} aria-labelledby="live-party-report-title">
     <PartyReportHeader title={title} titleId="live-party-report-title" backTo={backTo} />
+    {financials.sourceNote && <p role="status" className="px-4 py-2 text-xs">{financials.sourceNote}</p>}
     <div className="outstanding-controls">
       <WorkspaceFilterSection label="Outstanding report filters" className="outstanding-toolbar">
         <div className="outstanding-category">
