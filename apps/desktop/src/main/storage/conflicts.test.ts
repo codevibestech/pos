@@ -15,7 +15,8 @@ async function fixture(t: TestContext) {
   const scratch = fileURLToPath(new URL("../../../.scratch/", import.meta.url));
   mkdirSync(scratch, { recursive: true });
   const directory = mkdtempSync(join(scratch, "conflict-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  let workspace!: DesktopWorkspace;
+  t.after(() => { workspace?.close(); rmSync(directory, { recursive: true, force: true }); });
   const scope = { userId: randomUUID(), businessId: randomUUID() },
     originalDevice = randomUUID();
   let device: string = originalDevice,
@@ -32,8 +33,7 @@ async function fixture(t: TestContext) {
       decrypt: (value: Buffer) => value.toString(),
     },
   };
-  let workspace = await DesktopWorkspace.open(options);
-  t.after(() => workspace.close());
+  workspace = await DesktopWorkspace.open(options);
   workspace.putConfirmed({
     entity: "godown",
     recordId: "main",

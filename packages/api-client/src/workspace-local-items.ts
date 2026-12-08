@@ -254,7 +254,7 @@ export function planLocalItem(
       id,
       name: request.name ?? old?.name,
       version: (old?.version ?? 0) + 1,
-      archived: "archived" in request ? (request.archived ?? old?.archived ?? false) : false,
+      archived: "archived" in request ? (request.archived ?? old?.archived ?? false) : (old?.archived ?? false),
     });
     if (
       !category.archived &&
@@ -289,7 +289,7 @@ export function planLocalItem(
       name: request.name ?? old?.name,
       address: request.address === undefined ? (old?.address ?? null) : request.address,
       version: (old?.version ?? 0) + 1,
-      archived: "archived" in request ? (request.archived ?? old?.archived ?? false) : false,
+      archived: "archived" in request ? (request.archived ?? old?.archived ?? false) : (old?.archived ?? false),
     });
     if (
       godown.name.toLowerCase() === "main godown" ||
