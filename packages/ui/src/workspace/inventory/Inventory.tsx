@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { WorkspaceFilterSection } from "../../components/WorkspaceFilters.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
@@ -866,6 +867,7 @@ export default function InventoryView({
                     >
                       {item.name}
                     </Button>
+                    <LocalRecordSyncStatus entity="item" id={item.code}/>
                   </td>
                   <td>{item.live ? (item.live.sku ?? "—") : item.code}</td>
                   <td>

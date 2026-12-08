@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { Button, IconButton } from "../../components/Button.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
 import { WorkspaceDirectoryLayout, WorkspaceDirectorySearch, WorkspaceDirectorySidebar } from '../../components/WorkspaceDirectory.tsx'
@@ -95,6 +96,7 @@ export default function PartyDetailsView({ basePath = '/app/parties', showHeadin
         groupHeading
         leading={<WorkspaceBackButton to={listPath} className="parties-icon" label="Back to parties" iconSize={22} />}
         badge={<>
+          {party&&<LocalRecordSyncStatus entity="party" id={party.id}/>}
           {showHeadingRefresh && live?.selectedRefreshing && <RefreshIndicator />}
           {preview && !live && <span className="workspace-record-preview">Preview</span>}
         </>}

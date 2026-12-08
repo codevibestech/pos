@@ -40,6 +40,7 @@ export const desktopAuth = {
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {
     listeners.add(listener)
+    const stopStorage = window.api.storage.observe(() => notify({ background: true }))
     const reconnect = () => notify({ background: true })
     window.addEventListener('online', reconnect)
     const timer = window.setInterval(() => {
@@ -48,6 +49,6 @@ export const desktopAuth = {
         if (JSON.stringify(view) !== JSON.stringify(offlineView)) { offlineView = view; notify({ background: true }) }
       }).catch(() => {})
     }, 30_000)
-    return () => { listeners.delete(listener); window.clearInterval(timer); window.removeEventListener('online', reconnect) }
+    return () => { stopStorage(); listeners.delete(listener); window.clearInterval(timer); window.removeEventListener('online', reconnect) }
   },
 } satisfies DesktopAuthOperations & AuthSessionSource

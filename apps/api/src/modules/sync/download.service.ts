@@ -31,7 +31,7 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
     const [existing] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.requestId));
     if (existing) {
       checkOwner(existing, identity);
-      if (existing.baseCursor !== request.cursor) throw conflict('Download request identity was reused with different input.');
+      if (existing.baseCursor !== request.cursor || Boolean(existing.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance)) throw conflict('Download request identity was reused with different input.');
       if (existing.expiresAt <= now) throw new AppError(410, 'download_expired', 'Download expired. Start a new bootstrap.');
       return downloadManifestSchema.parse(existing.manifest);
     }
@@ -40,6 +40,7 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
       const [base] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.cursor));
       if (!base || base.cursorExpiresAt <= now) throw new AppError(410, 'download_cursor_expired', 'Workspace cursor expired. Start a fresh bootstrap.');
       checkOwner(base, identity); since = base.headSeq;
+      if (Boolean(base.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance)) throw new AppError(410, 'download_cursor_expired', 'Download capabilities changed. Start a fresh bootstrap.');
     }
     const [counter] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, ctx.businessId));
     if (!counter || counter.seq < since) throw new AppError(410, 'download_cursor_expired', 'Workspace feed was reset. Start a fresh bootstrap.');
@@ -52,12 +53,12 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
       datasets = downloadDatasetsForEvents(events.map(row => row.entity));
     }
     // shortcut: refresh whole affected datasets; add per-record deltas if large histories make captures expensive.
-    const entries = await readDownloadEntries(tx, identity, datasets);
+    const entries = await readDownloadEntries(tx, identity, datasets, request.includeItemProvenance);
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const manifest = downloadManifestSchema.parse({ id: request.requestId, baseCursor: request.cursor, formatVersion: 1,
       userId: ctx.userId, businessId: ctx.businessId, deviceId: identity.deviceId, role: identity.role,
       membershipSessionVersion: identity.membershipSessionVersion, mode: request.cursor ? 'incremental' : 'bootstrap',
-      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString() });
+      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(), ...(request.includeItemProvenance ? {includeItemProvenance:true} : {}) });
     const [created] = await tx.insert(workspaceDownloads).values({ id: request.requestId, businessId: ctx.businessId, userId: ctx.userId,
       deviceId: identity.deviceId, role: identity.role, membershipSessionVersion: identity.membershipSessionVersion,
       baseCursor: request.cursor, headSeq: counter.seq, manifest, expiresAt, cursorExpiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),

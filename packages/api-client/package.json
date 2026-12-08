@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@pos/domain": "workspace:*",
     "@pos/contracts": "workspace:*"
   },
   "devDependencies": {

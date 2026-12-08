@@ -7,7 +7,15 @@ function invoke<K extends keyof DesktopAuthOperations>(name: K, ...args: Paramet
   return ipcRenderer.invoke(`pos:auth:${name}`, ...args);
 }
 
-const api: DesktopBridge = { storage: { request: input => ipcRenderer.invoke('pos:storage:request', input) }, auth: {
+const api: DesktopBridge = { storage: {
+  request: input => ipcRenderer.invoke('pos:storage:request', input),
+  conflict: input => ipcRenderer.invoke('pos:storage:conflict',input),
+  observe(listener) {
+    const changed = (_event: Electron.IpcRendererEvent, scope: Parameters<typeof listener>[0]) => listener(scope)
+    ipcRenderer.on('pos:storage:changed', changed)
+    return () => { ipcRenderer.removeListener('pos:storage:changed', changed) }
+  },
+}, auth: {
   config: () => invoke("config"),
   restore: () => invoke("restore"),
   offlineStatus: () => invoke('offlineStatus'),

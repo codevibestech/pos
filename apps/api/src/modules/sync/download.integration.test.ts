@@ -4,8 +4,8 @@ import { once } from 'node:events';
 import { randomInt } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import { eq, sql } from 'drizzle-orm';
-import { createApiClient, ApiError } from '@pos/api-client';
-import { downloadManifestSchema, downloadPageSchema, type DownloadManifest, type DownloadEntry } from '@pos/contracts';
+import { createApiClient, ApiError, executeLocalWorkspace } from '@pos/api-client';
+import { downloadManifestSchema, downloadPageSchema, localWorkspaceDataSchema, type DownloadManifest, type DownloadEntry } from '@pos/contracts';
 import { createLegacyTestAccount } from '../auth/test-accounts.ts';
 
 const databaseUrl = process.env.AUTH_TEST_DATABASE_URL;
@@ -37,7 +37,7 @@ test('workspace downloads are consistent, resumable, complete and tenant/actor/d
   });
   const token = await signAccessToken({ sub: account.userId, biz: businessId, did: deviceId, role: 'owner' });
   const owner = client(token);
-  const request = (cursor: string | null = null) => ({ requestId: uuidv7(), cursor, formatVersion: 1 as const });
+  const request = (cursor: string | null = null) => ({ requestId: uuidv7(), cursor, formatVersion: 1 as const, includeItemProvenance:true as const });
   const capture = async (cursor: string | null = null) => owner.sync.startDownload(request(cursor));
   const allPages = async (manifest: DownloadManifest, api = owner) => {
     const entries: DownloadEntry[] = []; let offset: number | null = 0;
@@ -100,6 +100,18 @@ test('workspace downloads are consistent, resumable, complete and tenant/actor/d
     const ledger = entries.filter(entry => entry.kind === 'ledger' && entry.value.partyId === party.id);
     assert.equal(ledger.reduce((total, entry) => total + (entry.kind === 'ledger' ? entry.value.amountPaise : 0), 0), (await owner.parties.balance(party.id)).balancePaise);
     assert.equal(JSON.stringify(ledger).includes('runningBalancePaise'), false);
+    const data=localWorkspaceDataSchema.parse({records:entries.flatMap(row => row.kind === 'record' ? [row.record] : []),stock:entries.flatMap(row => row.kind === 'stock' ? [row.value] : []),ledger:entries.flatMap(row => row.kind === 'ledger' ? [row.value] : []),commands:[]});
+    const local=(area:'parties'|'inventory',operation:string,args:unknown[]=[]) => executeLocalWorkspace({area,operation,args,scope:{userId:account.userId,businessId},now:'2026-12-08T10:00:00.000Z',newId:uuidv7,read:()=>data,commit:()=>assert.fail('read must not write')});
+    for (const asOfDate of ['2025-04-01','2025-05-01','2025-05-02','2025-05-03','2025-05-04','2026-12-08']) {
+      assert.deepEqual(local('parties','summary',[{asOfDate}]),await owner.parties.summary({asOfDate}));
+      assert.deepEqual(local('parties','balance',[party.id,{asOfDate}]),await owner.parties.balance(party.id,{asOfDate}));
+      const query={asOfDate,includeBalance:'true' as const,sortBy:'balance' as const,perPage:100};
+      assert.deepEqual(local('parties','list',[query]),await owner.parties.list(query));
+    }
+    assert.deepEqual(local('inventory','balances',[{itemId:item.id}]),await owner.inventory.balances({itemId:item.id}));
+    assert.deepEqual(local('inventory','itemActivity',[item.id]),await owner.items.activity(item.id));
+    assert.deepEqual(local('inventory','searchItems',[{includeSummary:'true'}]),await owner.inventory.searchItems({includeSummary:'true'}));
+    assert.ok(data.records.some(row => row.entity === 'legacy-invoice' && 'itemIds' in row.value && row.value.itemIds?.includes(item.id)));
   });
   await t.test('foreign tenant, actor and device cannot retrieve a capture; malformed parameters never reach SQL', async () => {
     const foreign = client(await signAccessToken({ sub: account.userId, biz: otherBusiness, did: deviceId, role: 'owner' }));
@@ -120,6 +132,15 @@ test('workspace downloads are consistent, resumable, complete and tenant/actor/d
     const malformed = await fetch(baseUrl + '/sync/downloads', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...request(), businessId: otherBusiness }) });
     assert.equal(malformed.status, 400); assert.equal(malformed.headers.get('cache-control'), 'no-store');
     const noTenant = await pool.query('SELECT count(*)::int n FROM workspace_downloads'); assert.equal(noTenant.rows[0].n, 0);
+  });
+  await t.test('original capture shape remains compatible; provenance is opt-in and bound to replay/cursor identity', async () => {
+    const input={requestId:uuidv7(),cursor:null,formatVersion:1 as const};
+    const old=await owner.sync.startDownload(input);assert.equal('includeItemProvenance' in old,false);
+    const entries=await allPages(old);
+    assert.ok(entries.some(row=>row.kind === 'record' && row.record.entity === 'legacy-invoice'));
+    for(const row of entries) if(row.kind === 'record' && row.record.entity === 'legacy-invoice') assert.equal('itemIds' in row.record.value,false);
+    await assert.rejects(owner.sync.startDownload({...input,includeItemProvenance:true}),denied(409));
+    await assert.rejects(owner.sync.startDownload({...request(old.id)}),denied(410,'download_cursor_expired'));
   });
   await t.test('expired pages and feed gaps demand resnapshot while cursor metadata outlives page data', async () => {
     const snapshot = await capture();

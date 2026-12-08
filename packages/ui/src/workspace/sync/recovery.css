@@ -1,0 +1,29 @@
+.sync-recovery-modal {
+  --pos-modal-width: 820px;
+}
+.sync-recovery-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+}
+.sync-recovery-modal .pos-form-control:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.sync-recovery-modal summary {
+  cursor: pointer;
+}
+.sync-recovery-modal :is(p, dd, summary) {
+  overflow-wrap: anywhere;
+}
+.sync-recovery-modal .pos-action-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -42,7 +42,12 @@ export * from "./staff.ts";
 export * from './local-storage.ts';
 export * from './financial-facts.ts';
 export * from './workspace-download.ts';
+export * from './workspace-upload.ts';
 export * from './offline-access.ts';
 export * from './quotation-draft.ts';
 export * from './voucher-quick-settings.ts';
 export * from './sales-voucher-preview.ts';
+
+export * from './canonical-json.ts';
+export * from './workspace-local.ts';
+export * from './workspace-conflicts.ts';

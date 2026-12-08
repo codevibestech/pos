@@ -1,5 +1,6 @@
 import {
   startDownloadSchema, downloadManifestSchema, downloadPageSchema, downloadPageQuerySchema,
+  uploadBatchSchema, uploadBatchResponseSchema, commandLookupSchema, type UploadBatchInput,
   offlineGrantInputSchema, offlineGrantRequestSchema, offlineGrantResponseSchema,
   createStaffSchema, putStaffAttendanceSchema, putStaffSettingsSchema, staffAttendanceEntrySchema,
   staffAttendanceParamsSchema, staffAttendanceQuerySchema, staffAttendanceResponseSchema,
@@ -1050,6 +1051,9 @@ export function createApiClient(options: {
         }),
     },
     sync: {
+      push: (input: UploadBatchInput) =>
+        jsonRequest(apiPath(apiRoutes.sync, 'push'), 'POST', uploadBatchSchema.parse(input), uploadBatchResponseSchema),
+      command: (mutationId: string) => api(apiPath(apiRoutes.sync, 'command').replace(':mutationId', uuidSchema.parse(mutationId)), { responseSchema: commandLookupSchema }),
       startDownload: (input: import('@pos/contracts').DownloadProgress['request']) =>
         jsonRequest(apiPath(apiRoutes.sync, 'downloads'), 'POST', startDownloadSchema.parse(input), downloadManifestSchema),
       downloadPage: (downloadId: string, offset = 0) => {
@@ -1098,3 +1102,6 @@ export * from "./inventory-workspace.ts";
 export { definitiveWriteRejection } from "./write-recovery.ts";
 export { verifyOfflineGrant, permitsOfflineFallback } from './offline-access.ts';
 export { downloadWorkspace, type WorkspaceDownloadStore, type WorkspaceDownloadTransport } from './workspace-download.ts';
+export { uploadWorkspaceCommands, type WorkspaceUploadStore, type WorkspaceUploadTransport } from './workspace-upload.ts';
+export { executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea } from './workspace-local.ts';
+export { affectedLocalChanges, localChangeSummaries, inspectLocalChange, previewLocalResolution } from './workspace-conflicts.ts';

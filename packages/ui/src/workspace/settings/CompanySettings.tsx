@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { Button, IconButton } from "../../components/Button.tsx";
 import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
@@ -176,7 +177,7 @@ export default function CompanySettingsView({integration, saveInFooter = false}:
         titleId="business-heading"
         title="Business Settings"
         headingClassName="business-heading"
-        badge={<p>Edit Your Company Settings And Information</p>}
+        badge={<p>Edit Your Company Settings And Information{profile&&<LocalRecordSyncStatus entity="business" id={profile.id}/>}</p>}
         actions={<>
           <Button className="business-create" type="button" disabled={action.pending} onClick={() => { void openCreateBusiness() }}>Create new business</Button>
           <div className="business-header-actions">

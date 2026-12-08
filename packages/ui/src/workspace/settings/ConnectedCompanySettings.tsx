@@ -12,7 +12,7 @@ export interface BusinessSettingsSource {
 }
 
 export function ConnectedCompanySettings({ source, saveInFooter }: { source: BusinessSettingsSource; saveInFooter?: boolean }) {
-  const { context } = useAuth()
+  const { context, canWrite } = useAuth()
   const queries = useQueryClient()
   const businessId = context?.businessId ?? null
   const profileKey = ['business-profile', context?.userId, businessId]
@@ -42,7 +42,7 @@ export function ConnectedCompanySettings({ source, saveInFooter }: { source: Bus
   return <CompanySettingsView key={businessId ?? 'account'} saveInFooter={saveInFooter ?? false} integration={{
     profile: profile.data?.business ?? null,
     catalogs: catalogs.data,
-    canEdit: context?.role === 'owner',
+    canEdit: canWrite,
     save: async input => {
       const result = await source.saveBusinessProfile(businessId!, input)
       queries.setQueryData(profileKey, result)

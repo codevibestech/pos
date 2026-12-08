@@ -140,7 +140,7 @@ export const apiRoutes = {
     invoicePreview: "/:id/invoice-preview",
     invoice: "/:id/invoice",
   },
-  sync: { base: "/sync", pull: "/pull", downloads: '/downloads', downloadPage: '/downloads/:downloadId/pages' },
+  sync: { base: "/sync", pull: "/pull", downloads: '/downloads', downloadPage: '/downloads/:downloadId/pages', push: '/push', command: '/commands/:mutationId' },
 } as const;
 
 export function apiPath<T extends { base: string }>(

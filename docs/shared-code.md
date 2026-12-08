@@ -53,6 +53,29 @@ is implemented; it was not wired into mobile in this change.
 
 ## Required workflow for every AI change
 
+Phase 6 local module coordination lives in `@pos/api-client/workspace-local*`
+(exported through the package root). It projects confirmed records/facts with
+durable local overlays and plans validated commands for the existing Party,
+Inventory and Business Profile bridges. `@pos/contracts/workspace-local.ts`
+defines the trusted adapter snapshot; renderer requests cannot submit one.
+Local operation responses are encrypted with their intents for restart-safe
+retry. Money/quantity aggregation and outstanding calculations use `@pos/domain`;
+item tax-basis compatibility is shared by the API and local planner.
+SQLite/IPC, grant checks, transaction boundaries and native change notifications
+remain desktop-specific. Web continues using its current online adapters; mobile
+can adopt the portable planner with its own transactional storage adapter.
+
+Phase 7 recovery schemas live in `@pos/contracts/workspace-conflicts.ts`.
+`@pos/api-client/workspace-conflicts.ts` supplies branch inspection, local states,
+reference remapping and preview planning using the same module validators. It
+never applies a decision or performs authorization. `@pos/ui` supplies reusable
+review/value editors and record badges through an optional indicator provider;
+web defaults render unchanged without that provider. Desktop owns live owner/
+device/result verification, preview lifetime and data fingerprint, atomic
+protected resolution audits, restore guards and secure IPC. Mobile can reuse
+the schemas/planner with its own authorized transactional adapter; it is not wired
+in this change. See [conflict recovery](sync.md#desktop-conflict-review-and-recovery).
+
 1. Read root `AGENTS.md`, root `CLAUDE.md`, this guide, and applicable app/package
    instructions. Identify all consumers of the behavior being changed.
 2. Search `packages/` for the schema, type, rule, catalog, formatter or client

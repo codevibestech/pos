@@ -10,7 +10,7 @@ const address = z.string().trim().max(500).nullable();
 const version = z.number().int().positive().max(2147483647);
 const mutation = z.object({ mutationId: godownUuidSchema }).strict();
 
-export const createGodownSchema = mutation.extend({ name, address: address.default(null) });
+export const createGodownSchema = mutation.extend({ id: godownUuidSchema.optional(), name, address: address.default(null) });
 export const patchGodownSchema = mutation
   .extend({
     baseVersion: version,

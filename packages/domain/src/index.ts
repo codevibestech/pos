@@ -45,3 +45,4 @@ export {
 export { calculateStorefrontQuote } from "./storefront.ts";
 export { cashAccountEffect, type CashAccountMovement } from './cash-bank.ts';
 export { calculateStaffOvertime } from "./staff-overtime.ts";
+export { sumQuantities, invoiceOutstandingPaise } from './workspace.ts';

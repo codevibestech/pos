@@ -351,7 +351,7 @@ of detailed work; Built portions are reused, not added to the queue again.
 
 #### Parties
 
-| Feature group                       | Current backend                                                                                            | Remaining work / research                                                                                                                                             | Task IDs              |
+| Feature group                            | Current backend                                                                                                              | Remaining work / research                                                                                                                                                    | Task IDs                                 |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | Customer/supplier/contact master    | Built CRUD/archive/restore, contact/tax fields, categories                                                 | Verify field-by-field format/clear/duplicate limits and Save & New; vendor/customer identity must not force balance direction.                                        | PART-03/15, BIZ-01    |
 | Billing/shipping/bank/custom fields | Built stable addresses/default, private bank metadata, stable definitions/values                           | Provider validation, reference deletion/default/copy semantics, rename/archival and snapshot behavior; never expose bank data in general sync.                        | PART-04/06/07         |
@@ -379,7 +379,7 @@ of detailed work; Built portions are reused, not added to the queue again.
 
 #### Purchases — every visible submodule
 
-| Submodule                       | Current backend                                                                                          | Completion scope                                                                                                                                                                                                                                                                    | Task IDs                           |
+| Submodule                    | Current backend                                                                                                                       | Completion scope                                                                                                                                                                                                                                              | Task IDs                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | Purchase Invoices               | Built posting/preview/list/detail, stock receipts, payments/allocations, linked returns and cancellation | Supplier Original Invoice No. distinct from our internal number; duplicate policy per supplier, original date if supported; purchase edit/revision preview/history; purchase-specific price/tax/default rules; due terms, totals, stock/cost snapshots and full list/detail/output. | PUR-01, TXN-12/15, Items INV-02/07 |
 | Payment Out                     | Built outgoing payments/advances/allocations                                                             | Supplier settlement discount/write-off, unallocate/reallocate/correct/cancel, refunds/overpayments, cash/bank references and receipt history/output.                                                                                                                                | TXN-02, PAY-01                     |
@@ -561,7 +561,7 @@ unrelated tasks. Settings APIs persist preferences; they do not render documents
 | INV-07                | Deferred dependency    | Logo/signature rendering and asset lifecycle depend on MEDIA-01 and DOC-01.                                                                                                      |
 | INV-08                | Research then build    | Sharing/theme/image/overlay behavior beyond saved preferences, with authorization and expiry.                                                                                    |
 
-| ID       | Status           | Remaining scope                                                                                                                                                                                                    |
+| ID       | Status                          | Remaining scope                                                                                                                                                               |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | DOC-01   | Pending          | Actual invoice PDF/layout renderer, historical seller/payment/terms snapshots and document delivery. The existing calculation preview is not a PDF preview.                                                        |
 | DOC-02   | Partial          | Remaining display-setting consumers, free quantity and item-image output. Alternate-unit, batch/serial, purchase pricing and party financial APIs already exist; connect their snapshots to output where relevant. |
@@ -582,7 +582,7 @@ Manage User, Parties and Inventory now compose the shared directory, search
 and detail cards. The Manage Users overview uses the shared filter toolbar.
 
 | ID       | Remaining scope                                                                                                                                                                                                         |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | USERS-01 | Reference large lists and role/plan differences. Web combines independently paged members and invitations in one directory. Full-list pending invitation name search and sort need API support. |
 | USERS-02 | Automatic invitation SMS/email delivery and successful reference invitation/acceptance capture; manual capability delivery already works.                                                                               |
 | USERS-03 | Reference edit locks and global identity boundaries. Web supports joined member role edits and revocation, plus invitation renewal and cancellation. Edit User shows pending and expired invitation details with Save disabled. In-place invitation role updates need an API. Name/mobile stay locked in Web; member name/email editing remains API-only. The CA invite form accepts optional email. |
@@ -606,8 +606,8 @@ permission enforcement remain open under USERS-01/02/03/05/06/11.
 
 ## Parties
 
-| ID      | Status                            | Remaining scope                                                                                                                                                                                                                                                                     |
-| ------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID       | Status                          | Remaining scope                                                                                                                                                               |
+| ------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PART-02 | Verification                      | PLAN-018 delivered business-wide summaries, balance-direction filtering and numeric sorting. Verify performance with a large business and smoke test the packaged Windows app.                                                                                                      |
 | PART-03 | Reference verification            | Category duplicate/case/whitespace, archive/assignment/concurrency/platform behavior. POS category CRUD/counts and active-name uniqueness exist. Add Web archived-category restore controls over the existing API. |
 | PART-04 | Reference verification            | Shipping address edit/remove/limits and copy-versus-link behavior; POS versioned address replacement/defaults and invoice snapshots already exist.                                                                                                                                  |
@@ -640,9 +640,9 @@ for confirmed vendor endpoints, report fields, sample exports and fixture status
 | INV-06     | Partial / verification | General batch adjustments, serial transfer/adjustment, tracking-mode transitions, identifier reuse and expiry policy. Batch CRUD/archive/write-offs, prices/tax flags, location balances and serial invoice/return/cancel management exist.                                                                                              |
 | INV-07     | Pending                | Item Sales, Party-wise Item Sales/Purchases, Rate List, Stock Summary/valuation, IMEI/Serial reports and report exports. Basic stock balance/history/low-stock reads exist. Verify purchase/sales with/without-tax valuation, negative stock, as-of reconciliation and profit cost basis.                                                |
 | INV-08     | Partial                | Item Settings consumers: valuation, scheduled expiry alerts, MRP data/discount/barcode behavior; bulk item create/edit/GST import and platform/plan parity. Settings/custom-field APIs and wholesale/party-price preview consumers exist. Saving a toggle is not implementing its downstream feature.                                    |
-| INV-09     | Client acceptance      | Packaged Windows/live fixture verification of catalogue, categories, settings, stock and godowns. Offline inventory, printing and unfinished reports remain separate.                                                                                                                                                                    |
+| INV-09     | Client acceptance      | Packaged Windows/live fixture verification of catalogue, categories, settings, stock and godowns. Desktop offline inventory adapters are implemented in Phase 6; packaged acceptance, printing and unfinished reports remain open.                                                                                                       |
 
-| ID               | Remaining scope                                                                                                                                                                                                               |
+| ID       | Remaining scope                                                                                                                                                                                                         |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | INVENTORY-WEB-01 | Wire the existing item fields/typed client and error handling where not yet adopted; live form/search acceptance. Do not request new APIs for catalogue fields that already exist. Backend pagination/search is Items INV-01. |
 | INVENTORY-WEB-02 | Tracked-item UI acceptance/adapters, report/bulk consumers, warehouse lists and multi-line transfer UI. Batch/serial setup and stock APIs exist; current screen limitations are not missing backend data management.          |
@@ -706,7 +706,7 @@ are screen-reader-only. Item detail keeps the adjustment reason in a tooltip.
 
 ## Sales, purchases and financial transactions
 
-| ID       | Status                   | Remaining scope                                                                                                                                                                                                                                                             |
+| ID       | Status                          | Remaining scope                                                                                                                                                               |
 | -------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TXN-02   | Partial                  | Payment settlement discounts/write-offs and allocation management/reversal without rewriting history. Payment In/Out, advances, initial split payments and later allocations already work.                                                                                  |
 | TXN-03   | Partial                  | Standalone credit/debit notes and exchange flows. Linked partial/full sales and purchase returns already work.                                                                                                                                                              |
@@ -734,7 +734,7 @@ bookkeeping entries. Reference pricing/edit observations are retained in
 
 ## Fiscal and wider reference verification
 
-| ID        | Remaining scope                                                                                                                                                                 |
+| ID       | Remaining scope                                                                                                                                                                                                         |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | FISCAL-01 | e-Invoice/e-Way provider registration, eligibility, IRN/QR, export/reverse-charge/e-commerce GSTIN rules and output/cancellation. Displaying an e-way number is not generation. |
 | FISCAL-02 | TDS/TCS effective rules, settings enforcement, calculations, posting and reporting.                                                                                             |
@@ -759,7 +759,7 @@ These are integration/manual checks, not claims that their backend APIs are
 missing. Coordinate with the UI owners before editing their screens.
 
 | IDs                                       | Remaining scope                                                                                                                                                                                                                  |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AUTH-SIGNUP-01, WAUTH-04                  | Remaining signup/browser/accessibility acceptance. Mock development signup is implemented; stale Docker and migration blockers are removed. Broader Firefox/Safari and production enrollment are separate.                       |
 | DAUTH-01, DAUTH-03                        | Packaged desktop signup/login/restore/logout and business-switch acceptance; online adapters exist.                                                                                                                              |
 | DAUTH-02                                  | Offline workspace unlock and tenant-local state policy.                                                                                                                                                                          |
@@ -769,7 +769,7 @@ missing. Coordinate with the UI owners before editing their screens.
 | WUI-SURFACE-01, WUI-NAV-01, WUI-LAYOUT-01 | Narrow/mobile/laptop/wide populated-data layouts, switching/logout, mutation/error flows and packaged Windows. Earlier stubbed browser checks do not replace live acceptance.                                                    |
 | UX-LOAD-01                                | Loading/empty/error/submit behavior as live modules are wired; preserve drafts and retries. Historical Docker denial is not an outstanding backend blocker.                                                                      |
 | CLIENT-01                                 | Settings integration: selected-business tokens, defaults/null, catalogs, version conflicts and replay; teammates own these screens. Verify their current work before labelling it absent.                                        |
-| CLIENT-02                                 | Tenant-isolated local state, bootstrap/sync materialization, mobile outbox/push and offline snapshots. Backend currently has sync pull, not the full push loop. Mobile billing reads local SQLite; web scope is offline reading. |
+| CLIENT-02                                 | Tenant-isolated local state, bootstrap/sync materialization, mobile outbox/push and offline snapshots. Backend has bootstrap/download and upload/result APIs; desktop local module adapters are implemented. Desktop reviewed conflict correction is implemented; mobile adoption and packaged device acceptance remain open. Mobile billing reads local SQLite; web scope is offline reading. |
 
 ### Desktop offline migration
 
@@ -782,7 +782,7 @@ operations, local record requirements, permissions/dependencies and phase gates
 are mapped in that guide. Phase 2 storage implementation (OFF-005–008/010)
 landed locally on 2026-12-07; OFF-009 and the Windows runtime/restart exit gate
 remain open. Phase 3 access (OFF-011–015) was implemented locally on 2026-12-07;
-its Windows runtime gate remains open. Phases 4–8 remain under CLIENT-02,
+its Windows runtime gate remains open. Phase 4 downloads, Phase 5 upload infrastructure, Phase 6 desktop module adapters and Phase 7 conflict recovery are implemented at code level; Phase 8 remains under CLIENT-02,
 DAUTH-02, RECOVERY-01/02, PART-16, Items INV-09 and NEON-04; storage/access tests
 are not offline module acceptance.
 
@@ -813,23 +813,23 @@ key is absent and desktop main pins the configured public key.
 
 Remaining dependencies:
 
-- CLIENT-02 / RECOVERY-02, OFF-016–026: consistent resumable bootstrap, archived
-  records/defaults, complete stock/financial history or a reviewed baseline,
-  canonical stock/ledger effects from transaction producers, versioned deltas,
-  durable upload/result lookup and replay retention beyond seven-day authorization.
+- CLIENT-02 / RECOVERY-02: bootstrap, complete historical downloads and durable
+  upload/result lookup are implemented in Phases 4/5. Remaining work is local
+  interactive conflict resolution, mobile
+  adoption and measured large-history download performance.
 - DAUTH-02 / RECOVERY-01, OFF-009/018/029/044: real Windows DPAPI/IPC and restart
   acceptance remains blocked by the recorded Application Control/runtime issue.
-  Phase 4 must finish bootstrap before grants enable local business use; Phase 6
-  must connect the trusted permission/commit gate to module adapters. Owner-only
-  private bank hydration and module recovery remain. General sync excludes
+  Phase 4 completes bootstrap before grants enable local business use; Phase 6
+  connects the trusted permission/commit gate to module adapters. Owner-only
+  private bank hydration is implemented; local module recovery remains. General sync excludes
   private bank values; membership events are invalidations. Software-clock
   checks do not defeat full OS-state rollback; disconnected revocation is delayed
   until reconnect/lease expiry. Keep production key distribution/rotation in
   release setup; changing the pin requires desktop rebuild and online renewal.
-- RECOVERY-02, OFF-022–026/035–039: Godown/item-category creates currently assign
-  IDs on the server; resolve compatible local identity and dependent commands.
-  Movement acknowledgements/echoes need stable correlation. Persist partial
-  Party/profile/bank/item/opening/definition steps and resource-version chains.
+- RECOVERY-02, OFF-028–039: Phase 5 preserves client Godown/category IDs, exact
+  commands/dependencies and canonical acknowledgement/echo correlation. Module
+  adapters produce valid partial Party/profile/bank/item/opening/definition steps
+  and resource-version chains. Reviewed conflict recovery is implemented in Phase 7 below.
 - PART-16 / Items INV-09, OFF-028–034: preserve current desktop scope. Advanced
   item-management panels are not enabled (`enableItemManagement=false`), although
   bridge capabilities exist; batch setup/conversion/Godown transfers are live.
@@ -891,9 +891,117 @@ physical Windows restart remain OFF-009/044. Synthetic database fixtures and
 the failed unpacked output were removed. Original artifacts, unrelated edits and
 pre-existing package-manager changes were retained; no Neon/PG/commit/push change.
 
+### Phase 4/5 review — 2026-12-08
+
+OFF-016–027 have code-level implementations. Phase 4 retains consistent capture,
+resumable encrypted staging and atomic publication, with an added final capture
+authorization/expiry check. Phase 5 adds owner/device-bound POST /sync/push and
+GET /sync/commands/{mutationId}, all supported module commands, atomic source/
+replay/feed/receipt commits, no-expiry immutable receipts, dependency blocking,
+result lookup after uncertainty, durable local backoff, protected acknowledgements
+and canonical effect retirement after a covering download. Owner queue controls
+provide status, guarded retry and recovery export.
+
+Rollout requires generated 0032_workspace_commands and manual 0005, in addition
+to Phase 4's 0031/manual0004. SQLite migration 3 adds attempt scheduling and
+reconciliation. Godown/category creates accept optional client IDs. Existing
+callers can omit those IDs. Shared Neon has not been migrated in this review.
+At the end of Phase 5, screen repositories and interactive conflict correction
+remained open, alongside OFF-009/044 packaged Windows/DPAPI/restart acceptance.
+
+The built-app check found historical tracked renderer JavaScript shadowing
+TypeScript sources. Desktop Vite now resolves TypeScript first and renderer
+checks use noEmit; existing generated files were preserved. The rebuilt app
+includes the current access banner and new sync controls.
+
+Verification: 180 disposable PostgreSQL tests passed with zero skips; generated
+and manual migrations applied and reran successfully, and the container was
+removed. All 33 desktop tests, 22 workspace typecheck/test/build tasks and shared
+boundaries passed. The built Electron app passed an isolated synthetic-IPC smoke
+check for queue/conflict display, duplicate-click protection, retry, cancelled
+recovery export and synchronized status. This does not verify real Windows DPAPI,
+live-account offline screens or shared Neon rollout. Temporary smoke scripts and
+their isolated profile were removed after recording these results. No commit or
+push was made.
+
+### Phase 6 desktop module integration — 2026-12-08
+
+OFF-028–034 are implemented at code level. Party, Inventory/Godown and Business
+Profile bridges now use grant-checked SQLite reads and atomic local saves both
+online and offline. The portable planner/projector lives in @pos/api-client,
+contracts in @pos/contracts and integer aggregation/outstanding calculations in
+@pos/domain. Existing shared screens and availability remain; new module/advanced
+panels/media integrations are outside this change. Current owner/private-bank
+access and seven-day write expiry are enforced in main. Pending reads/recovery
+survive expiry; saved commands/base versions and responses survive restart.
+
+Complete facts drive balances, summaries and stock. Additive legacy-invoice
+`itemIds` (requested with includeItemProvenance=true) preserve activity locks for zero-stock/service invoices; older
+captures trigger full rehydration without rewriting original invoice fields.
+SQLite migration 4 indexes pending overlays. Session/config resume, enrolled
+business selection and module operations no longer await background network I/O.
+Native scope notifications refresh existing query views and pending business names.
+
+Verification: ten portable local-module scenarios and 36 desktop storage/access
+tests, domain/shared checks, all 22 workspace typecheck/test/build tasks and 182
+disposable PostgreSQL cases passed with zero database skips. The database suite
+compares local/API dated financial cards/catalogue reads and uploads complete
+locally planned module chains. Built Electron with real IPC/SQLite and synthetic
+grant/encryption fixtures rendered all four included module surfaces offline,
+then survived process relaunch with records and five pending commands retained.
+Simulated eight-day expiry kept reads available and disabled editing controls.
+Temporary host smoke scripts, synthetic keys/profile and captures were removed.
+
+Rollout still needs Phase 4/5 API migrations and matching offline keys in the
+root environment, API restart and desktop rebuild/enrollment/bootstrap. A build
+without its public pin reports the missing configuration. Shared Neon and real
+accounts were unchanged. Windows DPAPI/packaging/restart remain OFF-009/044;
+interactive conflict correction is implemented in Phase 7 below. The current projector loads
+the scoped dataset before paging; large-history performance/indexed-query work
+must be measured under OFF-040–043 and preserve financial parity. Mobile adoption
+remains CLIENT-02. No commit or push was made.
+
+### Phase 7 desktop conflict recovery — 2026-12-08
+
+OFF-035–039 are implemented at code level. Shared contracts/planning and reusable
+review controls support owner inspection of original changes, downloaded values
+and dependent branches. Explicit expiring preview/apply creates reviewed new
+commands or keeps downloaded values. Replanning validates current versions,
+archived references, tracked-stock availability and one-time opening eligibility;
+duplicate additions can explicitly receive new record IDs. No original command,
+receipt or financial effect is rewritten. Only the affected unaccepted branch is
+resolved, while unrelated eligible uploads continue. Record badges distinguish
+local pending/blocked/conflicting effects from accepted-awaiting-download facts.
+
+Native live owner/device/result checks, write-grant checks, fingerprint/expiry
+guards and protected atomic SQLite audit prevent silent replay/rebase. Migration
+5 upgrades migration 4 without deleting intent. Restore refuses altered/missing
+audits and old backups that would roll back decisions. Duplicate apply and
+same-scope restart recover the recorded result. Different-device resubmission is
+refused; original work remains available for authorized export/recovery.
+
+Verification: five portable conflict cases, nine new native recovery cases (45
+desktop tests total), shared boundaries, all 22 workspace typecheck/test/build
+tasks and 183 disposable PostgreSQL tests passed with zero database skips. The
+server test uploads/replays reviewed replacements and preserves the original
+conflict receipt. Built Electron with real IPC/SQLite and synthetic grant,
+encryption and HTTP fixtures passed edited preview/apply, resumed dependency
+uploads and resolved history after an offline process relaunch; desktop and
+narrow layouts were inspected. Temporary keys, profile, scripts, captures and
+logs were removed after recording these results.
+
+Remaining CLIENT-02 / RECOVERY-01/02 / DAUTH-02 / NEON-04 work: packaged Windows
+DPAPI/install/upgrade/crash/long-outage/multidevice acceptance and physical device
+replacement remain OFF-040–045. Recovery edits existing fields/array entries;
+complex structural changes use existing module forms after explicit resolution.
+Cross-device command reassignment and mobile adoption are not implemented.
+Large-history performance remains to be measured. No new HTTP endpoint, server
+migration, root environment change, shared Neon deployment, commit or push was
+made for Phase 7. Prior Phase 4/5 API/key/bootstrap rollout is still required.
+
 ## Infrastructure and production readiness
 
-| ID             | Status                            | Remaining scope                                                                                                                                                                                                               |
+| ID       | Status                          | Remaining scope                                                                                                                                                               |
 | -------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AUTH-SIGNUP-02 | Required before production signup | Choose verified enrollment/recovery/delivery. Static development code `123456` is not phone ownership verification. Password authentication may remain a production choice; the missing piece is trusted enrollment/recovery. |
 | ROLLOUT-01     | Per-target release work           | Apply/check migrations and restricted roles on each new target, reconcile legacy data and retain recovery policy. Existing shared Neon rollout through 0023 is complete.                                                      |
@@ -1034,7 +1142,7 @@ Live `/openapi.json` and `/health` returned 200; routes, shared contracts/client
 services and existing test source were reviewed. That assessment did not perform a checkout/conversion or change application source. The later implementation changed frontend/shared presentation and recovery code, with synthetic browser acceptance; it did not change API source, database data, credentials or global configuration.
 
 | Status | ID / owner | Required work and exit criteria |
-| --- | --- | --- |
+| ------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [ ] | ONORD-08 — Backend contract | Support the UI's editable store phone override, branding/MRP preferences and public MRP display. Agree the 160/200-character tagline boundary and delivery amount/tax meaning. No silently dropped settings, business-phone overwrite or reset of hidden delivery tax. Existing wholesale/COD/UPI/stock/threshold APIs remain reusable. |
 | [ ] | ONORD-09 — Backend + frontend | Close catalogue name+description search, global/filtered item counts and public-safe quantity-cap gaps. Current API is name-only, paged and boolean inStock. Wire server category/search/paging without treating one page as the whole catalogue or exposing private inventory. Preserve price/tier/tax metadata and revalidate withdrawn items at checkout. |
 | [ ] | ONORD-10 — Backend + frontend | Add requested ascending/descending inbox sorting and truthful totals for existing page/count controls. Map search to q, pages to offset/limit with Previous recovery, and render actual string quotation number/status/payment/invoice link. No per-row detail fan-out or client sorting of only a page. |
@@ -1199,7 +1307,7 @@ limitations. No backend contracts or shared Neon data were changed; unrelated
 teammate edits were preserved.
 
 | Status | ID | Work |
-| --- | --- | --- |
+| ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [x] | WAPI-01 | **Frontend audit and implementation.** Current live routes, auth lifecycle and preview-only routes traced. Shared focus/freshness/retry policy; same-scope read batching without identity caching; response-based category/godown updates; targeted inventory/financial invalidation; shared invoice/barcode/settings caches; lazy Party definitions; balance ID-set reuse; definition/profile cache separation; in-flight-only unit activity reuse. Fast responses are delivered before slow batch siblings, while the lock waits for all work. |
 | [ ] | WAPI-02 | **Acceptance and latency.** Synthetic browser and shared unit checks cover request counts, stale focus, sorting, saves, cache reuse, retry, keyboard/draft behavior and scope/failure handling. Live backend latency/load, all screen-reader/device cases and packaged Windows remain unverified. Full workspace typecheck retains unrelated OnlineOrderQuotation optional selectedId and SalesInvoices ES2022/toSorted failures. Backend database tests skip without an explicit test database. |
 | [x] | WAPI-03 | **Page-row balances integrated during conflict resolution.** The incoming includeBalance=true Parties list contract replaces per-row balance fan-out while preserving shared freshness/scope checks. Business-wide summaries remain PART-02. |
@@ -1425,6 +1533,7 @@ commit or push were performed. Task-generated browser screenshots and last-run
 output were removed after consolidation; original user-supplied images remain.
 
 - [x] PARTY-UI-01 (2026-11-30): Fixed Party detail Create Sales Invoice split-action layout. The chevron used the 252px full-label class and rendered as a blank second button; it now uses a 36px trigger joined to the main action. Existing menu, keyboard opening/Escape and selected-party invoice navigation preserved. Vite build, shared checks and focused browser regression passed, including trigger-width assertion. No API changes.
+
 ## Expenses UI — 2026-11-30
 
 See [Expenses UI preview](expenses.md) for routes, read-only reference provenance
@@ -1432,25 +1541,25 @@ and the current session boundary. Existing BANK-01 still owns real expense/ledge
 accounting; this UI work does not complete it.
 
 - [x] EXP-UI-01: Shared list/empty state, search/date/category/sort controls,
-  create/edit/detail, item catalog/picker/create/edit, category management,
-  quick settings, keyboard hint and transaction/category report presentation.
-  Existing green theme, compact fields/table, local soft-delete confirmation,
-  shared validation and duplicate-submit guard reused. No reference mutations.
+      create/edit/detail, item catalog/picker/create/edit, category management,
+      quick settings, keyboard hint and transaction/category report presentation.
+      Existing green theme, compact fields/table, local soft-delete confirmation,
+      shared validation and duplicate-submit guard reused. No reference mutations.
 - [ ] EXP-UI-02: Backend expense/item/category/numbering/settings contracts and
-  durable scoped expense adapters. Existing Parties and bank metadata selectors
-  are now connected for reads (EXP-UI-07); expense posting remains a preview.
-  Current records/settings/items are React-memory preview only. Number uniqueness,
-  financial-year sequences, permission/replay/concurrency and restoration need
-  reviewed contracts. No stock or accounting events are written.
+      durable scoped expense adapters. Existing Parties and bank metadata selectors
+      are now connected for reads (EXP-UI-07); expense posting remains a preview.
+      Current records/settings/items are React-memory preview only. Number uniqueness,
+      financial-year sequences, permission/replay/concurrency and restoration need
+      reviewed contracts. No stock or accounting events are written.
 - [ ] EXP-UI-03: Verify GST/jurisdiction, inclusive price, discount ordering,
-  charge taxation, ITC, product/service and staff payroll interactions before
-  posting integration. Current shared POS calculator preview uses same-state
-  tax, after-tax discount and no automatic round-off; it is not reference parity.
+      charge taxation, ITC, product/service and staff payroll interactions before
+      posting integration. Current shared POS calculator preview uses same-state
+      tax, after-tax discount and no automatic round-off; it is not reference parity.
 - [ ] EXP-UI-04: Remaining reference conditional branches, populated report
-  export/print, destructive-action restrictions, optional/required fields,
-  date presets across fiscal/calendar boundaries, role/plan/device behavior,
-  production data scale and packaged desktop route wiring remain unverified.
-  Unknown Delete controls were not clicked under the user's no-submit/post rule.
+      export/print, destructive-action restrictions, optional/required fields,
+      date presets across fiscal/calendar boundaries, role/plan/device behavior,
+      production data scale and packaged desktop route wiring remain unverified.
+      Unknown Delete controls were not clicked under the user's no-submit/post rule.
 
 Expenses UI verification: all 18 workspace typecheck/test tasks passed; affected
 UI typecheck, shared-boundary and formatting checks passed after final changes.
@@ -1469,7 +1578,7 @@ API DB cases skipped without a disposable test database. No reference mutation,
 API/schema/migration change, shared database write, commit or push was performed.
 
 - [x] EXP-UI-05 (2026-11-30): Fixed Expenses Reports header overlap. Its text trigger now has an explicit full-label button class instead of ActionMenu's default square icon-button width; icon/text spacing and adjacent settings actions remain separate.
-Reports spacing follow-up: production assets built and all three Expenses browser scenarios passed. Task screenshots and last-run output were removed.
+      Reports spacing follow-up: production assets built and all three Expenses browser scenarios passed. Task screenshots and last-run output were removed.
 
 - [x] EXP-UI-06 (2026-11-30): Removed the two user-specified Expenses list/save preview messages. Empty status markup no longer adds a gap. Session data behavior is unchanged.
 
@@ -1486,7 +1595,6 @@ Expense field follow-up verification: all four expense browser scenarios passed,
 - [x] CASH-UI-03 Completed 2026-11-30: Add/Reduce Money and Transfer Money, account selectors/date/amount/remarks, exact preview balances, duplicate-save and unsaved-draft guards. Session-only synthetic data; no financial execution or ledger writes.
 - [ ] CASH-UI-04 Live integration remains separate: existing bank metadata APIs can be reused, but bank running statements/cash adjustments/transfers/opening correction/reconciliation need reviewed contracts (BANK-01). Do not infer bank balances from party balances or count opening entries twice.
 - [ ] CASH-UI-05 Exhaustive parity remains unverified: successful create/edit/delete/adjust/transfer read-back, validations/server limits, final Share delivery/recipient controls, statement file contents, custom date calendar, other roles/plans/devices, conditional transaction actions and packaged desktop. Reference statement download triggered a Chrome download; file contents not inspected. No reference financial mutation authorized by screen-inspection request.
-
 
 Cash & Bank verification: all 29 synthetic browser regressions passed across Cash & Bank, Expenses, Staff, Inventory, storefront and the API/navigation audit. All 18 workspace typecheck/test tasks, shared-boundary checks and web/desktop builds passed; the final bank-form compatibility adjustment passed UI typecheck. Three Cash & Bank scenarios cover empty/create/view/edit/copy/delete/restore/reset, exact transfer/reduction totals, amount validation, CSV export, date ranges and narrow/short unsaved-save behavior. Desktop/narrow screenshots were visually reviewed; temporary test screenshots and last-run output removed. API database cases skipped without a configured disposable database. No API implementation/database schema/migration, shared database write, commit or push. Cash & Bank itself remains session-only; no financial/reference parity claim.
 
@@ -1505,7 +1613,7 @@ Row-detail verification: web production build, shared checks and all 18 workspac
 - [x] ONORD-22 — Store details card (2026-12-01): emerald store icon, clearer identity/tagline, minimum-order badge with No minimum for zero, expandable labelled contact/policy sections and chevron. Web build/shared checks and desktop/mobile populated + empty catalogue browser checks pass; screenshots visually reviewed. Existing test-artifact cleanup restriction retained.
 
 - [x] ONORD-23 — Compact store card (2026-12-01): user requested a sleeker density. Reduced card padding, icon size, heading/tagline sizes, badge padding and expanded-detail gaps while preserving all details/actions.
-Compact-card verification: web build/shared checks and both desktop/mobile catalogue/detail browser checks passed; mobile screenshot reviewed. Temporary screenshots remain under the previously recorded ignored test-output cleanup restriction.
+      Compact-card verification: web build/shared checks and both desktop/mobile catalogue/detail browser checks passed; mobile screenshot reviewed. Temporary screenshots remain under the previously recorded ignored test-output cleanup restriction.
 
 - [x] ONORD-24 — URL settings false rejection (2026-12-01): normalize business-phone display/comparison with the same shared helper as form validation, preventing unchanged local-format phone from being mistaken for a store override. Unsupported preferences now have field-specific errors. Regression confirms a URL-only save sends only slug, with no phone/branding/MRP fields. Shared UI tests and boundary checks pass.
 
@@ -1564,6 +1672,7 @@ The two known auth assertions in UI-07-F1 were excluded from the browser run.
 The new file-picker test covered logo and signature triggers, preview and removal,
 and selecting the same file again. Browser tests used disposable PostgreSQL and
 synthetic responses. Native device runtime was outside this verification.
+
 ## Manual Quotations on Web
 
 Reference inspected on 2026-12-04 in the authenticated myBillBook web workspace.
@@ -1588,7 +1697,7 @@ and no message was sent. Reference wire, closed-record mutations, and any
 accounting effect of payment-looking fields remain unverified.
 
 | ID | Status | Scope |
-| --- | --- | --- |
+| -------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | QUOTE-01 | Web demo implemented | Sales → Quotation / Estimate, quick-create and Alt+Q use the web route. Search, date/status filters, sorting, draft/preview, sample parties/catalogue, exact pricing, revision snapshots, duplicate, delete and the editable conversion draft use shared UI. Demo records reset with reload or workspace change. Manual routes use a separate segment from online-order voucher links. |
 | QUOTE-02 | Backend pending | Define tenant-scoped numbering, replay, permissions, source and revision snapshots, deletion/restore policy and sync. Integrate real parties/items, shipping choices and settings once the contract is implemented. Quotations should remain non-posting. |
 | QUOTE-03 | Backend pending | Link a quoted source to one successfully posted invoice atomically. Define expiry, closed and cancellation behavior, stock tracking, revised prices, quantity handling, and any advance/settlement policy. Saving the current draft closes the quotation and links one session-only demo invoice. |
@@ -1726,6 +1835,7 @@ Chromium scenarios passed on the final build, covering prefilled conversion
 fields, Quick Settings, discarding edits, saving an edited invoice once,
 Save & New, and the separate online-order conversion. Temporary browser outputs
 were removed. Docker was not used.
+
 ## Payment In and Sales Return on Web
 
 On 2026-12-07, the signed-in reference showed Payment In under
@@ -1749,7 +1859,7 @@ and fiscal generation entry points. The reference drafts were discarded
 without saving. No reference capture was written to the repository.
 
 | ID | Status | Work |
-| --- | --- | --- |
+| ------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WEB-PAYIN-01 | Web demo implemented | Sales navigation, quick-create and Alt+I lead to the list/editor. Includes filters, invoice settlement and discounts, advance, receipt, edit/delete, and demo numbering settings. The voucher list and settlement toolbar use the shared workspace search and date range filters, including custom dates. The supplied edit screenshot shows a fixed party and pending amounts under Invoice Amount beside a sortable Due Date column. The demo follows that layout and keeps party selection and clearing inside the create picker. Payment mode can be chosen before entering an amount. Uses synthetic parties and invoices in the workspace session. |
 | WEB-PAYIN-02 | Deferred | Wire live reads and payment posting by a separate request. Establish payment discount and TDS behavior, non-cash account/reference requirements, correction, reversal, document delivery and integration with party history. See TXN-02 and PAY-01. |
 | WEB-RETURN-01 | Web demo implemented | Sales navigation, quick-create and Alt+C lead to the list/editor. Includes linked and unlinked returns, an amount-only entry, edit/preview, draft settings, refund fields, version history, supported duplication, delete, paper layout choices and demo PDF, print and share. Uses existing bill-to, catalogue, pricing and document controls. The previously integrated invoice-to-credit-note route has its own path. |

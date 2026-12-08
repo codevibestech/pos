@@ -1,9 +1,10 @@
 # Workspace downloads and synchronization
 
-Phase 4 desktop downloads were implemented on 2026-12-07. This is the POS
-contract, not newly observed myBillBook behavior. It supports complete initial
-hydration and consistent incremental refresh. Uploads, command acknowledgement,
-conflict resolution and local screen adapters remain Phases 5–7 in the
+Phase 4 desktop downloads were implemented on 2026-12-07 and reviewed on
+2026-12-08. Phase 5 adds durable uploads, result lookup and acknowledgement.
+This POS contract supports complete hydration, consistent incremental refresh
+and background command replay. Module screen adapters and interactive conflict
+resolution remain Phases 6–7 in the
 [desktop migration](../apps/desktop/docs/existing_migration.md#phase-4--build-bootstrap-and-incremental-downloads).
 Mobile can reuse the portable coordinator; its SQLite adapter is not wired here.
 
@@ -16,6 +17,12 @@ capture metadata/pages; no source business record is changed by downloading.
 Migrations were verified on disposable PostgreSQL, not applied to shared Neon in
 this pass. Desktop SQLite migration 2 upgrades existing scoped workspaces with a
 pre-upgrade backup, protected staging and indexed integer confirmed facts.
+
+Uploads additionally require generated `0032_workspace_commands.sql` and manual
+`0005_workspace_commands.sql`. The receipt table has FORCE RLS and an immutable
+row trigger. SQLite migration 3 adds durable retry timing and reconciliation.
+These migrations are verified on disposable databases. Shared Neon rollout
+remains a separate operator action.
 
 Both endpoints require `Authorization: Bearer <accessToken>` for the selected
 business, live membership and its registered `deviceId` in that session. Follow
@@ -62,17 +69,19 @@ download leaves the previous consistent confirmed view available until replaced.
 {
   "requestId": "01900000-0000-7000-8000-000000000004",
   "cursor": null,
-  "formatVersion": 1
+  "formatVersion": 1,
+  "includeItemProvenance": true
 }
 ```
 
-The trusted client supplies every request field. All are required:
+The trusted client supplies these fields; only the provenance capability is optional:
 
-| Field | Meaning and validation |
-| --- | --- |
-| `requestId` | UUID, stable for this capture/retry; do not reuse it with another cursor. |
-| `cursor` | Last fully committed capture UUID, or null for bootstrap. It is not a sequence or a page offset. |
-| `formatVersion` | Exactly `1`. Unknown values return validation errors. |
+| Field                   | Meaning and validation                                                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requestId`             | UUID, stable for this capture/retry; do not reuse it with another cursor.                                                                                                                                         |
+| `cursor`                | Last fully committed capture UUID, or null for bootstrap. It is not a sequence or a page offset.                                                                                                                  |
+| `formatVersion`         | Exactly `1`. Unknown values return validation errors.                                                                                                                                                             |
+| `includeItemProvenance` | Optional literal `true`, supplied by new desktop adapters. Includes legacy invoice `itemIds`; omit for the original payload/manifest shape. Bound to the request UUID and cursor; changing it requires bootstrap. |
 
 POST accepts no query/path parameters or extra JSON fields. GET has UUID path
 `downloadId` (the manifest `id`) and optional integer query `offset` (default 0,
@@ -82,21 +91,22 @@ are accepted. GET has no request body.
 
 ## Manifest and page fields
 
-POST returns 200. Every manifest field is required and server-supplied:
+POST returns 200. Manifest fields are server-supplied; the provenance capability is optional:
 
-| Field | Meaning |
-| --- | --- |
-| `id` | Capture UUID equal to `requestId`; use in page paths and as the next cursor after publication. |
-| `baseCursor` | Requested cursor, nullable. Null means complete bootstrap. |
-| `formatVersion` | Payload schema version, currently 1. |
-| `userId`, `businessId`, `deviceId` | Account, selected tenant and registered device UUIDs; compare to the expected local scope. |
-| `role` | Current shared role catalog value; only owner permits private Party bank entries. This does not introduce granular module permissions. |
-| `membershipSessionVersion` | Positive integer membership security epoch; old captures are rejected after an epoch change. |
-| `mode` | `bootstrap` for null base, otherwise `incremental`. |
-| `headSeq` | Nonnegative safe integer feed watermark, internal provenance. Use the capture UUID as the new download cursor. |
-| `datasets` | Unique array of authoritative replacement sets listed below. An empty dataset can remove stale confirmed master rows. An empty array means no included changes. Bootstrap names every dataset. |
-| `rowCount` | Nonnegative safe integer count of entries across all pages, not per-dataset totals or balances. |
-| `createdAt`, `expiresAt` | UTC ISO timestamps; page data is valid for 24 hours from capture, without extension on retries. Cursor metadata remains usable for 30 days. |
+| Field                              | Meaning                                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                               | Capture UUID equal to `requestId`; use in page paths and as the next cursor after publication.                                                                                                 |
+| `baseCursor`                       | Requested cursor, nullable. Null means complete bootstrap.                                                                                                                                     |
+| `formatVersion`                    | Payload schema version, currently 1.                                                                                                                                                           |
+| `includeItemProvenance`            | Present as `true` only when requested. Its omission preserves the original manifest shape.                                                                                                     |
+| `userId`, `businessId`, `deviceId` | Account, selected tenant and registered device UUIDs; compare to the expected local scope.                                                                                                     |
+| `role`                             | Current shared role catalog value; only owner permits private Party bank entries. This does not introduce granular module permissions.                                                         |
+| `membershipSessionVersion`         | Positive integer membership security epoch; old captures are rejected after an epoch change.                                                                                                   |
+| `mode`                             | `bootstrap` for null base, otherwise `incremental`.                                                                                                                                            |
+| `headSeq`                          | Nonnegative safe integer feed watermark, internal provenance. Use the capture UUID as the new download cursor.                                                                                 |
+| `datasets`                         | Unique array of authoritative replacement sets listed below. An empty dataset can remove stale confirmed master rows. An empty array means no included changes. Bootstrap names every dataset. |
+| `rowCount`                         | Nonnegative safe integer count of entries across all pages, not per-dataset totals or balances.                                                                                                |
+| `createdAt`, `expiresAt`           | UTC ISO timestamps; page data is valid for 24 hours from capture, without extension on retries. Cursor metadata remains usable for 30 days.                                                    |
 
 GET returns 200 with required `downloadId` (capture UUID), `offset` (this
 zero-based position), `entries` (up to 200 ordered typed entries), and
@@ -109,27 +119,27 @@ examples and nested record schemas are checked by tests.
 
 Each `entries` element has required `kind` and exactly one corresponding field:
 
-| Kind | Fields and source |
-| --- | --- |
+| Kind     | Fields and source                                                                                                                                                                                                                                                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `record` | `record: {entity, recordId, version, value}`. Entity is one of the record datasets below; recordId is a UUID, or `main` for the permanent godown. Version is a nonnegative safe integer matching the resource version (logical defaults may be 0; immutable facts use 1). Value is the existing typed module resource, shown per entity in Swagger. |
-| `stock` | `value` contains source `id`, `itemId` UUIDs, `godownId` UUID or `main`, signed safe-integer `qtyMilli` (thousandths), calendar `date`, ISO `createdAt`, string `reason`, nullable UUID `refId`, nullable text `note`, and optional UUID `batchId`/`serialId`. These are movements, never stock totals. |
-| `ledger` | `value` contains `id`, `partyId` UUIDs, calendar `date`, ISO `createdAt`, string `kind`, nullable UUID `referenceId`, nullable text `note`, signed safe-integer `amountPaise`, and `source` (`party-opening` or `ledger`). Original openings occur once; no running balance is downloaded. |
+| `stock`  | `value` contains source `id`, `itemId` UUIDs, `godownId` UUID or `main`, signed safe-integer `qtyMilli` (thousandths), calendar `date`, ISO `createdAt`, string `reason`, nullable UUID `refId`, nullable text `note`, and optional UUID `batchId`/`serialId`. These are movements, never stock totals.                                             |
+| `ledger` | `value` contains `id`, `partyId` UUIDs, calendar `date`, ISO `createdAt`, string `kind`, nullable UUID `referenceId`, nullable text `note`, signed safe-integer `amountPaise`, and `source` (`party-opening` or `ledger`). Original openings occur once; no running balance is downloaded.                                                          |
 
 ## Included data and deletion behavior
 
-| Record dataset | Value contract and completeness |
-| --- | --- |
-| `party`, `party-category`, `party-custom-field` | Full [Party](parties.md) profiles/definitions, archived rows, original opening entries, stable shipping/custom IDs and lifecycle versions. |
-| `party-bank` | Separate `{partyId, version, details}` from the existing Party bank contract, including null details. Owner only; never part of a public profile/feed payload. |
-| `item`, `item-category` | Full [Items](inventory.md#item-catalogue-fields) masters/categories including archived rows, tracking/batch/serial definitions, units, both tax bases, MRP and discount defaults. |
-| `godown` | Full [Inventory](inventory.md) location catalog, archived flags and permanent `main` location. |
-| `business`, `business-catalogs` | Selected [Business Profile](business-profile.md) and shared classification catalogs. Media remains placeholder-only. |
-| `item-settings`, `item-pricing` | Existing [Item Settings](inventory.md#business-wide-item-settings) and [Pricing](inventory.md#wholesale-and-party-specific-price-records) contracts, including logical version-0 defaults and empty price books for items without a stored row. |
-| `transaction` | Original immutable [posted transaction](transactions.md) document, with saved party/item/tax/price snapshots. Current revisions are separate facts. |
-| `transaction-revision` | `{id, transactionId, version, effectiveDate, reason, actorId, createdAt, transaction}`. IDs are UUIDs, version a positive integer, effectiveDate a calendar day, createdAt ISO, reason text; transaction is the immutable revised document from the existing history contract. |
-| `transaction-cancellation` | `{id, transactionId, date, reason, createdAt}`: UUID cancellation and document IDs, effective calendar date, saved reason and ISO creation time. |
-| `payment-allocation` | `{id, paymentId, transactionId, amountPaise, date, createdAt}`: UUID fact/payment/invoice IDs, positive safe-integer paise, nullable effective calendar date and ISO creation time. Legacy null effective dates retain their existing creation-date fallback. |
-| `legacy-invoice` | `{id, partyId, number, reversesId, issuedAt, createdAt}`: invoice UUID, nullable party/reversed-invoice UUIDs, saved number, nullable ISO issue time and ISO creation time. These establish older accounting history; an unknown issue date remains null. |
+| Record dataset                                  | Value contract and completeness                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `party`, `party-category`, `party-custom-field` | Full [Party](parties.md) profiles/definitions, archived rows, original opening entries, stable shipping/custom IDs and lifecycle versions.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `party-bank`                                    | Separate `{partyId, version, details}` from the existing Party bank contract, including null details. Owner only; never part of a public profile/feed payload.                                                                                                                                                                                                                                                                                                                                                                                      |
+| `item`, `item-category`                         | Full [Items](inventory.md#item-catalogue-fields) masters/categories including archived rows, tracking/batch/serial definitions, units, both tax bases, MRP and discount defaults.                                                                                                                                                                                                                                                                                                                                                                   |
+| `godown`                                        | Full [Inventory](inventory.md) location catalog, archived flags and permanent `main` location.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `business`, `business-catalogs`                 | Selected [Business Profile](business-profile.md) and shared classification catalogs. Media remains placeholder-only.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `item-settings`, `item-pricing`                 | Existing [Item Settings](inventory.md#business-wide-item-settings) and [Pricing](inventory.md#wholesale-and-party-specific-price-records) contracts, including logical version-0 defaults and empty price books for items without a stored row.                                                                                                                                                                                                                                                                                                     |
+| `transaction`                                   | Original immutable [posted transaction](transactions.md) document, with saved party/item/tax/price snapshots. Current revisions are separate facts.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `transaction-revision`                          | `{id, transactionId, version, effectiveDate, reason, actorId, createdAt, transaction}`. IDs are UUIDs, version a positive integer, effectiveDate a calendar day, createdAt ISO, reason text; transaction is the immutable revised document from the existing history contract.                                                                                                                                                                                                                                                                      |
+| `transaction-cancellation`                      | `{id, transactionId, date, reason, createdAt}`: UUID cancellation and document IDs, effective calendar date, saved reason and ISO creation time.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `payment-allocation`                            | `{id, paymentId, transactionId, amountPaise, date, createdAt}`: UUID fact/payment/invoice IDs, positive safe-integer paise, nullable effective calendar date and ISO creation time. Legacy null effective dates retain their existing creation-date fallback.                                                                                                                                                                                                                                                                                       |
+| `legacy-invoice`                                | `{id, partyId, number, reversesId, issuedAt, createdAt, itemIds?}`: invoice UUID, nullable party/reversed-invoice UUIDs, saved number, nullable ISO issue time and ISO creation time. These establish older accounting history; an unknown issue date remains null. Captures requested with `includeItemProvenance:true` include `itemIds`, a sorted unique array of non-null invoice-line item UUIDs (empty when none). Older captures omit it; local type/unit edit checks fail closed until refreshed. Original invoice fields remain immutable. |
 
 All nested module fields retain their existing guide/schema meaning; values are
 supplied by the backend, not calculated or submitted by the download client.
@@ -164,16 +174,16 @@ validation errors use `error.code: "validation_failed"` and optional
 `message` and rule-specific details. Message is human-readable and optional;
 code controls recovery. No cursor should move on any error.
 
-| Status / code | Client action |
-| --- | --- |
-| 400 `validation_failed`, `invalid_download_offset` | Correct unsupported version, malformed/extra fields or offset. Upgrade the client for an incompatible format. Retain pending work. |
-| 401 `unauthorized` | Normal coordinated refresh/sign-in; keep staged data protected. |
+| Status / code                                                                          | Client action                                                                                                                         |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 400 `validation_failed`, `invalid_download_offset`                                     | Correct unsupported version, malformed/extra fields or offset. Upgrade the client for an incompatible format. Retain pending work.    |
+| 401 `unauthorized`                                                                     | Normal coordinated refresh/sign-in; keep staged data protected.                                                                       |
 | 403 `business_required`, `membership_revoked`, `forbidden`, `download_device_required` | Select/register an authorized business/device. Known access denial locks offline authorization; do not use an old grant to bypass it. |
-| 404 `not_found` | Business/download unavailable or capability belongs to another actor/device. Use a fresh authorized bootstrap. |
-| 409 `download_scope_changed` | Current role/epoch differs: reset only staged data/cursor, then bootstrap with current access. |
-| 409 `conflict` | Request UUID was reused with a different base cursor. Keep a stable body per request identity; never reinterpret an accepted request. |
-| 410 `download_expired`, `download_cursor_expired` | Page/cursor expiry, missing feed range or reset. New ID, cursor null, fresh bootstrap; preserve all unsent work. |
-| 503 `database_unavailable`, `download_retry` | Transient availability/concurrent capture/serialization. Retry the same request/page; never acknowledge progress optimistically. |
+| 404 `not_found`                                                                        | Business/download unavailable or capability belongs to another actor/device. Use a fresh authorized bootstrap.                        |
+| 409 `download_scope_changed`                                                           | Current role/epoch differs: reset only staged data/cursor, then bootstrap with current access.                                        |
+| 409 `conflict`                                                                         | Request UUID was reused with a different base cursor. Keep a stable body per request identity; never reinterpret an accepted request. |
+| 410 `download_expired`, `download_cursor_expired`                                      | Page/cursor expiry, missing feed range or reset. New ID, cursor null, fresh bootstrap; preserve all unsent work.                      |
+| 503 `database_unavailable`, `download_retry`                                           | Transient availability/concurrent capture/serialization. Retry the same request/page; never acknowledge progress optimistically.      |
 
 Expired page rows are cleaned up on a later tenant capture; cursor metadata is
 retained independently. There is no cross-tenant background deletion job here.
@@ -188,9 +198,265 @@ raw events and response `{changes,nextSeq,hasMore}`. Each change carries tenant,
 sequence, entity/ID, operation/version, payload, device and creation timestamp.
 It is useful for existing consumers/invalidations, but is not complete workspace
 bootstrap and can omit private values. Do not mix its numeric cursor with the
-new opaque download cursor. Push/result lookup remains unimplemented.
+new opaque download cursor. Uploads and result lookup use the separate endpoints below.
 
 The implementation is covered by disposable restricted-role PostgreSQL tests,
 shared contract/Swagger checks and real SQLite restart/atomicity/recovery tests.
 Packaged Windows/DPAPI/physical restart acceptance remains blocked as recorded in
 OFF-009/044. No shared Neon fixture or deployment change was made by this pass.
+
+## Upload pending workspace commands
+
+Desktop Phase 6 uses these endpoints in the background. Its existing Party,
+Inventory/Godown and Business Profile screens read and save through local SQLite,
+including while connected. Saves retain normalized commands, projected records,
+integer effects, dependency heads and their local response atomically. They do
+not wait for HTTP. Server eligibility remains authoritative on upload; no saved
+base version is silently replaced. Conflicts retain the original local projection
+and block dependent uploads; the Phase 7 review flow below handles correction.
+
+Original stock/ledger facts are combined with unreconciled local effects. Stable
+opening fact IDs and stock command references suppress already downloaded echoes,
+including a response lost before receipt lookup. A covering capture retires the
+accepted overlay atomically. Party cards use complete dated facts and effective
+invoice revisions/settlements; current stock does not come from cached balances.
+Local module results are provisional until uploaded and remain protected in the
+intent for exact retries after restart. Local module coordination is portable;
+native authorization, encryption, IPC and SQLite transactions remain in desktop.
+
+`POST /sync/push` uploads existing module commands.
+`GET /sync/commands/{mutationId}` recovers their results. Both require the current
+selected-business owner and a registered device in the bearer session. Identity
+comes from verified authentication. Result reads require the original account
+and device. Expired offline grants preserve queued work, and uploading that work
+requires fresh online authorization. All responses use `Cache-Control: no-store`.
+
+Use `client.sync.push({ commands })` and `client.sync.command(mutationId)`.
+Persist each command and its local effects atomically before transport. Retry
+with its exact normalized body and dependency list. Each command commits
+independently with its existing module mutation/replay record, source changes,
+sync events and upload receipt in one PostgreSQL transaction. If a later command
+fails, earlier commands may already have committed. Lookup/replay recovers their
+original results. Domain rejection rolls back business effects before storing
+its rejection receipt. Receipts have no automatic expiry, including after the
+seven-day offline window.
+
+### Command request
+
+POST has one required body field, `commands`, an array of 1–25 commands with
+unique mutation IDs. Unknown envelope/command fields and query parameters are
+rejected. GET takes the original UUID in `mutationId`, with no body or query.
+
+| Command field   | Client-supplied meaning                                                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formatVersion` | Currently `1`, also the default when omitted. Persist the normalized value.                                                                                                                                                   |
+| `mutationId`    | Stable command UUID matching `payload.mutationId`. Reuse it for every retry.                                                                                                                                                  |
+| `operation`     | Existing module operation from the Swagger discriminator.                                                                                                                                                                     |
+| `resourceId`    | Target or client-assigned create UUID. Use the business UUID for `business.patch`, `item-settings.patch` and `stock.transfer`. Stock opening/adjustment, batch and serial commands use the item UUID.                         |
+| `relatedId`     | Required Party UUID for `item-pricing.put-party` and `item-pricing.delete-party`. Omit otherwise.                                                                                                                             |
+| `payload`       | The selected module's existing request schema, including original mutation and base versions. Swagger exposes its nested fields. Godown/category create IDs default to `resourceId`, and a different supplied ID is rejected. |
+| `dependsOn`     | Up to 512 unique parent command UUIDs, default `[]`. Parents must be accepted for this actor/device. Self-dependencies are rejected.                                                                                          |
+
+Supported operation groups are `party.create/patch/opening/archive/restore/bank`,
+`party-category.create/rename/archive`, `party-custom-field.create/rename/archive`,
+`item.create/update/delete/restore`, `item-category.create/update`,
+`item-settings.patch`, `godown.create/patch`, `stock.opening/adjust/transfer`,
+`batch.mutate`, `serial.opening`, `item-pricing.patch/put-party/delete-party` and
+`business.patch`. Payload and response fields reuse the existing module schemas
+and appear explicitly in generated Swagger. Financial invoice posting remains
+outside this command set.
+
+```json
+{
+  "commands": [
+    {
+      "formatVersion": 1,
+      "mutationId": "01900000-0000-7000-8000-000000000010",
+      "operation": "godown.create",
+      "resourceId": "01900000-0000-7000-8000-000000000011",
+      "payload": {
+        "mutationId": "01900000-0000-7000-8000-000000000010",
+        "id": "01900000-0000-7000-8000-000000000011",
+        "name": "Back room",
+        "address": null
+      },
+      "dependsOn": []
+    }
+  ]
+}
+```
+
+### Receipts and lookup
+
+POST returns HTTP 200 with `results` in input order. A result is an
+accepted/conflict/rejected receipt, or a nonterminal blocked result. A successful
+HTTP response can contain rejected business operations.
+
+| Receipt field                      | Server-supplied meaning                                                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`                          | Original normalized command with the fields above. Compare it to the saved command before acknowledgement.                                         |
+| `userId`, `businessId`, `deviceId` | Original authorized upload scope UUIDs.                                                                                                            |
+| `status`                           | `accepted` means committed. `conflict` means current state prevents application. `rejected` means domain validation or a required resource failed. |
+| `completedAt`                      | Original result time in ISO UTC, preserved on replay.                                                                                              |
+| `appliedSeq`                       | Nonnegative feed watermark covering accepted effects. Null for conflict/rejection.                                                                 |
+| `response`                         | Existing module response for an accepted command. Item deletion returns null. Conflict/rejection returns null.                                     |
+| `error`                            | Null for acceptance. Otherwise `code` identifies the domain error and `message` explains it.                                                       |
+
+A complete accepted response for the command above follows.
+
+```json
+{
+  "results": [
+    {
+      "command": {
+        "formatVersion": 1,
+        "mutationId": "01900000-0000-7000-8000-000000000010",
+        "operation": "godown.create",
+        "resourceId": "01900000-0000-7000-8000-000000000011",
+        "payload": {
+          "mutationId": "01900000-0000-7000-8000-000000000010",
+          "id": "01900000-0000-7000-8000-000000000011",
+          "name": "Back room",
+          "address": null
+        },
+        "dependsOn": []
+      },
+      "userId": "01900000-0000-7000-8000-000000000001",
+      "businessId": "01900000-0000-7000-8000-000000000002",
+      "deviceId": "01900000-0000-7000-8000-000000000003",
+      "status": "accepted",
+      "completedAt": "2026-12-08T00:00:00.000Z",
+      "appliedSeq": 12,
+      "response": {
+        "godown": {
+          "id": "01900000-0000-7000-8000-000000000011",
+          "name": "Back room",
+          "address": null,
+          "version": 1,
+          "archived": false
+        }
+      },
+      "error": null
+    }
+  ]
+}
+```
+
+A blocked result contains only `mutationId`, `status: "blocked"` and
+`error: {code: "dependency_pending", message: "..."}`. It has no terminal receipt.
+Resolve/upload its parents and retry unchanged. Swagger contains complete accepted,
+conflict and blocked response examples, validated by the API documentation tests.
+
+GET returns `{ "receipt": null }` when no terminal upload result is recorded.
+Otherwise `receipt` has the complete shape above. A stored conflict/rejection also
+replays unchanged. A reviewed correction uses a fresh command through the review flow below.
+
+| HTTP status | Meaning and recovery                                                                                                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400         | `validation_failed` with `error.issues` for malformed input, unsupported format/operation or invalid identities. Issues include the affected `path`, validation `code` and `message`. Correct the draft before creating a new command. |
+| 401         | `unauthorized`. Refresh or sign in before recovering/retrying original commands.                                                                                                                                                       |
+| 403         | `forbidden`, `membership_revoked` or `sync_device_required`. Lock denied local authorization and preserve queued work.                                                                                                                 |
+| 404         | `not_found` for a result owned by another actor/device. No receipt data is exposed.                                                                                                                                                    |
+| 409         | `conflict` for a changed command/dependency list under the same mutation ID or a globally unavailable identity. Earlier batch commands may have committed. Use lookup with their original IDs.                                         |
+| 500/503     | Unexpected failure or `database_unavailable`. Preserve the uncertain command and lookup before retry. The server does not automatically retry writes.                                                                                  |
+
+Common HTTP failures use `{ "error": { "code": "...", "message": "..." } }`,
+with validation issues as described above. Domain failures inside HTTP 200 use
+the receipt's `error` object. Response schemas, operation payloads, permissions
+and complete examples are available in the Swagger sync group.
+
+### Desktop worker and local reconciliation
+
+The single main-process worker downloads current confirmed data, processes up
+to 25 ready commands per pass, then downloads again. It sends one command per
+request to isolate uncertain results. A ready command has accepted parents and
+has reached its persisted retry time. Retry delays grow from one second to five
+minutes, checked by the running worker every 30 seconds. Retry Pending resets
+pending retry times and wakes the same worker. Network calls hold no SQLite
+connection. Account/business/device changes stop the old scope's work.
+
+Persist an attempt before upload. After uncertainty, lookup precedes resend.
+Store the complete validated receipt and terminal status atomically. Conflicts
+and rejections remain protected recovery records, and independent commands stay
+eligible. The owner sees pending/synchronized/conflicting/failed states, error
+messages, Retry Pending and recovery export.
+
+Accepted commands retain local overlays/effects until a consistent download
+covers `appliedSeq`. Publication and marking those effects reconciled share one
+SQLite transaction. Pending-effect queries exclude reconciled commands even
+when server movement IDs differ from local IDs. Original local effect rows remain
+available for recovery/audit. Backup/restore verifies hashes, receipts, states,
+dependencies and complete effects before requiring online reauthorization and
+resnapshot.
+
+Phase 6 module screens use the local repositories above. This worker processes
+commands committed through the trusted offline access gate.
+
+## Desktop conflict review and recovery
+
+Phase 7 covers the existing Party, Inventory/Godown and Business Profile local
+commands. It reuses the download, upload and command-result endpoints above;
+there is no additional HTTP endpoint. SQLite migration 5 applies automatically
+on opening the scoped database and adds protected append-only resolution groups
+and original-to-replacement links. Phase 4/5 API migrations and matching offline
+signing keys remain rollout prerequisites.
+
+The queue distinguishes pending, blocked by an earlier command, conflicting,
+rejected, accepted awaiting download, synchronized and explicitly resolved.
+Unresolved local projections continue contributing to displayed values/totals;
+record badges and the banner identify this. Recovery shows downloaded records,
+original local payload/effects and the complete affected branch separately.
+Accepted effects disappear from the overlay only when their download is covered.
+
+Owner workflow:
+
+1. Open **Review saved changes** and select a failed change. A blocked child links
+   to the failed ancestor. Inspection/history and recovery export use authorized
+   local access; refreshing and deciding require current online owner access.
+2. Edit the existing displayed fields (including dependent entries). Preview
+   refreshes server data and looks up each affected command result using the
+   original account/business/registered device. Uncertain or mismatching results
+   prevent resolution. If any affected command was accepted, retain that receipt
+   and require reconciliation before continuing.
+3. Choose **Preview resubmission** or **Preview keeping downloaded values**.
+   Resubmission replans against current versions, stock and opening eligibility
+   using the normal local validators. Duplicate additions can explicitly request
+   new record IDs; dependent reference IDs are remapped, plain text is preserved.
+   New mutation/opening/effect identities do not change the originals. Archived
+   references, insufficient tracked stock or invalid opening history must be
+   corrected; they cannot be forced through recovery.
+4. Review all affected changes and new effects, then **Apply reviewed resolution**.
+   The native process rechecks live owner/device/receipts and the local data
+   fingerprint. A ten-minute preview expires on changed data or process restart.
+   Replacement writes also require current write authorization for every operation.
+   Keeping downloaded values is explicit removal of unaccepted local projections;
+   it can be authorized online after seven-day write expiry.
+5. One SQLite transaction appends the protected decision, links every original in
+   the branch and commits replacement commands/effects. Original commands, base
+   versions, receipts and stock/ledger rows remain unchanged for audit. Unrelated
+   commands stay eligible. The worker resumes replacement dependencies normally;
+   new server conflicts return for review rather than being silently rebased.
+
+The UI editor changes existing scalar fields and array entries. Adding/removing
+complex structures uses the existing module editor after explicitly keeping
+downloaded values. Previewing does not save edited values or alter the queue.
+A failed/expired preview or failed transaction retains the original branch.
+Repeated apply of an already committed review returns the retained decision,
+including after restart. Opening **Resolved history** shows the original branch
+and decision; resolution does not mean its new commands have synchronized yet.
+
+Restore validates protected audit payloads, original receipts, replacement saves
+and exact branch membership. A backup that removes or changes an already recorded
+resolution is refused, so old backups cannot resurrect discarded commands.
+Restoring an intact backup still requires existing online reauthorization and
+resnapshot. Different-account/business/device commands cannot be reviewed or
+resubmitted. This is same-enrolled-device recovery; cross-device reassignment of
+pending commands is not implemented. Preserve/export them for authorized recovery.
+
+Verification on 2026-12-08 used portable planner tests, real SQLite recovery tests,
+a disposable PostgreSQL suite (183 tests, zero skips) and a built Electron
+real-IPC/SQLite run with synthetic signing, encryption and HTTP responses. The host
+run verified edited review, explicit apply, resumed dependent uploads and offline
+restart/history. Temporary synthetic profiles/keys/scripts/captures were removed.
+This does not verify packaged Windows DPAPI, physical device replacement, shared
+Neon rollout or the Phase 8 long-outage/release acceptance scenarios.

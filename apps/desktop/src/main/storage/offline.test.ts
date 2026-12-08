@@ -4,8 +4,8 @@ import { createHash, generateKeyPairSync, sign, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionController } from '@pos/api-client';
-import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, type Role, type SessionResponse } from '@pos/contracts';
+import { createSessionController, executeLocalWorkspace, localWorkspacePermission } from '@pos/api-client';
+import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
 import { DesktopWorkspace } from './workspace.ts';
 import { DesktopOfflineAccess } from './offline.ts';
 
@@ -29,8 +29,10 @@ async function fixture(t: TestContext) {
   let session: SessionResponse | null = { accessToken: 'access', refreshToken: 'refresh-token-long-enough', expiresIn: 3600, businessId, deviceId: null, counterCode: null,
     businesses: [{ id: businessId, name: 'A', role }, { id: otherBusiness, name: 'B', role }] };
   const devices = new Set<string>();
+  let requests = 0;
   const controller = createSessionController({ baseUrl: 'https://offline.test', read: () => session, write: value => { session = value; }, exclusive: work => work(), platform: 'windows',
     fetch: async (url, init) => {
+      requests++;
       if (!connected) throw new TypeError('fetch failed');
       mono += 5; wall += 5;
       const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -62,7 +64,7 @@ async function fixture(t: TestContext) {
     // Synthetic completed Phase 4 fixture only; production enrollment never sets this marker.
     (workspace as unknown as { db: { exec(sql: string): void } }).db.exec('UPDATE sync_state SET bootstrap_complete=1'); workspace.close();
   };
-  return { get access() { return access; }, restart() { access = makeAccess(); }, open, complete, devices,
+  return { requests: () => requests, get access() { return access; }, restart() { access = makeAccess(); }, open, complete, devices,
     network(value: boolean) { connected = value; }, deny() { denied = true; }, role(value: Role) { role = value; },
     advance(ms: number) { wall += ms; mono += ms; }, rollback(ms: number) { wall -= ms; mono += 1; },
     failState(value: boolean) { failStateWrite = value; },
@@ -71,6 +73,34 @@ async function fixture(t: TestContext) {
 
 function command() { const mutationId = randomUUID(); return { command: { mutationId, operation: 'stock.adjust', resourceId: itemId,
   payload: { mutationId, itemId, godownId: 'main', qtyMilli: 1000, date: '2026-12-07' } } }; }
+
+test('module bridges save immediately without network, survive restart and enforce grant expiry and scope', async t => {
+  const f=await fixture(t); await f.complete(); const workspace=await f.open();
+  for (const record of [
+    {entity:'godown',recordId:'main',version:1,value:{id:'main',name:'Main Godown',address:null,version:1,archived:false}},
+    {entity:'item-settings',recordId:businessId,version:0,value:{businessId,version:0,updatedAt:null,updatedByUserId:null,values:defaultItemSettingsValues()}},
+  ]) workspace.putConfirmed(localRecordSchema.parse(record));
+  workspace.close();
+  const run=(operation:string,args:unknown[]) => f.access.withAccess(scope,localWorkspacePermission('inventory',operation),async (_identity,local) => local.localTransaction(() => executeLocalWorkspace({area:'inventory',operation,args,scope,now:'2026-12-07T10:00:00.000Z',newId:randomUUID,read:()=>local.localData(),commit:save=>local.commit(save)})));
+  const before=f.requests(); const input={id:itemId,mutationId:randomUUID(),name:'Offline synthetic item'};
+  await run('createItem',[input,undefined,[{mutationId:randomUUID(),itemId,godownId:'main',qtyMilli:1250,date:'2026-12-01'}]]);
+  assert.equal(f.requests(),before); f.network(false); f.restart(); await f.access.resume(); await f.access.config();
+  const balance=await run('balances',[{itemId}]) as {totalQtyMilli:number}; assert.equal(balance.totalQtyMilli,1250);
+  await run('createItem',[input]); assert.equal(f.requests(),before);
+  await assert.rejects(f.access.withAccess({userId:randomUUID(),businessId},'workspace.read',async ()=>true),/enroll/);
+  f.advance(OFFLINE_GRANT_SECONDS*1000+1);
+  await assert.rejects(run('adjustStock',[{mutationId:randomUUID(),itemId,godownId:'main',qtyMilli:1000,date:'2026-12-01'}]),/before saving/);
+  assert.equal((await run('balances',[{itemId}]) as {totalQtyMilli:number}).totalQtyMilli,1250);
+  const retained=await f.open(); assert.equal(retained.pending().length,2); retained.close();
+});
+
+test('failed composite item setup rolls back all commands and local effects together', async t => {
+  const f=await fixture(t); await f.complete(); const workspace=await f.open();
+  workspace.putConfirmed({entity:'godown',recordId:'main',version:1,value:{id:'main',name:'Main Godown',address:null,version:1,archived:false}});
+  workspace.putConfirmed({entity:'item-settings',recordId:businessId,version:0,value:{businessId,version:0,updatedAt:null,updatedByUserId:null,values:defaultItemSettingsValues()}});
+  assert.throws(()=>workspace.localTransaction(()=>executeLocalWorkspace({area:'inventory',operation:'createItem',args:[{id:itemId,name:'Failed setup'},undefined,[{mutationId:randomUUID(),itemId,godownId:'main',qtyMilli:1000,date:'2099-01-01'}]],scope,now:'2026-12-07T10:00:00.000Z',newId:randomUUID,read:()=>workspace.localData(),commit:save=>workspace.commit(save)})),/future/);
+  assert.equal(workspace.pending().length,0); assert.equal(workspace.localData().commands.length,0); workspace.close();
+});
 
 test('persistent device enrolls once, and complete workspace resumes after restart without exposing tokens', async t => {
   const f = await fixture(t); await f.complete(); assert.equal(f.devices.size, 1);

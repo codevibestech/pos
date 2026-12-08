@@ -44,12 +44,21 @@ export class DesktopOfflineAccess {
     state.active = null; this.save(state); this.anchors.clear();
   }
   clearSelection() { const state = this.state(); state.active = null; this.save(state); }
-  async config(): Promise<AuthConfig> {
+  selectedScope() { return this.state().active; }
+  resume() { return this.restoreLocal(); }
+  updateBusinessName(scope: LocalWorkspaceScope, name: string) {
+    const state=this.state(); const entry=this.entry(state,scope);
+    if (entry?.summary) { entry.summary.name=name; this.save(state); }
+  }
+  async config(refresh = false): Promise<AuthConfig> {
+    const cached = this.state().config;
+    if (cached && !refresh) return cached;
     try { const config = await this.options.controller.config(); const state = this.state(); state.config = config; this.save(state); return config; }
     catch (error) { const config = this.state().config; if (!permitsOfflineFallback(error) || !config) throw error; return config; }
   }
 
   private async local(scope: LocalWorkspaceScope) {
+    if (!this.verifier) throw new DesktopStorageError('offline_not_enrolled', 'Offline storage is not configured in this desktop build. Configure the offline grant public key and rebuild.');
     const state = this.state(); const entry = this.entry(state, scope);
     if (!state.active || scopeKey(state.active) !== scopeKey(scope) || !entry?.grantId || !entry.clock || !this.verifier ||
         this.options.store.getItem(this.options.stateKey + '.unlocked') !== scope.userId)
@@ -84,6 +93,11 @@ export class DesktopOfflineAccess {
     if (!scope) throw new DesktopStorageError('offline_not_enrolled', 'Initial sign-in requires an online connection.');
     const local = await this.local(scope);
     try {
+      const business=local.workspace.projectedRecord('business',scope.businessId);
+      if (business && 'name' in business.value) {
+        const entry=this.entry(local.state,scope);
+        if (entry?.summary) entry.summary.name=business.value.name;
+      }
       return { session: { businesses: local.state.entries.filter(entry => entry.scope.userId === scope.userId && entry.grantId && !entry.locked && entry.summary).map(entry => entry.summary!) },
         context: { ...scope, role: local.claims.role, deviceId: local.claims.deviceId }, offlineAccess: local.view };
     } finally { local.workspace.close(); }
@@ -164,6 +178,15 @@ export class DesktopOfflineAccess {
 
   async switchBusiness(businessId: string) {
     const previous = this.state().active;
+    if (previous) {
+      const state=this.state(); state.active={userId:previous.userId,businessId}; this.save(state);
+      try {
+        const local=await this.local(state.active);
+        try { if (local.workspace.status().bootstrapComplete) return; }
+        finally { local.workspace.close(); }
+      } catch { /* Unenrolled or locked selections require live authorization below. */ }
+      const current=this.state(); current.active=previous; this.save(current);
+    }
     try {
       const online = await this.options.controller.restore();
       if (!online) throw new DesktopStorageError('offline_locked', 'Sign in online before selecting a business.');
@@ -179,14 +202,14 @@ export class DesktopOfflineAccess {
     }
   }
 
-  async withAccess<T>(scope: LocalWorkspaceScope, permission: OfflinePermission, work: (identity: AccountContext, workspace: DesktopWorkspace) => Promise<T>): Promise<T> {
+  async withAccess<T>(scope: LocalWorkspaceScope, permission: OfflinePermission, work: (identity: AccountContext, workspace: DesktopWorkspace, permissions: readonly OfflinePermission[]) => Promise<T>): Promise<T> {
     const local = await this.local(scope);
     try {
       if (!local.claims.permissions.includes(permission)) throw new DesktopStorageError('offline_permission_denied', 'This local operation is not permitted for this account.');
       const reading = ['workspace.read', 'party-bank.read', 'recovery.export'].includes(permission);
       if (!reading && !local.view.canWrite) throw new DesktopStorageError(local.view.reason === 'ready' ? 'offline_permission_denied' : local.view.reason, 'Reconnect and authorize this business before saving changes. Saved work was retained.');
       if (permission !== 'recovery.export' && !local.workspace.status().bootstrapComplete) throw new DesktopStorageError('bootstrap_required', 'Reconnect to finish downloading this business before using it offline.');
-      return await work({ ...scope, role: local.claims.role, deviceId: local.claims.deviceId }, local.workspace);
+      return await work({ ...scope, role: local.claims.role, deviceId: local.claims.deviceId }, local.workspace, local.claims.permissions);
     } finally { local.workspace.close(); }
   }
 
@@ -196,6 +219,8 @@ export class DesktopOfflineAccess {
   }
 
   async authorizeStorage<T>(scope: LocalWorkspaceScope, operation: string, entity: string | undefined, work: (identity: AccountContext) => Promise<T>): Promise<T> {
+    if (operation === 'syncStatus' || operation === 'retrySync')
+      return this.withAccess(scope, operation === 'syncStatus' ? 'workspace.read' : 'recovery.export', async identity => work(identity));
     let authorized = false;
     try {
       if (this.options.businessId() !== scope.businessId) {
@@ -215,7 +240,7 @@ export class DesktopOfflineAccess {
       if (authorized) throw error;
       if (!permitsOfflineFallback(error)) { if (error instanceof Error && 'status' in error && [401, 403].includes(Number(error.status))) this.lockCurrent('revoked'); throw error; }
       if (operation === 'restore') throw new DesktopStorageError('offline_locked', 'Restoring a recovery file requires online authorization.');
-      const permission = operation === 'status' || operation === 'readRecord'
+      const permission = operation === 'status' || operation === 'syncStatus' || operation === 'readRecord'
         ? (entity === 'party-bank' ? 'party-bank.read' : 'workspace.read') : 'recovery.export';
       if (operation === 'status') {
         const local = await this.local(scope);

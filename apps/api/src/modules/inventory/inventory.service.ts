@@ -156,12 +156,14 @@ export function createGodown(ctx: RequestContext, input: CreateGodownRequest) {
       const [row] = await tx
         .insert(godowns)
         .values({
-          id: uuidv7(),
+          id: request.id ?? uuidv7(),
           businessId: ctx.businessId,
           name: request.name,
           address: request.address,
         })
+        .onConflictDoNothing({ target: godowns.id })
         .returning();
+      if (!row) throw conflict('Godown ID is unavailable');
       return godownResult(row!, "create");
     },
   );

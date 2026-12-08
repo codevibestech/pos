@@ -26,6 +26,7 @@ interface AuthState {
   offlineAccess: OfflineAccessView | null;
   config: AuthConfig | null;
   checking: boolean;
+  canWrite: boolean;
   error: string;
   reload: () => Promise<void>;
 }
@@ -169,7 +170,9 @@ export function AuthProvider({
     };
   }, [queries, reload, source]);
   return (
-    <AuthContext.Provider value={{ ...view, offlineAccess: 'offlineAccess' in view ? view.offlineAccess ?? null : null, config, checking: view.status === "checking", reload }}>
+    <AuthContext.Provider value={{ ...view, offlineAccess: 'offlineAccess' in view ? view.offlineAccess ?? null : null,
+      canWrite: view.context?.role === 'owner' && (!('offlineAccess' in view) || view.offlineAccess?.canWrite !== false),
+      config, checking: view.status === "checking", reload }}>
       {children}
     </AuthContext.Provider>
   );

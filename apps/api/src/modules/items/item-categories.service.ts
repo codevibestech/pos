@@ -72,11 +72,13 @@ export function createItemCategory(ctx: RequestContext, input: CreateItemCategor
       const [row] = await tx
         .insert(itemCategories)
         .values({
-          id: uuidv7(),
+          id: request.id ?? uuidv7(),
           businessId: ctx.businessId,
           name: request.name,
         })
+        .onConflictDoNothing({ target: itemCategories.id })
         .returning();
+      if (!row) throw conflict('Item category ID is unavailable');
       return result(row!, "create");
     },
   );

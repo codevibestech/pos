@@ -14,4 +14,5 @@ export const allocationFactSchema = z.object({
 export const legacyInvoiceFactSchema = z.object({
   id: uuidSchema, partyId: uuidSchema.nullable(), number: z.string(), reversesId: uuidSchema.nullable(),
   issuedAt: timestamp.nullable(), createdAt: timestamp,
+  itemIds: z.array(uuidSchema).optional(),
 }).strict();

@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { Button } from "../../components/Button.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
@@ -104,7 +105,7 @@ export function LiveInventoryView({ inventory, showGodowns: locationsOpen, onTog
       </>}
     />
     {locationsOpen ? <ReadPanel read={godowns} label="godowns">{locations => <InventoryTable headings={['Godown', 'Address', 'Status', 'Actions']}>
-      {locations.map(location => <tr key={location.id}><td>{location.name}</td><td>{location.address || '—'}</td><td>{location.archived ? 'Archived' : 'Active'}</td><td>
+      {locations.map(location => <tr key={location.id}><td>{location.name}<LocalRecordSyncStatus entity="godown" id={location.id}/></td><td>{location.address || '—'}</td><td>{location.archived ? 'Archived' : 'Active'}</td><td>
         {canWrite && location.id !== MAIN_GODOWN && <div className="inventory-actions"><Button type="button" onClick={() => setEditor({ type: 'godown', godown: location })}>Edit</Button><Button type="button" onClick={() => changeGodownStatus(location)}>{location.archived ? 'Restore' : 'Archive'}</Button></div>}
       </td></tr>)}
     </InventoryTable>}</ReadPanel> : item ? <>

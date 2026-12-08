@@ -5,6 +5,8 @@ export { FormInput, FormSelect, FormTextarea } from "./components/FormControls.t
 export { WorkspaceForm } from "./components/WorkspaceForm.tsx";
 export { WorkspaceTable, TableHeaderRow } from "./components/WorkspaceTable.tsx";
 export { LoadMoreButton, PagePagination, PaginationControls } from "./components/Pagination.tsx";
+export { LocalChangeIndicatorsProvider, LocalRecordSyncStatus } from './workspace/sync/LocalChangeIndicators.tsx';
+export { ConflictReview } from './workspace/sync/ConflictReview.tsx';
 export { WorkspaceBackButton } from "./components/WorkspaceBackButton.tsx";
 export { WorkspaceHeader, WorkspaceTitle } from "./components/WorkspaceHeader.tsx";
 export { WorkspaceFilterSection, WorkspaceFilterSelect } from "./components/WorkspaceFilters.tsx";

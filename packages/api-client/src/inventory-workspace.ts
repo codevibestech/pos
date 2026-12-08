@@ -1,5 +1,6 @@
 import {
   createItemSchema,
+  resolveItemTaxBasis,
   type AccountContext,
   type CreateItemRequest,
   type ItemBatchMutation,
@@ -48,8 +49,7 @@ async function createItem(
     const expected = createItemSchema
       .omit({ mutationId: true })
       .parse({ ...input, lowStockAtMilli: input.lowStockAtMilli ?? null });
-    const expectedSaleBasis = expected.salePriceIncludesTax ?? expected.priceIsInclusive;
-    const expectedPurchaseBasis = expected.purchasePriceIncludesTax ?? expected.priceIsInclusive;
+    const { salePriceIncludesTax: expectedSaleBasis, purchasePriceIncludesTax: expectedPurchaseBasis } = resolveItemTaxBasis(null, expected);
     expected.priceIsInclusive = expectedSaleBasis;
     expected.salePriceIncludesTax = expectedSaleBasis;
     expected.purchasePriceIncludesTax = expectedPurchaseBasis;

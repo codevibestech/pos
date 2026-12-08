@@ -45,6 +45,19 @@ function source(rows: DownloadEntry[], baseCursor: string | null = null, dataset
 }
 const stock = (id = randomUUID()) => downloadEntrySchema.parse({ kind: 'stock', value: { id, itemId, godownId: 'main', qtyMilli: 1000,
   reason: 'opening', refId: null, note: null, date: '2025-04-01', createdAt: time } });
+
+test('legacy invoice enrichment adds item provenance once while original immutable fields stay protected', async t => {
+  const f=fixture(t),id=randomUUID();
+  const invoice={id,partyId:null,number:'LEGACY-SYNTHETIC',reversesId:null,issuedAt:null,createdAt:time};
+  await run(f.open,source([...defaults(),record('legacy-invoice',id,1,invoice)]).api);
+  let workspace=await f.open(); const cursor=workspace.downloadState().cursor!;workspace.close();
+  const enriched=record('legacy-invoice',id,1,{...invoice,itemIds:[itemId]});
+  await run(f.open,source([enriched],cursor,['legacy-invoice'],2).api);
+  workspace=await f.open();const next=workspace.downloadState().cursor!;const retained=workspace.readRecord('legacy-invoice',id);workspace.close();
+  assert.ok(retained && 'itemIds' in retained.value && retained.value.itemIds?.includes(itemId));
+  await assert.rejects(run(f.open,source([record('legacy-invoice',id,1,{...invoice,number:'Changed original',itemIds:[itemId]})],next,['legacy-invoice'],3).api),/immutable/);
+  workspace=await f.open();assert.equal(workspace.downloadState().cursor,next);assert.deepEqual(workspace.readRecord('legacy-invoice',id),retained);workspace.close();
+});
 async function run(open: ReturnType<typeof fixture>['open'], api: WorkspaceDownloadTransport, interrupt?: (store: DesktopWorkspace) => void) {
   await downloadWorkspace({ newId: randomUUID, step: async work => { const store = await open(); try { const result = await work(api, store); interrupt?.(store); return result; } finally { store.close(); } } });
 }

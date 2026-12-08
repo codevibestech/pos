@@ -24,3 +24,12 @@ test('local record identity/version and strict IPC inputs cannot be substituted'
   assert.equal(localRecordSchema.safeParse({ ...record, version: 2 }).success, false);
   assert.equal(localStorageRequestSchema.safeParse({ operation: 'backup', scope: { userId: id, businessId: resourceId }, path: 'C:/private' }).success, false);
 });
+
+test('offline creates bind client-assigned category/godown IDs without accepting a substituted target', () => {
+  for (const operation of ['godown.create', 'item-category.create']) {
+    const command = { mutationId: id, operation, resourceId, payload: { mutationId: id, name: 'Synthetic location/category' } };
+    const normalized = localCommandSchema.parse(command);
+    assert.ok('id' in normalized.payload); assert.equal(normalized.payload.id, resourceId);
+    assert.equal(localCommandSchema.safeParse({ ...command, payload: { ...command.payload, id } }).success, false);
+  }
+});

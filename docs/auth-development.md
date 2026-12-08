@@ -134,7 +134,8 @@ business from the existing Manage Business screen. See [Business Profile](busine
 
 Implemented 2026-12-07 for Windows desktop (POS policy, not a claim of reference
 app parity). Initial sign-in, business creation and enrollment require online
-access. Existing module screens still use HTTP until their Phase 6 adapters;
+access. Phase 6 routes connected Party, Inventory/Godown and Business Profile
+screens through grant-checked local repositories, both online and offline.
 The [workspace download](sync.md) must finish consistent bootstrap before local business use is enabled.
 
 Run `pnpm offline:keys` from the repository root. It creates an Ed25519 pair in
@@ -149,8 +150,11 @@ existing root environment/release setup:
 | `OFFLINE_GRANT_PRIVATE_KEY` | Base64 PKCS8 DER Ed25519 private key; API only. Never ship it to a client, image intended for clients, renderer, repository or HTTP response. |
 | `OFFLINE_GRANT_PUBLIC_KEY` | Matching base64 SPKI DER public key; API checks the pair, desktop main pins it at build time via the explicit public projection. This is not the JWT secret. |
 
-Both empty disables issuance with 503 `offline_not_configured`, while ordinary
-online access continues. A configured invalid/partial/mismatched pair fails
+Both empty disables issuance with 503 `offline_not_configured`; authentication
+and other online clients continue, but Phase 6 desktop modules require the pair,
+an enrolled business and completed bootstrap. A desktop build with no public pin
+shows a configuration error instead of sending module saves directly to HTTP.
+A configured invalid/partial/mismatched pair fails
 configuration validation rather than signing with a different identity. Rotation
 requires an API restart, rebuilt desktop pin and fresh online enrollment; an old
 pin cannot accept a new signing key. Grants signed by a previous key cannot be

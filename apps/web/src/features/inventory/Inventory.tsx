@@ -9,12 +9,12 @@ const barcodePrintHref = (id: string) => BARCODE_PRINT_PATH + '?' + new URLSearc
 
 export default function Inventory({ showGodowns = false }: { showGodowns?: boolean }) {
   const navigate = useNavigate()
-  const { context, session } = useAuth()
+  const { context, session, canWrite } = useAuth()
   if (!context?.businessId) return null
-  const { userId, businessId, role } = context
+  const { userId, businessId } = context
   const businessName = session?.businesses.find(row => row.id === businessId)?.name ?? 'My Business'
   return <InventoryWorkspaceView key={userId + ':' + businessId}
-    userId={userId} businessId={businessId} businessName={businessName} canWrite={role === 'owner'}
+    userId={userId} businessId={businessId} businessName={businessName} canWrite={canWrite}
     showGodowns={showGodowns} request={runWebInventoryWorkspace} invoiceSettingsHref="/app/settings/invoice"
     showListRefreshIndicator={false} enableItemManagement
     barcodePrint={{

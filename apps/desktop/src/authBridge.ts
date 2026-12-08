@@ -1,4 +1,4 @@
-import type { AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView } from '@pos/contracts'
+import type { ConflictRequest, ConflictResult, AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView } from '@pos/contracts'
 import type { InventoryWorkspaceTransport, PartyWorkspaceOperation, PartyWorkspaceScope } from '@pos/api-client'
 
 export interface DesktopAuthOperations {
@@ -24,7 +24,11 @@ export interface DesktopAuthOperations {
 export type DesktopAuthResult<T> = { ok: true; value: T } |
   { ok: false; message: string; status?: number; code?: string }
 
-export type DesktopBridge = { storage: { request(input: LocalStorageRequest): Promise<LocalStorageResult> }; auth: {
+export type DesktopBridge = { storage: {
+  request(input: LocalStorageRequest): Promise<LocalStorageResult>
+  conflict(input:ConflictRequest):Promise<ConflictResult>
+  observe(listener: (scope: LocalStorageRequest['scope']) => void): () => void
+}; auth: {
   [K in keyof DesktopAuthOperations]: (...args: Parameters<DesktopAuthOperations[K]>) =>
     Promise<DesktopAuthResult<Awaited<ReturnType<DesktopAuthOperations[K]>>>>
 } }

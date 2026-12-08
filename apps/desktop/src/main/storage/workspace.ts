@@ -2,7 +2,8 @@ import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, fsyncSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
+import { resolutionAuditSchema, resolutionDecisionSchema, type ResolutionDecision, type ResolutionPreview, commandResponseValidators, localWorkspaceDataSchema, type LocalWorkspaceData, canonicalJson, localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, commandReceiptSchema, commandQueueViewSchema, type CommandReceipt, type CommandQueueEntry, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
+import { affectedLocalChanges, localChangeSummaries } from '@pos/api-client';
 import { desktopMigrations } from './migrations.ts';
 import { DesktopStorageError, storageFailure } from './errors.ts';
 
@@ -12,6 +13,7 @@ type Protection = { encrypt(value: string): Buffer; decrypt(value: Buffer): stri
 type Options = { directory: string; baseUrl: string; scope: LocalWorkspaceScope; protection: Protection };
 type Migration = { version: number; sql: string };
 type PayloadRow = { payload: Buffer };
+type QueueRow = PayloadRow & { mutation_id: string; intent_hash: string; status: string; attempts: number; next_attempt_at: number; reconciled: number; result: Buffer | null; last_error: Buffer | null };
 
 function flushFile(filename: string) {
   const fd = openSync(filename, 'r+');
@@ -163,13 +165,40 @@ export class DesktopWorkspace {
     const state = this.db.prepare('SELECT * FROM sync_state WHERE singleton = 1').get() as { bootstrap_complete: number; requires_online_validation: number };
     const count = (table: string, where = '') => (this.db.prepare(`SELECT count(*) AS count FROM ${table} ${where}`).get() as { count: number }).count;
     return localStorageStatusSchema.parse({ schemaVersion: this.db.pragma('user_version', { simple: true }),
-      pendingCount: count('pending_commands', "WHERE status <> 'accepted'"), conflictCount: count('conflicts'),
+      pendingCount: count('pending_commands', "WHERE status <> 'accepted' AND NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=pending_commands.mutation_id)"), conflictCount: count('conflicts', 'WHERE NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=conflicts.mutation_id)'),
       bootstrapComplete: Boolean(state.bootstrap_complete), requiresOnlineValidation: Boolean(state.requires_online_validation) });
   }
 
   readRecord(entity: LocalRecord['entity'], id: string): LocalRecord | null {
     const row = this.db.prepare('SELECT payload FROM records WHERE entity = ? AND record_id = ?').get(entity, id) as PayloadRow | undefined;
     return row ? this.checkRecord(this.unseal(`record:${entity}:${id}`, row.payload)) : null;
+  }
+
+  projectedRecord(entity: LocalRecord['entity'], id: string): LocalRecord | null {
+    const rows=this.db.prepare(`SELECT c.* FROM pending_commands c JOIN pending_records r ON r.mutation_id=c.mutation_id
+      WHERE c.reconciled=0 AND NOT EXISTS(SELECT 1 FROM resolution_members x WHERE x.mutation_id=c.mutation_id) AND r.entity=? AND r.record_id=? ORDER BY c.rowid DESC LIMIT 1`).all(entity,id) as QueueRow[];
+    return rows[0] ? this.queueIntent(rows[0]).records.find(record => record.entity === entity && record.recordId === id) ?? null : this.readRecord(entity,id);
+  }
+
+  /** Main-process-only materialization; never exposed as a renderer save/SQL API. */
+  localData(): LocalWorkspaceData {
+    const records = (this.db.prepare('SELECT entity,record_id FROM records ORDER BY entity,record_id').all() as {entity:LocalRecord['entity'];record_id:string}[])
+      .map(row => this.readRecord(row.entity,row.record_id)!);
+    const commands = (this.db.prepare('SELECT * FROM pending_commands ORDER BY rowid').all() as QueueRow[])
+      .map(row => ({save:this.queueIntent(row),status:row.status,reconciled:Boolean(row.reconciled),resolutionId:this.resolutionFor(row.mutation_id),...(row.result ? {receipt:this.unseal(`receipt:${row.mutation_id}`,row.result)}:{})}));
+    this.resolutionAudits();
+    return localWorkspaceDataSchema.parse({records,commands,
+      stock:this.readConfirmedFacts('stock').flatMap(row => row.kind === 'stock' ? [row.value] : []),
+      ledger:this.readConfirmedFacts('ledger').flatMap(row => row.kind === 'ledger' ? [row.value] : [])});
+  }
+
+  localTransaction<T>(work: () => T): T {
+    try { return this.db.transaction(work).immediate(); }
+    catch (error) {
+      // Preserve shared validation/domain errors; translate only native storage failures.
+      if (error && typeof error === 'object' && 'code' in error && String(error.code).startsWith('SQLITE_')) throw storageFailure(error);
+      throw error;
+    }
   }
 
   // Used by trusted hydration adapters; never accept confirmed state from a renderer.
@@ -193,9 +222,9 @@ export class DesktopWorkspace {
     const intentHash = hash(JSON.stringify(save));
     try {
       this.db.transaction(() => {
-        const prior = this.db.prepare('SELECT intent_hash FROM pending_commands WHERE mutation_id = ?').get(id) as { intent_hash: string } | undefined;
+        const prior = this.db.prepare('SELECT * FROM pending_commands WHERE mutation_id = ?').get(id) as QueueRow | undefined;
         if (prior) {
-          if (prior.intent_hash !== intentHash) throw new DesktopStorageError('conflict', 'The retry identity is already bound to another local save.');
+          if (canonicalJson(this.queueIntent(prior)) !== canonicalJson(save)) throw new DesktopStorageError('conflict', 'The retry identity is already bound to another local save.');
           return;
         }
         this.db.prepare('INSERT INTO pending_commands(mutation_id, intent_hash, payload, created_at) VALUES(?, ?, ?, ?)')
@@ -216,8 +245,159 @@ export class DesktopWorkspace {
   }
 
   pending(): LocalSave[] {
-    return (this.db.prepare("SELECT mutation_id, payload FROM pending_commands WHERE status <> 'accepted' ORDER BY created_at, mutation_id").all() as (PayloadRow & { mutation_id: string })[])
+    return (this.db.prepare("SELECT mutation_id, payload FROM pending_commands WHERE status <> 'accepted' AND NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=pending_commands.mutation_id) ORDER BY created_at, mutation_id").all() as (PayloadRow & { mutation_id: string })[])
       .map(row => localSaveSchema.parse(this.unseal(`command:${row.mutation_id}`, row.payload)));
+  }
+
+  private queueIntent(row: QueueRow) {
+    const original = this.unseal(`command:${row.mutation_id}`, row.payload);
+    const save = localSaveSchema.parse(original);
+    if (save.result !== undefined) commandResponseValidators[save.command.operation].parse(save.result);
+    if (save.command.mutationId !== row.mutation_id || hash(JSON.stringify(original)) !== row.intent_hash)
+      throw new DesktopStorageError('invalid_backup', 'The recovery command identity is inconsistent.');
+    if (row.status === 'pending') {
+      if (row.result || row.last_error || row.reconciled) throw new DesktopStorageError('invalid_backup', 'Pending command state is inconsistent.');
+    } else {
+      if (!row.result) throw new DesktopStorageError('invalid_backup', 'The command receipt is missing.');
+      const receipt = this.checkReceipt(this.unseal(`receipt:${row.mutation_id}`, row.result), save);
+      if (receipt.status !== row.status || (row.reconciled && receipt.status !== 'accepted'))
+        throw new DesktopStorageError('invalid_backup', 'Command receipt and state do not match.');
+      if (row.reconciled) {
+        const state = this.db.prepare('SELECT last_seq FROM sync_state WHERE singleton=1').get() as { last_seq: number };
+        if (receipt.appliedSeq! > state.last_seq) throw new DesktopStorageError('invalid_backup', 'The command was reconciled before its server changes were downloaded.');
+      }
+      const failure = this.db.prepare('SELECT payload FROM conflicts WHERE mutation_id=?').get(row.mutation_id) as PayloadRow | undefined;
+      if (receipt.status === 'accepted' ? Boolean(failure) : !failure || canonicalJson(this.unseal(`conflict:${row.mutation_id}`, failure.payload)) !== canonicalJson(receipt))
+        throw new DesktopStorageError('invalid_backup', 'The command recovery state is inconsistent.');
+    }
+    return save;
+  }
+
+  private checkReceipt(input: unknown, save: LocalSave): CommandReceipt {
+    const receipt = commandReceiptSchema.parse(input);
+    if (receipt.userId !== this.location.scope.userId || receipt.businessId !== this.location.scope.businessId ||
+        canonicalJson(receipt.command) !== canonicalJson(save.command))
+      throw new DesktopStorageError('conflict', 'The server receipt does not match the saved command.');
+    return receipt;
+  }
+
+  readyCommands(now: number): CommandQueueEntry[] {
+    const rows = this.db.prepare(`SELECT * FROM pending_commands c WHERE c.status='pending' AND c.next_attempt_at<=? AND NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=c.mutation_id)
+      AND NOT EXISTS (SELECT 1 FROM command_dependencies d JOIN pending_commands p ON p.mutation_id=d.depends_on
+        WHERE d.mutation_id=c.mutation_id AND (p.status<>'accepted' OR EXISTS(SELECT 1 FROM resolution_members x WHERE x.mutation_id=p.mutation_id))) ORDER BY c.created_at,c.mutation_id LIMIT 25`).all(now) as QueueRow[];
+    return rows.map(row => ({ command: this.queueIntent(row).command, attempts: row.attempts, nextAttemptAt: row.next_attempt_at }));
+  }
+
+  beginAttempt(id: string, now: number) {
+    this.db.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM pending_commands WHERE mutation_id=?').get(id) as QueueRow | undefined;
+      if (!row || row.status !== 'pending' || this.resolutionFor(id)) throw new DesktopStorageError('conflict', 'Command is no longer pending.');
+      this.queueIntent(row);
+      const delay = Math.min(300_000, 1000 * 2 ** Math.min(row.attempts, 9));
+      this.db.prepare('UPDATE pending_commands SET attempts=attempts+1,next_attempt_at=? WHERE mutation_id=?').run(now + delay, id);
+    }).immediate();
+  }
+
+  acknowledge(input: CommandReceipt) {
+    this.db.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM pending_commands WHERE mutation_id=?').get(input.command.mutationId) as QueueRow | undefined;
+      if (!row) throw new DesktopStorageError('conflict', 'Receipt has no saved command.');
+      if(this.resolutionFor(row.mutation_id)) throw new DesktopStorageError('conflict','This change has already been resolved.');
+      const receipt = this.checkReceipt(input, this.queueIntent(row));
+      if (row.result) {
+        if (canonicalJson(this.unseal(`receipt:${row.mutation_id}`, row.result)) !== canonicalJson(receipt))
+          throw new DesktopStorageError('conflict', 'The server changed an existing command receipt.');
+        return;
+      }
+      this.db.prepare('UPDATE pending_commands SET status=?,result=? WHERE mutation_id=?')
+        .run(receipt.status, this.seal(`receipt:${row.mutation_id}`, receipt), row.mutation_id);
+      if (receipt.status !== 'accepted') this.db.prepare('INSERT INTO conflicts VALUES(?,?)')
+        .run(row.mutation_id, this.seal(`conflict:${row.mutation_id}`, receipt));
+      this.reconcileCommands();
+    }).immediate();
+  }
+
+  private reconcileCommands() {
+    const { last_seq: seq } = this.db.prepare('SELECT last_seq FROM sync_state WHERE singleton=1').get() as { last_seq: number };
+    const rows = this.db.prepare("SELECT * FROM pending_commands WHERE status='accepted' AND reconciled=0").all() as QueueRow[];
+    for (const row of rows) {
+      this.queueIntent(row);
+      const receipt = commandReceiptSchema.parse(this.unseal(`receipt:${row.mutation_id}`, row.result!));
+      if (receipt.appliedSeq! <= seq) this.db.prepare('UPDATE pending_commands SET reconciled=1 WHERE mutation_id=?').run(row.mutation_id);
+    }
+  }
+
+  queueView() {
+    const data=this.localData(), summaries=localChangeSummaries(data);
+    const view={pending:0,accepted:0,awaitingDownload:0,conflicts:0,rejected:0,blocked:0,resolved:0,issues:[] as {mutationId:string;status:'conflict'|'rejected';operation:string;message:string}[],records:[] as {entity:LocalRecord['entity'];recordId:string;state:'pending'|'blocked'|'conflict'|'accepted'}[]};
+    const states=new Map<string,typeof view.records[number]>();
+    for(const summary of summaries){
+      if(summary.status==='resolved'){view.resolved++;continue;}
+      if(summary.status==='synchronized'){view.accepted++;continue;}
+      if(summary.status==='accepted'){view.accepted++;view.awaitingDownload++;}
+      else if(summary.status==='blocked'){view.pending++;view.blocked++;}
+      else if(summary.status==='pending')view.pending++;
+      else {
+        if(summary.status==='conflict')view.conflicts++;else view.rejected++;
+        if(view.issues.length<50)view.issues.push({mutationId:summary.mutationId,status:summary.status,operation:summary.operation,message:summary.message});
+      }
+      const entry=data.commands.find(row=>row.save.command.mutationId===summary.mutationId)!;
+      const state=summary.status==='rejected'?'conflict':summary.status as 'pending'|'blocked'|'conflict'|'accepted';
+      const resources=[...entry.save.records.map(row=>({entity:row.entity,recordId:row.recordId})),...entry.save.stock.flatMap(row=>[{entity:'item' as const,recordId:row.itemId},{entity:'godown' as const,recordId:row.godownId}]),...entry.save.ledger.map(row=>({entity:'party' as const,recordId:row.partyId}))];
+      const priority={accepted:0,pending:1,blocked:2,conflict:3};
+      for(const resource of resources){const key=resource.entity+':'+resource.recordId,old=states.get(key);if(!old || priority[state]>priority[old.state])states.set(key,{...resource,state});}
+    }
+    view.records=[...states.values()];return commandQueueViewSchema.parse(view);
+  }
+
+  resolutionFor(mutationId:string):string|null {
+    return (this.db.prepare('SELECT resolution_id FROM resolution_members WHERE mutation_id=?').get(mutationId) as {resolution_id:string}|undefined)?.resolution_id??null;
+  }
+  resolutionDecision(id:string):ResolutionDecision|null {
+    return this.resolutionAudits().find(audit=>audit.decision.id===id)?.decision??null;
+  }
+  resolutionAudits() {
+    const groups=this.db.prepare('SELECT id,payload FROM resolution_groups ORDER BY rowid').all() as (PayloadRow & {id:string})[];
+    const commands=(this.db.prepare('SELECT * FROM pending_commands ORDER BY rowid').all() as QueueRow[]).map(row=>({save:this.queueIntent(row),status:row.status as 'pending'|'accepted'|'conflict'|'rejected',reconciled:Boolean(row.reconciled)}));
+    const raw={records:[],stock:[],ledger:[],commands};
+    return groups.map(row=>{
+      const audit=resolutionAuditSchema.parse(this.unseal(`resolution:${row.id}`,row.payload)),{decision,preview}=audit;
+      const links=this.db.prepare('SELECT mutation_id,replacement_id FROM resolution_members WHERE resolution_id=? ORDER BY mutation_id').all(row.id) as {mutation_id:string;replacement_id:string|null}[];
+      if(decision.id!==row.id || preview.id!==row.id || decision.rootId!==preview.rootId || decision.action!==preview.action || decision.scope.userId!==this.location.scope.userId || decision.scope.businessId!==this.location.scope.businessId || canonicalJson(decision.members)!==canonicalJson(preview.members) || new Set(decision.members.map(member=>member.mutationId)).size!==decision.members.length || canonicalJson(links)!==canonicalJson([...decision.members].sort((a,b)=>a.mutationId.localeCompare(b.mutationId)).map(member=>({mutation_id:member.mutationId,replacement_id:member.replacementId}))))
+        throw new DesktopStorageError('invalid_backup','Resolution recovery identities are inconsistent.');
+      const affected=affectedLocalChanges(raw,decision.rootId);
+      if(canonicalJson(affected.map(entry=>entry.save.command.mutationId).sort())!==canonicalJson(decision.members.map(member=>member.mutationId).sort()))throw new DesktopStorageError('invalid_backup','Resolution recovery is missing dependent changes.');
+      const root=this.db.prepare('SELECT result FROM pending_commands WHERE mutation_id=?').get(decision.rootId) as {result:Buffer};
+      if(commandReceiptSchema.parse(this.unseal(`receipt:${decision.rootId}`,root.result)).deviceId!==decision.deviceId)throw new DesktopStorageError('invalid_backup','Resolution device identity is inconsistent.');
+      for(const member of decision.members){
+        if((decision.action==='replace')!==Boolean(member.replacementId))throw new DesktopStorageError('invalid_backup','Resolution replacement is missing.');
+        if(member.replacementId){const replacement=commands.find(entry=>entry.save.command.mutationId===member.replacementId),expected=preview.replacements.find(save=>save.command.mutationId===member.replacementId);if(!replacement || !expected || canonicalJson(replacement.save)!==canonicalJson(expected))throw new DesktopStorageError('invalid_backup','Resolution replacement payload changed.');}
+      }
+      if(preview.replacements.length!==decision.members.filter(member=>member.replacementId).length)throw new DesktopStorageError('invalid_backup','Resolution replacement count is inconsistent.');
+      return audit;
+    });
+  }
+  applyResolution(preview:ResolutionPreview,basedOn:string,deviceId:string,now:string):ResolutionDecision {
+    return this.localTransaction(()=>{
+      const prior=this.resolutionDecision(preview.id);if(prior)return prior;
+      if(new Date(preview.expiresAt).getTime()<=new Date(now).getTime() || this.recoveryFingerprint()!==basedOn)throw new DesktopStorageError('conflict','Downloaded data or local changes changed after review. Preview the resolution again.');
+      const data=this.localData(),affected=affectedLocalChanges(data,preview.rootId);
+      if(canonicalJson(affected.map(entry=>entry.save.command.mutationId))!==canonicalJson(preview.affected.map(entry=>entry.mutationId)))throw new DesktopStorageError('conflict','The dependent changes changed after review.');
+      for(const save of preview.replacements)this.commit(save);
+      const decision=resolutionDecisionSchema.parse({id:preview.id,scope:this.location.scope,deviceId,rootId:preview.rootId,action:preview.action,decidedAt:now,members:preview.members});
+      const audit=resolutionAuditSchema.parse({decision,preview,basedOn});
+      this.db.prepare('INSERT INTO resolution_groups VALUES(?,?)').run(decision.id,this.seal(`resolution:${decision.id}`,audit));
+      for(const member of decision.members)this.db.prepare('INSERT INTO resolution_members VALUES(?,?,?)').run(member.mutationId,decision.id,member.replacementId);
+      this.resolutionAudits();return decision;
+    });
+  }
+  recoveryFingerprint(){return hash(canonicalJson(this.localData()));}
+
+  retryPending() { this.db.prepare("UPDATE pending_commands SET next_attempt_at=0 WHERE status='pending'").run(); }
+
+  pendingEffects() {
+    return (this.db.prepare('SELECT * FROM pending_commands WHERE reconciled=0 AND NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=pending_commands.mutation_id) ORDER BY created_at,mutation_id').all() as QueueRow[])
+      .map(row => this.queueIntent(row));
   }
 
   saveEnrollment(deviceId: string, input: unknown) {
@@ -310,10 +490,10 @@ export class DesktopWorkspace {
       if (!progress || !manifest || progress.received !== manifest.rowCount) throw new DesktopStorageError('conflict', 'Finish every download page first.');
       const pages = this.db.prepare('SELECT offset,payload FROM download_pages ORDER BY offset').all() as (PayloadRow & { offset: number })[];
       const seen = new Set<string>(); let count = 0;
-      const immutable = new Map<string, string>();
+      const immutable = new Map<string, LocalRecord>();
       for (const entity of ['transaction', 'transaction-revision', 'transaction-cancellation', 'payment-allocation', 'legacy-invoice'] as const) if (manifest.datasets.includes(entity))
         for (const row of this.db.prepare('SELECT record_id FROM records WHERE entity=?').all(entity) as { record_id: string }[])
-          immutable.set(`${entity}:${row.record_id}`, JSON.stringify(this.readRecord(entity, row.record_id)));
+          immutable.set(`${entity}:${row.record_id}`, this.readRecord(entity, row.record_id)!);
       const upsert = this.db.prepare('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(entity,record_id) DO UPDATE SET version=excluded.version,payload=excluded.payload');
       // Replace only confirmed datasets; pending overlays, commands, dependencies and effects stay untouched.
       for (const dataset of manifest.datasets) if (dataset !== 'stock' && dataset !== 'ledger') this.db.prepare('DELETE FROM records WHERE entity=?').run(dataset);
@@ -326,7 +506,11 @@ export class DesktopWorkspace {
           seen.add(key);
           if (entry.kind === 'record') {
             const record = entry.record;
-            if (immutable.has(key) && immutable.get(key) !== JSON.stringify(record)) throw new DesktopStorageError('conflict', 'An immutable server document changed. Existing data was retained.');
+            const previous=immutable.get(key);
+            // Phase 6 adds legacy line identities without changing any original invoice facts.
+            const comparable=record.entity === 'legacy-invoice' && previous && !('itemIds' in previous.value) && 'itemIds' in record.value
+              ? {...record,value:Object.fromEntries(Object.entries(record.value).filter(([name]) => name !== 'itemIds'))} : record;
+            if (previous && canonicalJson(previous) !== canonicalJson(comparable)) throw new DesktopStorageError('conflict', 'An immutable server document changed. Existing data was retained.');
             upsert.run(record.entity, record.recordId, record.version, this.seal(`record:${record.entity}:${record.recordId}`, record));
           } else {
             const binding = `confirmed:${entry.kind}:${id}`;
@@ -348,6 +532,7 @@ export class DesktopWorkspace {
         for (const fact of this.readConfirmedFacts(kind)) if (!seen.has(`${kind}:${fact.value.id}`)) throw new DesktopStorageError('conflict', 'The server snapshot is missing retained history. Existing data was retained.');
       this.db.prepare('UPDATE download_state SET cursor=?,pending=NULL WHERE singleton=1').run(manifest.id);
       this.db.prepare('UPDATE sync_state SET last_seq=?,bootstrap_complete=1 WHERE singleton=1').run(manifest.headSeq);
+      this.reconcileCommands();
       this.db.exec('DELETE FROM download_pages');
     }).immediate();
   }
@@ -385,12 +570,8 @@ export class DesktopWorkspace {
         stage.readRecord(row.entity, row.record_id);
       stage.readConfirmedFacts('stock'); stage.readConfirmedFacts('ledger');
       const intents = new Map<string, LocalSave>();
-      // shortcut: Phase 2 stores only pending intents; validate protected receipts when Phase 5 adds other states.
-      for (const row of stage.db.prepare('SELECT mutation_id, intent_hash, payload, status, attempts, result, last_error FROM pending_commands').all() as (PayloadRow & { mutation_id: string; intent_hash: string; status: string; attempts: number; result: Buffer | null; last_error: Buffer | null })[]) {
-        const saved = localSaveSchema.parse(stage.unseal(`command:${row.mutation_id}`, row.payload));
-        if (saved.command.mutationId !== row.mutation_id || hash(JSON.stringify(saved)) !== row.intent_hash ||
-            row.status !== 'pending' || row.attempts !== 0 || row.result !== null || row.last_error !== null)
-          throw new DesktopStorageError('invalid_backup', 'The recovery command identity is inconsistent.');
+      for (const row of stage.db.prepare('SELECT * FROM pending_commands').all() as QueueRow[]) {
+        const saved = stage.queueIntent(row);
         intents.set(row.mutation_id, saved);
       }
       for (const row of stage.db.prepare('SELECT * FROM pending_records').all() as (PayloadRow & { mutation_id: string; entity: string; record_id: string })[]) {
@@ -418,8 +599,9 @@ export class DesktopWorkspace {
             JSON.stringify(dependencies.map(value => value.depends_on)) !== JSON.stringify([...intent.command.dependsOn].sort()))
           throw new DesktopStorageError('invalid_backup', 'Recovery is missing command effects or dependencies.');
       }
-      if ((stage.db.prepare('SELECT count(*) AS count FROM conflicts').get() as { count: number }).count)
-        throw new DesktopStorageError('invalid_backup', 'This recovery file needs a newer conflict workflow.');
+      const stagedAudits=stage.resolutionAudits();
+      for(const audit of this.resolutionAudits())if(!stagedAudits.some(candidate=>canonicalJson(candidate)===canonicalJson(audit)))throw new DesktopStorageError('pending_work','This backup would roll back recorded conflict decisions. Use a newer recovery file.');
+      stage.queueView();
       stage.db.transaction(() => {
         stage!.db.exec('DELETE FROM offline_grants; UPDATE sync_state SET bootstrap_complete = 0, requires_online_validation = 1;');
         stage!.resetDownload();

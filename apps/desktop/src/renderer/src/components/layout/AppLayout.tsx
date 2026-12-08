@@ -1,10 +1,12 @@
 import { HybridWorkspace, LoadingSpinner, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui'
 import { useAuth, useBusinessSwitch } from '@pos/ui/auth'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWorkspaceAdapter } from '../../platform/workspaceAdapter'
 import { desktopAuth } from '../../platform/auth'
 import { BRAND } from '../../config'
+import { SyncStatus } from '../sync/SyncStatus'
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => {
@@ -19,6 +21,11 @@ export default function AppLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const auth = useAuth()
+  const queries = useQueryClient()
+  useEffect(() => window.api.storage.observe(scope => {
+    if (scope.userId !== auth.context?.userId || scope.businessId !== auth.context?.businessId) return
+    void queries.invalidateQueries()
+  }), [auth.context?.userId, auth.context?.businessId, queries])
   const adapter = useWorkspaceAdapter()
   const logoutAction = useUIAction()
   const logoutIntent = useMemo(() => ({}), [])
@@ -54,6 +61,7 @@ export default function AppLayout() {
   return <WorkspaceUIProvider value={adapter}>
     <div className="min-h-dvh bg-bg">
       <HybridWorkspace {...sidebar} brand={BRAND} collapsed={collapsed} onCollapsedChange={changeCollapsed}>
+        <SyncStatus>
         {auth.offlineAccess && <p role="status" className="border-b border-border bg-amber-50 px-3 py-2 text-sm">
           {auth.offlineAccess.reason === 'bootstrap_required' ? 'Reconnect to finish downloading this business before using it offline.'
             : auth.offlineAccess.reason === 'clock_rollback' ? 'The system clock changed. Changes are paused; reconnect to authorize this business.'
@@ -61,6 +69,7 @@ export default function AppLayout() {
             : auth.offlineAccess.canWrite ? 'Working offline.' : 'Working offline with read access.'}
         </p>}
         {businessSwitch.pending ? <LoadingSpinner label="Switching business" /> : <Outlet />}
+        </SyncStatus>
       </HybridWorkspace>
     </div>
   </WorkspaceUIProvider>

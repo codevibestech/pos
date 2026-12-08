@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { Button } from "../../components/Button.tsx";
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Search, Users } from "lucide-react";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
@@ -137,7 +138,7 @@ function PartyTableRow({ party, canOpenRow, canWrite, live, onOpen, onEdit, onRe
         }
       }}
     >
-      <td><Button type="button" onClick={() => onOpen(party)} className="parties-name">{party.name}</Button></td>
+      <td><Button type="button" onClick={() => onOpen(party)} className="parties-name">{party.name}</Button><LocalRecordSyncStatus entity="party" id={party.id}/></td>
       <td>{party.category || "—"}</td>
       <td>{party.phone || "—"}</td>
       <td>{party.type}</td>

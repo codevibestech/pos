@@ -16,13 +16,12 @@ export function usePartiesAdapter(
   readRun = run,
   loadReportCategories = false,
 ) {
-  const { context } = useAuth();
+  const { context, canWrite } = useAuth();
   const { key: routeKey, pathname } = useLocation();
   const cache = useQueryClient();
   const userId = context?.userId ?? "";
   const businessId = context?.businessId ?? "";
   const scope = `${userId}:${businessId}`;
-  const canWrite = context?.role === "owner";
   const access: PartyWorkspaceAccess = {
     scope,
     canWrite,

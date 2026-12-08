@@ -225,6 +225,13 @@
       "when": 1796642808457,
       "tag": "0031_chemical_lilandra",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796668772547,
+      "tag": "0032_workspace_commands",
+      "breakpoints": true
     }
   ]
 }

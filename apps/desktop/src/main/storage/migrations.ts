@@ -70,4 +70,23 @@ export const desktopMigrations = [{ version: 1, sql: `
   CREATE INDEX confirmed_ledger_party ON confirmed_facts(kind,party_id,date,id);
   CREATE TRIGGER immutable_confirmed_update BEFORE UPDATE ON confirmed_facts BEGIN SELECT RAISE(ABORT,'Confirmed facts are immutable'); END;
   CREATE TRIGGER immutable_confirmed_delete BEFORE DELETE ON confirmed_facts BEGIN SELECT RAISE(ABORT,'Confirmed facts are immutable'); END;
+` }, { version: 3, sql: `
+  ALTER TABLE pending_commands ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0 CHECK(next_attempt_at>=0);
+  ALTER TABLE pending_commands ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0 CHECK(reconciled IN (0,1));
+  CREATE INDEX pending_command_retry ON pending_commands(status,next_attempt_at,created_at);
+` }, { version: 4, sql: `
+  CREATE INDEX pending_records_resource ON pending_records(entity,record_id,mutation_id);
+` }, { version: 5, sql: `
+  CREATE TABLE resolution_groups (id TEXT PRIMARY KEY,payload BLOB NOT NULL) STRICT;
+  CREATE TABLE resolution_members (
+    mutation_id TEXT PRIMARY KEY REFERENCES pending_commands(mutation_id),
+    resolution_id TEXT NOT NULL REFERENCES resolution_groups(id),
+    replacement_id TEXT REFERENCES pending_commands(mutation_id),
+    CHECK(mutation_id<>replacement_id)
+  ) STRICT;
+  CREATE INDEX resolution_members_group ON resolution_members(resolution_id);
+  CREATE TRIGGER immutable_resolution_group_update BEFORE UPDATE ON resolution_groups BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
+  CREATE TRIGGER immutable_resolution_group_delete BEFORE DELETE ON resolution_groups BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
+  CREATE TRIGGER immutable_resolution_member_update BEFORE UPDATE ON resolution_members BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
+  CREATE TRIGGER immutable_resolution_member_delete BEFORE DELETE ON resolution_members BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
 ` }] as const;

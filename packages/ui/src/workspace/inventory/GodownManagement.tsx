@@ -1,3 +1,4 @@
+import { LocalRecordSyncStatus } from '../sync/LocalChangeIndicators.tsx';
 import { Button, IconButton } from "../../components/Button.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
@@ -71,6 +72,7 @@ export function GodownManagementView({ inventory, scope, loadStock, transferBatc
         <optgroup label="Active Godown">{active.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>
         {locations.some(row => row.archived) && <optgroup label="Archived Godowns">{locations.filter(row => row.archived).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</optgroup>}
       </FormSelect>
+      <LocalRecordSyncStatus entity="godown" id={id}/>
       {id === MAIN_GODOWN && <span className="rounded bg-primary/10 px-2 py-1 text-primary-deep">Main Godown</span>}
       {location && <div className="ml-auto flex gap-2">
         <IconButton type="button" className={control} aria-label="Edit godown" disabled={!inventory.canWrite || id === MAIN_GODOWN} title={id === MAIN_GODOWN ? 'Main Godown cannot be edited' : 'Edit godown'} onClick={() => setEditor(location)}><Pencil size={16} /></IconButton>

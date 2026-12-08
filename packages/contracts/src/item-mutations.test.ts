@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createItemSchema, updateItemSchema, deleteItemSchema } from "./items.ts";
+import { createItemSchema, updateItemSchema, deleteItemSchema, resolveItemTaxBasis } from "./items.ts";
 const id = "01900000-0000-7000-8000-000000000001";
+test('item tax basis preserves independent purchase flags through legacy edits', () => {
+  assert.deepEqual(resolveItemTaxBasis(null,{priceIsInclusive:false,salePriceIncludesTax:true}),{salePriceIncludesTax:true,purchasePriceIncludesTax:false});
+  assert.deepEqual(resolveItemTaxBasis({priceIsInclusive:1,purchasePriceIncludesTax:false},{priceIsInclusive:false}),{salePriceIncludesTax:false,purchasePriceIncludesTax:false});
+  assert.deepEqual(resolveItemTaxBasis({priceIsInclusive:0,purchasePriceIncludesTax:null},{priceIsInclusive:true}),{salePriceIncludesTax:true,purchasePriceIncludesTax:true});
+  assert.deepEqual(resolveItemTaxBasis({priceIsInclusive:1,purchasePriceIncludesTax:false},{salePriceIncludesTax:false,purchasePriceIncludesTax:true}),{salePriceIncludesTax:false,purchasePriceIncludesTax:true});
+});
 test("item writes retain optional retry identities and legacy create/update input", () => {
   assert.equal(createItemSchema.parse({ id, name: "Product", mutationId: id }).mutationId, id);
   assert.equal(

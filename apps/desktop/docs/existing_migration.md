@@ -1,8 +1,11 @@
 # Existing desktop workflows — offline migration
 
 Agreed on 6 December 2026. Phase 1 source mapping completed on 7 December 2026.
-Phases 2–4 storage, access and downloads are implemented; Windows runtime/restart
-acceptance remains open. Phases 5–8 remain open.
+Phases 2–7 storage, access, synchronization, connected module adapters and conflict recovery are implemented at code level.
+Phase 4 was reviewed and Phase 5 completed at code level on 8 December 2026.
+Phase 6 module adapters were implemented on 8 December 2026.
+Phase 7 conflict recovery was implemented on 8 December 2026.
+Packaged Windows runtime/restart acceptance and Phase 8 remain open.
 
 This checklist covers the workflows already connected to the desktop API and
 the backend synchronization needed to support them offline. Work through the
@@ -39,13 +42,15 @@ actions define each included module's scope.
 
 ## Current foundation and target flow
 
-Desktop currently calls the API through the main-process session controller and
-the Party and Inventory bridges. Business Settings uses its connected profile
-adapter. Phase 2 adds the scoped SQLite repository and durable intent storage;
-screens still use their API adapters. Phase 3 adds signed enrollment and offline
-unlock, with local business use gated on complete bootstrap. The API has
+Desktop now routes Party, Inventory/Godown and Business Settings profile
+operations through grant-checked SQLite repositories in the trusted process.
+The existing screen and bridge interfaces are preserved. Phase 2 supplies scoped
+SQLite storage and durable intents; Phase 6 supplies projections and local saves.
+Phase 3 adds signed enrollment and offline unlock, with local business use gated on complete bootstrap. The API has
 cursor-based sync pull and module mutation replay. Phase 4 adds consistent
-bootstrap and dataset refresh; push and local module adapters remain required.
+bootstrap and dataset refresh. Phase 5 adds upload/result APIs and the durable
+worker. Phase 6 supplies local module adapters and Phase 7 supplies explicit
+conflict review, replacement/discard decisions and retained recovery history.
 
 The target flow is desktop screen → local repository → SQLite. A background
 worker exchanges pending commands and server changes through the POS API to
@@ -451,8 +456,8 @@ expiresAt}` and a status banner. It never receives grant signatures or tokens.
 - Enrollment **does not set `bootstrap_complete`**. New workspaces show a
   reconnect/download message and deny local business reads/writes until Phase 4
   commits complete data. Recovery export remains owner-authorized. The trusted
-  `commit` gate is not renderer-exposed; Phase 6 must add module validation and
-  adapters. Current screens continue their API behavior.
+  `commit` gate is not renderer-exposed. Module validation/adapters were subsequent
+  Phase 6 work; the screens still used HTTP at the end of Phase 3.
 
 Phase 3 verification (2026-12-07): 21 desktop SQLite/access tests cover signed
 resume after controller restart using a synthetic complete-bootstrap fixture,
@@ -537,48 +542,167 @@ overlays, immutable fact mismatch/missing history, malformed/unauthorized pages,
 actual SQLite exhaustion, failed final cursor commit, upgrade and backup restore.
 Contract/Swagger checks cover dependency invalidations, incompatible schemas and
 typed examples. Packaged Electron/DPAPI/physical Windows restart remains the
-existing OFF-009/044 blocker. Current screens still require Phase 6 adapters;
-download completion does not implement outgoing sync or conflict resolution.
+existing OFF-009/044 blocker. At the end of Phase 4, screens still required local
+adapters and outgoing sync; Phases 5/6 below supply these.
 
 ## Phase 5 — Add durable outgoing synchronization
 
-- [ ] **OFF-022** Commit every local change and its exact outgoing command atomically, including stable record IDs, mutation IDs and required base versions.
-- [ ] **OFF-023** Add shared command coordination with one active queue worker per scope, dependency ordering, bounded batches and retry backoff.
-- [ ] **OFF-024** Add backend command upload and result lookup using existing module services, actor-bound replay and current authorization rules.
-- [ ] **OFF-025** Retain replay results across the seven-day offline window and delayed recovery; distinguish transient failures, conflicts, rejected commands and commands already applied.
-- [ ] **OFF-026** Reconcile acknowledgements and server echoes without counting local stock or ledger effects twice; commit queue progress and local reconciliation together.
-- [ ] **OFF-027** Show pending, synchronized, failed and conflicting states, with recovery actions; start sync on launch and reconnection and resume after the next launch.
+- [x] **OFF-022** Commit every local change and its exact outgoing command atomically, including stable record IDs, mutation IDs and required base versions. Implemented 2026-12-08: existing trusted local save commits exact normalized commands, overlays, effects and dependencies in one transaction. Client category/godown IDs now survive upload. Module-specific screen saves remain OFF-028–034.
+- [x] **OFF-023** Add shared command coordination with one active queue worker per scope, dependency ordering, bounded batches and retry backoff. Implemented 2026-12-08: one main-process sync coordinator per active workspace, dependency-ready selection, 25-command passes, persisted attempts and one-second to five-minute backoff. Network I/O releases SQLite handles.
+- [x] **OFF-024** Add backend command upload and result lookup using existing module services, actor-bound replay and current authorization rules. Implemented 2026-12-08: POST /sync/push and GET /sync/commands/{mutationId} reuse all included module services. Command effects, module replay, feed events and actor/device-bound receipt commit together. Migration 0032/manual0005 add FORCE-RLS immutable receipts.
+- [x] **OFF-025** Retain replay results across the seven-day offline window and delayed recovery; distinguish transient failures, conflicts, rejected commands and commands already applied. Implemented 2026-12-08: receipts have no automatic expiry. Uncertain attempts look up the original result before resend. Conflicts/rejections persist, unresolved dependencies remain blocked, and current owner/device access is checked on writes and result reads.
+- [x] **OFF-026** Reconcile acknowledgements and server echoes without counting local stock or ledger effects twice; commit queue progress and local reconciliation together. Implemented 2026-12-08: protected acknowledgement retains effects until a consistent download covers appliedSeq. Download publication and effect retirement share one transaction. Recovery validates terminal receipts and retains pending audit rows. JSON key order does not change retry identity.
+- [x] **OFF-027** Show pending, synchronized, failed and conflicting states, with recovery actions; start sync on launch and reconnection and resume after the next launch. Implemented 2026-12-08: owner queue status shows pending/synchronized/conflicting/failed states, errors, guarded Retry Pending and recovery export. Worker starts on restore/reconnect and every 30 seconds while open. Conflict correction stays OFF-035–039.
 
-Grant and bootstrap/download interfaces are implemented in Phases 3/4. Command
-upload and result lookup interfaces remain proposed. Document new or changed endpoints in generated OpenAPI and the
-relevant API guides, including fields, examples, permissions and recovery errors.
+Grant and download interfaces are implemented in Phases 3/4. Command upload and
+result lookup are implemented and documented in the [sync guide](../../../docs/sync.md#upload-pending-workspace-commands)
+and generated Swagger. Apply generated 0032 and manual 0005 through the normal
+migration runner before using uploads. Shared Neon rollout remains separate.
 
 Exit when a lost server response can be retried with the original command and
 returns one result without repeating its business effects.
 
+### Phase 4/5 review and verification — 2026-12-08
+
+The interrupted branch contained Phase 4 and durable local intent storage, with
+no Phase 5 uploader, receipts or running queue. Phase 4's source snapshot,
+resumable staging, complete datasets, authorization and atomic publication were
+retained. Final publication now rechecks the actual capture page to validate its
+authorization epoch, device and expiry. Original invoice documents and separate
+revision facts retain their existing immutable checks.
+
+Phase 5 adds shared upload contracts/coordination, the backend dispatcher and
+atomic immutable receipts, durable local attempts/acknowledgements, background
+upload/download integration and owner recovery controls. SQLite migration 3 is
+additive and uses the existing pre-upgrade backup. Godown/category create APIs
+accept optional client IDs while preserving existing omitted-ID behavior.
+
+The runtime review also found tracked emitted JavaScript beside renderer sources.
+Vite now resolves current TypeScript first, and renderer TypeScript checks cannot
+emit new files into source folders. This ensures the built app includes the
+current offline banner and queue controls rather than stale generated copies.
+
+The review passed the complete disposable PostgreSQL suite, including HTTP
+concurrent replay, dependencies, stock acknowledgement, receipt-write rollback,
+current-role/device isolation and new-table FORCE RLS. Local SQLite tests cover
+lost-response recovery after reopen, backoff/dependencies, receipt mismatch,
+atomic acknowledgement failure, canonical echo retirement and recovery files
+containing attempted/accepted/conflicting commands. Exact final check counts and
+runtime limits are recorded in the project backlog. All 180 disposable database
+tests, 33 desktop tests, 22 workspace checks/builds and shared boundaries passed.
+An isolated built-Electron smoke check passed queue/conflict display, guarded
+retry, recovery export and synchronized status using a synthetic IPC fixture.
+
+The trusted commit path is ready for Phase 6 adapters. At the end of Phase 5, desktop module
+screens still used online APIs; Phase 6 below replaces that path. Phase 5 infrastructure completion does not close
+module offline acceptance, interactive conflict correction, shared Neon rollout
+or packaged Windows/DPAPI/restart checks.
+
 ## Phase 6 — Migrate the connected modules
 
-- [ ] **OFF-028** Move Parties listing, search, global summaries, profiles, categories, custom definitions/values and shipping addresses to local repositories.
-- [ ] **OFF-029** Migrate supported Party changes, archive/restore and private bank metadata while preserving access restrictions and independent save/retry behavior.
-- [ ] **OFF-030** Preserve one-time Party opening restrictions and derive supported balances from complete facts; flag stale server eligibility for review on synchronization.
-- [ ] **OFF-031** Move Items catalogue/search, categories, pricing, tracking and Item Settings reads and supported writes to local repositories.
-- [ ] **OFF-032** Move Godowns, balances, history, stock openings, adjustments, supported batch/serial actions and transfers to local repositories, preserving each command's atomic business effects.
-- [ ] **OFF-033** Move selected-business profile/catalogue reads and supported profile edits to local repositories, including visible business identity updates.
-- [ ] **OFF-034** Verify each migrated online/offline flow preserves the shared screen, validation, current permission restrictions and navigation, with immediate local save and background upload.
+- [x] **OFF-028** Move Parties listing, search, global summaries, profiles, categories, custom definitions/values and shipping addresses to local repositories. Implemented and verified at code level 2026-12-08: Local Party list/search/filter/sort/page, complete summary, dated balances, profile, definitions, custom values and shipping use the portable projection over SQLite facts and overlays.
+- [x] **OFF-029** Migrate supported Party changes, archive/restore and private bank metadata while preserving access restrictions and independent save/retry behavior. Implemented and verified at code level 2026-12-08: Local create/patch/opening/archive/restore and separate private bank save retain exact responses, resource-version chains and referenced definition dependencies. Grant permissions protect bank reads and writes in main.
+- [x] **OFF-030** Preserve one-time Party opening restrictions and derive supported balances from complete facts; flag stale server eligibility for review on synchronization. Implemented and verified at code level 2026-12-08: Openings are counted once with signed, dated ledger facts. Invoice/revision/payment/allocation/return/cancellation history drives overdue cards. Legacy invoice item IDs now hydrate type/unit activity; original facts remain unchanged. Current server eligibility is rechecked on upload.
+- [x] **OFF-031** Move Items catalogue/search, categories, pricing, tracking and Item Settings reads and supported writes to local repositories. Implemented and verified at code level 2026-12-08: Catalogue paging/search/counts, categories, Item Settings, prices, tracking and supported item lifecycle changes use local projections and durable commands. Advanced panels remain disabled as before.
+- [x] **OFF-032** Move Godowns, balances, history, stock openings, adjustments, supported batch/serial actions and transfers to local repositories, preserving each command's atomic business effects. Implemented and verified at code level 2026-12-08: Local godowns, balances/history, opening/adjustment/transfer, batch setup/conversion/transfer/archive and serial opening/status retain exact integer effects. Composite item setup and transfer pairs commit atomically. General untracked transfer retains server negative-stock behavior.
+- [x] **OFF-033** Move selected-business profile/catalogue reads and supported profile edits to local repositories, including visible business identity updates. Implemented and verified at code level 2026-12-08: Profile/catalogue reads and partial owner saves use local storage. The visible business name updates immediately and survives restart. Registration/business creation stays online; no settings screen or media flow was replaced.
+- [x] **OFF-034** Verify each migrated online/offline flow preserves the shared screen, validation, current permission restrictions and navigation, with immediate local save and background upload. Implemented and verified at code level 2026-12-08: Portable and real-SQLite tests pass, real API upload/read comparisons pass, and the built Electron screens render offline and survive a process relaunch. Synthetic grant/encryption fixtures were used for the host UI run; packaged Windows/DPAPI and extended failure acceptance remain OFF-040–044.
 
 Exit when every supported action mapped in Phase 1 operates through local
 repositories and its success, retry and conflict paths have passed acceptance.
 
+### Phase 6 integration and verification — 2026-12-08
+
+`@pos/api-client` owns the portable local read/projection and mutation planner;
+`@pos/contracts` owns trusted snapshot/intents, and `@pos/domain` owns exact
+aggregation/outstanding calculations. Desktop main verifies the selected grant,
+then reads/saves in SQLite without HTTP. Online and offline module saves use the
+same transaction path. Renderer requests cannot submit SQL, files, arbitrary
+record overlays, effects or dependency lists. The worker uses the existing APIs.
+
+Cached auth configuration, enrolled-session resume and enrolled-business switching
+also use the local path. Background validation/renewal holds no local-operation
+lock. Scope-tagged main-process notifications refresh existing React Query views;
+the current business name includes pending local edits. SQLite migration 4 adds
+an overlay lookup index; existing backups, intents and encrypted receipts remain.
+Legacy item calls without mutation IDs recover an existing matching saved intent
+before assigning a new retry ID.
+
+Prerequisites: apply the Phase 4/5 API migrations, configure matching root
+`OFFLINE_GRANT_PRIVATE_KEY`/`OFFLINE_GRANT_PUBLIC_KEY` (`pnpm offline:keys`),
+restart the API and rebuild desktop, sign in/enroll online and let bootstrap
+finish. A build without the public pin cannot use the local modules. Old captures
+without legacy invoice item IDs trigger a complete refresh; earlier immutable
+invoice fields and pending commands are preserved. No new PostgreSQL migration
+is needed for Phase 6; the API must support the opt-in legacy-item provenance capability.
+
+Verification includes ten portable module scenarios, 36 desktop storage/access
+cases, exact domain aggregation tests and 182 disposable database tests with no
+skips. The database suite compares local/API dated balance/summary/catalogue
+results and uploads real locally planned Party/bank/item/stock/batch/serial/price/
+profile chains through the existing services. The built Electron smoke used real
+IPC/SQLite and synthetic authorization/encryption, rendered Parties/Items/Godowns/
+Business Settings offline, then closed/relaunched with records and five pending
+commands intact. Simulated eight-day expiry preserved reading and disabled edit
+controls through the shared auth permission state. All workspace checks/builds and shared boundaries passed.
+
+Shared Neon was not modified. Real Windows DPAPI/installer/physical restart,
+large-history performance and prolonged/multiple-device conflict acceptance remain
+in the Phase 8 and OFF-009/044 gates after Phase 7 below. The projector currently loads the
+scoped dataset to derive paged views; large-history profiling and any indexed-query
+optimization must preserve identical results. Temporary host UI scripts/profiles
+were removed after verification; no reference-app parity is claimed.
+
 ## Phase 7 — Resolve conflicts and recover safely
 
-- [ ] **OFF-035** Handle stale versions, duplicate identifiers, archived dependencies, shared stock changes and invalidated opening-entry eligibility.
-- [ ] **OFF-036** Preserve rejected commands and pause only their dependent uploads; allow unrelated eligible work to continue.
-- [ ] **OFF-037** Distinguish pending/conflicting local effects from server-confirmed facts in local views and recovery tools.
-- [ ] **OFF-038** Provide authorized refresh, reviewed resubmission and explicit resolution while preserving the original command and immutable financial history.
-- [ ] **OFF-039** Verify business switching, database restore, device recovery and application upgrades preserve queue ownership, replay identity and local records.
+- [x] **OFF-035** Handle stale versions, duplicate identifiers, archived dependencies, shared stock changes and invalidated opening-entry eligibility. Implemented 2026-12-08: refresh current records, edit reviewed values and re-plan new commands using current versions/eligibility. Duplicate additions can receive explicit new record identities with dependent references remapped. Invalid stock/opening plans refuse resubmission; keeping downloaded values remains available.
+- [x] **OFF-036** Preserve rejected commands and pause only their dependent uploads; allow unrelated eligible work to continue. Implemented and tested 2026-12-08: originals, receipts and stock/ledger rows remain immutable. Resolution covers the full unaccepted descendant branch; unrelated eligible uploads continue.
+- [x] **OFF-037** Distinguish pending/conflicting local effects from server-confirmed facts in local views and recovery tools. Implemented 2026-12-08: Party, Item, Godown and profile record badges plus queue states distinguish pending, blocked, conflict and accepted-awaiting-download. Recovery displays original effects separately from downloaded values and keeps resolved history.
+- [x] **OFF-038** Provide authorized refresh, reviewed resubmission and explicit resolution while preserving the original command and immutable financial history. Implemented and tested 2026-12-08: current online owner/device verification and result lookup precede an expiring preview and explicit apply. Replacement commands/effects have new identities; original commands/base versions are retained. Atomic, protected decisions survive restart and duplicate apply.
+- [x] **OFF-039** Verify business switching, database restore, device recovery and application upgrades preserve queue ownership, replay identity and local records. Implemented and verified at code level 2026-12-08: scope/owner/device gates, migration 4→5, restart, audit validation and restore rollback guards pass isolated tests. Different-device resubmission is refused; recovery export is retained. Physical device replacement, Windows installation/upgrades and OS protection remain Phase 8 acceptance.
 
-Exit when an authorized user can inspect and resolve a conflict with its local
-record and dependencies intact, and synchronization resumes correctly.
+### Phase 7 integration and verification — 2026-12-08
+
+The owner opens **Review saved changes**, inspects an original failed change and
+its dependent branch, edits the displayed values, then previews either new
+replacement commands or keeping downloaded values. Apply is a separate action.
+Fresh downloads and server receipt checks require connectivity; list/inspection
+and protected recovery export remain local. Write expiry pauses replacements,
+while an online authorized owner can explicitly discard local projections.
+Nothing silently overwrites confirmed facts or edits an original financial row.
+
+Shared contracts and the portable planner/branch inspection live in common
+packages. Desktop main owns owner/grant/device checks, preview caching, protected
+SQLite audit and IPC. SQLite migration 5 adds append-only resolution groups and
+links; it applies on opening an existing database. No new HTTP endpoint or server
+migration is required beyond Phase 4/5 prerequisites. Old backups that would
+remove a recorded decision are refused, preserving the current database.
+
+Verification: five portable conflict scenarios and nine native SQLite recovery
+scenarios cover stale-version chains, duplicate IDs, archived references,
+invalidated opening eligibility, changed batch availability, dependent blocking,
+expiry/scope/device checks, atomic rollback, preview expiry, restart/idempotence,
+restore tampering/rollback protection and migration 4→5. The real server suite
+passed 183 disposable PostgreSQL tests with zero skips, including reviewed
+replacement upload/replay while the original conflict receipt stays unchanged.
+All 22 workspace typecheck/test/build tasks and shared boundaries passed. The
+built Electron app with real IPC/SQLite and synthetic signing/encryption/HTTP
+fixtures completed edited review/preview/apply, dependent background upload and
+resolved-history reopening after an offline process relaunch. Desktop and narrow
+layouts were inspected. Task smoke scripts, synthetic keys/profile, logs and
+screenshots were removed after consolidation.
+
+The recovery editor changes existing fields/array entries; it does not add/remove
+complex nested structures. If a correction cannot be represented, explicitly
+keep downloaded values and use the existing module editor for a new operation.
+Every replacement still receives final server validation, so another concurrent
+change can produce another review. The seven-day policy, original registered
+device binding and same-Windows-user protection remain. Packaged Windows/DPAPI,
+long outages, physical device recovery and large-history performance remain
+OFF-040–045; this phase does not close release acceptance or mobile adoption.
+
+Exit: authorized scoped review and explicit resolution resume the valid branch
+while retaining original records, effects, receipts and decisions.
 
 ## Phase 8 — Verify and release
 

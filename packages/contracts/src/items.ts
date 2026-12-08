@@ -57,6 +57,17 @@ export const itemSalesDiscountSchema = z.discriminatedUnion("kind", [
 export type ItemAlternativeUnit = z.infer<typeof itemAlternativeUnitSchema>;
 export type ItemSalesDiscount = z.infer<typeof itemSalesDiscountSchema>;
 
+/** Preserve the legacy combined flag while resolving independent sale/purchase bases. */
+export function resolveItemTaxBasis(current: { priceIsInclusive: number; purchasePriceIncludesTax?: boolean | null | undefined } | null,
+  changes: { priceIsInclusive?: boolean | undefined; salePriceIncludesTax?: boolean | undefined; purchasePriceIncludesTax?: boolean | undefined }) {
+  const sale = current ? current.priceIsInclusive === 1 : changes.priceIsInclusive ?? false;
+  const purchase = current?.purchasePriceIncludesTax ?? sale;
+  return {
+    salePriceIncludesTax: changes.salePriceIncludesTax ?? changes.priceIsInclusive ?? sale,
+    purchasePriceIncludesTax: changes.purchasePriceIncludesTax ?? (!current || (changes.priceIsInclusive !== undefined && sale === purchase) ? changes.priceIsInclusive ?? false : purchase),
+  };
+}
+
 export function itemAlternativeUnitError(
   type: z.infer<typeof itemTypeSchema>,
   primaryUnit: string,
@@ -329,7 +340,7 @@ const categoryMutation = z
       .transform((id) => id.toLowerCase()),
   })
   .strict();
-export const createItemCategorySchema = categoryMutation.extend({ name: categoryName });
+export const createItemCategorySchema = categoryMutation.extend({ id: godownUuidSchema.optional(), name: categoryName });
 export const updateItemCategorySchema = categoryMutation
   .extend({
     baseVersion: z.number().int().positive().max(2147483646),

@@ -16,11 +16,13 @@ export async function runStorageRequest(input: unknown, authorize: StorageAuthor
       if (identity.userId !== request.scope.userId || identity.businessId !== request.scope.businessId)
         throw new DesktopStorageError('forbidden', 'Select the authorized account and business first.');
       const privateRead = request.operation === 'readRecord' && request.entity === 'party-bank';
-      if ((privateRead || !['status', 'readRecord'].includes(request.operation)) && identity.role !== 'owner')
+      if ((privateRead || !['status', 'readRecord','syncStatus'].includes(request.operation)) && identity.role !== 'owner')
         throw new DesktopStorageError('forbidden', 'Only the current business owner can access private data or recovery files.');
       const workspace = await open(request.scope);
       try {
         if (request.operation === 'status') return { ok: true, value: workspace.status() };
+        if (request.operation === 'syncStatus') { const view=workspace.queueView();return {ok:true,value:identity.role==='owner'?view:{...view,issues:[],records:view.records.filter(row=>row.entity!=='party-bank')}}; }
+        if (request.operation === 'retrySync') { workspace.retryPending(); return { ok: true, value: workspace.queueView() }; }
         if (request.operation === 'readRecord') return { ok: true, value: workspace.readRecord(request.entity, request.recordId) };
         const filename = await selectFile(request.operation);
         if (!filename) return { ok: true, value: { cancelled: true } };

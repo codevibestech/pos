@@ -33,6 +33,7 @@ export const startDownloadSchema = z.object({
   requestId: uuidSchema.describe('Persistent UUID for this download; retry the same body after a lost response.'),
   cursor: uuidSchema.nullable().describe('Last fully committed download ID, or null for complete bootstrap.'),
   formatVersion: z.literal(DOWNLOAD_FORMAT_VERSION).describe('Supported download schema version.'),
+  includeItemProvenance: z.literal(true).optional().describe('New desktop adapters send true to include legacy invoice itemIds. Omit to preserve the original download shape. Bind this choice to requestId; changing it requires a fresh capture/cursor.'),
 }).strict();
 export const downloadManifestSchema = z.object({
   id: uuidSchema, baseCursor: uuidSchema.nullable(), formatVersion: z.literal(DOWNLOAD_FORMAT_VERSION),
@@ -41,6 +42,7 @@ export const downloadManifestSchema = z.object({
   mode: z.enum(['bootstrap', 'incremental']), headSeq: z.number().int().safe().nonnegative(),
   datasets: z.array(downloadDatasetSchema).max(downloadDatasetSchema.options.length),
   rowCount: z.number().int().safe().nonnegative(), createdAt: z.string().datetime(), expiresAt: z.string().datetime(),
+  includeItemProvenance: z.literal(true).optional(),
 }).strict().superRefine((value, ctx) => {
   if (new Set(value.datasets).size !== value.datasets.length || (value.mode === 'bootstrap') !== (value.baseCursor === null) ||
       (value.mode === 'bootstrap' && value.datasets.length !== downloadDatasetSchema.options.length))

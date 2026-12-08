@@ -10,7 +10,7 @@ import { godowns } from '../../db/schema/godowns.ts';
 import { stockMovements } from '../../db/schema/ledger.ts';
 import { postedTransactions, transactionCancellations, paymentAllocations } from '../../db/schema/transactions.ts';
 import { invoiceRevisions } from '../../db/schema/invoice-revisions.ts';
-import { invoices } from '../../db/schema/invoices.ts';
+import { invoices, invoiceLines } from '../../db/schema/invoices.ts';
 import { readPartyFacts } from '../../db/queries/party-balance.ts';
 import { profileColumns, serializeParty } from '../parties/parties.service.ts';
 import { definitionFor } from '../parties/party-definitions.service.ts';
@@ -22,7 +22,7 @@ import { businessProfile } from '../businesses/businesses.profile.ts';
 import { main, movementDate, serializeMovement, serializeGodown } from '../inventory/inventory.service.ts';
 
 /** All reads use the caller's repeatable-read tenant transaction, including archived data and old facts. */
-export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets: DownloadDataset[]) {
+export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets: DownloadDataset[], includeItemProvenance = false) {
   const entries: DownloadEntry[] = [];
   const has = (dataset: DownloadDataset) => datasets.includes(dataset);
   const record = (entity: DownloadDataset, recordId: string, version: number, value: unknown) => {
@@ -73,9 +73,11 @@ export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets:
   if (has('payment-allocation')) for (const row of await tx.select().from(paymentAllocations)) record('payment-allocation', row.id, 1, {
     id: row.id, paymentId: row.paymentId, transactionId: row.transactionId, amountPaise: row.amountPaise, date: row.date, createdAt: row.createdAt.toISOString(),
   });
+  const legacyLines = has('legacy-invoice') && includeItemProvenance ? await tx.select({ invoiceId: invoiceLines.invoiceId, itemId: invoiceLines.itemId }).from(invoiceLines) : [];
   if (has('legacy-invoice')) for (const row of await tx.select().from(invoices)) record('legacy-invoice', row.id, 1, {
     id: row.id, partyId: row.partyId, number: row.number, reversesId: row.reversesId,
     issuedAt: row.issuedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(),
+    ...(includeItemProvenance ? {itemIds: [...new Set(legacyLines.filter(line => line.invoiceId === row.id).flatMap(line => line.itemId ? [line.itemId] : []))].sort()} : {}),
   });
   if (has('stock')) for (const { row, date } of await tx.select({ row: stockMovements, date: movementDate }).from(stockMovements))
     entries.push(downloadEntrySchema.parse({ kind: 'stock', value: serializeMovement(row, date) }));

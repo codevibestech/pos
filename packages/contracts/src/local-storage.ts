@@ -167,16 +167,19 @@ export const localCommandSchema = z
     resourceId: uuidSchema,
     relatedId: uuidSchema.optional(),
     payload: z.unknown(),
-    dependsOn: z.array(uuidSchema).max(100).default([]),
+    dependsOn: z.array(uuidSchema).max(512).default([]),
   })
   .strict()
   .transform((command, ctx) => {
     const validator = Object.hasOwn(localCommandValidators, command.operation)
       ? localCommandValidators[command.operation]
       : undefined;
-    const parsed = validator?.safeParse(command.payload);
+    const createWithLocalId = command.operation === 'godown.create' || command.operation === 'item-category.create';
+    const parsed = validator?.safeParse(createWithLocalId && command.payload && typeof command.payload === 'object'
+      ? { ...command.payload, id: command.resourceId } : command.payload);
     if (
       !parsed?.success ||
+      (createWithLocalId && command.payload && typeof command.payload === 'object' && 'id' in command.payload && command.payload.id !== command.resourceId) ||
       parsed.data.mutationId !== command.mutationId ||
       ("id" in parsed.data && parsed.data.id !== command.resourceId) ||
       ("itemId" in parsed.data && parsed.data.itemId !== command.resourceId) ||
@@ -189,6 +192,7 @@ export const localCommandSchema = z
     }
     return { ...command, payload: parsed.data };
   });
+export type LocalCommand = z.infer<typeof localCommandSchema>;
 
 // A normalized ledger fact omits the derived running balance. Hydration is Phase 4.
 export const localLedgerFactSchema = partyLedgerResponseSchema.shape.entries.element
@@ -202,14 +206,31 @@ export const localSaveSchema = z
   .object({
     command: localCommandSchema,
     records: z.array(localRecordSchema).max(200).default([]),
-    stock: z.array(stockMovementSchema).max(200).default([]),
+    stock: z.array(stockMovementSchema).max(1000).default([]),
     ledger: z.array(localLedgerFactSchema).max(200).default([]),
+    // Trusted local operation response for exact retry after restart; never renderer input.
+    result: z.unknown().optional(),
   })
   .strict();
 export type LocalSave = z.infer<typeof localSaveSchema>;
 
+export const commandQueueViewSchema = z.object({
+  pending: z.number().int().nonnegative(), accepted: z.number().int().nonnegative(),
+  conflicts: z.number().int().nonnegative(), rejected: z.number().int().nonnegative(),
+  issues: z.array(z.object({ mutationId: uuidSchema, status: z.enum(['conflict', 'rejected']),
+    operation: localCommandOperationSchema, message: z.string().max(1000) }).strict()).max(50),
+  awaitingDownload: z.number().int().nonnegative().default(0),
+  blocked: z.number().int().nonnegative().default(0),
+  resolved: z.number().int().nonnegative().default(0),
+  records: z.array(z.object({entity:localRecordEntitySchema,recordId:godownIdSchema,
+    state:z.enum(['pending','blocked','conflict','accepted'])}).strict()).default([]),
+}).strict();
+export type CommandQueueView = z.infer<typeof commandQueueViewSchema>;
+
 export const localStorageRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("status"), scope: localWorkspaceScopeSchema }).strict(),
+  z.object({ operation: z.literal('syncStatus'), scope: localWorkspaceScopeSchema }).strict(),
+  z.object({ operation: z.literal('retrySync'), scope: localWorkspaceScopeSchema }).strict(),
   z
     .object({
       operation: z.literal("readRecord"),
@@ -251,6 +272,7 @@ export const localStorageResultSchema = z.discriminatedUnion("ok", [
       ok: z.literal(true),
       value: z.union([
         localStorageStatusSchema,
+        commandQueueViewSchema,
         localRecordSchema.nullable(),
         z.object({ cancelled: z.boolean() }).strict(),
       ]),

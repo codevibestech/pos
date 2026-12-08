@@ -1,16 +1,17 @@
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, BrowserWindow } from 'electron'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, fsyncSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
-import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, partyWorkspaceOperations, runInventoryWorkspaceOperation, downloadWorkspace, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import type { AccountContext } from '@pos/contracts'
+import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
+import { localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
 import { DesktopWorkspace } from './storage/workspace'
 import { DesktopOfflineAccess } from './storage/offline'
+import { DesktopConflictRecovery } from './storage/conflicts'
 import { DesktopStorageError } from './storage/errors'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -65,6 +66,10 @@ export function registerAuthHandlers(rendererUrl: string) {
     desktopQueue = next.catch(() => {})
     return next
   }
+  const changed = (scope: LocalWorkspaceScope) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('pos:storage:changed', scope)
+  }
+  let connectionOnline = false
   let offline: DesktopOfflineAccess | undefined
   const controller = createSessionController({
     baseUrl,
@@ -102,22 +107,42 @@ export function registerAuthHandlers(rendererUrl: string) {
     open: scope => DesktopWorkspace.open({ directory: app.getPath('userData'), baseUrl, scope, protection: desktopProtection }),
   })
   const access = offline
+  let onlineSnapshot: Awaited<ReturnType<typeof access.restore>> = null
   let downloadContext: AccountContext | null = null
   let downloading = false
   const contextKey = (context: AccountContext | null) => JSON.stringify(context)
-  async function runDownloads() {
+  let syncTask:Promise<void>|null=null
+  let completedDownloads=0, completedScope=''
+  function runDownloads():Promise<void> {
+    if(syncTask)return syncTask
+    syncTask=runSyncPass().finally(()=>{syncTask=null})
+    return syncTask
+  }
+  async function runSyncPass() {
     if (downloading || !downloadContext?.businessId || !downloadContext.deviceId) return
     const selected = downloadContext
     const key = contextKey(selected)
     downloading = true
     try {
+      // Live validation/lease renewal runs outside the local-operation lock.
+      const verified = await access.restore()
+      await access.config(true)
+      if (contextKey(downloadContext) !== key) return
+      if (!verified || verified.context.userId !== selected.userId || verified.context.businessId !== selected.businessId || verified.context.role !== selected.role || verified.context.deviceId !== selected.deviceId) {
+        downloadContext = verified?.context ?? null
+        changed({ userId: selected.userId, businessId: selected.businessId! })
+        return
+      }
+      const wasOnline = connectionOnline
+      const businessesChanged = JSON.stringify(onlineSnapshot?.session.businesses) !== JSON.stringify(verified.session.businesses)
+      if (!verified.offlineAccess) onlineSnapshot = verified
       const local = <T>(work: (workspace: DesktopWorkspace) => T) => desktopExclusive(async () => {
         if (contextKey(downloadContext) !== key) throw new Error('Workspace selection changed')
         const workspace = await DesktopWorkspace.open({ directory: app.getPath('userData'), baseUrl,
           scope: { userId: selected.userId, businessId: selected.businessId! }, protection: desktopProtection })
         try { return work(workspace) } finally { workspace.close() }
       })
-      const remote = <T>(work: (api: WorkspaceDownloadTransport) => Promise<T>) => {
+      const remote = <T>(work: (api: WorkspaceDownloadTransport & WorkspaceUploadTransport) => Promise<T>) => {
         if (contextKey(downloadContext) !== key) return Promise.reject<T>(new Error('Workspace selection changed'))
         return controller.withBusiness(selected.userId, selected.businessId!, async (api, identity) => {
           if (identity.role !== selected.role || identity.deviceId !== selected.deviceId)
@@ -126,13 +151,14 @@ export function registerAuthHandlers(rendererUrl: string) {
         })
       }
       // Network I/O holds no SQLite handle or local-operation lock. Recheck selection before every commit.
-      await downloadWorkspace({ newId: uuidv7, step: work => work({
+      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, step: work => work({
         startDownload: request => remote(api => api.startDownload(request)),
         downloadPage: (id, offset) => remote(api => api.downloadPage(id, offset)),
       }, {
         downloadState: () => local(workspace => {
             const pending = workspace.downloadState().pending?.manifest
-            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId)) workspace.resetDownload()
+            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance)) workspace.resetDownload()
+            if (!workspace.downloadState().pending && workspace.localData().records.some(row => row.entity === 'legacy-invoice' && !('itemIds' in row.value))) workspace.resetDownload()
             return workspace.downloadState()
         }),
         prepareDownload: request => local(workspace => workspace.prepareDownload(request)),
@@ -142,32 +168,86 @@ export function registerAuthHandlers(rendererUrl: string) {
           workspace.beginDownload(manifest)
         }),
         stageDownload: page => local(workspace => workspace.stageDownload(page)),
-        finishDownload: async () => { await remote(async () => {}); await local(workspace => workspace.finishDownload()) },
+        finishDownload: async () => {
+          const manifest = await local(workspace => workspace.downloadState().pending?.manifest)
+          if (!manifest) throw new Error('Download manifest is unavailable')
+          // Recheck the capture's epoch, expiry and device before publishing staged data.
+          await remote(api => api.downloadPage(manifest.id, Math.max(0, Math.floor((manifest.rowCount - 1) / 200) * 200)))
+          await local(workspace => workspace.finishDownload())
+          if (manifest.datasets.length) changed({ userId: selected.userId, businessId: selected.businessId! })
+        },
         resetDownload: () => local(workspace => workspace.resetDownload()),
       }) })
+      await refresh()
+      completedDownloads++; completedScope=selected.userId+":"+selected.businessId
+      connectionOnline = true
+      if (!wasOnline || businessesChanged) changed({ userId: selected.userId, businessId: selected.businessId! })
+      if (selected.role === 'owner') {
+        await uploadWorkspaceCommands({ now: Date.now,
+          api: { push: input => remote(api => api.push(input)), command: id => remote(api => api.command(id)) },
+          store: {
+            readyCommands: now => local(workspace => workspace.readyCommands(now)),
+            beginAttempt: (id, now) => local(workspace => workspace.beginAttempt(id, now)),
+            acknowledge: receipt => local(workspace => {
+              if (receipt.deviceId !== selected.deviceId) throw new Error('Command receipt device changed')
+              workspace.acknowledge(receipt)
+            }),
+          },
+        })
+        await refresh()
+      }
     } catch (error) {
+      const becameOffline = connectionOnline
+      connectionOnline = false
+      if (becameOffline) changed({ userId: selected.userId, businessId: selected.businessId! })
       // Progress is durable. The next launch/reconnection/timer retries without touching pending work.
       if (error instanceof ApiError && ([401, 403].includes(error.status) ||
           (error.status === 409 && error.code === 'conflict' && contextKey(downloadContext) === key))) {
         downloadContext = null
         access.lockCurrent('revoked')
+        changed({ userId: selected.userId, businessId: selected.businessId! })
       }
     } finally {
       downloading = false
-      if (downloadContext && contextKey(downloadContext) !== key) void runDownloads()
+      if (downloadContext && contextKey(downloadContext) !== key) setImmediate(()=>{void runDownloads()})
     }
   }
   async function restoreAccess() {
-    const snapshot = await access.restore()
-    downloadContext = snapshot && !snapshot.offlineAccess ? snapshot.context : null
+    let snapshot
+    try { snapshot = await access.resume() }
+    catch { snapshot = await access.restore() }
+    downloadContext = snapshot?.context ?? null
     if (downloadContext) setImmediate(() => { void runDownloads() })
+    if (snapshot?.offlineAccess?.reason === 'ready' && connectionOnline) {
+      const { offlineAccess: _offlineAccess, ...online } = snapshot
+      const cachedOnline = onlineSnapshot
+      if (cachedOnline && cachedOnline.context.userId === snapshot.context.userId && cachedOnline.context.businessId === snapshot.context.businessId) {
+        const selected = snapshot.session.businesses.find(row => row.id === snapshot.context.businessId)
+        online.session = { businesses: cachedOnline.session.businesses.map(row => row.id === selected?.id ? { ...row, name: selected.name } : row) }
+      }
+      return online
+    }
     return snapshot
   }
   const downloadTimer = setInterval(() => { void runDownloads() }, 30_000)
   downloadTimer.unref()
   app.once('before-quit', () => { downloadContext = null; clearInterval(downloadTimer) })
 
-  registerStorageHandlers({ rendererUrl, directory: app.getPath('userData'), baseUrl,
+  const recovery = new DesktopConflictRecovery({newId:uuidv7,now:()=>new Date().toISOString(),
+    local:(scope,permission,work)=>desktopExclusive(()=>access.withAccess(scope,permission,async(identity,workspace,permissions)=>work(identity,workspace,permissions))),
+    refresh:async scope=>{
+      await desktopExclusive(()=>access.withAccess(scope,'recovery.export',async()=>true))
+      if(downloadContext?.userId!==scope.userId || downloadContext.businessId!==scope.businessId)throw new Error('Select this business and reconnect before reviewing changes.')
+      const before=completedDownloads;await runDownloads()
+      if(completedDownloads<=before || completedScope!==scope.userId+':'+scope.businessId)throw new Error('Could not refresh downloaded data. Reconnect and try again; saved work was retained.')
+    },
+    verify:(scope,ids)=>controller.withBusiness(scope.userId,scope.businessId,async(api,identity)=>{
+      if(identity.role!=='owner' || !identity.deviceId)throw new Error('Current owner access and the original registered device are required.')
+      const receipts:(CommandReceipt|null)[]=[];for(const id of ids)receipts.push((await api.sync.command(id)).receipt)
+      return {deviceId:identity.deviceId,receipts}
+    }),
+  })
+  registerStorageHandlers({ rendererUrl, directory: app.getPath('userData'), baseUrl, conflict:input=>recovery.request(input), onChanged:scope=>changed(scope), onRetry: () => { setImmediate(() => { void runDownloads() }) },
     authorize: (scope, work, request) => desktopExclusive(() => access.authorizeStorage(scope, request?.operation ?? 'status', request?.operation === 'readRecord' ? request.entity : undefined, work)),
   })
 
@@ -225,27 +305,46 @@ export function registerAuthHandlers(rendererUrl: string) {
     downloadContext = null
     await access.switchBusiness(businessId)
   })
-  handle('businessCatalogs', controller.businessCatalogs)
-  handle('businessProfile', controller.businessProfile)
-  handle('saveBusinessProfile', controller.saveBusinessProfile)
-  handle('businessCreationDraft', controller.businessCreationDraft)
+  const runLocal = async (scopeInput: LocalWorkspaceScope, area: LocalWorkspaceArea, operation: string, args: unknown[]) => {
+    const scope = localWorkspaceScopeSchema.parse(scopeInput)
+    const permission = localWorkspacePermission(area, operation)
+    const result = await access.withAccess(scope, permission, async (_identity, workspace, permissions) =>
+      workspace.localTransaction(() => executeLocalWorkspace({ area, operation, args, scope,
+        now: new Date().toISOString(), newId: uuidv7, read: () => workspace.localData(), commit: save => {
+          if (!permissions.includes(save.command.operation)) throw new DesktopStorageError('offline_permission_denied', 'This local operation is not permitted for this account.')
+          workspace.commit(save)
+        },
+      })))
+    if (!['workspace.read', 'party-bank.read'].includes(permission)) {
+      changed(scope)
+      if (area === 'business' && result && typeof result === 'object' && 'business' in result)
+        access.updateBusinessName(scope, (result.business as { name: string }).name)
+      setImmediate(() => { void runDownloads() })
+    }
+    return result
+  }
+  const selectedScope = () => {
+    const scope = access.selectedScope()
+    if (!scope) throw new DesktopStorageError('offline_not_enrolled', 'Select an enrolled business first.')
+    return scope
+  }
+  handle('businessCatalogs', async () => {
+    const scope = access.selectedScope()
+    return scope ? runLocal(scope, 'business', 'businessCatalogs', []) : controller.businessCatalogs()
+  })
+  handle('businessProfile', async (businessId: string) => runLocal(selectedScope(), 'business', 'businessProfile', [businessId]))
+  handle('saveBusinessProfile', async (businessId: string, input: Parameters<DesktopAuthOperations['saveBusinessProfile']>[1]) => runLocal(selectedScope(), 'business', 'saveBusinessProfile', [businessId, input]))
+  handle('businessCreationDraft', () => creationStore.read() ? controller.businessCreationDraft() : Promise.resolve(null))
   handle('completeBusinessCreation', async (input: Parameters<DesktopAuthOperations['completeBusinessCreation']>[0]) => {
     await controller.completeBusinessCreation(input)
     access.clearSelection()
     await restoreAccess()
   })
   handle('partyRequest', async (...[scope, operation, args]: Parameters<DesktopAuthOperations['partyRequest']>) =>
-    controller.withBusiness(scope.userId, scope.businessId, async api => {
-      const operations = partyWorkspaceOperations(api.parties)
-      if (typeof operation !== 'string' || !Object.hasOwn(operations, operation) || !Array.isArray(args)) {
-        throw new ApiError(400, 'invalid_party_operation', 'This party operation is unavailable.')
-      }
-      return Reflect.apply(operations[operation], undefined, args) as Promise<unknown>
-    }),
+    runLocal(scope, 'parties', operation, args),
   )
   handle('inventoryRequest', async (...[scope, operation, args]: Parameters<DesktopAuthOperations['inventoryRequest']>) =>
-    controller.withBusiness(scope.userId, scope.businessId, (api, identity) =>
-      runInventoryWorkspaceOperation(api, identity.role === 'owner', operation, args)),
+    runLocal(scope, 'inventory', operation, args),
   )
   handle('logout', async () => {
     downloadContext = null

@@ -15,6 +15,8 @@ export default defineConfig({
     envDir: false,
     envPrefix: "VITE_",
     resolve: {
+      // Historical emitted .js files coexist with sources; always bundle current TypeScript.
+      extensions: ['.mts', '.ts', '.tsx', '.mjs', '.js', '.jsx', '.json'],
       alias: {
         '@renderer': resolve('src/renderer/src')
       }

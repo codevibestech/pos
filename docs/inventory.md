@@ -797,3 +797,41 @@ cleanup): [Godowns](https://mybillbook.in/s/features/godown-management/),
 [negative stock](https://knowledge.mybillbook.in/en/help/articles/3017267-how-to-manage-stockout-items-in-pos-billing),
 [default discount](https://knowledge.mybillbook.in/en/help/articles/1254355-how-to-set-default-item-level-discount-in-mybillbook),
 [bulk items](https://knowledge.mybillbook.in/en/articles/0441947-how-to-add-items-in-bulk-using-mybillbook).
+
+## Client-assigned godown and category IDs
+
+Godown creation (`POST /inventory/godowns`) and item-category creation
+(`POST /items/categories`) accept an optional client-supplied `id` UUID. Offline
+clients persist it before creating dependent records. The successful response's
+`godown.id` or `category.id` is the same UUID. Existing callers can omit `id`
+and retain server-generated identity. The existing required `mutationId`, owner
+permission, replay and name validation still apply. An unavailable supplied ID
+returns 409 `conflict` without exposing another tenant's data. Invalid UUIDs
+return 400 `validation_failed`. Name conflicts remain 409.
+
+For example, create a category with the following body and retain the returned
+category ID and version for item assignments and future edits.
+
+```json
+{
+  "id": "01900000-0000-7000-8000-000000000011",
+  "mutationId": "01900000-0000-7000-8000-000000000010",
+  "name": "Accessories"
+}
+```
+
+```json
+{
+  "category": {
+    "id": "01900000-0000-7000-8000-000000000011",
+    "name": "Accessories",
+    "version": 1,
+    "archived": false
+  }
+}
+```
+
+Godown creation uses the same optional UUID alongside `mutationId`, required
+`name` and optional nullable `address`, and returns the existing godown shape.
+The [workspace sync guide](sync.md#command-request) includes its complete request
+and response. Upload commands use their `resourceId` as the create ID.

@@ -486,6 +486,9 @@ importers:
 
   packages/api-client:
     dependencies:
+      '@pos/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@pos/contracts':
         specifier: workspace:*
         version: link:../contracts

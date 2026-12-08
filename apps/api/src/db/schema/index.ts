@@ -18,3 +18,4 @@ export * from "./item-pricing.ts";
 export * from "./invoice-revisions.ts";
 
 export * from "./staff.ts";
+export * from './workspace-commands.ts';

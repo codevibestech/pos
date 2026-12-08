@@ -12,7 +12,7 @@ import { withTenant } from "../../db/tenant.ts";
 import { badRequest, conflict, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
 import {
-  createItemSchema,
+  createItemSchema, resolveItemTaxBasis,
   updateItemSchema,
   deleteItemSchema,
   restoreItemSchema,
@@ -167,14 +167,15 @@ export function createItem(ctx: RequestContext, input: CreateItemInput) {
             }
           : values.tracking;
       const { priceIsInclusive, salePriceIncludesTax, purchasePriceIncludesTax, ...fields } = values;
+      const basis = resolveItemTaxBasis(null, values);
       const [row] = await tx
         .insert(items)
         .values({
           ...fields,
           tracking,
           businessId: ctx.businessId,
-          priceIsInclusive: (salePriceIncludesTax ?? priceIsInclusive) ? 1 : 0,
-          purchasePriceIncludesTax: purchasePriceIncludesTax ?? priceIsInclusive,
+          priceIsInclusive: basis.salePriceIncludesTax ? 1 : 0,
+          purchasePriceIncludesTax: basis.purchasePriceIncludesTax,
           lowStockAtMilli: values.lowStockAtMilli ?? null,
         })
         .onConflictDoNothing({ target: items.id })
@@ -298,13 +299,7 @@ export function updateItem(ctx: RequestContext, itemId: string, input: UpdateIte
       }
       if (rest.tracking !== undefined) await checkTracking(tx, type, rest.tracking);
 
-      const currentSaleBasis = current.priceIsInclusive === 1;
-      const currentPurchaseBasis = current.purchasePriceIncludesTax ?? currentSaleBasis;
-      const saleBasis = salePriceIncludesTax ?? priceIsInclusive ?? currentSaleBasis;
-      const purchaseBasis = purchasePriceIncludesTax ??
-        (priceIsInclusive !== undefined && currentSaleBasis === currentPurchaseBasis
-          ? priceIsInclusive
-          : currentPurchaseBasis);
+      const { salePriceIncludesTax: saleBasis, purchasePriceIncludesTax: purchaseBasis } = resolveItemTaxBasis(current, values);
       const [row] = await tx
         .update(items)
         .set({
