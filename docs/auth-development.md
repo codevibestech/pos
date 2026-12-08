@@ -239,8 +239,10 @@ clear their grants and require online validation. These checks do not defeat a
 malicious Windows administrator restoring the entire OS/secure-storage state.
 
 Logout removes the protected offline unlock first and locks account entries,
-even if the server is unreachable; it retains device IDs/commands. A subsequent
-authorized online sign-in can recover them. Offline switching accepts only
+even if the server is unreachable; it retains device IDs/commands. Logout,
+revocation and selection changes invalidate in-flight authorization work, so a
+late enrollment cannot restore access or overwrite the newly selected workspace.
+A subsequent authorized online sign-in can recover them. Offline switching accepts only
 enrolled businesses of the active actor. Known online revocation, role change
 or denied session blocks cached authorization; a disconnected server cannot
 revoke a previously issued lease immediately. Never fall back after a known

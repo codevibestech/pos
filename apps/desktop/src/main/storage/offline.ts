@@ -12,6 +12,8 @@ const scopeKey = (scope: LocalWorkspaceScope) => `${scope.userId}:${scope.busine
 export class DesktopOfflineAccess {
   private readonly options: { controller: Controller; businessId(): string | null; open(scope: LocalWorkspaceScope): Promise<DesktopWorkspace>; store: Store; stateKey: string; publicKey: string; newId(): string; wall(): number; monotonic(): number };
   private readonly anchors = new Map<string, number>();
+  // Logout and selection changes cancel results from earlier asynchronous authorization.
+  private authorizationGeneration = 0;
   private readonly verifier: { keyId: string; verify(data: string, signature: string): boolean } | null;
   constructor(options: DesktopOfflineAccess['options']) {
     this.options = options;
@@ -30,6 +32,10 @@ export class DesktopOfflineAccess {
     return offlineRegistrySchema.parse(raw ? JSON.parse(raw) : { version: 1, active: null, entries: [], config: null });
   }
   private save(state: OfflineRegistry) { this.options.store.setItem(this.options.stateKey, JSON.stringify(offlineRegistrySchema.parse(state))); }
+  private assertAuthorization(generation: number) {
+    if (generation !== this.authorizationGeneration)
+      throw new DesktopStorageError('offline_locked', 'Workspace authorization changed. Reopen the selected account and business.');
+  }
   private entry(state: OfflineRegistry, scope: LocalWorkspaceScope) { return state.entries.find(entry => scopeKey(entry.scope) === scopeKey(scope)); }
   private device(scope: LocalWorkspaceScope) {
     const state = this.state(); let entry = this.entry(state, scope);
@@ -37,13 +43,14 @@ export class DesktopOfflineAccess {
     return entry.deviceId;
   }
   lockCurrent(reason: 'signed-out' | 'revoked') {
+    this.authorizationGeneration++;
     // Remove the offline unlock capability before any fallible state rewrite or server logout.
     this.options.store.removeItem(this.options.stateKey + '.unlocked');
     const state = this.state();
     if (state.active) for (const entry of state.entries) if (entry.scope.userId === state.active.userId) entry.locked = reason;
     state.active = null; this.save(state); this.anchors.clear();
   }
-  clearSelection() { const state = this.state(); state.active = null; this.save(state); }
+  clearSelection() { this.authorizationGeneration++; const state = this.state(); state.active = null; this.save(state); }
   selectedScope() { return this.state().active; }
   resume() { return this.restoreLocal(); }
   updateBusinessName(scope: LocalWorkspaceScope, name: string) {
@@ -57,7 +64,8 @@ export class DesktopOfflineAccess {
     catch (error) { const config = this.state().config; if (!permitsOfflineFallback(error) || !config) throw error; return config; }
   }
 
-  private async local(scope: LocalWorkspaceScope) {
+  private async local(scope: LocalWorkspaceScope, generation = this.authorizationGeneration) {
+    this.assertAuthorization(generation);
     if (!this.verifier) throw new DesktopStorageError('offline_not_enrolled', 'Offline storage is not configured in this desktop build. Configure the offline grant public key and rebuild.');
     const state = this.state(); const entry = this.entry(state, scope);
     if (!state.active || scopeKey(state.active) !== scopeKey(scope) || !entry?.grantId || !entry.clock || !this.verifier ||
@@ -66,10 +74,12 @@ export class DesktopOfflineAccess {
     if (entry.locked) throw new DesktopStorageError('offline_locked', 'Sign in online with the authorized account to recover this workspace. Saved work was retained.');
     const workspace = await this.options.open(scope);
     try {
+      this.assertAuthorization(generation);
       const saved = workspace.readEnrollment(entry.deviceId);
       if (!saved || workspace.status().requiresOnlineValidation)
         throw new DesktopStorageError('offline_not_enrolled', 'Connect to authorize this recovered workspace. Saved work was retained.');
       const claims = await verifyOfflineGrant(saved.grant, { ...scope, deviceId: entry.deviceId, nonce: entry.grantId, keyId: this.verifier.keyId }, this.verifier.verify);
+      this.assertAuthorization(generation);
       const anchorKey = `${scopeKey(scope)}:${entry.grantId}`;
       const monotonic = this.options.monotonic(); const previous = this.anchors.get(anchorKey) ?? monotonic;
       entry.clock = advanceOfflineClock(entry.clock, claims.issuedAt, this.options.wall(), monotonic - previous);
@@ -78,7 +88,9 @@ export class DesktopOfflineAccess {
       const view = offlineAccessView(claims, entry.clock, workspace.status().bootstrapComplete);
       return { claims, view, workspace, config: saved.config, state };
     } catch (error) {
-      try { this.options.store.removeItem(this.options.stateKey + '.unlocked'); } finally { workspace.close(); }
+      try {
+        if (generation === this.authorizationGeneration) this.options.store.removeItem(this.options.stateKey + '.unlocked');
+      } finally { workspace.close(); }
       throw error;
     }
   }
@@ -119,31 +131,41 @@ export class DesktopOfflineAccess {
     this.save(state);
   }
 
-  private async enroll(online: OnlineSession): Promise<OnlineSession> {
+  private async enroll(online: OnlineSession, generation: number): Promise<OnlineSession> {
+    this.assertAuthorization(generation);
     if (!this.verifier || !online.context.businessId || !online.context.role) return online;
     const scope = { userId: online.context.userId, businessId: online.context.businessId };
     const deviceId = this.device(scope);
     if (online.context.deviceId !== deviceId) {
       await this.options.controller.registerBusinessDevice(scope.userId, scope.businessId, { deviceId, deviceLabel: 'Windows POS workspace', platform: 'windows' });
+      this.assertAuthorization(generation);
       const registered = await this.options.controller.restore();
+      this.assertAuthorization(generation);
       if (!registered || registered.context.userId !== scope.userId || registered.context.businessId !== scope.businessId) throw new DesktopStorageError('offline_locked', 'The account changed during enrollment.');
       online = registered;
     }
     // Reuse a verified lease until its last day, unless policy/role/clock requires renewal.
     try {
-      const local = await this.local(scope);
+      const local = await this.local(scope, generation);
       const remaining = local.claims.expiresAt * 1000 - this.entry(local.state, scope)!.clock!.effectiveTimeMs;
       local.workspace.close();
       if (remaining > 24 * 60 * 60 * 1000 && local.view.reason !== 'clock_rollback' && local.claims.role === online.context.role) return online;
     } catch { /* A fresh online grant is required, never a fabricated local authorization. */ }
+    this.assertAuthorization(generation);
     const nonce = this.options.newId(); const started = this.options.monotonic();
     const envelope = await this.options.controller.withBusiness(scope.userId, scope.businessId, api => api.auth.offlineGrant({ deviceId, nonce }));
+    this.assertAuthorization(generation);
     const elapsed = Math.ceil(this.options.monotonic() - started);
     if (elapsed < 0 || elapsed > 60_000) throw new DesktopStorageError('offline_locked', 'Offline enrollment took too long. Reconnect and retry.');
     const claims = await verifyOfflineGrant(envelope, { ...scope, deviceId, nonce, keyId: this.verifier.keyId }, this.verifier.verify);
+    this.assertAuthorization(generation);
     const config = this.state().config ?? await this.config();
+    this.assertAuthorization(generation);
     const workspace = await this.options.open(scope);
-    try { workspace.saveEnrollment(deviceId, { grant: envelope, config }); } finally { workspace.close(); }
+    try {
+      this.assertAuthorization(generation);
+      workspace.saveEnrollment(deviceId, { grant: envelope, config });
+    } finally { workspace.close(); }
     const state = this.state(); const entry = this.entry(state, scope)!; const wall = this.options.wall();
     entry.clock = { acceptedWallMs: wall, acceptedServerMs: claims.issuedAt * 1000 + elapsed, lastWallMs: wall, effectiveTimeMs: claims.issuedAt * 1000 + elapsed, blocked: false };
     entry.grantId = nonce; entry.locked = null; entry.summary = { id: scope.businessId, name: claims.businessName, role: claims.role };
@@ -154,29 +176,37 @@ export class DesktopOfflineAccess {
   }
 
   async restore(): Promise<SessionContextSnapshot | null> {
+    const generation = this.authorizationGeneration;
     let online: Awaited<ReturnType<Controller['restore']>>;
     try { online = await this.options.controller.restore(); }
     catch (error) {
+      this.assertAuthorization(generation);
       if (!permitsOfflineFallback(error)) { this.lockCurrent('revoked'); throw error; }
       return this.restoreLocal();
     }
+    this.assertAuthorization(generation);
     if (!online) { this.lockCurrent('revoked'); return null; }
     const wanted = this.state().active;
     if (wanted && wanted.userId === online.context.userId && wanted.businessId !== online.context.businessId && online.session.businesses.some(business => business.id === wanted.businessId)) {
       await this.options.controller.switchBusiness(wanted.businessId, wanted.userId, { deviceId: this.device(wanted), platform: 'windows' });
+      this.assertAuthorization(generation);
       online = await this.options.controller.restore();
+      this.assertAuthorization(generation);
       if (!online) return null;
     }
     this.observeOnline(online);
-    try { online = await this.enroll(online); }
+    try { online = await this.enroll(online, generation); }
     catch (error) {
+      this.assertAuthorization(generation);
       if (!permitsOfflineFallback(error)) { this.lockCurrent('revoked'); throw error; }
       // Enrollment can be temporarily unavailable while ordinary online access is valid.
     }
+    this.assertAuthorization(generation);
     return { session: { businesses: online.session.businesses }, context: online.context };
   }
 
   async switchBusiness(businessId: string) {
+    const generation = ++this.authorizationGeneration;
     const previous = this.state().active;
     if (previous) {
       const state=this.state(); state.active={userId:previous.userId,businessId}; this.save(state);
@@ -184,27 +214,32 @@ export class DesktopOfflineAccess {
         const local=await this.local(state.active);
         try { if (local.workspace.status().bootstrapComplete) return; }
         finally { local.workspace.close(); }
-      } catch { /* Unenrolled or locked selections require live authorization below. */ }
+      } catch { this.assertAuthorization(generation); /* Unenrolled or locked selections require live authorization below. */ }
       const current=this.state(); current.active=previous; this.save(current);
     }
     try {
       const online = await this.options.controller.restore();
+      this.assertAuthorization(generation);
       if (!online) throw new DesktopStorageError('offline_locked', 'Sign in online before selecting a business.');
       const scope = { userId: online.context.userId, businessId };
       await this.options.controller.switchBusiness(businessId, scope.userId, { deviceId: this.device(scope), platform: 'windows' });
+      this.assertAuthorization(generation);
       const state = this.state(); state.active = scope; this.save(state);
       await this.restore();
     } catch (error) {
+      this.assertAuthorization(generation);
       if (!permitsOfflineFallback(error) || !previous) { if (!permitsOfflineFallback(error)) this.lockCurrent('revoked'); throw error; }
       const state = this.state(); state.active = { userId: previous.userId, businessId }; this.save(state);
       try { const local = await this.local(state.active); local.workspace.close(); }
-      catch (failure) { state.active = previous; this.save(state); throw failure; }
+      catch (failure) { this.assertAuthorization(generation); state.active = previous; this.save(state); throw failure; }
     }
   }
 
   async withAccess<T>(scope: LocalWorkspaceScope, permission: OfflinePermission, work: (identity: AccountContext, workspace: DesktopWorkspace, permissions: readonly OfflinePermission[]) => Promise<T>): Promise<T> {
-    const local = await this.local(scope);
+    const generation = this.authorizationGeneration;
+    const local = await this.local(scope, generation);
     try {
+      this.assertAuthorization(generation);
       if (!local.claims.permissions.includes(permission)) throw new DesktopStorageError('offline_permission_denied', 'This local operation is not permitted for this account.');
       const reading = ['workspace.read', 'party-bank.read', 'recovery.export'].includes(permission);
       if (!reading && !local.view.canWrite) throw new DesktopStorageError(local.view.reason === 'ready' ? 'offline_permission_denied' : local.view.reason, 'Reconnect and authorize this business before saving changes. Saved work was retained.');

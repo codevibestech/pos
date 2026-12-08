@@ -999,6 +999,18 @@ Large-history performance remains to be measured. No new HTTP endpoint, server
 migration, root environment change, shared Neon deployment, commit or push was
 made for Phase 7. Prior Phase 4/5 API/key/bootstrap rollout is still required.
 
+Desktop review fixes — 2026-12-08 (DAUTH-02 / CLIENT-02): stale enrollment/local
+authorization completions are cancelled after logout, revocation or selection
+changes; cancelled work cannot clear a later authorized unlock. Local Godown
+and item-category edits preserve the archive flag when omitted, matching the
+existing API; restoring still requires an explicit `archived:false`. Regression
+tests reproduce the delayed-grant/late-read races and archived edit/restore
+flows. All 18 workspace typecheck/test tasks and shared-code boundary checks
+passed, including 50 desktop and 62 API-client tests. Desktop, web and API builds
+and the mobile export passed. The ordinary API run skipped
+17 database cases; database integration was not rerun for these client fixes.
+These fixes do not close the remaining packaged Windows acceptance gates.
+
 ## Infrastructure and production readiness
 
 | ID       | Status                          | Remaining scope                                                                                                                                                               |

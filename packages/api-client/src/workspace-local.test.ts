@@ -74,6 +74,21 @@ function fixture() {
   return { scope, data, run, add, item, now };
 }
 
+test('editing archived Godowns and categories preserves archive state until explicitly restored', () => {
+  for (const entity of ['godown', 'item-category'] as const) {
+    const f = fixture(); const id = randomUUID();
+    f.add(entity, id, { id, name: 'Archived original', version: 1, archived: true, ...(entity === 'godown' ? { address: 'Kept address' } : {}) }, 1);
+    const operation = entity === 'godown' ? 'patchGodown' : 'updateCategory';
+    const schema = entity === 'godown' ? C.godownResponseSchema : C.itemCategoryResponseSchema;
+    const renamed = schema.parse(f.run('inventory', operation, [id, { mutationId: randomUUID(), baseVersion: 1, name: 'Renamed' }]));
+    const value = 'godown' in renamed ? renamed.godown : renamed.category;
+    assert.equal(value.archived, true);
+    assert.equal('archived' in f.data.commands.at(-1)!.save.command.payload, false);
+    const restored = schema.parse(f.run('inventory', operation, [id, { mutationId: randomUUID(), baseVersion: 2, archived: false }]));
+    assert.equal(('godown' in restored ? restored.godown : restored.category).archived, false);
+  }
+});
+
 test("local party lifecycle preserves private metadata, definition IDs, shipping and exact restart-safe retry", () => {
   const f = fixture();
   const categoryId = randomUUID(),
