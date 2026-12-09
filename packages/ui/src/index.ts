@@ -101,7 +101,7 @@ export { OnlineOrderQuotationView } from './workspace/online-orders/OnlineOrderQ
 export { GodownManagementView, type GodownStockRow } from './workspace/inventory/GodownManagement.tsx';
 export { StaffAttendanceView } from './workspace/staff/StaffAttendance.tsx';
 export { ExpensesView } from './workspace/expenses/Expenses.tsx';
-export { CashBankView } from './workspace/cash-bank/CashBank.tsx';
+export { ConnectedCashBankView, type CashBankClient, type CashBankWorkspace } from './workspace/cash-bank/ConnectedCashBank.tsx';
 
 export { onlineInvoiceSelections, createLiveMerchantOrders, createLiveStorefront, displayOnlineQuote, displayMerchantOrder, type OnlineOrdersRun, type OnlineStoreApi } from "./workspace/online-orders/live.ts";
 

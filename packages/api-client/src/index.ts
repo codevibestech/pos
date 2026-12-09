@@ -8,6 +8,10 @@ import {
   staffSettingsResponseSchema, updateStaffSchema, staffDailyQuerySchema, staffDailyResponseSchema,
   type CreateStaffInput, type UpdateStaffInput, type StaffListInput, type StaffDailyInput,
   type PutStaffAttendanceInput, type PutStaffSettingsInput,
+  cancelQuotationSchema, convertQuotationSchema, createQuotationSchema, quotationListQuerySchema, quotationListResponseSchema,
+  quotationPath, quotationSchema, updateQuotationSchema, type ConvertQuotationInput, type CreateQuotationInput, type UpdateQuotationInput,
+  cashBankEntryResponseSchema, cashBankStatementQuerySchema, cashBankStatementSchema, cashBankSummarySchema, createCashBankEntrySchema,
+  type CashBankStatementInput, type CreateCashBankEntryInput,
   itemSerialQuerySchema,
   itemSerialOpeningSchema,
   itemSerialListResponseSchema,
@@ -564,6 +568,31 @@ export function createApiClient(options: {
         api(apiPath(apiRoutes.staff, "settings"), { responseSchema: staffSettingsResponseSchema }),
       saveSettings: (input: PutStaffSettingsInput) =>
         jsonRequest(apiPath(apiRoutes.staff, "settings"), "PUT", putStaffSettingsSchema.parse(input), staffSettingsResponseSchema),
+    },
+    /** Cash & Bank (DWP-040): derived balances and statements; owner-only. */
+    cashBank: {
+      summary: () => api(apiPath(apiRoutes.cashBank, "summary"), { responseSchema: cashBankSummarySchema }),
+      statement: (input: CashBankStatementInput) =>
+        api(apiPath(apiRoutes.cashBank, "statement") + queryString(cashBankStatementQuerySchema.parse(input)), {
+          responseSchema: cashBankStatementSchema,
+        }),
+      createEntry: (input: CreateCashBankEntryInput) =>
+        jsonRequest(apiPath(apiRoutes.cashBank, "entries"), "POST", createCashBankEntrySchema.parse(input), cashBankEntryResponseSchema),
+    },
+    quotations: {
+      list: (input: { status?: "open" | "converted" | "cancelled"; limit?: number; offset?: number } = {}) =>
+        api(apiPath(apiRoutes.quotations, "collection") + queryString(quotationListQuerySchema.parse(input)), {
+          responseSchema: quotationListResponseSchema,
+        }),
+      get: (quotationId: string) => api(quotationPath(quotationId), { responseSchema: quotationSchema }),
+      create: (input: CreateQuotationInput) =>
+        jsonRequest(apiPath(apiRoutes.quotations, "collection"), "POST", createQuotationSchema.parse(input), quotationSchema),
+      update: (quotationId: string, input: UpdateQuotationInput) =>
+        jsonRequest(quotationPath(quotationId), "PATCH", updateQuotationSchema.parse(input), quotationSchema),
+      cancel: (quotationId: string, input: { mutationId: string; baseVersion: number }) =>
+        jsonRequest(quotationPath(quotationId, "cancel"), "POST", cancelQuotationSchema.parse(input), quotationSchema),
+      convert: (quotationId: string, input: ConvertQuotationInput) =>
+        jsonRequest(quotationPath(quotationId, "convert"), "POST", convertQuotationSchema.parse(input), quotationSchema),
     },
     onlineStore: {
       current: () =>
@@ -1124,5 +1153,10 @@ export {renderFinancialOutput} from './financial-output.ts';
 export {invoiceRevisionFields} from './invoice-revision.ts';
 
 export {remainingReturnLine} from './financial-preparation.ts';
+export { quotationChangeProblem, quotationFinancialYear, quotationInvoiceProblem, quotationNumberProblem, type QuotationRuleProblem } from './quotation-rules.ts';
+export { cashBankEntryProblem, cashBankFacts, readCashBankStatement, readCashBankSummary, type CashBankRuleProblem, type CashBankSources } from './cash-bank-rules.ts';
 export { staffEnrollmentProblem, staffAttendanceDateProblem, resolveStaffOvertime, staffUpdateProblem, type StaffRuleProblem } from './staff-rules.ts';
 export { createStaffWorkspaceClient } from './staff-workspace.ts';
+export { createQuotationWorkspaceClient } from './quotation-workspace.ts';
+export { createCashBankWorkspaceClient } from './cash-bank-workspace.ts';
+export { LOCAL_QUOTATION_ACTOR, nextLocalQuotationNumber, type QuotationDevice } from './workspace-local-quotations.ts';

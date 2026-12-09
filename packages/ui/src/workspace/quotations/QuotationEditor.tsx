@@ -60,11 +60,16 @@ export function voucherDemoDirectoryContact(id: string, details: PartyPreviewDra
 }
 
 export function QuotationEditor({ initial, editing, sourceNumber, today, backTo, scope, contacts, partyWorkspace, catalog, onContact, onItem, onSave, onSaved, numberTaken, accounts,
-  settingsIndustry = defaultQuotationPreferences.industry, salesReturn }: {
+  settingsIndustry = defaultQuotationPreferences.industry, salesReturn, live = false, resolveContact }: {
   initial: QuotationDraft; editing: boolean; sourceNumber?: string | undefined; today: string; backTo: string; scope: string; settingsIndustry?: string;
   contacts: readonly QuotationDirectoryContact[]; partyWorkspace: WorkspaceUIAdapter; catalog: InvoiceItemCatalog;
-  onContact: (value: QuotationDirectoryContact) => void; onItem: (value: QuotationCatalogueItem) => void;
-  onSave: (snapshot: QuotationSnapshot, next?: boolean, settlement?: SalesReturnSettlement) => string; onSaved?: (id: string, next: boolean) => void;
+  /** Omitted for saved quotations: parties and items come from the business, not the demo. */
+  onContact?: ((value: QuotationDirectoryContact) => void) | undefined; onItem?: ((value: QuotationCatalogueItem) => void) | undefined;
+  onSave: (snapshot: QuotationSnapshot, next?: boolean, settlement?: SalesReturnSettlement) => string | Promise<string>;
+  /** Saved (not demo) quotation: no demo notice, and the number is issued by the device series. */
+  live?: boolean;
+  /** Reads a party's full details when it is picked from a summary list. */
+  resolveContact?: ((id: string) => Promise<QuotationContact>) | undefined; onSaved?: (id: string, next: boolean) => void;
   numberTaken: (number: string) => boolean;
   accounts?: QuotationBankActions;
   salesReturn?: {
@@ -155,9 +160,9 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
     if (validation.errors.party && !partyOpen) openParty();
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid=true], [data-pricing-error]')?.focus());
   };
-  const save = (next?: boolean) => action.run(() => {
+  const save = (next?: boolean) => action.run(async () => {
     if (!valid || !validation.snapshot) { revealErrors(); return false; }
-    const savedId = onSave(validation.snapshot, next, pricedRefund?.value && {
+    const savedId = await onSave(validation.snapshot, next, pricedRefund?.value && {
       invoiceId: linkedId, refund: pricedRefund.value, manualAmountPaise: validation.manualAmountPaise,
     });
     clean();
@@ -209,7 +214,7 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
         <Button type="submit" form={id} className={workspaceButton + ' border-primary bg-primary text-white'} pending={action.pending}
           disabled={destination !== null}>{editing && !salesReturn ? 'Update Quotation' : 'Save'}</Button>
       </VoucherEditorHeader>
-      <QuotationDemoNotice />
+      {!live && <QuotationDemoNotice />}
       <WorkspaceForm ref={form} id={id} className="flex min-h-0 flex-1 flex-col" inert={saving} onSubmit={() => save(false)}>
         <VoucherEditorPanel modeId={modeId} mode="preview" className="quote-document-scroll" hidden={mode !== 'preview'}>
           {mode === 'preview' && validation.snapshot && <QuotationDocument snapshot={validation.snapshot} sourceNumber={sourceNumber} salesReturn={returnDocument} />}
@@ -217,21 +222,25 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
         <VoucherEditorPanel modeId={modeId} mode="edit" className="quote-editor-body" hidden={mode !== 'edit'}>
           <VoucherEditorDetails billing={
             <VoucherBillTo party={draft.party} address={draft.party?.address} error={errors.party}
-              onSettings={() => setSettings('party')} onEditParty={() => setPartyDialog('edit')}
+              onSettings={() => setSettings('party')} onEditParty={onContact && (() => setPartyDialog('edit'))}
               picker={{ open: partyOpen, search: partySearch,
                 rows: contacts.filter(contact => contact.name.toLowerCase().includes(partyQuery) || contact.phone.includes(partyQuery)),
                 onOpen: openParty, onClose: () => setPartyOpen(false), onSearch: setPartySearch,
                 onSelect: row => {
+                  if (resolveContact) {
+                    void action.run(async () => { selectParty(await resolveContact(row.id), false); return true; }, row);
+                    return;
+                  }
                   const contact = contacts.find(candidate => candidate.id === row.id);
                   if (contact) selectParty(contact, false);
-                }, onCreate: () => setPartyDialog('new') }} />
+                }, onCreate: onContact && (() => setPartyDialog('new')) }} />
           } shipping={draft.party && <VoucherEditorSection heading="Ship To"
               actions={<Button type="button" variant="neutral" onClick={() => setShippingOpen(true)}>Change Shipping Address</Button>}>
               <div className="quote-party-summary p-3"><strong>{draft.party.name}</strong>
                 <p>{draft.shippingAddress || draft.party.address || 'No shipping address'}</p><p>{draft.party.phone}</p>
               </div>
             </VoucherEditorSection>}
-            details={<QuotationDates draft={draft} today={today} errors={errors} change={change} invoice={invoice} actions={settingsButton}
+            details={<QuotationDates draft={draft} today={today} errors={errors} change={change} invoice={invoice} actions={settingsButton} numberLocked={live}
               salesReturn={salesReturn && <SalesReturnLink invoices={salesReturn.invoices} partyId={draft.party?.id}
                 value={linkedId} onChange={linkInvoice} error={errors.invoice} />} />}
           />
@@ -265,7 +274,7 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
         <CreatePartyDialog {...(editedParty && { initial: voucherDemoPartyRow(editedParty) })} wholeDayCredit onClose={() => setPartyDialog(null)}
           onSave={details => {
             const contact = voucherDemoDirectoryContact(editedParty?.id ?? uuidv7(), details);
-            onContact(contact);
+            onContact?.(contact);
             selectParty(contact, editedParty !== null);
             return true;
           }} />
@@ -279,7 +288,7 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
       {itemPicker && <InvoiceItemPicker draftDocument={salesReturn ? 'Sales Return' : 'Quotation'}
         scanMode={itemPicker === 'scan'} scope={scope + ':' + catalog.items.length} loadItems={async () => catalog} loadGodowns={noStockLocations}
         initial={selection} showPurchasePrice={false} onConfirm={selectItems} onClose={() => setItemPicker(null)}
-        renderCreateItem={onClose => <QuotationCatalogueDialog onClose={onClose} onSave={onItem} />} />}
+        renderCreateItem={onItem && (onClose => <QuotationCatalogueDialog onClose={onClose} onSave={onItem} />)} />}
       {settings && <QuotationQuickSettings documentName={documentName} initialSection={settings} partyWorkspace={partyWorkspace} onClose={() => setSettings(null)} initial={{
         ...defaultQuotationPreferences, industry, ...(salesReturn ? { numbering: salesReturn.numbering } : { number: draft.number }), supplyType: draft.supplyType,
         trackingColumns: draft.trackingColumns ?? defaultQuotationPreferences.trackingColumns, customFields: draft.customFields ?? [],
@@ -293,7 +302,7 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
         } : line);
         const changedNumbering = salesReturn && JSON.stringify(numbering) !== JSON.stringify(salesReturn.numbering);
         const newNumber = changedNumbering ? salesReturn.onNumbering(numbering) : undefined;
-        change({ number: (!editing ? newNumber : undefined) ?? number ?? draft.number, supplyType: supplyType ?? draft.supplyType, trackingColumns, customFields, itemCustomFields, showPartyPhone, lines });
+        change({ number: live ? draft.number : (!editing ? newNumber : undefined) ?? number ?? draft.number, supplyType: supplyType ?? draft.supplyType, trackingColumns, customFields, itemCustomFields, showPartyPhone, lines });
       }} />}
       <KeyboardShortcuts open={shortcuts} onClose={() => setShortcuts(false)} onToggle={() => setShortcuts(value => !value)} groups={salesReturn ? salesReturnControls : invoice ? [{ ...controls[0]!, title: 'Invoice editor' }] : controls} />
     </VoucherEditorLayout>

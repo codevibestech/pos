@@ -783,3 +783,113 @@ rules with the offline planner (`@pos/api-client` `staff-rules.ts`):
 
 The REST `POST /staff` endpoint is unchanged: it keeps the server's India date
 and rejects `enrolledOn`.
+
+## Offline Quotations (Desktop Web Parity Phase 10)
+
+Server side (slice 1) and desktop offline storage (slice 2) implemented
+2026-12-09 (DWP-039); the shared screens use the clients below (see
+[Quotations](quotations.md#screens-web-and-desktop)).
+The workflow, fields and lifecycle are in [Quotations](quotations.md).
+
+### Capabilities and upgrade
+
+Quotation-v1 is opt-in on both the grant and the download, so older desktop
+builds keep parsing their grants and downloads:
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `quotationVersion: 1` | Needs `financialVersion: 1` too (it supplies the signed `counterCode`). Signed claims add `quotationVersion: 1` and, for owners only, the `quotation.create`, `quotation.update`, `quotation.cancel` and `quotation.convert` permissions. |
+| `POST /sync/downloads` | `includeQuotations: true` | Adds the `quotation` dataset: every quotation with its version history, for every member. |
+
+Changing `includeQuotations` needs a fresh bootstrap: an old cursor returns
+`410 download_cursor_expired`. Deploy the API (with migration
+`0033_quotations`) before any desktop build that requests these capabilities.
+
+### Local records and numbering
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `quotation` | quotation ID | `GET /quotations/{quotationId}` response, including `versions`. |
+
+Quotation writes publish **invalidation-only** `quotation` sync events
+(`{ id, version }`); content reaches devices through the download.
+
+There is no separate series dataset. A device's next quotation serial for a
+financial year is the highest serial of its own `QTN/<counterCode>/<year>/`
+numbers among downloaded quotations and **every** local `quotation.create`
+command (pending, accepted, refused or owner-voided), plus one. Local commands
+are never deleted, so a voided offline quotation never frees its number.
+`@pos/domain` `deviceQuotationSerial` parses them.
+
+### Desktop local workspace
+
+Desktop main exposes the scoped `quotationRequest` IPC: `{ scope, operation,
+args }` with `operation` one of `list`, `get`, `create`, `update`, `cancel`,
+`convert` and the same arguments as the Quotations API client.
+`createQuotationWorkspaceClient` (`@pos/api-client`) wraps it with that
+client's exact method shapes, so shared screens can use either.
+
+- **create** omits `number`. Main takes this device's ID and counter code from
+  the signed offline grant (never from the renderer) and the shared planner
+  issues the next number inside the same exclusive SQLite transaction that
+  queues the command. An exact retry (same `mutationId`) keeps its first number.
+  Without a quotation-v1 grant, create fails with "Renew offline access".
+- Edits, cancellation and conversion check the same `quotation-rules.ts` as the
+  server against local data: a pending invoice issued offline can be linked
+  immediately, and `quotation.convert` then waits for that invoice's upload.
+- Until the server's copy is downloaded, locally saved versions show
+  `actorName` "This device (not yet synced)". The Sync panel labels quotation
+  changes "number · party".
+- Restoring an older backup can bring back an earlier high-water mark; a
+  re-issued number is then refused by the server's unique number and goes to
+  owner review. Quotations, unlike invoices, have no separate immutable
+  issuance table.
+
+`pnpm --filter desktop test:app` (`tests/app/quotations.spec.ts`) creates two
+quotations and converts one offline in the built app, reconnects, and checks
+the server kept the device numbers and the invoice link.
+
+### Commands
+
+| Operation | `resourceId` | Payload |
+|---|---|---|
+| `quotation.create` | new quotation ID | `POST /quotations` body with the device-issued `number` (required). |
+| `quotation.update` | quotation ID | `PATCH /quotations/{id}` body. |
+| `quotation.cancel` | quotation ID | `POST /quotations/{id}/cancel` body. |
+| `quotation.convert` | quotation ID | `POST /quotations/{id}/convert` body. Depends on the invoice's `transaction.create` command and the quotation's latest command. |
+
+Uploads run the same quotation service as the REST endpoints, which shares its
+rules with the offline planner (`@pos/api-client` `quotation-rules.ts`). A
+stale `baseVersion`, an already converted or cancelled quotation, an archived
+party, a deleted item or an invoice that is cancelled or linked elsewhere
+returns a retained `conflict` receipt for owner review; a number outside the
+device's series is `rejected`. Nothing is renumbered or overwritten.
+
+## Offline Cash & Bank (Desktop Web Parity Phase 10)
+
+Implemented 2026-12-09 (DWP-040). Workflow and rules: [Cash & Bank](cash-bank.md).
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `cashBankVersion: 1` | Needs `financialVersion: 1`. Signed claims add `cashBankVersion: 1` and, for owners only, the `cash-bank.entry` permission. |
+| `POST /sync/downloads` | `includeCashBank: true` | Needs `includeFinancials: true` (400 otherwise). Adds the `cash-bank-entry` dataset; only owners receive rows. |
+
+Changing `includeCashBank` needs a fresh bootstrap (`410 download_cursor_expired`
+for an old cursor). Deploy the API with migration `0034_cash_bank_entries`
+before a desktop build that requests these capabilities.
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `cash-bank-entry` | entry ID | The `entry` of `POST /cash-bank/entries` |
+
+Entry writes publish a `cash-bank-entry` sync event carrying the immutable
+entry. Balances are never synced: desktop derives them from local bank
+accounts, transactions, cancellations and entries with the same rules as the API.
+
+Desktop main exposes the scoped `cashBankRequest` IPC (`summary`, `statement`,
+`createEntry`). Reads need the owner-only `party-bank.read` permission and are
+not treated as changes; `createEntry` needs `cash-bank.entry`, is checked with
+`cashBankEntryProblem` against local data, queued as `cash-bank.entry` and
+waits for the upload of any bank account it names. The server revalidates on
+upload; a refused entry becomes a normal sync conflict.
+

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
 import { definitiveWriteRejection, permitsOfflineFallback, LocalWorkspaceModel, localFinancialDocument, localFinancialOutput, FinancialValidationError, ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import { desktopOnlineStoreRequestSchema, onlineStoreCacheKey, onlineOrderWriteAttemptSchema, type OnlineOrderWriteAttempt, financialPrintRequestSchema, financialIntentSchema, staffWorkspaceRequestSchema, uuidSchema, financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
+import { desktopOnlineStoreRequestSchema, onlineStoreCacheKey, onlineOrderWriteAttemptSchema, type OnlineOrderWriteAttempt, financialPrintRequestSchema, financialIntentSchema, staffWorkspaceRequestSchema, quotationWorkspaceRequestSchema, cashBankWorkspaceRequestSchema, uuidSchema, financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
@@ -102,7 +102,7 @@ export function registerAuthHandlers(rendererUrl: string) {
     },
   })
 
-  offline = new DesktopOfflineAccess({ financial:true, staff:true, controller, store, stateKey: `pos-offline.${endpoint}.v1`,
+  offline = new DesktopOfflineAccess({ financial:true, staff:true, quotation:true, cashBank:true, controller, store, stateKey: `pos-offline.${endpoint}.v1`,
     businessId: () => persistence.read()?.businessId ?? null,
     publicKey: __POS_OFFLINE_GRANT_PUBLIC_KEY__, newId: uuidv7, wall: Date.now, monotonic: () => performance.now(),
     open: scope => DesktopWorkspace.open({ directory: app.getPath('userData'), baseUrl, scope, protection: desktopProtection }),
@@ -152,15 +152,15 @@ export function registerAuthHandlers(rendererUrl: string) {
         })
       }
       // Network I/O holds no SQLite handle or local-operation lock. Recheck selection before every commit.
-      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, includeFinancials: true, includeStaff: true, step: work => work({
+      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, includeFinancials: true, includeStaff: true, includeQuotations: true, includeCashBank: true, step: work => work({
         startDownload: request => remote(api => api.startDownload(request)),
         downloadPage: (id, offset) => remote(api => api.downloadPage(id, offset)),
       }, {
         downloadState: () => local(workspace => {
             const progress=workspace.downloadState().pending
-            if(progress && (!progress.request.includeFinancials || !progress.request.includeStaff))workspace.resetDownload()
+            if(progress && (!progress.request.includeFinancials || !progress.request.includeStaff || !progress.request.includeQuotations || !progress.request.includeCashBank))workspace.resetDownload()
             const pending = workspace.downloadState().pending?.manifest
-            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance || !pending.includeFinancials || !pending.includeStaff)) workspace.resetDownload()
+            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance || !pending.includeFinancials || !pending.includeStaff || !pending.includeQuotations || !pending.includeCashBank)) workspace.resetDownload()
             if (!workspace.downloadState().pending && workspace.localData().records.some(row => row.entity === 'legacy-invoice' && !('itemIds' in row.value))) workspace.resetDownload()
             return workspace.downloadState()
         }),
@@ -330,8 +330,10 @@ export function registerAuthHandlers(rendererUrl: string) {
   const runLocal = async (scopeInput: LocalWorkspaceScope, area: LocalWorkspaceArea, operation: string, args: unknown[]) => {
     const scope = localWorkspaceScopeSchema.parse(scopeInput)
     const permission = localWorkspacePermission(area, operation)
-    const result = await access.withAccess(scope, permission, async (_identity, workspace, permissions) =>
+    const result = await access.withAccess(scope, permission, async (_identity, workspace, permissions, claims) =>
       workspace.localTransaction(() => executeLocalWorkspace({ area, operation, args, scope,
+        // The signed grant names this device and its counter code; quotation numbers are issued from them.
+        ...(claims.counterCode ? { device: { deviceId: claims.deviceId, counterCode: claims.counterCode } } : {}),
         now: new Date().toISOString(), newId: uuidv7, read: () => workspace.localData(), commit: save => {
           if (!permissions.includes(save.command.operation)) throw new DesktopStorageError('offline_permission_denied', 'This local operation is not permitted for this account.')
           workspace.commit(save)
@@ -424,6 +426,16 @@ export function registerAuthHandlers(rendererUrl: string) {
   handle('staffRequest', async (input) => {
     const request = staffWorkspaceRequestSchema.parse(input)
     return runLocal(request.scope, 'staff', request.operation, request.args)
+  })
+  // Manual quotations (DWP-039): local workspace with this device's own number series.
+  handle('quotationRequest', async (input) => {
+    const request = quotationWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'quotations', request.operation, request.args)
+  })
+  // Cash & Bank (DWP-040): balances derived from the local workspace; entries queue as uploads.
+  handle('cashBankRequest', async (input) => {
+    const request = cashBankWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'cashBank', request.operation, request.args)
   })
   // Online Orders (DWP-032–034): server-owned data. Reads fall back to the last encrypted copy;
   // writes and conversion stay online with one durable uncertain attempt, as on Web.

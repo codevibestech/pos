@@ -11,8 +11,11 @@ import {
   SALES_INVOICES_PATH,
   CREATE_SALES_INVOICE_PATH,
   onlineInvoiceSelections,
+  toast,
 } from "@pos/ui";
-import { ApiError, createInventoryWorkspaceRequest } from "@pos/api-client";
+import { quotationInvoicePrefill, quotationQueryKey } from "@pos/ui/quotations";
+import { uuidv7 } from "uuidv7";
+import { ApiError, createInventoryWorkspaceRequest, createQuotationWorkspaceClient } from "@pos/api-client";
 import { useInventoryIntegration } from "@pos/ui/inventory";
 import { financialInvalidationKeys } from "@pos/ui/query-policy";
 import {
@@ -20,6 +23,7 @@ import {
   transactionResponseSchema,
   onlineInvoicePreviewSchema,
   ONLINE_ORDER_QUOTATION_PATH,
+  QUOTATIONS_PATH,
   type LocalWorkspaceScope,
   type OnlineInvoicePreviewInput,
   type PreviewInvoiceResponse,
@@ -87,6 +91,25 @@ function Editor({
     enabled: !invoiceId && !!partyId && uuidSchema.safeParse(partyId).success,
     queryFn: () => runDesktopPartyWorkspace(scope, async (api) => (await api.get(partyId!)).party),
   });
+  // Converting a saved quotation (DWP-039), from the local workspace so it works offline.
+  const quotationParam = invoiceId ? null : params.get("quotationId");
+  const quotations = useMemo(
+    () => createQuotationWorkspaceClient((operation, args) => desktopAuth.quotationRequest({ scope, operation, args })),
+    [scope.userId, scope.businessId],
+  );
+  const quotationKey = quotationQueryKey(scope.userId + ":" + scope.businessId);
+  const quotation = useQuery({
+    queryKey: [...quotationKey, "detail", quotationParam],
+    enabled: !!quotationParam && uuidSchema.safeParse(quotationParam).success,
+    retry: false,
+    queryFn: () => quotations.get(quotationParam!),
+  });
+  const quoteItems = useQuery({
+    queryKey: ["quotation-conversion-items", scope.userId, scope.businessId],
+    enabled: !!quotationParam,
+    queryFn: async () =>
+      (await createInventoryWorkspaceRequest((operation, args) => desktopAuth.inventoryRequest(scope, operation, args))("listItems")).items,
+  });
   const invalidate = async () => {
     await Promise.all(
       [
@@ -98,9 +121,31 @@ function Editor({
   };
   if (
     (invoiceId && !uuidSchema.safeParse(invoiceId).success) ||
-    (partyId && !uuidSchema.safeParse(partyId).success)
+    (partyId && !uuidSchema.safeParse(partyId).success) ||
+    (quotationParam && !uuidSchema.safeParse(quotationParam).success)
   )
-    return <AsyncError title="Invalid invoice or party." />;
+    return <AsyncError title="Invalid invoice, party or quotation." />;
+  if (quotation.isError || quoteItems.isError)
+    return (
+      <AsyncError
+        title="Could not load the quotation and items."
+        onRetry={() => {
+          void quotation.refetch();
+          void quoteItems.refetch();
+        }}
+      />
+    );
+  if (quotationParam && (!quotation.data || !quoteItems.data))
+    return <ContentSkeleton label="Loading quotation for invoicing" />;
+  const quote = quotation.data;
+  if (quote && quote.status !== "open")
+    return <AsyncError title="This quotation is already invoiced or deleted." />;
+  let quotationSource;
+  try {
+    if (quote && quoteItems.data) quotationSource = quotationInvoicePrefill(quote, quoteItems.data);
+  } catch (failure) {
+    return <AsyncError title={failure instanceof Error ? failure.message : "Quoted items could not be loaded."} />;
+  }
   if (source.isError || initialParty.isError)
     return (
       <AsyncError
@@ -139,7 +184,9 @@ function Editor({
     );
   return (
     <CreateSalesInvoiceView
-      key={(invoiceId ?? "new") + ":" + duplicate + ":" + generation}
+      key={(invoiceId ?? quotationParam ?? "new") + ":" + duplicate + ":" + generation}
+      quotationSource={quotationSource}
+      {...(quote ? { backHref: QUOTATIONS_PATH + "/manual/" + quote.id } : {})}
       businessName={businessName}
       partyScope={scope.userId + ":" + scope.businessId}
       posted={source.data?.invoice.transaction}
@@ -177,6 +224,16 @@ function Editor({
           const result = transactionResponseSchema.parse(
             await financial.issue({ operation: "invoice.issue", input }),
           );
+          if (quote) {
+            // Queued after the invoice (dependsOn); a refused link leaves the invoice valid.
+            try {
+              await quotations.convert(quote.id, { mutationId: uuidv7(), baseVersion: quote.version, invoiceId: result.transaction.id });
+            } catch (failure) {
+              toast.error("Invoice saved, but quotation #" + quote.number + " was not marked converted: " +
+                (failure instanceof Error ? failure.message : "try again from the quotation."));
+            }
+            void cache.invalidateQueries({ queryKey: quotationKey });
+          }
           await invalidate();
           return result.transaction.id;
         },

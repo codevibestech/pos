@@ -27,9 +27,9 @@ export type LiveInvoiceActions = {
 }
 type BasicDraft = Pick<PreviewInvoiceInput, 'id' | 'partyId' | 'date' | 'dueDate' | 'shippingAddressId' | 'lines'>
 
-export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string) {
+export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string, initialSupply: '' | 'intra' | 'inter' = '') {
   const [note, setNote] = useState('')
-  const [supply, setSupply] = useState('')
+  const [supply, setSupply] = useState<string>(initialSupply)
   const [serial, setSerial] = useState('')
   const [roundOff, setRoundOff] = useState(false)
   const [manual, setManual] = useState('')

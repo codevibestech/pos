@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Button, WorkspaceTitle, AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, onlineInvoiceSelections, SALES_INVOICES_PATH, useUIAction } from '@pos/ui'
+import { Button, WorkspaceTitle, AsyncError, ContentSkeleton, CreateItemPreview, CreateSalesInvoiceView, onlineInvoiceSelections, SALES_INVOICES_PATH, toast, useUIAction } from '@pos/ui'
+import { quotationInvoicePrefill, quotationQueryKey } from '@pos/ui/quotations'
+import { uuidv7 } from 'uuidv7'
 import { inventoryQueryKeys, useInventoryIntegration } from '@pos/ui/inventory'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { financialInvalidationKeys, workspaceReadPolicy } from '@pos/ui/query-policy'
-import { onlineInvoicePreviewSchema, uuidSchema, type OnlineInvoicePreviewInput, type PreviewInvoiceResponse, type CreateTransactionInput } from '@pos/contracts'
+import { QUOTATIONS_PATH, onlineInvoicePreviewSchema, uuidSchema, type OnlineInvoicePreviewInput, type PreviewInvoiceResponse, type CreateTransactionInput } from '@pos/contracts'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { readBusiness, sessionController } from '../auth/session.ts'
@@ -64,10 +66,19 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
     enabled: Boolean(onlineOrderId),
     queryFn: () => readBusiness(scope, api => api.onlineOrders.detail(onlineOrderId!)),
   })
+  // Converting a saved quotation (DWP-039): Quotations links here with ?quotationId=&partyId=.
+  const quotationParam = onlineOrderId || invoiceId ? null : params.get('quotationId')
+  const quotationId = uuidSchema.safeParse(quotationParam)
+  const quotation = useQuery({
+    queryKey: [...quotationQueryKey(userId + ':' + businessId), 'detail', quotationParam],
+    enabled: quotationId.success && !recovery.input && !recovery.error,
+    retry: false,
+    queryFn: () => readBusiness(scope, api => api.quotations.get(quotationId.data!)),
+  })
   const sourceCatalog = useQuery({
     ...workspaceReadPolicy,
     queryKey: inventoryQueryKeys(userId, businessId).catalog,
-    enabled: Boolean(onlineOrderId),
+    enabled: Boolean(onlineOrderId) || quotationId.success,
     queryFn: () => readBusiness(scope, api => api.inventory.listItems()),
   })
   const postInvoice = (input: CreateTransactionInput) => withInvoiceAttemptLock(userId, businessId, async () => {
@@ -104,11 +115,21 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
   if(onlineOrderId && (!source.data || !sourceCatalog.data))return <ContentSkeleton label="Loading online invoice draft"/>;
   const sourceOrder=source.data?.order;
   if(onlineOrderId && sourceOrder?.status!=='open')return <AsyncError title="This order is already invoiced or cancelled."><Link to={'/app/home/vouchers/quotation/view/'+onlineOrderId}>Back to quotation</Link></AsyncError>;
+  const quote = quotation.data
+  const quoteBack = quotationParam ? QUOTATIONS_PATH + '/manual/' + quotationParam : undefined
+  if (quotationParam !== null && !quotationId.success) return <AsyncError title="Invalid quotation."><Link to={QUOTATIONS_PATH}>Back to Quotations</Link></AsyncError>
+  if (quotationId.success && (quotation.isError || quotation.isPaused || sourceCatalog.isError || sourceCatalog.isPaused)) return <AsyncError title="Could not load the quotation and inventory." onRetry={() => { void quotation.refetch(); void sourceCatalog.refetch() }}><Link to={quoteBack!}>Back to quotation</Link></AsyncError>
+  if (quotationId.success && (!quote || !sourceCatalog.data)) return <ContentSkeleton label="Loading quotation for invoicing" />
+  if (quote && quote.status !== 'open') return <AsyncError title="This quotation is already invoiced or deleted."><Link to={quoteBack!}>Back to quotation</Link></AsyncError>
+  let quotationSource
+  try { if (quote && sourceCatalog.data) quotationSource = quotationInvoicePrefill(quote, sourceCatalog.data.items) }
+  catch (failure) { return <AsyncError title={failure instanceof Error ? failure.message : 'Quoted items could not be loaded.'}><Link to={quoteBack!}>Back to quotation</Link></AsyncError> }
   let onlineSource;
   try {if(sourceOrder && sourceCatalog.data)onlineSource={quotationNumber:sourceOrder.quotationNumber,lines:onlineInvoiceSelections(sourceOrder.quote,sourceCatalog.data.items)};}
   catch(failure){return <AsyncError title={failure instanceof Error?failure.message:'Original items could not be loaded.'}/>;}
-  return <CreateSalesInvoiceView key={userId + ':' + businessId + ':' + (onlineOrderId ?? invoiceId ?? '') + ':' + duplicate + ':' + (partyId ?? '') + ':' + generation}
+  return <CreateSalesInvoiceView key={userId + ':' + businessId + ':' + (onlineOrderId ?? invoiceId ?? quotationParam ?? '') + ':' + duplicate + ':' + (partyId ?? '') + ':' + generation}
     onlineSource={onlineSource}
+    quotationSource={quotationSource}
     {...(onlineOrderId?{backHref:'/app/home/vouchers/quotation/view/'+onlineOrderId}:{})}
     liveActions={!invoiceId || duplicate ? {
       canWrite,
@@ -123,6 +144,14 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
         review.current={request,resolved:result.preview.input,token:result.reviewToken};return result.preview;
       },
       post:async input=>{
+        if(quote){
+          const id=await postInvoice(input)
+          // The invoice stands on its own; a refused link (e.g. converted elsewhere) is reported, not undone.
+          try{await sessionController.withBusiness(userId,businessId,api=>api.quotations.convert(quote.id,{mutationId:uuidv7(),baseVersion:quote.version,invoiceId:id}))}
+          catch(failure){toast.error('Invoice saved, but quotation #'+quote.number+' was not marked converted: '+(failure instanceof Error?failure.message:'try again from the quotation.'))}
+          void cache.invalidateQueries({queryKey:quotationQueryKey(userId+':'+businessId)})
+          return id
+        }
         if(!onlineOrderId)return postInvoice(input);
         const {number,mutationId,...resolved}=input;
         const verified=review.current;
@@ -139,7 +168,7 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
       },
     } : undefined}
     initialParty={!invoiceId ? initialParty.data : undefined}
-    {...(!invoiceId && initialParty.data ? { backHref: PARTIES_PATH + '/' + initialParty.data.id } : {})}
+    {...(!invoiceId && initialParty.data ? { backHref: quoteBack ?? PARTIES_PATH + '/' + initialParty.data.id } : {})}
     duplicate={duplicate}
     businessName={businessName}
     invoiceId={invoiceId} posted={invoice.data?.transaction}

@@ -32,21 +32,22 @@ export function QuotationStatus({ closed, deleted }: { closed: boolean; deleted?
   return <span className="quote-status" data-status={deleted ? 'deleted' : closed ? 'closed' : 'open'}>{deleted ? 'Deleted' : closed ? 'Closed' : 'Open'}</span>;
 }
 
-export type QuotationActions = { edit: (id: string) => void; history: (id: string) => void; duplicate: (id: string) => void; remove: (id: string) => void };
+/** Omit edit, duplicate and remove for read-only members. */
+export type QuotationActions = { edit?: (id: string) => void; history: (id: string) => void; duplicate?: (id: string) => void; remove?: (id: string) => void };
 export function QuotationMenu({ record, actions }: { record: QuotationRecord; actions: QuotationActions }) {
   const id = record.id;
   return <QuotationActionMenu label={'Actions for quotation ' + currentQuotation(record).draft.number}
-    onEdit={record.invoice ? undefined : () => actions.edit(id)} onHistory={() => actions.history(id)}
-    onDuplicate={() => actions.duplicate(id)} onDelete={record.invoice ? undefined : () => actions.remove(id)} />;
+    onEdit={record.invoice || !actions.edit ? undefined : () => actions.edit?.(id)} onHistory={() => actions.history(id)}
+    onDuplicate={actions.duplicate && (() => actions.duplicate?.(id))} onDelete={record.invoice || !actions.remove ? undefined : () => actions.remove?.(id)} />;
 }
 
 export function QuotationDemoNotice() {
   return <p className="quote-notice">Demo workspace. Use sample details. Changes last until you reload or switch workspaces.</p>;
 }
 
-export function QuotationList({ records, today, href, onCreate, onSettings, actions }: {
+export function QuotationList({ records, today, href, onCreate, onSettings, actions, live = false }: {
   records: readonly QuotationRecord[]; today: string; href: (id: string) => string;
-  onCreate: () => void; onSettings: () => void; actions: QuotationActions;
+  onCreate?: (() => void) | undefined; onSettings: () => void; actions: QuotationActions; live?: boolean;
 }) {
   const [period, setPeriod] = useState('Last 365 Days');
   const [from, setFrom] = useState(today);
@@ -76,8 +77,8 @@ export function QuotationList({ records, today, href, onCreate, onSettings, acti
 
   return <section aria-labelledby="quotations-title" className="workspace-list-panel quote-list">
     <QuotationPageHeader onSettings={onSettings} onShortcuts={() => setShortcuts(true)} />
-    <QuotationDemoNotice />
-    <WorkspaceFilterSection label="Quotation filters" actions={<Button type="button" variant="primary" onClick={onCreate}><Plus size={15} />Create Quotation</Button>}>
+    {!live && <QuotationDemoNotice />}
+    <WorkspaceFilterSection label="Quotation filters" actions={onCreate && <Button type="button" variant="primary" onClick={onCreate}><Plus size={15} />Create Quotation</Button>}>
       {searchOpen ? <div className="quote-search">
         <WorkspaceDirectorySearch label="Search Quotation" value={search} inputProps={{ type: 'search', autoFocus: true }}
           onChange={value => { setSearch(value); setPage(1); }} />

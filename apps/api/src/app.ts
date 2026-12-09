@@ -1,4 +1,6 @@
 import { staffRouter } from "./modules/staff/staff.routes.ts";
+import { quotationsRouter } from "./modules/quotations/quotations.routes.ts";
+import { cashBankRouter } from "./modules/cash-bank/cash-bank.routes.ts";
 import { apiRoutes, apiPath } from "@pos/contracts";
 import express, { type Express } from "express";
 import swaggerUi from "swagger-ui-express";
@@ -75,6 +77,8 @@ export function createApp(): Express {
   app.use(apiRoutes.onlineOrders.base, merchantOrdersRouter);
   app.use(apiRoutes.reports.base, reportsRouter);
   app.use(apiRoutes.staff.base, staffRouter);
+  app.use(apiRoutes.quotations.base, quotationsRouter);
+  app.use(apiRoutes.cashBank.base, cashBankRouter);
   app.use(apiRoutes.manageUsers.base, manageUsersRouter);
   app.use(apiRoutes.accountInvitations.base, accountInvitationsRouter);
 

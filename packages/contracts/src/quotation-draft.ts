@@ -91,6 +91,23 @@ export const quotationDraftSchema = voucherDraftSchema.extend({
   lines: voucherDraftSchema.shape.lines.min(1, 'Add at least one item.'),
 }).superRefine(checkVoucherDraft);
 
+/**
+ * Saved manual-quotation content (DWP-039). The number lives on the quotation record,
+ * is issued from the registered-device series and never changes, so it is not part of
+ * the editable draft. Party and item IDs must name saved business records.
+ */
+export const quotationDocumentDraftSchema = voucherDraftSchema.omit({ number: true }).extend({
+  party: quotationContactSchema.extend({ id: z.string().uuid('Choose a saved party.') }),
+  lines: z.array(voucherDraftSchema.shape.lines.element.innerType().extend({ itemId: z.string().uuid('Choose a saved item.') })
+    .refine(line => !line.manufacturedOn || !line.expiresOn || line.expiresOn >= line.manufacturedOn, {
+      path: ['expiresOn'], message: 'Expiry must be on or after manufacture.',
+    })).min(1, 'Add at least one item.').max(100, 'Use at most 100 items.'),
+}).superRefine((value, context) => {
+  if (value.expiresOn && value.expiresOn < value.date)
+    context.addIssue({ code: 'custom', path: ['expiresOn'], message: 'Validity date must be on or after the quotation date.' });
+});
+export type QuotationDocumentDraft = z.infer<typeof quotationDocumentDraftSchema>;
+
 export const salesReturnDocumentDraftSchema = voucherDraftSchema.superRefine(checkVoucherDraft);
 
 export type QuotationContact = z.infer<typeof quotationContactSchema>;
