@@ -28,6 +28,12 @@ presentation comes from `@pos/ui`; an existing screen does not establish that
 all of its actions have live backend support. Inspect its adapter and the
 [single backlog](../../docs/project-backlog.md) before describing its status.
 
+`apps/api` is owned by the backend developer and is read-only for web work. Its
+contract is the development Swagger UI (`http://localhost:3000/docs`, raw spec
+at `/openapi.json`, generated from `apps/api/src/http/openapi.ts`). Check it
+before wiring or assuming an endpoint, field or error code. Report missing or
+wrong contracts instead of working around them in the browser.
+
 Mock roles are not API permissions. Restricted preview saves do not establish
 durable persistence; deferred deletion, export, printing and provider features
 must not report fake success. See [current web decisions](docs/decision.md) and
@@ -73,6 +79,8 @@ apps/web/src/
   features/auth/                  Auth routes, session storage, and browser locks
   features/sales/                 Invoices, credit notes, stock reads, and recovery
   features/inventory/             Items, godowns, and browser barcode printing
+  features/sales-vouchers/        Sales voucher and settled invoice preview routes
+  features/quotations/            Quotation preview route
   features/parties/               Party routes and data adapter
   features/online-orders/         Merchant routes and public storefront runtime
   features/accounting/           Cash, bank, and Expenses routes
@@ -125,6 +133,9 @@ offline reading must use an approved tenant-scoped cache.
 `src/services/api.ts` is a legacy Axios scaffold. New real API integration uses
 `@pos/api-client` with app-owned adapters. Local mock types are not API contracts.
 
+None of these legacy files, or `src/types/index.ts`, is imported by the running
+app today; only the legacy files import one another.
+
 ## Checks and build
 
 From the repository root:
@@ -133,15 +144,22 @@ From the repository root:
 pnpm check:shared
 pnpm turbo run typecheck test
 pnpm --filter web lint
+pnpm --filter web test
+pnpm --filter web test:browser
 pnpm --filter web build
 pnpm --filter web preview
 ```
 
 Build runs TypeScript checks and outputs browser assets to `apps/web/dist`.
-Preview serves that build locally. The web test script is currently a placeholder;
-shared package tests do not constitute a complete browser test suite.
+Preview serves that build locally. `test` runs the Node tests in
+`tests/*.test.mjs`. `test:browser` builds the frontend, starts the unmodified API
+against a disposable PostgreSQL database (Docker) and runs the Playwright specs
+in `tests/browser/`. Never point browser fixtures at shared Neon.
 
-Production hosting must serve the app entry for client-side routes because this
-app uses browser history routing. Vite currently has no API proxy configured.
+Vite dev and preview proxy `/api` to `API_PROXY_TARGET` (default
+`http://localhost:3000`) and strip the `/api` prefix. The web session adapter
+configures `@pos/api-client` with `VITE_API_URL` when set and `/api` otherwise. Production hosting must serve the
+app entry for client-side routes because this app uses browser history routing,
+and must either provide the same `/api` routing or set `VITE_API_URL`.
 
 Read [web agent guidance](CLAUDE.md) before changes. Do not commit or push unless requested.
