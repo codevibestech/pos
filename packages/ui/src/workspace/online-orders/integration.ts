@@ -33,7 +33,10 @@ type StorefrontOrdersPage = Omit<OnlineOrdersPage, "orders"> & {
 export type OnlineOrdersIntegration = {
   mode?: "live";
   scope?: string;
-  storeBase?: string;
+  /** Public storefront prefix ending in "/". Null when the app has no configured store web address. */
+  storeBase?: string | null;
+  /** Shareable merchant link for a quotation; null when none can be shared from this app. */
+  quotationLink?: (id: string) => string | null;
   bankAccounts?: () => Promise<BankAccount[]>;
   cancel?: (id: string, version: number, reason: string, mutationId: string) => Promise<void>;
   settings: () => Promise<StoreSettingsResponse>;

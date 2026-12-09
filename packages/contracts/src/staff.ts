@@ -249,50 +249,56 @@ export const staffAttendanceEntrySchema = attendance.extend({
     ),
   version: version.describe("Saved day version. Send as baseVersion when editing."),
 });
-export const putStaffAttendanceSchema = attendance
-  .extend({
-    mutationId,
-    baseVersion,
-    overtime: staffOvertimeInputSchema
-      .nullable()
-      .optional()
-      .describe(
-        "Set priced overtime, send null and zero duration to remove it, or omit to preserve existing pricing with the same duration. A duration-only mark can be saved when no price has been set.",
-      ),
-  })
-  .superRefine((value, ctx) => {
-    if (
-      value.code !== "P" &&
-      value.code !== "HD" &&
-      (value.checkIn || value.checkOut || value.overtimeMinutes || value.overtime)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["code"],
-        message: "Time and overtime require Present or Half Day.",
-      });
-    }
-    const requiresZero = value.overtime === null || value.overtime?.type === "fixed";
-    if (
-      (requiresZero && value.overtimeMinutes !== 0) ||
-      (value.overtime && value.overtime.type !== "fixed" && value.overtimeMinutes === 0)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["overtimeMinutes"],
-        message: requiresZero
-          ? "Use zero minutes when fixing an overtime amount or removing overtime."
-          : "Hourly overtime requires at least one minute.",
-      });
-    }
-    if (value.checkOut && (!value.checkIn || value.checkOut <= value.checkIn)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["checkOut"],
-        message: "Check out must follow check in on the same day.",
-      });
-    }
-  });
+const putStaffAttendanceObject = attendance.extend({
+  mutationId,
+  baseVersion,
+  overtime: staffOvertimeInputSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Set priced overtime, send null and zero duration to remove it, or omit to preserve existing pricing with the same duration. A duration-only mark can be saved when no price has been set.",
+    ),
+});
+type AttendanceRuleInput = z.output<typeof putStaffAttendanceObject>;
+function attendanceRules(value: AttendanceRuleInput, ctx: z.RefinementCtx) {
+  if (
+    value.code !== "P" &&
+    value.code !== "HD" &&
+    (value.checkIn || value.checkOut || value.overtimeMinutes || value.overtime)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["code"],
+      message: "Time and overtime require Present or Half Day.",
+    });
+  }
+  const requiresZero = value.overtime === null || value.overtime?.type === "fixed";
+  if (
+    (requiresZero && value.overtimeMinutes !== 0) ||
+    (value.overtime && value.overtime.type !== "fixed" && value.overtimeMinutes === 0)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["overtimeMinutes"],
+      message: requiresZero
+        ? "Use zero minutes when fixing an overtime amount or removing overtime."
+        : "Hourly overtime requires at least one minute.",
+    });
+  }
+  if (value.checkOut && (!value.checkIn || value.checkOut <= value.checkIn)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["checkOut"],
+      message: "Check out must follow check in on the same day.",
+    });
+  }
+}
+export const putStaffAttendanceSchema = putStaffAttendanceObject.superRefine(attendanceRules);
+/** Offline upload form of a day write: the PUT body plus the India date it saves. */
+export const staffAttendanceCommandSchema = putStaffAttendanceObject
+  .extend({ date: day })
+  .strict()
+  .superRefine(attendanceRules);
 export const staffAttendanceQuerySchema = z
   .object({
     month: z
@@ -372,3 +378,44 @@ export type CreateStaffInput = z.input<typeof createStaffSchema>;
 export type UpdateStaffInput = z.input<typeof updateStaffSchema>;
 export type PutStaffAttendanceInput = z.input<typeof putStaffAttendanceSchema>;
 export type PutStaffSettingsInput = z.input<typeof putStaffSettingsSchema>;
+
+// Offline workspace (desktop) records and upload commands.
+/** Local record ID for one saved attendance day, matching the API's `staffId/date` resource key. */
+export const staffDayRecordId = (staffId: string, date: string) => `${staffId}/${date}`;
+export const staffDayRecordIdSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/\d{4}-\d{2}-\d{2}$/,
+    "Use staffId/YYYY-MM-DD.",
+  );
+/** One saved attendance day as a downloadable record. */
+export const staffAttendanceRecordSchema = staffAttendanceEntrySchema
+  .extend({ staffId: id.describe("Staff the day belongs to.") })
+  .strict();
+export type StaffAttendanceRecord = z.output<typeof staffAttendanceRecordSchema>;
+/** Days a registered device may backdate an offline-created staff member's enrollment. */
+export const STAFF_OFFLINE_ENROLLMENT_DAYS = 7;
+/**
+ * Upload form of Add Staff from a registered device. enrolledOn is the India date the
+ * owner added the staff member offline. The API accepts it only from today back
+ * STAFF_OFFLINE_ENROLLMENT_DAYS days, so attendance marked offline before upload stays valid.
+ */
+export const offlineCreateStaffSchema = createStaffSchema
+  .extend({
+    enrolledOn: day.describe(
+      "India date the staff member was added offline. From today back 7 days; never in the future.",
+    ),
+  })
+  .strict();
+export type OfflineCreateStaffInput = z.input<typeof offlineCreateStaffSchema>;
+export const staffCommandOperations = [
+  "staff.create",
+  "staff.update",
+  "staff.attendance",
+  "staff.settings",
+] as const;
+export function isStaffCommand(operation: string) {
+  return (staffCommandOperations as readonly string[]).includes(operation);
+}
+export type StaffMemberRecord = z.output<typeof staffMemberSchema>;
+export type StaffAttendanceWrite = z.output<typeof putStaffAttendanceSchema>;

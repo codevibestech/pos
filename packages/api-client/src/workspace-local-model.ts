@@ -222,10 +222,20 @@ export class LocalWorkspaceModel {
             return command.operation === "item-settings.patch";
         }
         if (
-          (operation === "business.patch" || operation === "item-settings.patch") &&
+          (operation === "business.patch" ||
+            operation === "item-settings.patch" ||
+            operation === "staff.settings") &&
           id === resourceId
         )
           return command.operation === operation;
+        // Staff attendance days are independent of each other and of later profile
+        // edits; a day waits only for its staff profile chain and earlier saves of that day.
+        if (
+          C.isStaffCommand(operation) &&
+          command.operation === "staff.attendance" &&
+          command.resourceId === id
+        )
+          return false;
         const sameResource =
           command.resourceId === id && !(operation === "stock.transfer" && id === resourceId);
         return (

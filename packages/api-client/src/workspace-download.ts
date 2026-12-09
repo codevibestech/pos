@@ -17,6 +17,7 @@ export async function downloadWorkspace(options: {
   newId(): string;
   includeItemProvenance?: true;
   includeFinancials?: true;
+  includeStaff?: true;
   step<T>(work: (api: WorkspaceDownloadTransport, store: WorkspaceDownloadStore) => Promise<T>): Promise<T>;
 }) {
   let restarted = false;
@@ -24,7 +25,7 @@ export async function downloadWorkspace(options: {
     const complete = await options.step(async (api, store) => {
       try {
         let state = await store.downloadState();
-        if (!state.pending) { await store.prepareDownload({ requestId: options.newId(), cursor: state.cursor, formatVersion: DOWNLOAD_FORMAT_VERSION, ...(options.includeItemProvenance ? {includeItemProvenance:true as const} : {}), ...(options.includeFinancials ? {includeFinancials:true as const}: {}) }); state = await store.downloadState(); }
+        if (!state.pending) { await store.prepareDownload({ requestId: options.newId(), cursor: state.cursor, formatVersion: DOWNLOAD_FORMAT_VERSION, ...(options.includeItemProvenance ? {includeItemProvenance:true as const} : {}), ...(options.includeFinancials ? {includeFinancials:true as const}: {}), ...(options.includeStaff ? {includeStaff:true as const}: {}) }); state = await store.downloadState(); }
         const progress = state.pending!;
         if (!progress.manifest) { await store.beginDownload(await api.startDownload(progress.request)); return false; }
         if (progress.received > 0 && progress.received === progress.manifest.rowCount) { await store.finishDownload(); return true; }

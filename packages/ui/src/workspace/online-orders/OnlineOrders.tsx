@@ -191,7 +191,8 @@ export function OnlineOrdersView({
         {settingsError && <Button onClick={() => setReload((n) => n + 1)}>Retry</Button>}
       </section>
     );
-  const href = settings ? (client.storeBase ?? "/store/") + settings.values.slug + "?src=mbb" : "";
+  const storeBase = client.storeBase === undefined ? "/store/" : client.storeBase;
+  const href = settings && storeBase !== null ? storeBase + settings.values.slug + "?src=mbb" : "";
   return (
     <section className="oo-panel">
       <WorkspaceHeader className="oo-heading" title="Online Orders" />
@@ -219,7 +220,15 @@ export function OnlineOrdersView({
             Your <span>Online Store</span>
           </h2>
         )}
-        {settings && settings.version > 0 && (
+        {settings && settings.version > 0 && storeBase === null && (
+          <div className="oo-toolbar">
+            <p role="status">Store web address not configured. Ask your administrator to set it for this app.</p>
+            <Link className="oo-button" to={basePath + "/general-settings"}>
+              Store Settings
+            </Link>
+          </div>
+        )}
+        {settings && settings.version > 0 && storeBase !== null && (
           <div className="oo-toolbar">
             <FormInput
               aria-label="Store URL"
@@ -586,14 +595,16 @@ function StoreSettingsEditor({
         title="Online Store Settings"
         leading={<Button onClick={close.requestClose}>Back</Button>}
         actions={<>
-          <a
-            className="oo-button"
-            target="_blank"
-            rel="noopener noreferrer"
-            href={(client.storeBase ?? "/store/") + saved.values.slug}
-          >
-            View Online Store
-          </a>
+          {client.storeBase !== null && (
+            <a
+              className="oo-button"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={(client.storeBase ?? "/store/") + saved.values.slug}
+            >
+              View Online Store
+            </a>
+          )}
           <Button
             className="oo-primary"
             disabled={!canWrite || !dirty || action.pending}

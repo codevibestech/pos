@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { spawnSync } from "node:child_process";
 import * as C from "@pos/contracts";
@@ -10,13 +11,12 @@ import { financialTestFixture } from "../../../../../packages/api-client/src/tes
 import { DesktopWorkspace } from "./workspace.ts";
 
 const now = "2026-12-08T10:00:00.000Z";
-const scratch = resolve("apps/desktop/.scratch");
+const scratch = fileURLToPath(new URL("../../../.scratch/", import.meta.url));
 async function setup(t: import("node:test").TestContext) {
   const f = financialTestFixture(randomUUID),
     itemId = f.item({ type: "service", salePricePaise: 10000 });
   mkdirSync(scratch, { recursive: true });
   const directory = mkdtempSync(join(scratch, "financial-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const options = {
     directory,
     baseUrl: "https://financial.synthetic.invalid",
@@ -27,7 +27,11 @@ async function setup(t: import("node:test").TestContext) {
     },
   };
   let workspace = await DesktopWorkspace.open(options);
-  t.after(() => workspace.close());
+  // Close SQLite before removing its directory: Windows refuses to delete open files.
+  t.after(() => {
+    workspace.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
   for (const record of f.data.records) workspace.putConfirmed(record);
   for (const row of f.data.commands) workspace.commit(row.save);
   const deviceId = randomUUID();
@@ -236,4 +240,61 @@ test("revision preview uses local facts without reserving an event or changing t
   assert.equal(f.workspace.financialIssues().length, 1);
   f.workspace.issueFinancial(intent, f.claims, now, randomUUID);
   assert.equal(f.workspace.financialIssues().length, 2);
+});
+test("online-order conversions hold series numbers that offline issuance skips, release or keep as gaps", async (t) => {
+  const f = await setup(t),
+    first = randomUUID(),
+    second = randomUUID();
+  const reserve = (orderId: string, date = "2026-12-08") =>
+    f.workspace.reserveOnlineInvoiceNumber(orderId, date, f.claims, randomUUID);
+  assert.equal(reserve(first), "INV/F1/2627/0011");
+  // A retry for the same order keeps its number; offline invoices continue after it.
+  assert.equal(reserve(first), "INV/F1/2627/0011");
+  const offline = C.transactionResponseSchema.parse(f.workspace.issueFinancial(f.intent(), f.claims, now, randomUUID));
+  assert.equal(offline.transaction.number, "INV/F1/2627/0012");
+  assert.equal(reserve(second), "INV/F1/2627/0013");
+  await f.reopen();
+  // Releasing the newest number frees it; an older one stays as a skipped gap.
+  assert.equal(f.workspace.releaseOnlineInvoiceNumber(second), "freed");
+  assert.equal(f.workspace.releaseOnlineInvoiceNumber(first), "void");
+  assert.deepEqual(f.workspace.onlineReservations().map((row) => [row.number, row.state]), [["INV/F1/2627/0011", "void"]]);
+  const next = C.transactionResponseSchema.parse(f.workspace.issueFinancial(f.intent(), f.claims, now, randomUUID));
+  assert.equal(next.transaction.number, "INV/F1/2627/0013");
+  // The released order can convert again with a fresh number; an issued one cannot.
+  assert.equal(reserve(first), "INV/F1/2627/0014");
+  f.workspace.completeOnlineInvoiceNumber(first);
+  assert.throws(() => reserve(first), /already invoiced/);
+  assert.equal(f.workspace.releaseOnlineInvoiceNumber(first), null);
+  // A changed financial year moves the order to that year's series.
+  assert.equal(reserve(second, "2027-04-02"), "INV/F1/2728/0001");
+  assert.equal(reserve(second, "2026-12-08"), "INV/F1/2627/0015");
+  // 2728/0001 was still the newest in its series, so it was freed rather than kept as a gap.
+  assert.ok(!f.workspace.onlineReservations().some((row) => row.number === "INV/F1/2728/0001"));
+});
+
+test("one unconfirmed online-store action is kept exactly and blocks different requests", async (t) => {
+  const f = await setup(t),
+    orderId = randomUUID();
+  const cancel = { kind: "cancel" as const, id: orderId, input: { mutationId: randomUUID(), baseVersion: 1, reason: "Shopper asked" } };
+  assert.equal(f.workspace.beginOnlineAttempt(cancel), false);
+  assert.equal(f.workspace.beginOnlineAttempt(cancel), true);
+  assert.throws(
+    () => f.workspace.beginOnlineAttempt({ ...cancel, input: { ...cancel.input, reason: "Changed" } }),
+    /unconfirmed/,
+  );
+  await f.reopen();
+  assert.deepEqual(f.workspace.readOnlineAttempt(), C.onlineOrderWriteAttemptSchema.parse(cancel));
+  // A conversion's number cannot be released while its post is unconfirmed.
+  f.workspace.clearOnlineAttempt();
+  const number = f.workspace.reserveOnlineInvoiceNumber(orderId, "2026-12-08", f.claims, randomUUID);
+  f.workspace.beginOnlineAttempt({ kind: "invoice", id: orderId, input: {
+    baseVersion: 1, mutationId: randomUUID(), number, reviewToken: "r".repeat(40),
+    invoice: { id: randomUUID(), kind: "sale", partyId: f.f.partyId, date: "2026-12-08", lines: [{ id: randomUUID(), itemId: f.itemId, qtyMilli: 1000 }] },
+  } } as C.OnlineOrderWriteAttempt);
+  assert.throws(() => f.workspace.releaseOnlineInvoiceNumber(orderId), /Recover the unconfirmed conversion/);
+  // The read cache is per business and survives restart.
+  f.workspace.writeOnlineCache(C.onlineStoreCacheKey("onlineOrders", "list", [{}]), { orders: [] }, now);
+  await f.reopen();
+  assert.deepEqual(f.workspace.readOnlineCache(C.onlineStoreCacheKey("onlineOrders", "list", [{}])), { value: { orders: [] }, cachedAt: now });
+  assert.equal(f.workspace.readOnlineCache(C.onlineStoreCacheKey("onlineOrders", "list", [{ q: "x" }])), null);
 });

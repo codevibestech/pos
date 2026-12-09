@@ -30,6 +30,12 @@ import {
 } from "../inventory/inventory.service.ts";
 import { postSerialOpening } from "../inventory/item-serials.service.ts";
 import { patchBusinessProfile } from "../businesses/businesses.service.ts";
+import {
+  createStaff,
+  saveStaffAttendance,
+  saveStaffSettings,
+  updateStaff,
+} from "../staff/staff.service.ts";
 
 import { dispatchFinancialCommand } from "./upload-financial.ts";
 
@@ -40,7 +46,7 @@ export function dispatchWorkspaceCommand(
 ): Promise<unknown> {
   const { operation, resourceId: id, payload } = command;
   if (
-    ["business.patch", "item-settings.patch", "stock.transfer"].includes(operation) &&
+    ["business.patch", "item-settings.patch", "stock.transfer", "staff.settings"].includes(operation) &&
     id !== ctx.businessId
   )
     throw badRequest("This command must target the selected business");
@@ -123,6 +129,19 @@ export function dispatchWorkspaceCommand(
       );
     case "business.patch":
       return patchBusinessProfile(ctx, validators[operation].parse(payload));
+    case "staff.create": {
+      // Same request as Add Staff, plus the India date the device added it offline.
+      const { enrolledOn, ...request } = validators[operation].parse(payload);
+      return createStaff(ctx, request, enrolledOn);
+    }
+    case "staff.update":
+      return updateStaff(ctx, id, validators[operation].parse(payload));
+    case "staff.attendance": {
+      const { date, ...request } = validators[operation].parse(payload);
+      return saveStaffAttendance(ctx, id, date, request);
+    }
+    case "staff.settings":
+      return saveStaffSettings(ctx, validators[operation].parse(payload));
   }
   throw badRequest("Unsupported command");
 }

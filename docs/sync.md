@@ -654,3 +654,132 @@ consumed numbers, original effects/commands, receipts and resolution decisions s
 immutable. Already accepted documents cannot use this action and need their normal
 append-only cancellation. Only affected dependent uploads pause; unrelated work
 can continue. No automatic renumbering, snapshot rewrite or history deletion occurs.
+
+## Offline Staff (Desktop Web Parity Phase 7)
+
+Implemented 2026-12-09 (DWP-030/031). Desktop Staff Attendance now reads and
+writes the local workspace and uploads through the normal command queue. Web is
+unchanged and keeps calling the Staff API directly. All Staff data stays
+owner-only, exactly like the Staff API.
+
+### Agreed policy
+
+These choices were approved by the user before implementation:
+
+- **Offline scope:** all Staff writes — Add Staff, profile/pay/status edits,
+  attendance marks (status, times, overtime) and Staff settings.
+- **Conflicts:** a stale `baseVersion` (the same profile, day or settings changed
+  elsewhere first) becomes a retained `conflict` receipt for owner review in the
+  Sync panel: **Discard** or **Replace** on the latest version. Nothing is
+  overwritten automatically.
+- **Enrollment date:** staff added offline keep the India date they were added,
+  so marks saved before upload stay valid. The API accepts it from today back
+  7 days and never in the future.
+- **Linked (Manage Users) staff:** attendance and first-time pay setup work
+  offline; mobile and active status stay read-only and follow Manage Users. If
+  the membership was removed meanwhile, the server refuses the upload and it
+  goes to owner review.
+
+Payroll balances, payments and collections remain unavailable, as on Web.
+
+### Capabilities and upgrade
+
+Staff-v1 is opt-in on both the grant and the download, so older desktop builds
+keep parsing their grants and downloads:
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `staffVersion: 1` | Signed claims add `staffVersion: 1` and, for owners only, the `staff.create`, `staff.update`, `staff.attendance` and `staff.settings` permissions. |
+| `POST /sync/downloads` | `includeStaff: true` | Adds the `staff`, `staff-attendance` and `staff-settings` datasets. Non-owners receive them empty; desktop rejects any staff row in a non-owner capture. |
+
+Changing `includeStaff` needs a fresh bootstrap: an old cursor returns `410
+download_cursor_expired`, and desktop resets and re-downloads automatically.
+Deploy the API before the desktop build. No PostgreSQL or SQLite migration is
+needed; Staff records use the existing local record tables.
+
+### Local records
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `staff` | staff ID | The Staff API member (`staffMemberSchema`). |
+| `staff-attendance` | `staffId/YYYY-MM-DD` | One saved day: the Staff API day entry plus `staffId`. Same key the API uses for day writes. |
+| `staff-settings` | business ID | `{ version, settings }` as returned by `GET /staff/settings`. |
+
+Staff writes publish **invalidation-only** sync events (`staff`,
+`staff-attendance`, `staff-settings`) carrying IDs, dates and versions — never
+salaries, phones or marks. The values reach owner devices only through the
+download. Manage Users membership changes already invalidate every dataset, so
+linked staff refresh too.
+
+### Commands
+
+| Operation | `resourceId` | Payload |
+|---|---|---|
+| `staff.create` | new staff ID | `POST /staff` body plus `enrolledOn` (India date added offline). |
+| `staff.update` | staff ID | `PATCH /staff/{staffId}` body. |
+| `staff.attendance` | staff ID | `PUT /staff/{staffId}/attendance/{date}` body plus `date`. |
+| `staff.settings` | business ID | `PUT /staff/settings` body. |
+
+Example — a staff member added offline on 6 December and marked present that
+day, uploaded later:
+
+```json
+{
+  "commands": [
+    {
+      "formatVersion": 1,
+      "mutationId": "01900000-0000-7000-8000-000000000030",
+      "operation": "staff.create",
+      "resourceId": "01900000-0000-7000-8000-000000000031",
+      "payload": {
+        "id": "01900000-0000-7000-8000-000000000031",
+        "mutationId": "01900000-0000-7000-8000-000000000030",
+        "name": "Ravi Kumar", "staffType": "Salesman", "phone": "+919000000001",
+        "pay": { "payout": "Monthly", "salaryPaise": 1500000, "cycleDay": 1, "openingBalancePaise": 0 },
+        "enrolledOn": "2026-12-06"
+      },
+      "dependsOn": []
+    },
+    {
+      "formatVersion": 1,
+      "mutationId": "01900000-0000-7000-8000-000000000032",
+      "operation": "staff.attendance",
+      "resourceId": "01900000-0000-7000-8000-000000000031",
+      "payload": {
+        "mutationId": "01900000-0000-7000-8000-000000000032",
+        "date": "2026-12-06", "baseVersion": 0, "code": "P",
+        "checkIn": "09:30", "checkOut": "18:30", "overtimeMinutes": 0
+      },
+      "dependsOn": ["01900000-0000-7000-8000-000000000030"]
+    }
+  ]
+}
+```
+
+The accepted attendance receipt's `response` is the saved day entry
+(`{ date, code, checkIn, checkOut, overtimeMinutes, overtime, version }`).
+
+### Dependencies
+
+An attendance day waits only for its staff member's latest profile command and
+for earlier saves of the **same day**. Different days are independent, and a
+later profile edit does not wait for attendance, so discarding one day's
+conflict never discards other days. Settings saves chain only on settings.
+
+### Server revalidation and errors
+
+The upload runs the same Staff service as the REST endpoints, which shares its
+rules with the offline planner (`@pos/api-client` `staff-rules.ts`):
+
+| Situation | Receipt |
+|---|---|
+| Stale `baseVersion` | `conflict`: "Reload the record before editing. Current version is N." |
+| `enrolledOn` in the future or more than 7 days ago | `rejected` |
+| Day before enrollment or after today | `rejected` |
+| Staff inactive (including a removed Manage Users member) | `conflict` |
+| Duplicate mobile, pay already configured, linked mobile/status change | `conflict` |
+| Overtime multiplier without pay | `conflict` |
+| Not the current owner | The upload request fails with 403 and no receipt is stored; the command stays queued. |
+
+The REST `POST /staff` endpoint is unchanged: it keeps the server's India date
+and rejects `enrolledOn`.

@@ -37,6 +37,44 @@ export function affectedLocalChanges(
     );
   return affected;
 }
+type ChangeResource = { entity: C.LocalRecord["entity"]; recordId: string };
+const linkedId = (value: unknown, key: "transactionId" | "sourceId" | "staffId") =>
+  value && typeof value === "object" && key in value
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+/**
+ * Records a saved local change touches, for "pending sync" markers on lists.
+ * Financial follow-ups (revision, cancellation, allocation, linked return) and
+ * attendance days are stored under their own record IDs, so the invoice or staff
+ * member they change is added too — otherwise its row looks synchronized while
+ * the change is still queued.
+ */
+export function localChangeResources(save: C.LocalSave): ChangeResource[] {
+  const resources: ChangeResource[] = [];
+  const seen = new Set<string>();
+  const add = (entity: ChangeResource["entity"], recordId: unknown) => {
+    if (typeof recordId !== "string" || seen.has(entity + ":" + recordId)) return;
+    seen.add(entity + ":" + recordId);
+    resources.push({ entity, recordId });
+  };
+  for (const row of save.records) {
+    add(row.entity, row.recordId);
+    if (
+      row.entity === "transaction-cancellation" ||
+      row.entity === "transaction-revision" ||
+      row.entity === "payment-allocation"
+    )
+      add("transaction", linkedId(row.value, "transactionId"));
+    if (row.entity === "transaction") add("transaction", linkedId(row.value, "sourceId"));
+    if (row.entity === "staff-attendance") add("staff", linkedId(row.value, "staffId"));
+  }
+  for (const row of save.stock) {
+    add("item", row.itemId);
+    add("godown", row.godownId);
+  }
+  for (const row of save.ledger) add("party", row.partyId);
+  return resources;
+}
 export function localChangeSummaries(
   data: C.LocalWorkspaceData,
 ): ReturnType<typeof C.localChangeSummarySchema.parse>[] {

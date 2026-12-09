@@ -33,6 +33,18 @@ backup/restore and authorization wiring stay in `apps/desktop/src/main/storage`.
 Mobile still owns its Expo SQLite adapter; outgoing synchronization and financial
 projections remain separate from this foundation.
 
+Desktop Online Orders use `@pos/contracts/online-orders-desktop.ts` for the IPC
+bridge (cached reads, durable write attempts, conversion and number reservations);
+the screens and `createLiveMerchantOrders` stay in `@pos/ui`, and desktop main owns
+the encrypted cache, attempt and series-number storage.
+
+Offline Staff (staff-v1) follows the same split: `@pos/contracts/staff.ts` owns the
+Staff record/command schemas and `staff-workspace.ts` the IPC envelope;
+`@pos/api-client/staff-rules.ts` owns the enrollment window, attendance date,
+overtime resolution and linked-staff rules used by **both** the API Staff service
+and the local planner (`workspace-local-staff.ts`); `createStaffWorkspaceClient`
+gives clients the Staff API client shape over a local transport.
+
 `@pos/contracts/offline-access.ts` owns signed grant/permission schemas, the
 seven-day policy, clock progression and renderer access status. `@pos/api-client`
 owns typed issuance with refresh-proof rebuilding, portable signature/scope
