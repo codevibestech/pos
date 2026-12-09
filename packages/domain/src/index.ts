@@ -16,7 +16,7 @@ export { calcLine, calcInvoice } from "./gst.ts";
 export { invoiceRateForLineTotal } from "./invoice-line-rate.ts";
 export type { SupplyType, InvoiceLine, LineTax, InvoiceTotals } from "./gst.ts";
 export { parseScaledDecimal, parseExactScaledDecimal, formatScaledInteger } from "./input.ts";
-export { financialYearTag, formatInvoiceNumber, formatQuotationNumber } from "./series.ts";
+export { deviceQuotationSerial, financialYearTag, formatDeviceQuotationNumber, formatInvoiceNumber, formatQuotationNumber } from "./series.ts";
 export { transactionDirections, transactionBalanceEffect, returnedAmount } from "./transactions.ts";
 export { exceedsCreditLimit, AGEING_BUCKETS, ageingBucket, type AgeingBucket } from "./credit.ts";
 export {
@@ -43,6 +43,6 @@ export {
   invoiceDueDate,
 } from "./invoice-defaults.ts";
 export { calculateStorefrontQuote } from "./storefront.ts";
-export { cashAccountEffect, type CashAccountMovement } from './cash-bank.ts';
+export { cashAccountEffect, cashBankBalances, cashBankStatement, type CashAccountMovement, type CashBankFact, type CashBankStatement } from './cash-bank.ts';
 export { calculateStaffOvertime } from "./staff-overtime.ts";
 export { sumQuantities, invoiceOutstandingPaise } from './workspace.ts';

@@ -729,7 +729,7 @@ export class DesktopWorkspace {
     const manifest = downloadManifestSchema.parse(input); const progress = this.downloadState().pending;
     const { last_seq: lastSeq } = this.db.prepare('SELECT last_seq FROM sync_state WHERE singleton=1').get() as { last_seq: number };
     if (!progress || progress.manifest || manifest.id !== progress.request.requestId || manifest.baseCursor !== progress.request.cursor ||
-        Boolean(manifest.includeFinancials)!==Boolean(progress.request.includeFinancials) || Boolean(manifest.includeStaff)!==Boolean(progress.request.includeStaff) || Boolean(manifest.includeItemProvenance)!==Boolean(progress.request.includeItemProvenance) ||
+        Boolean(manifest.includeFinancials)!==Boolean(progress.request.includeFinancials) || Boolean(manifest.includeStaff)!==Boolean(progress.request.includeStaff) || Boolean(manifest.includeQuotations)!==Boolean(progress.request.includeQuotations) || Boolean(manifest.includeCashBank)!==Boolean(progress.request.includeCashBank) || Boolean(manifest.includeItemProvenance)!==Boolean(progress.request.includeItemProvenance) ||
         manifest.userId !== this.location.scope.userId || manifest.businessId !== this.location.scope.businessId || manifest.headSeq < lastSeq)
       throw new DesktopStorageError('forbidden', 'The download does not match this workspace or request.');
     this.saveDownloadProgress({ ...progress, manifest });

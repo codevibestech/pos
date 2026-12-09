@@ -115,9 +115,14 @@ export function localChangeSummaries(
           );
           return `${issued.transaction.number} · ${issued.transaction.partyNameSnapshot}`;
         })()
-      : record && "name" in record.value
-        ? record.value.name
-        : command.operation;
+      : C.isQuotationCommand(command.operation)
+        ? (() => {
+            const quote = C.quotationSchema.safeParse(entry.save.result);
+            return quote.success ? `${quote.data.number} · ${quote.data.draft.party.name}` : "Quotation";
+          })()
+        : record && "name" in record.value
+          ? record.value.name
+          : command.operation;
     const blocked = blockedIds.has(command.mutationId);
     const receipt = entry.receipt ? C.commandReceiptSchema.parse(entry.receipt) : null;
     return C.localChangeSummarySchema.parse({

@@ -30,7 +30,7 @@ were discussed on 2026-12-09: all Staff writes offline, owner review for stale v
 
 ### Phase 1 — Shared navigation and integration foundations
 - [x] **DWP-001** Record the live/preview/unavailable/already-integrated matrix. Source matrix refreshed on 2026-12-08 against cc7b023 and the current adapters; live, demo and unavailable behavior are distinguished.
-- [ ] **DWP-002** Add canonical routes and legacy aliases; meaningful unavailable states. Partial: demo/account/inventory/Staff/report/detail routes and aliases exist. Live Sales destinations are now routed; merchant destinations are still missing and the current fallback is explicit.
+- [x] **DWP-002** Add canonical routes and legacy aliases; meaningful unavailable states. Done 2026-12-09: all Web destinations, including Sales and merchant routes, are routed; `route-parity.test.ts` passes with only documented Web-only exceptions.
 - [x] **DWP-003** Share portable workflows/presentation and update existing Web consumers. Existing shared demo models/screens, printing controls and named clients are reused. New financial read contracts/projectors are shared; Web invitation preflight uses the same helper.
 - [x] **DWP-004** Add validated, scoped IPC for additional named module operations. Scoped named account/users/bank/store operations, financial read/preview/issue/history IPC and the local `staffRequest` IPC (DWP-030) exist.
 
@@ -38,7 +38,7 @@ were discussed on 2026-12-09: all Staff writes offline, owner review for stale v
 - [x] **DWP-005** Manual Quotation list/editor/detail/history/duplicate/demo conversion. Shared QuotationPage/provider supplies list/editor/detail/history/duplicate and demo conversion. Session data resets with account/business scope and never enters the real queue.
 - [x] **DWP-006** Standalone Payment In/Sales Return demos and shortcuts. Shared SalesVoucherPage/provider supplies standalone payment/return demo routes and supported shortcuts; scope reset follows the enclosing demo provider.
 - [x] **DWP-007** Cash & Bank session preview and statement/dialog flows. Shared CashBankView supplies the preview accounts/movements/transfers/dialogs and resets with the selected account/business.
-- [ ] **DWP-008** Expenses session preview with existing real selector reads. Partial: shared Expenses demo and local Party selector exist; business bank selectors still call the API. DWP-019 now hydrates offline metadata; this demo selector adapter still needs local wiring.
+- [x] **DWP-008** Expenses session preview with existing real selector reads. Done 2026-12-09: Party and business bank selectors both read local data (bank metadata hydrated by DWP-019), so they work offline.
 - [x] **DWP-009** Invoice Designer/customization previews; retain save/media restrictions. Shared designer/customization previews are routed; desktop now remounts their draft on account/business changes. Authenticated save and media restrictions remain.
 
 ### Phase 3 — Account and business-access management
@@ -135,16 +135,15 @@ account or financial history was changed. Test containers were removed; temporar
 Phase 5 logs were deleted after consolidation. Retained tests and API examples
 are the reproducible provenance. No commit or push was performed.
 
-Next implementation dependencies remain visible: DWP-008 offline demo selector
-wiring (metadata is now hydrated by DWP-019); DWP-032–034 merchant
-screens and uncertain conversion recovery. DWP-039–043 deliberately remain the
+Next implementation dependencies remain visible (DWP-008 and DWP-032–034 were
+completed 2026-12-09). DWP-039–043 deliberately remain the
 later backend/API milestone. No commit or push was requested or performed.
 
 ### Phase 10 — Later durable APIs for demos
 User chose desktop demos first; these are subsequent backend milestones with
 the existing accounting/research dependencies, not claims of live persistence.
-- [ ] **DWP-039** Durable Quotations/conversion (FLOW-01).
-- [ ] **DWP-040** Cash/Bank movements/statements/corrections (BANK-01, CASH-UI-04).
+- [x] **DWP-039** Durable Quotations/conversion (FLOW-01). Done 2026-12-09: API/contracts/sync, desktop offline numbering, shared screens on Web and desktop with conversion through the Sales invoice editor ([Quotations](quotations.md)). Follow-ups: quotation Quick Settings are not persisted; the party picker lists the first 100 parties. Note: on macOS the DWP-036 crash/restart Electron test fails at `waitForProfileKey` (also on unchanged HEAD) and its `crash()` uses Windows `taskkill`; run that test on Windows.
+- [x] **DWP-040** Cash/Bank movements/statements/corrections (BANK-01, CASH-UI-04). Done 2026-12-09: derived balances and running statements, append-only entries (cash opening, dated opening corrections, add/reduce, transfers), reversal rows for cancellations, owner-only API with Swagger, desktop offline via `cash-bank.entry`, shared live screen on Web and desktop ([Cash & Bank](cash-bank.md)). Follow-ups: desktop cannot create bank accounts from Cash & Bank (online bridge reads only); statements read every money document per request (add bounded reads for large shops).
 - [ ] **DWP-041** Expenses posting/catalogues/settings (EXP-UI-02/03).
 - [ ] **DWP-042** Standalone payments/returns and unresolved settlement/TDS/correction rules (TXN-02/03, WEB-PAYIN-02, WEB-RETURN-02).
 - [ ] **DWP-043** Invoice Designer/settings mapping and persistence; S3/media remains deferred.

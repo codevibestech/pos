@@ -26,12 +26,14 @@ function checkOwner(row: typeof workspaceDownloads.$inferSelect, ctx: Awaited<Re
 }
 export async function startDownload(ctx: RequestContext, input: unknown) {
   const request = startDownloadSchema.parse(input);
+  // Cash & Bank rows refer to financial-v1 bank accounts and documents.
+  if (request.includeCashBank && !request.includeFinancials) throw new AppError(400, 'bad_request', 'includeCashBank requires includeFinancials.');
   return withTenant(ctx.businessId, async tx => {
     const identity = await authorize(tx, ctx); const now = new Date();
     const [existing] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.requestId));
     if (existing) {
       checkOwner(existing, identity);
-      if (existing.baseCursor !== request.cursor || (Boolean(existing.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(existing.manifest.includeFinancials)!==Boolean(request.includeFinancials) || Boolean(existing.manifest.includeStaff)!==Boolean(request.includeStaff))) throw conflict('Download request identity was reused with different input.');
+      if (existing.baseCursor !== request.cursor || (Boolean(existing.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(existing.manifest.includeFinancials)!==Boolean(request.includeFinancials) || Boolean(existing.manifest.includeStaff)!==Boolean(request.includeStaff) || Boolean(existing.manifest.includeQuotations)!==Boolean(request.includeQuotations) || Boolean(existing.manifest.includeCashBank)!==Boolean(request.includeCashBank))) throw conflict('Download request identity was reused with different input.');
       if (existing.expiresAt <= now) throw new AppError(410, 'download_expired', 'Download expired. Start a new bootstrap.');
       return downloadManifestSchema.parse(existing.manifest);
     }
@@ -40,17 +42,17 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
       const [base] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.cursor));
       if (!base || base.cursorExpiresAt <= now) throw new AppError(410, 'download_cursor_expired', 'Workspace cursor expired. Start a fresh bootstrap.');
       checkOwner(base, identity); since = base.headSeq;
-      if ((Boolean(base.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(base.manifest.includeFinancials)!==Boolean(request.includeFinancials) || Boolean(base.manifest.includeStaff)!==Boolean(request.includeStaff))) throw new AppError(410, 'download_cursor_expired', 'Download capabilities changed. Start a fresh bootstrap.');
+      if ((Boolean(base.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(base.manifest.includeFinancials)!==Boolean(request.includeFinancials) || Boolean(base.manifest.includeStaff)!==Boolean(request.includeStaff) || Boolean(base.manifest.includeQuotations)!==Boolean(request.includeQuotations) || Boolean(base.manifest.includeCashBank)!==Boolean(request.includeCashBank))) throw new AppError(410, 'download_cursor_expired', 'Download capabilities changed. Start a fresh bootstrap.');
     }
     const [counter] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, ctx.businessId));
     if (!counter || counter.seq < since) throw new AppError(410, 'download_cursor_expired', 'Workspace feed was reset. Start a fresh bootstrap.');
-    let datasets = downloadDatasetsForCapabilities(Boolean(request.includeFinancials), Boolean(request.includeStaff));
+    let datasets = downloadDatasetsForCapabilities(Boolean(request.includeFinancials), Boolean(request.includeStaff), Boolean(request.includeQuotations), Boolean(request.includeCashBank));
     if (request.cursor) {
       const events = await tx.select({ entity: syncLog.entity, count: count() }).from(syncLog)
         .where(and(gt(syncLog.seq, since), lte(syncLog.seq, counter.seq))).groupBy(syncLog.entity);
       if (events.reduce((total, row) => total + row.count, 0) !== counter.seq - since)
         throw new AppError(410, 'download_cursor_expired', 'Workspace feed history expired. Start a fresh bootstrap.');
-      datasets = downloadDatasetsForEvents(events.map(row => row.entity),Boolean(request.includeFinancials),Boolean(request.includeStaff));
+      datasets = downloadDatasetsForEvents(events.map(row => row.entity),Boolean(request.includeFinancials),Boolean(request.includeStaff),Boolean(request.includeQuotations),Boolean(request.includeCashBank));
     }
     // shortcut: refresh whole affected datasets; add per-record deltas if large histories make captures expensive.
     const entries = await readDownloadEntries(tx, identity, datasets, request.includeItemProvenance);
@@ -58,7 +60,7 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
     const manifest = downloadManifestSchema.parse({ id: request.requestId, baseCursor: request.cursor, formatVersion: 1,
       userId: ctx.userId, businessId: ctx.businessId, deviceId: identity.deviceId, role: identity.role,
       membershipSessionVersion: identity.membershipSessionVersion, mode: request.cursor ? 'incremental' : 'bootstrap',
-      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(), ...(request.includeItemProvenance ? {includeItemProvenance:true} : {}),...(request.includeFinancials?{includeFinancials:true}: {}),...(request.includeStaff?{includeStaff:true}: {}) });
+      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(), ...(request.includeItemProvenance ? {includeItemProvenance:true} : {}),...(request.includeFinancials?{includeFinancials:true}: {}),...(request.includeStaff?{includeStaff:true}: {}),...(request.includeQuotations?{includeQuotations:true}: {}),...(request.includeCashBank?{includeCashBank:true}: {}) });
     const [created] = await tx.insert(workspaceDownloads).values({ id: request.requestId, businessId: ctx.businessId, userId: ctx.userId,
       deviceId: identity.deviceId, role: identity.role, membershipSessionVersion: identity.membershipSessionVersion,
       baseCursor: request.cursor, headSeq: counter.seq, manifest, expiresAt, cursorExpiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),

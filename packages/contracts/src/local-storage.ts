@@ -51,6 +51,8 @@ import { financialCommandRequest, financialCommandValidators, financialIssueSche
 import { bankAccountSchema } from './bank-accounts.ts';
 import { invoiceSettingsSchema } from './invoice-settings.ts';
 import { invoiceRevisionFactSchema, cancellationFactSchema, allocationFactSchema, legacyInvoiceFactSchema } from './financial-facts.ts';
+import { cashBankEntrySchema, createCashBankEntrySchema } from './cash-bank.ts';
+import { cancelQuotationSchema, convertQuotationSchema, offlineCreateQuotationSchema, quotationSchema, updateQuotationSchema } from './quotations.ts';
 import { offlineCreateStaffSchema, putStaffSettingsSchema, staffAttendanceCommandSchema, staffAttendanceRecordSchema, staffDayRecordId, staffDayRecordIdSchema, staffMemberSchema, staffSettingsResponseSchema, updateStaffSchema } from './staff.ts';
 
 // Local persistence contracts, not new HTTP endpoints or an offline authorization grant.
@@ -80,6 +82,8 @@ export const localRecordValidators = {
   staff: staffMemberSchema,
   'staff-attendance': staffAttendanceRecordSchema,
   'staff-settings': staffSettingsResponseSchema,
+  quotation: quotationSchema,
+  'cash-bank-entry': cashBankEntrySchema,
 } as const;
 export const localRecordEntitySchema = z.enum([
   'bank-account', 'invoice-settings', 'device-series', 'financial-issue',
@@ -102,6 +106,8 @@ export const localRecordEntitySchema = z.enum([
   'staff',
   'staff-attendance',
   'staff-settings',
+  'quotation',
+  'cash-bank-entry',
 ]);
 /** Record keys: UUIDs, the main godown, or staffId/date for an attendance day. */
 export const localRecordIdSchema = z.union([godownIdSchema, staffDayRecordIdSchema]);
@@ -181,6 +187,11 @@ export const localCommandValidators = {
   "staff.update": updateStaffSchema,
   "staff.attendance": staffAttendanceCommandSchema,
   "staff.settings": putStaffSettingsSchema,
+  "quotation.create": offlineCreateQuotationSchema,
+  "quotation.update": updateQuotationSchema,
+  "quotation.cancel": cancelQuotationSchema,
+  "quotation.convert": convertQuotationSchema,
+  "cash-bank.entry": createCashBankEntrySchema,
 } as const;
 
 export const localCommandOperationSchema = z.enum(Object.keys(localCommandValidators) as [keyof typeof localCommandValidators, ...(keyof typeof localCommandValidators)[]]);

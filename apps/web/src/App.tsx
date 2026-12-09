@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
+import { SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
+import QuotationPage from './features/quotations/SavedQuotations.tsx'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AsyncError, CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
 import { AuthGate } from '@pos/ui/auth'

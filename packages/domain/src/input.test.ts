@@ -11,7 +11,7 @@ test('editable scaled text round trips every paise at integer limits', () => {
   assert.equal(formatScaledInteger(Number.MAX_SAFE_INTEGER, 2), '90071992547409.91');
   assert.throws(() => formatScaledInteger(0.5, 2), RangeError);
 });
-import { financialYearTag, formatInvoiceNumber, formatQuotationNumber } from "./series.ts";
+import { deviceQuotationSerial, financialYearTag, formatDeviceQuotationNumber, formatInvoiceNumber, formatQuotationNumber } from "./series.ts";
 
 test("decimal form input preserves exact paise, quantity and basis points", () => {
   assert.equal(parseScaledDecimal("333.61", 2), 33361);
@@ -33,4 +33,9 @@ test("shared invoice formatting preserves financial-year boundary and serial pad
   assert.equal(formatQuotationNumber('Q-', 42), 'Q-0042');
   assert.equal(formatQuotationNumber('EST-', 42, 6), 'EST-000042');
   assert.equal(formatQuotationNumber('', 10000), '10000');
+  assert.equal(formatDeviceQuotationNumber("C1", "2627", 7), "QTN/C1/2627/0007");
+  assert.equal(deviceQuotationSerial("QTN/C1/2627/0007", "C1", "2627"), 7);
+  assert.equal(deviceQuotationSerial("QTN/C1/2627/12345", "C1", "2627"), 12345);
+  for (const other of ["QTN/C1/2627/007", "QTN/C1/2627/0000", "QTN/C1/2627/00007", "QTN/C2/2627/0007", "QTN/C1/2526/0007", "INV/C1/2627/0007"])
+    assert.equal(deviceQuotationSerial(other, "C1", "2627"), null, other);
 });

@@ -7,15 +7,15 @@ export function QuotationActionMenu({ label, title, triggerClassName, onEdit, on
   triggerClassName?: string;
   onEdit?: (() => void) | undefined;
   onHistory: () => void;
-  onDuplicate: () => void;
+  onDuplicate?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
   const actions: ActionMenuItem[] = [];
   if (onEdit) actions.push({ label: 'Edit', icon: <Pencil size={15} />, onClick: onEdit });
   actions.push(
     { label: 'Edit History', icon: <History size={15} />, onClick: onHistory },
-    { label: 'Duplicate', icon: <Copy size={15} />, onClick: onDuplicate },
   );
+  if (onDuplicate) actions.push({ label: 'Duplicate', icon: <Copy size={15} />, onClick: onDuplicate });
   if (onDelete) actions.push({ label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: onDelete });
   return <ActionMenu label={label} title={title ?? label} {...(triggerClassName && { triggerClassName })} actions={actions} />;
 }

@@ -29,6 +29,8 @@ export class LocalWorkspaceModel {
   readonly scope: C.LocalWorkspaceScope;
   readonly now: string;
   readonly newId: () => string;
+  /** Registered device from the signed offline grant, when the platform supplies it (quotation numbering). */
+  device?: { deviceId: string; counterCode: string };
   constructor(
     data: C.LocalWorkspaceData,
     scope: C.LocalWorkspaceScope,

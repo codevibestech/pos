@@ -62,6 +62,14 @@ async function readSelections(tx: Tx, businessId: string) {
   return settings;
 }
 
+/** Every account, archived included, with its opening: the Cash & Bank statement sources. */
+export async function readAllBankAccounts(tx: Tx, businessId: string): Promise<BankAccount[]> {
+  const rows = await tx.select({ account: bankAccounts, opening: bankOpeningEntries }).from(bankAccounts)
+    .leftJoin(bankOpeningEntries, and(eq(bankOpeningEntries.businessId, bankAccounts.businessId), eq(bankOpeningEntries.bankAccountId, bankAccounts.id)))
+    .where(eq(bankAccounts.businessId, businessId));
+  return rows.map(row => accountFor(row.account, row.opening));
+}
+
 export function listBankAccounts(ctx: RequestContext, includeArchived = false) {
   return withTenant(ctx.businessId, async tx => {
     await requireBusiness(tx, ctx.businessId);

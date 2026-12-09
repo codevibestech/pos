@@ -101,9 +101,10 @@ function shareText(snapshot: QuotationSnapshot) {
     'Total ' + formatINR(totals.totalPaise), draft.notes, draft.terms].filter(Boolean).join('\n');
 }
 
-export function QuotationDetail({ record, page, backTo, onConvert, actions }: {
+export function QuotationDetail({ record, page, backTo, onConvert, actions, live = false }: {
   record: QuotationRecord; page: 'detail' | 'history' | 'invoice'; backTo: string;
-  onConvert: () => void; actions: QuotationActions;
+  /** Omitted when this member cannot convert an open quotation. */
+  onConvert?: (() => void) | undefined; actions: QuotationActions; live?: boolean;
 }) {
   const [selectedId, select] = useState<string>();
   const [shortcuts, setShortcuts] = useState(false);
@@ -122,12 +123,12 @@ export function QuotationDetail({ record, page, backTo, onConvert, actions }: {
         {!record.deleted && page === 'detail' && <QuotationMenu record={record} actions={actions} />}
         <IconButton type="button" variant="neutral" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setShortcuts(true)}><Keyboard size={15} /></IconButton>
       </>} />
-    <QuotationDemoNotice />
+    {!live && <QuotationDemoNotice />}
     {page !== 'history' && <VoucherDocumentActions title={title} filename={(invoice ? 'Invoice-' : 'Quotation-') + snapshot.draft.number + '.pdf'}
       preview={documentRef} thermal printContent={<QuotationDocument snapshot={snapshot} sourceNumber={sourceNumber} />}
       share={!invoice ? { name: 'quotation', text: () => shareText(snapshot), copied: 'Quotation text copied.' } : undefined}>
-      {page === 'detail' && !record.deleted && <Button type="button" variant="primary" className="quote-convert" onClick={onConvert}>
-        {record.invoice ? 'View Demo Invoice' : 'Convert to Invoice'}
+      {page === 'detail' && !record.deleted && onConvert && <Button type="button" variant="primary" className="quote-convert" onClick={onConvert}>
+        {record.invoice ? live ? 'View Invoice' : 'View Demo Invoice' : 'Convert to Invoice'}
       </Button>}
     </VoucherDocumentActions>}
     <div className={'quote-preview-area' + (page === 'history' ? ' quote-history-layout' : '')}>
