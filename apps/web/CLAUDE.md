@@ -12,24 +12,39 @@ The existing backend is apps/api; connect it through approved shared contracts.
 
 ## Commands
 
+Run from the repository root (pnpm workspace; the scripts load the root `.env`
+through `scripts/with-env.mjs`):
+
 ```bash
-npm run dev      # Vite dev server
-npm run build    # tsc -b (project refs) then vite build
-npm run lint     # oxlint (not ESLint)
-npm run preview  # serve dist/
+pnpm --filter web dev           # Vite dev server
+pnpm --filter web build         # tsc -b (project refs) then vite build
+pnpm --filter web typecheck     # tsc -b
+pnpm --filter web lint          # oxlint (not ESLint)
+pnpm --filter web test          # Node tests in tests/*.test.mjs
+pnpm --filter web test:browser  # Playwright acceptance, needs Docker
+pnpm --filter web preview       # serve dist/
 ```
 
-Web has Node tests (pnpm --filter web test) and Playwright browser acceptance (pnpm --filter web test:browser). Browser tests build the frontend and use the existing unmodified API with disposable database fixtures; never use shared Neon as fixtures.
+Browser tests build the frontend and run the existing unmodified API against a disposable Docker PostgreSQL database; never use shared Neon as fixtures.
+
+## API contract
+
+`apps/api` is owned by the backend developer and is still in progress. Treat it
+as read-only. The contract is Swagger: `http://localhost:3000/docs` (raw spec
+`/openapi.json`, generated from `apps/api/src/http/openapi.ts` and the
+`@pos/contracts` schemas). Check it before wiring an endpoint or relying on a
+field, status or error code. Report missing or incorrect contracts rather than
+inventing browser-side workarounds.
 
 ---
 
 # Current Reality
 
 Common workspace screens now live in @pos/ui with local route wrappers and
-platform adapters. Web auth, Manage Business and Parties master data are API-backed; unconnected modules are read-only layouts. See docs/parties.md for financial and recovery limits. See docs/auth-development.md. Desktop mock adapters remain separate.
+platform adapters. Web auth, Manage Business and Parties master data are API-backed; unconnected modules are read-only layouts. See docs/parties.md for financial and recovery limits. See docs/auth-development.md. Desktop supplies its own adapters (see root docs/desktop-shared-ui.md).
 The Dexie database remains named myBillBook; renaming it requires a data migration.
 
-**Installed versions** (package.json is the source of truth, not the stack list below): React **19.2**, Vite **8**, react-router-dom **v7** (not v6 — APIs differ), @tanstack/react-query v5, Dexie 4, Zustand 5, Tailwind v4.
+**Installed versions** (package.json is the source of truth, not the stack list below): React **19.2**, Vite **8**, react-router-dom **v7** (not v6 — APIs differ), @tanstack/react-query v5, Dexie 4, Tailwind v4. Zustand 5 is a dependency of `@pos/ui` (its shared stores), not of web.
 
 ## Architecture
 
@@ -40,7 +55,8 @@ Web supports offline reading only; future caches must respect tenant boundaries.
 - `src/db/index.ts` — Dexie schema (`products`, `parties`, `pendingInvoices`). Index strings here mirror fields in `src/types/index.ts`; changing indexes requires a `.version(n)` bump, not an edit to `version(1)`.
 - `src/hooks/useSyncEngine.ts` — listens to `online`/`offline`, drains `pendingInvoices` where `syncStatus === 'PENDING_SYNC'` to `POST /api/invoices/sync`, flips rows to `SYNCED`. A ref guard prevents concurrent drains. Failures currently abort the loop and leave the rest pending (retried on the next online event).
 - `src/services/api.ts` — legacy Axios instance with `baseURL: '/api'`. New real API integrations use @pos/api-client with app-owned configuration/storage adapters.
-- Vite dev and preview both proxy `/api` to API_PROXY_TARGET. Public URLs come from the root environment projection.
+- None of the files above (nor `src/utils/taxCalculator.ts` or `src/types/index.ts`) is imported by the running app; only the legacy files import one another.
+- Vite dev and preview both proxy `/api` to `API_PROXY_TARGET` (default `http://localhost:3000`), stripping the `/api` prefix. The web session adapter (`src/features/auth/session.ts`) gives `@pos/api-client` `VITE_API_URL` when set, otherwise `/api`. Public URLs come from the root environment projection.
 
 **Money path.** @pos/domain is the only approved home for money/tax calculations:
 integer paise, quantities scaled by 1000 and basis-point rates. The existing
@@ -65,7 +81,7 @@ Credentials are submitted only by explicit login/signup/verify actions. Auth exi
 uses the user-approved Stay / Discard and leave confirmation; no Save Changes
 operation submits credentials. Signup is development-only when enabled by config.
 Unknown account profile fields/permissions are not fabricated, and API role IDs
-are not mapped to preview roles. Desktop's existing mock flow is unchanged.
+are not mapped to preview roles. Desktop runs its own backend auth in the Electron main process.
 
 Common validation is in @pos/contracts, portable session transport/persistence in
 @pos/api-client and common form presentation in @pos/ui. Unconnected mutation callbacks reject fake writes/exports; screens are not blanket-disabled.
@@ -87,7 +103,7 @@ API files, tests and test runners are read-only for this frontend task.
 ## Not yet wired up
 
 - **Unused deps** — `react-hook-form`, `zod`, `@tanstack/react-virtual`, `clsx`, `tailwind-merge` are installed but unreferenced. (`lucide-react` is now used throughout auth/landing.)
-- **Not built yet** — `usePermission()`, client-side UUID generation for invoices and print/thermal layouts. The auth route guard already exists; the remaining conventions are target behavior.
+- **Not built yet** — `usePermission()`, client-side UUID generation for invoices and 58mm/80mm thermal print layouts. Quotation and sales-voucher previews in `@pos/ui` already have `@media print` styles; the browser registers a UUIDv7 invoice device ID (`src/features/sales/invoiceDevice.ts`). The auth route guard already exists; the remaining conventions are target behavior.
 
 ---
 
@@ -122,7 +138,7 @@ Rules for new code. Where a rule names a file or hook that doesn't exist yet, bu
 ## 3. Role-Based Security (RBAC)
 
 - Never expose sensitive financial data (purchase prices, store margin stats) in the UI without wrapping the component or hook in a `usePermission()` check.
-- Roles: `ADMIN`, `SALESMAN`, `STORE_MANAGER`, `ACCOUNTANT` (defined in `src/types/index.ts`).
+- Preview roles: `ADMIN`, `SALESMAN`, `STORE_MANAGER`, `ACCOUNTANT` (`UserRole` in `@pos/ui`, `packages/ui/src/types.ts`). These are UI preview roles, not the API's role catalog in `@pos/contracts`; never map one to the other without an approved decision.
 
 ## 4. Hardware Integration Rules
 
@@ -151,8 +167,7 @@ transport is @pos/api-client; financial calculations are @pos/domain. Search
 packages first, add missing reusable code there, and update consumers together.
 Keep app-specific UI/storage adapters here. Do not create local copies or treat
 mock UI roles as the server permission model. Routine extraction is authorized;
-normal shared-code team review still applies. The desktop mock login
-has not been connected to the new backend by this backend-focused PR.
+normal shared-code team review still applies.
 
 ## Unsaved changes UI policy
 
