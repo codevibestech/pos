@@ -70,7 +70,16 @@ export function localChangeSummaries(
     const record =
       entry.save.records.find((row) => "name" in row.value) ??
       data.records.find((row) => row.recordId === command.resourceId && "name" in row.value);
-    const label = record && "name" in record.value ? record.value.name : command.operation;
+    const label = C.isFinancialCommand(command.operation)
+      ? (() => {
+          const issued = C.financialIssueSchema.parse(
+            (command.payload as { issued: unknown }).issued,
+          );
+          return `${issued.transaction.number} · ${issued.transaction.partyNameSnapshot}`;
+        })()
+      : record && "name" in record.value
+        ? record.value.name
+        : command.operation;
     const blocked = blockedIds.has(command.mutationId);
     const receipt = entry.receipt ? C.commandReceiptSchema.parse(entry.receipt) : null;
     return C.localChangeSummarySchema.parse({
@@ -185,6 +194,11 @@ export function previewLocalResolution(options: {
 }): C.ResolutionPreview {
   const { scope, rootId, action, newId, now } = options;
   const affected = affectedLocalChanges(options.data, rootId);
+  if (
+    options.newRecords &&
+    affected.some((row) => C.isFinancialCommand(row.save.command.operation))
+  )
+    localConflict("Issued dependent documents require their original resource IDs.");
   const edits = new Map((options.corrections ?? []).map((row) => [row.mutationId, row.payload]));
   if (
     edits.size !== (options.corrections?.length ?? 0) ||
@@ -212,6 +226,16 @@ export function previewLocalResolution(options: {
   if (action === "replace") {
     for (const entry of affected) {
       const command = entry.save.command;
+      if (C.isFinancialCommand(command.operation)) {
+        if (
+          options.newRecords ||
+          C.canonicalJson(body(command)) !== C.canonicalJson(command.payload)
+        )
+          localConflict(
+            "Issued financial commands cannot be edited, rebased or renumbered. Retry the original values or explicitly void the unaccepted local branch.",
+          );
+        continue;
+      }
       if (options.newRecords && command.operation.endsWith(".create"))
         ids.set(command.resourceId, newId());
       const payload = body(command);
@@ -236,14 +260,23 @@ export function previewLocalResolution(options: {
         localConflict("The saved dependency graph is invalid. Export recovery before continuing.");
       const entry = remaining.splice(index, 1)[0]!,
         old = entry.save.command;
-      const raw = mappedValue(body(old), ids) as Record<string, unknown>;
+      const financial = C.isFinancialCommand(old.operation);
+      const raw = (financial ? body(old) : mappedValue(body(old), ids)) as Record<string, unknown>;
+      if (
+        !financial &&
+        affected.some((row) => C.isFinancialCommand(row.save.command.operation)) &&
+        C.canonicalJson(body(old)) !== C.canonicalJson(old.payload)
+      )
+        localConflict(
+          "Preserve master-data values required by issued dependent documents. Review a separate correction after resolving this branch.",
+        );
       const resourceId = ids.get(old.resourceId) ?? old.resourceId,
         relatedId = old.relatedId ? (ids.get(old.relatedId) ?? old.relatedId) : undefined;
       const model = new LocalWorkspaceModel(data, scope, now, newId);
       const payload = {
         ...raw,
         mutationId: newId(),
-        ...("baseVersion" in raw
+        ...(!financial && "baseVersion" in raw
           ? { baseVersion: projectedVersion(model, { ...old, resourceId }) }
           : {}),
       };

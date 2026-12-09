@@ -41,7 +41,17 @@ export class LocalWorkspaceModel {
     this.data = data;
     for (const record of data.records)
       this.records.set(`${record.entity}:${record.recordId}`, record);
-    const active = data.commands.filter((entry) => !entry.reconciled && !entry.resolutionId);
+    const financialEchoes = new Map(
+      data.records
+        .filter((record) => record.entity === "financial-issue")
+        .map((record) => [record.recordId, C.canonicalJson(record.value)]),
+    );
+    const active = data.commands.filter((entry) => {
+      if (entry.reconciled || entry.resolutionId) return false;
+      if (!C.isFinancialCommand(entry.save.command.operation)) return true;
+      const issued = (entry.save.command.payload as { issued: C.FinancialIssue }).issued;
+      return financialEchoes.get(issued.id) !== C.canonicalJson(issued);
+    });
     for (const entry of active)
       for (const record of entry.save.records)
         this.records.set(`${record.entity}:${record.recordId}`, record);
@@ -221,6 +231,8 @@ export class LocalWorkspaceModel {
         return (
           sameResource ||
           entry.save.records.some((row) => row.recordId === id) ||
+          (C.isFinancialCommand(operation) &&
+            entry.save.ledger.some((row) => row.partyId === id)) ||
           entry.save.stock.some(
             (row) =>
               row.itemId === id || (operation === "godown.patch" && row.godownId === resourceId),

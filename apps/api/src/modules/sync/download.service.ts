@@ -1,5 +1,5 @@
 import { and, asc, count, eq, gt, gte, inArray, lt, lte } from 'drizzle-orm';
-import { DOWNLOAD_PAGE_SIZE, downloadDatasetSchema, downloadDatasetsForEvents, downloadManifestSchema, downloadPageSchema, startDownloadSchema } from '@pos/contracts';
+import { DOWNLOAD_PAGE_SIZE, downloadDatasetsForCapabilities, downloadDatasetsForEvents, downloadManifestSchema, downloadPageSchema, startDownloadSchema } from '@pos/contracts';
 import type { Tx } from '../../db/client.ts';
 import { withTenant } from '../../db/tenant.ts';
 import { workspaceDownloads, workspaceDownloadRows } from '../../db/schema/workspace-downloads.ts';
@@ -10,7 +10,7 @@ import type { RequestContext } from '../../http/context.ts';
 import { AppError, conflict, notFound } from '../../http/errors.ts';
 import { readDownloadEntries } from './download-data.ts';
 
-const full = [...downloadDatasetSchema.options];
+
 async function authorize(tx: Tx, ctx: RequestContext) {
   await lockManagedBusiness(tx, ctx.businessId, false);
   const member = await requireCurrentMember(tx, ctx);
@@ -31,7 +31,7 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
     const [existing] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.requestId));
     if (existing) {
       checkOwner(existing, identity);
-      if (existing.baseCursor !== request.cursor || Boolean(existing.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance)) throw conflict('Download request identity was reused with different input.');
+      if (existing.baseCursor !== request.cursor || (Boolean(existing.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(existing.manifest.includeFinancials)!==Boolean(request.includeFinancials))) throw conflict('Download request identity was reused with different input.');
       if (existing.expiresAt <= now) throw new AppError(410, 'download_expired', 'Download expired. Start a new bootstrap.');
       return downloadManifestSchema.parse(existing.manifest);
     }
@@ -40,17 +40,17 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
       const [base] = await tx.select().from(workspaceDownloads).where(eq(workspaceDownloads.id, request.cursor));
       if (!base || base.cursorExpiresAt <= now) throw new AppError(410, 'download_cursor_expired', 'Workspace cursor expired. Start a fresh bootstrap.');
       checkOwner(base, identity); since = base.headSeq;
-      if (Boolean(base.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance)) throw new AppError(410, 'download_cursor_expired', 'Download capabilities changed. Start a fresh bootstrap.');
+      if ((Boolean(base.manifest.includeItemProvenance) !== Boolean(request.includeItemProvenance) || Boolean(base.manifest.includeFinancials)!==Boolean(request.includeFinancials))) throw new AppError(410, 'download_cursor_expired', 'Download capabilities changed. Start a fresh bootstrap.');
     }
     const [counter] = await tx.select().from(syncCounters).where(eq(syncCounters.businessId, ctx.businessId));
     if (!counter || counter.seq < since) throw new AppError(410, 'download_cursor_expired', 'Workspace feed was reset. Start a fresh bootstrap.');
-    let datasets = full;
+    let datasets = downloadDatasetsForCapabilities(Boolean(request.includeFinancials));
     if (request.cursor) {
       const events = await tx.select({ entity: syncLog.entity, count: count() }).from(syncLog)
         .where(and(gt(syncLog.seq, since), lte(syncLog.seq, counter.seq))).groupBy(syncLog.entity);
       if (events.reduce((total, row) => total + row.count, 0) !== counter.seq - since)
         throw new AppError(410, 'download_cursor_expired', 'Workspace feed history expired. Start a fresh bootstrap.');
-      datasets = downloadDatasetsForEvents(events.map(row => row.entity));
+      datasets = downloadDatasetsForEvents(events.map(row => row.entity),Boolean(request.includeFinancials));
     }
     // shortcut: refresh whole affected datasets; add per-record deltas if large histories make captures expensive.
     const entries = await readDownloadEntries(tx, identity, datasets, request.includeItemProvenance);
@@ -58,7 +58,7 @@ export async function startDownload(ctx: RequestContext, input: unknown) {
     const manifest = downloadManifestSchema.parse({ id: request.requestId, baseCursor: request.cursor, formatVersion: 1,
       userId: ctx.userId, businessId: ctx.businessId, deviceId: identity.deviceId, role: identity.role,
       membershipSessionVersion: identity.membershipSessionVersion, mode: request.cursor ? 'incremental' : 'bootstrap',
-      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(), ...(request.includeItemProvenance ? {includeItemProvenance:true} : {}) });
+      headSeq: counter.seq, datasets, rowCount: entries.length, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(), ...(request.includeItemProvenance ? {includeItemProvenance:true} : {}),...(request.includeFinancials?{includeFinancials:true}: {}) });
     const [created] = await tx.insert(workspaceDownloads).values({ id: request.requestId, businessId: ctx.businessId, userId: ctx.userId,
       deviceId: identity.deviceId, role: identity.role, membershipSessionVersion: identity.membershipSessionVersion,
       baseCursor: request.cursor, headSeq: counter.seq, manifest, expiresAt, cursorExpiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),

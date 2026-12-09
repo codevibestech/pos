@@ -1,4 +1,4 @@
-import { localCommandValidators as validators, type LocalCommand } from "@pos/contracts";
+import { localCommandValidators as validators, isFinancialCommand, type LocalCommand } from "@pos/contracts";
 import type { RequestContext } from "../../http/context.ts";
 import { badRequest } from "../../http/errors.ts";
 import {
@@ -31,6 +31,8 @@ import {
 import { postSerialOpening } from "../inventory/item-serials.service.ts";
 import { patchBusinessProfile } from "../businesses/businesses.service.ts";
 
+import { dispatchFinancialCommand } from "./upload-financial.ts";
+
 /** Validated domain commands only. Every handler retains its normal checks and replay. */
 export function dispatchWorkspaceCommand(
   ctx: RequestContext,
@@ -42,6 +44,7 @@ export function dispatchWorkspaceCommand(
     id !== ctx.businessId
   )
     throw badRequest("This command must target the selected business");
+  if(isFinancialCommand(operation))return dispatchFinancialCommand(ctx, command);
   switch (operation) {
     case "party.create":
       return createParty(ctx, validators[operation].parse(payload));
@@ -121,4 +124,5 @@ export function dispatchWorkspaceCommand(
     case "business.patch":
       return patchBusinessProfile(ctx, validators[operation].parse(payload));
   }
+  throw badRequest("Unsupported command");
 }

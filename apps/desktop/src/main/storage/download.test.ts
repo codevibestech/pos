@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { downloadWorkspace, ApiError, type WorkspaceDownloadTransport } from '@pos/api-client';
-import { businessCatalogs, defaultItemSettingsValues, downloadDatasetSchema, downloadManifestSchema, downloadEntrySchema, type DownloadEntry, type DownloadManifest } from '@pos/contracts';
+import { businessCatalogs, defaultItemSettingsValues, downloadDatasetsForCapabilities, downloadManifestSchema, downloadEntrySchema, type DownloadEntry, type DownloadManifest } from '@pos/contracts';
 import { DesktopWorkspace } from './workspace.ts';
 import { desktopMigrations } from './migrations.ts';
 
@@ -29,7 +29,7 @@ function defaults(): DownloadEntry[] {
     record('item-settings', businessId, 0, { businessId, version: 0, updatedAt: null, updatedByUserId: null, values: defaultItemSettingsValues() }),
     record('godown', 'main', 1, { id: 'main', name: 'Main Godown', address: null, version: 1, archived: false })];
 }
-function source(rows: DownloadEntry[], baseCursor: string | null = null, datasets = [...downloadDatasetSchema.options], headSeq = 1) {
+function source(rows: DownloadEntry[], baseCursor: string | null = null, datasets = [...downloadDatasetsForCapabilities()], headSeq = 1) {
   let manifest: DownloadManifest;
   const requests: string[] = [];
   const api: WorkspaceDownloadTransport = {

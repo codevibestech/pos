@@ -51,6 +51,17 @@ and live authorization; no server/native driver enters shared packages. See
 [sync integration](sync.md). Mobile can reuse this coordinator when its adapter
 is implemented; it was not wired into mobile in this change.
 
+Financial-v1 contracts and immutable issued snapshots live in
+`@pos/contracts/offline-financial.ts`. The shared client owns catalogue draft
+resolution, invoice/return preparation and local financial command planning;
+existing API preview/posting consumers use the same preparation helpers. All
+pricing, tax, proration and money/quantity calculations remain in `@pos/domain`.
+Desktop owns migration 6, registered-series allocation, protected issued history,
+authorization, native IPC and transactional persistence. Server upload retains
+live owner/device checks, revalidates ordinary transaction services and matches
+the issued snapshot before committing. Financial grants/downloads are opt-in for
+compatibility. See [the financial sync guide](sync.md#offline-financial-foundation-desktop-web-parity-phase-5).
+
 ## Required workflow for every AI change
 
 Phase 6 local module coordination lives in `@pos/api-client/workspace-local*`

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { permitsOfflineFallback, verifyOfflineGrant, type createSessionController } from '@pos/api-client';
-import { advanceOfflineClock, offlineAccessView, offlineRegistrySchema, localSaveSchema, type AccountContext, type AuthConfig, type LocalWorkspaceScope, type OfflineAccessView, type OfflinePermission, type OfflineRegistry, type SessionContextSnapshot } from '@pos/contracts';
+import { advanceOfflineClock, offlineAccessView, offlineRegistrySchema, localSaveSchema, type AccountContext, type AuthConfig, type LocalWorkspaceScope, type OfflineAccessView, type OfflinePermission, type OfflineGrantClaims, type OfflineRegistry, type SessionContextSnapshot } from '@pos/contracts';
 import type { DesktopWorkspace } from './workspace.ts';
 import { DesktopStorageError } from './errors.ts';
 
@@ -10,7 +10,7 @@ type Store = { getItem(key: string): string | null; setItem(key: string, value: 
 const scopeKey = (scope: LocalWorkspaceScope) => `${scope.userId}:${scope.businessId}`;
 
 export class DesktopOfflineAccess {
-  private readonly options: { controller: Controller; businessId(): string | null; open(scope: LocalWorkspaceScope): Promise<DesktopWorkspace>; store: Store; stateKey: string; publicKey: string; newId(): string; wall(): number; monotonic(): number };
+  private readonly options: { financial?:true; controller: Controller; businessId(): string | null; open(scope: LocalWorkspaceScope): Promise<DesktopWorkspace>; store: Store; stateKey: string; publicKey: string; newId(): string; wall(): number; monotonic(): number };
   private readonly anchors = new Map<string, number>();
   // Logout and selection changes cancel results from earlier asynchronous authorization.
   private authorizationGeneration = 0;
@@ -149,11 +149,11 @@ export class DesktopOfflineAccess {
       const local = await this.local(scope, generation);
       const remaining = local.claims.expiresAt * 1000 - this.entry(local.state, scope)!.clock!.effectiveTimeMs;
       local.workspace.close();
-      if (remaining > 24 * 60 * 60 * 1000 && local.view.reason !== 'clock_rollback' && local.claims.role === online.context.role) return online;
+      if ((!this.options.financial || local.claims.financialVersion===1) && remaining > 24 * 60 * 60 * 1000 && local.view.reason !== 'clock_rollback' && local.claims.role === online.context.role) return online;
     } catch { /* A fresh online grant is required, never a fabricated local authorization. */ }
     this.assertAuthorization(generation);
     const nonce = this.options.newId(); const started = this.options.monotonic();
-    const envelope = await this.options.controller.withBusiness(scope.userId, scope.businessId, api => api.auth.offlineGrant({ deviceId, nonce }));
+    const envelope = await this.options.controller.withBusiness(scope.userId, scope.businessId, api => api.auth.offlineGrant({ deviceId, nonce, ...(this.options.financial?{financialVersion:1 as const}:{}) }));
     this.assertAuthorization(generation);
     const elapsed = Math.ceil(this.options.monotonic() - started);
     if (elapsed < 0 || elapsed > 60_000) throw new DesktopStorageError('offline_locked', 'Offline enrollment took too long. Reconnect and retry.');
@@ -235,7 +235,7 @@ export class DesktopOfflineAccess {
     }
   }
 
-  async withAccess<T>(scope: LocalWorkspaceScope, permission: OfflinePermission, work: (identity: AccountContext, workspace: DesktopWorkspace, permissions: readonly OfflinePermission[]) => Promise<T>): Promise<T> {
+  async withAccess<T>(scope: LocalWorkspaceScope, permission: OfflinePermission, work: (identity: AccountContext, workspace: DesktopWorkspace, permissions: readonly OfflinePermission[], claims: OfflineGrantClaims) => Promise<T>): Promise<T> {
     const generation = this.authorizationGeneration;
     const local = await this.local(scope, generation);
     try {
@@ -244,7 +244,7 @@ export class DesktopOfflineAccess {
       const reading = ['workspace.read', 'party-bank.read', 'recovery.export'].includes(permission);
       if (!reading && !local.view.canWrite) throw new DesktopStorageError(local.view.reason === 'ready' ? 'offline_permission_denied' : local.view.reason, 'Reconnect and authorize this business before saving changes. Saved work was retained.');
       if (permission !== 'recovery.export' && !local.workspace.status().bootstrapComplete) throw new DesktopStorageError('bootstrap_required', 'Reconnect to finish downloading this business before using it offline.');
-      return await work({ ...scope, role: local.claims.role, deviceId: local.claims.deviceId }, local.workspace, local.claims.permissions);
+      return await work({ ...scope, role: local.claims.role, deviceId: local.claims.deviceId }, local.workspace, local.claims.permissions, local.claims);
     } finally { local.workspace.close(); }
   }
 

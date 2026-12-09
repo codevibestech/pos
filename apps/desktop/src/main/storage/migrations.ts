@@ -89,4 +89,9 @@ export const desktopMigrations = [{ version: 1, sql: `
   CREATE TRIGGER immutable_resolution_group_delete BEFORE DELETE ON resolution_groups BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
   CREATE TRIGGER immutable_resolution_member_update BEFORE UPDATE ON resolution_members BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
   CREATE TRIGGER immutable_resolution_member_delete BEFORE DELETE ON resolution_members BEGIN SELECT RAISE(ABORT,'Resolution decisions are immutable'); END;
+` }, {version:6,sql:`
+ CREATE TABLE financial_issues (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, year TEXT, serial INTEGER CHECK(serial>0 AND serial<=9007199254740991), payload BLOB NOT NULL,
+ CHECK((year IS NULL AND serial IS NULL) OR (year IS NOT NULL AND serial IS NOT NULL)), UNIQUE(device_id,year,serial)) STRICT;
+ CREATE TRIGGER immutable_issue_update BEFORE UPDATE ON financial_issues BEGIN SELECT RAISE(ABORT,'Issued documents are immutable'); END;
+ CREATE TRIGGER immutable_issue_delete BEFORE DELETE ON financial_issues BEGIN SELECT RAISE(ABORT,'Issued documents are immutable'); END;
 ` }] as const;

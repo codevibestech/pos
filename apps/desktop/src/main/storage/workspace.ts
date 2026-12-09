@@ -2,8 +2,9 @@ import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, fsyncSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { resolutionAuditSchema, resolutionDecisionSchema, type ResolutionDecision, type ResolutionPreview, commandResponseValidators, localWorkspaceDataSchema, type LocalWorkspaceData, canonicalJson, localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, commandReceiptSchema, commandQueueViewSchema, type CommandReceipt, type CommandQueueEntry, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
-import { affectedLocalChanges, localChangeSummaries } from '@pos/api-client';
+import { financialIntentSchema, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type FinancialIssue, type OfflineGrantClaims, resolutionAuditSchema, resolutionDecisionSchema, type ResolutionDecision, type ResolutionPreview, commandResponseValidators, localWorkspaceDataSchema, type LocalWorkspaceData, canonicalJson, localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, commandReceiptSchema, commandQueueViewSchema, type CommandReceipt, type CommandQueueEntry, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
+import { LocalWorkspaceModel, buildFinancialCommand, planLocalFinancialCommand, previewLocalInvoice, affectedLocalChanges, localChangeSummaries } from '@pos/api-client';
+import { financialYearTag,formatInvoiceNumber } from '@pos/domain';
 import { desktopMigrations } from './migrations.ts';
 import { DesktopStorageError, storageFailure } from './errors.ts';
 
@@ -156,7 +157,7 @@ export class DesktopWorkspace {
     const value = record.value;
     if (('businessId' in value && value.businessId !== this.location.scope.businessId) ||
         ('transaction' in value && value.transaction.businessId !== this.location.scope.businessId) ||
-        (['business', 'business-catalogs', 'item-settings'].includes(record.entity) && record.recordId !== this.location.scope.businessId))
+        (['business', 'business-catalogs', 'item-settings', 'invoice-settings'].includes(record.entity) && record.recordId !== this.location.scope.businessId))
       throw new DesktopStorageError('forbidden', 'The local record belongs to another business.');
     return record;
   }
@@ -229,6 +230,7 @@ export class DesktopWorkspace {
         }
         this.db.prepare('INSERT INTO pending_commands(mutation_id, intent_hash, payload, created_at) VALUES(?, ?, ?, ?)')
           .run(id, intentHash, this.seal(`command:${id}`, save), new Date().toISOString());
+        if(isFinancialCommand(save.command.operation))this.retainIssue(financialIssueSchema.parse((save.command.payload as {issued:unknown}).issued));
         for (const dependency of save.command.dependsOn)
           this.db.prepare('INSERT INTO command_dependencies VALUES(?, ?)').run(id, dependency);
         for (const record of save.records)
@@ -244,6 +246,185 @@ export class DesktopWorkspace {
     } catch (error) { throw storageFailure(error); }
   }
 
+  /** Protected immutable issuance history survives reconciliation and owner-reviewed local voids. */
+  financialIssues(): FinancialIssue[] {
+    return (
+      this.db.prepare("SELECT * FROM financial_issues ORDER BY rowid").all() as (PayloadRow & {
+        id: string;
+        device_id: string;
+        year: string | null;
+        serial: number | null;
+      })[]
+    ).map((row) => {
+      const issue = financialIssueSchema.parse(this.unseal(`issue:${row.id}`, row.payload));
+      const sequence = this.issueSequence(issue);
+      if (
+        issue.id !== row.id ||
+        issue.deviceId !== row.device_id ||
+        (sequence?.year ?? null) !== row.year ||
+        (sequence?.serial ?? null) !== row.serial ||
+        issue.transaction.businessId !== this.location.scope.businessId
+      )
+        throw new DesktopStorageError("invalid_backup", "Issued document history is inconsistent.");
+      return issue;
+    });
+  }
+  financialIssueHistory(): FinancialIssue[] {
+    const history = new Map(
+      this.localData()
+        .records.filter((row) => row.entity === "financial-issue")
+        .map((row) => {
+          const issue = financialIssueSchema.parse(row.value);
+          return [issue.id, issue] as const;
+        }),
+    );
+    for (const issue of this.financialIssues()) {
+      const existing = history.get(issue.id);
+      if (existing && canonicalJson(existing) !== canonicalJson(issue))
+        throw new DesktopStorageError(
+          "conflict",
+          "Downloaded and locally issued snapshots differ. Original history was retained.",
+        );
+      history.set(issue.id, issue);
+    }
+    return [...history.values()].sort(
+      (a, b) => a.issuedAt.localeCompare(b.issuedAt) || a.id.localeCompare(b.id),
+    );
+  }
+  private issueSequence(issue: FinancialIssue) {
+    if (
+      !["transaction.create", "transaction.payment", "transaction.return"].includes(issue.operation)
+    )
+      return null;
+    const [year, month] = issue.transaction.date.split("-").map(Number),
+      financialYear = financialYearTag(year!, month!);
+    const prefix = formatInvoiceNumber(issue.counterCode, financialYear, 1).slice(0, -4),
+      number = issue.transaction.number;
+    const serial = Number(number.slice(prefix.length));
+    if (
+      !number.startsWith(prefix) ||
+      !/^\d{4,}$/.test(number.slice(prefix.length)) ||
+      !Number.isSafeInteger(serial) ||
+      serial < 1
+    )
+      throw new DesktopStorageError(
+        "invalid_request",
+        "Use the registered device and financial-year series.",
+      );
+    return { year: financialYear, serial };
+  }
+  private retainIssue(issue: FinancialIssue) {
+    const prior = this.financialIssues().find((row) => row.id === issue.id);
+    if (prior) {
+      if (canonicalJson(prior) !== canonicalJson(issue))
+        throw new DesktopStorageError("conflict", "Issued document history cannot be rewritten.");
+      return;
+    }
+    const sequence = this.issueSequence(issue);
+    this.db
+      .prepare("INSERT INTO financial_issues VALUES(?,?,?,?,?)")
+      .run(
+        issue.id,
+        issue.deviceId,
+        sequence?.year ?? null,
+        sequence?.serial ?? null,
+        this.seal(`issue:${issue.id}`, issue),
+      );
+  }
+  issueFinancial(input: unknown, claims: OfflineGrantClaims, now: string, newId: () => string) {
+    const intent = financialIntentSchema.parse(input);
+    return this.localTransaction(() => {
+      if (
+        claims.financialVersion !== 1 ||
+        !claims.counterCode ||
+        claims.userId !== this.location.scope.userId ||
+        claims.businessId !== this.location.scope.businessId ||
+        claims.role !== "owner"
+      )
+        throw new DesktopStorageError(
+          "offline_permission_denied",
+          "Reconnect to authorize financial-v1 offline operations.",
+        );
+      const data = this.localData();
+      const prior = data.commands.find(
+        (row) => row.save.command.mutationId === intent.input.mutationId,
+      );
+      if (prior) {
+        if (
+          prior.resolutionId ||
+          canonicalJson(prior.save.financialInput) !== canonicalJson(intent)
+        )
+          throw new DesktopStorageError(
+            "conflict",
+            "Retry identity is already bound to another or resolved save.",
+          );
+        return commandResponseValidators[prior.save.command.operation].parse(prior.save.result);
+      }
+      const savedSeries = this.readRecord("device-series", claims.deviceId);
+      if (!savedSeries)
+        throw new DesktopStorageError(
+          "bootstrap_required",
+          "Reconnect to download the financial-v1 workspace before issuing documents.",
+        );
+      const series = financialSeriesSchema.parse(savedSeries.value);
+      if (series.counterCode !== claims.counterCode)
+        throw new DesktopStorageError(
+          "bootstrap_required",
+          "Refresh the registered device series before issuing documents.",
+        );
+      const model = new LocalWorkspaceModel(data, this.location.scope, now, newId);
+      let number: string | undefined;
+      if (["invoice.issue", "payment.issue", "return.issue"].includes(intent.operation)) {
+        const date = (intent.input as { date: string }).date,
+          [y, m] = date.split("-").map(Number),
+          year = financialYearTag(y!, m!);
+        const history = this.financialIssues()
+          .filter((row) => row.deviceId === claims.deviceId)
+          .map((row) => this.issueSequence(row))
+          .filter((row) => row?.year === year);
+        const sequence = history.reduce(
+          (next, row) => Math.max(next, row!.serial + 1),
+          series.nextByYear[year] ?? 1,
+        );
+        if (!Number.isSafeInteger(sequence) || sequence < 1)
+          throw new DesktopStorageError("conflict", "Device series is exhausted.");
+        number = formatInvoiceNumber(claims.counterCode, year, sequence);
+      }
+      const command = buildFinancialCommand(
+        model,
+        intent,
+        { deviceId: claims.deviceId, counterCode: claims.counterCode },
+        number,
+      );
+      if (!claims.permissions.includes(command.operation))
+        throw new DesktopStorageError(
+          "offline_permission_denied",
+          "This financial operation is not authorized.",
+        );
+      const save = planLocalFinancialCommand(model, command);
+      save.financialInput = intent;
+      if (Buffer.byteLength(JSON.stringify({ commands: [save.command] }), "utf8") > 1_900_000)
+        throw new DesktopStorageError(
+          "invalid_request",
+          "This document exceeds the offline upload limit. Reduce the number of lines or allocations before issuing it.",
+        );
+      this.commit(save);
+      return save.result;
+    });
+  }
+  previewFinancialRevision(input:unknown,claims:OfflineGrantClaims,now:string,newId:()=>string){
+    const intent=financialIntentSchema.parse(input);
+    if(intent.operation!=='invoice.revise'||!claims.counterCode||claims.role!=='owner'||!claims.permissions.includes('invoice.revise'))throw new DesktopStorageError('invalid_request','Choose an invoice revision.');
+    const model=new LocalWorkspaceModel(this.localData(),this.location.scope,now,newId);
+    return planLocalFinancialCommand(model,buildFinancialCommand(model,intent,{deviceId:claims.deviceId,counterCode:claims.counterCode})).result;
+  }
+  previewFinancial(input: unknown, deviceId: string, now: string, newId: () => string) {
+    return previewLocalInvoice(
+      new LocalWorkspaceModel(this.localData(), this.location.scope, now, newId),
+      input,
+      deviceId,
+    );
+  }
   pending(): LocalSave[] {
     return (this.db.prepare("SELECT mutation_id, payload FROM pending_commands WHERE status <> 'accepted' AND NOT EXISTS(SELECT 1 FROM resolution_members r WHERE r.mutation_id=pending_commands.mutation_id) ORDER BY created_at, mutation_id").all() as (PayloadRow & { mutation_id: string })[])
       .map(row => localSaveSchema.parse(this.unseal(`command:${row.mutation_id}`, row.payload)));
@@ -437,6 +618,7 @@ export class DesktopWorkspace {
     const manifest = downloadManifestSchema.parse(input); const progress = this.downloadState().pending;
     const { last_seq: lastSeq } = this.db.prepare('SELECT last_seq FROM sync_state WHERE singleton=1').get() as { last_seq: number };
     if (!progress || progress.manifest || manifest.id !== progress.request.requestId || manifest.baseCursor !== progress.request.cursor ||
+        Boolean(manifest.includeFinancials)!==Boolean(progress.request.includeFinancials) || Boolean(manifest.includeItemProvenance)!==Boolean(progress.request.includeItemProvenance) ||
         manifest.userId !== this.location.scope.userId || manifest.businessId !== this.location.scope.businessId || manifest.headSeq < lastSeq)
       throw new DesktopStorageError('forbidden', 'The download does not match this workspace or request.');
     this.saveDownloadProgress({ ...progress, manifest });
@@ -491,7 +673,7 @@ export class DesktopWorkspace {
       const pages = this.db.prepare('SELECT offset,payload FROM download_pages ORDER BY offset').all() as (PayloadRow & { offset: number })[];
       const seen = new Set<string>(); let count = 0;
       const immutable = new Map<string, LocalRecord>();
-      for (const entity of ['transaction', 'transaction-revision', 'transaction-cancellation', 'payment-allocation', 'legacy-invoice'] as const) if (manifest.datasets.includes(entity))
+      for (const entity of ['transaction', 'transaction-revision', 'transaction-cancellation', 'payment-allocation', 'legacy-invoice', 'financial-issue'] as const) if (manifest.datasets.includes(entity))
         for (const row of this.db.prepare('SELECT record_id FROM records WHERE entity=?').all(entity) as { record_id: string }[])
           immutable.set(`${entity}:${row.record_id}`, this.readRecord(entity, row.record_id)!);
       const upsert = this.db.prepare('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(entity,record_id) DO UPDATE SET version=excluded.version,payload=excluded.payload');
@@ -528,6 +710,7 @@ export class DesktopWorkspace {
       for (const key of immutable.keys()) if (!seen.has(key)) throw new DesktopStorageError('conflict', 'The server snapshot is missing retained documents. Existing data was retained.');
       for (const [entity, id] of [['business', this.location.scope.businessId], ['business-catalogs', this.location.scope.businessId], ['item-settings', this.location.scope.businessId], ['godown', 'main']] as const)
         if (!this.readRecord(entity, id)) throw new DesktopStorageError('conflict', 'The workspace download is missing required defaults.');
+      if(manifest.includeFinancials && (!this.readRecord('invoice-settings',this.location.scope.businessId) || !this.readRecord('device-series',manifest.deviceId)))throw new DesktopStorageError('conflict','The financial workspace download is missing invoice settings or the registered device series.');
       for (const kind of ['stock', 'ledger'] as const) if (manifest.datasets.includes(kind))
         for (const fact of this.readConfirmedFacts(kind)) if (!seen.has(`${kind}:${fact.value.id}`)) throw new DesktopStorageError('conflict', 'The server snapshot is missing retained history. Existing data was retained.');
       this.db.prepare('UPDATE download_state SET cursor=?,pending=NULL WHERE singleton=1').run(manifest.id);
@@ -599,6 +782,9 @@ export class DesktopWorkspace {
             JSON.stringify(dependencies.map(value => value.depends_on)) !== JSON.stringify([...intent.command.dependsOn].sort()))
           throw new DesktopStorageError('invalid_backup', 'Recovery is missing command effects or dependencies.');
       }
+      const stagedIssues=stage.financialIssues();
+      for(const issue of this.financialIssues())if(!stagedIssues.some(row=>canonicalJson(row)===canonicalJson(issue)))throw new DesktopStorageError('pending_work','This backup would roll back issued documents or consumed numbers. Use a newer recovery file.');
+      for(const intent of intents.values())if(isFinancialCommand(intent.command.operation)&&!stagedIssues.some(row=>canonicalJson(row)===canonicalJson((intent.command.payload as {issued:unknown}).issued)))throw new DesktopStorageError('invalid_backup','Recovery is missing an issued financial document.');
       const stagedAudits=stage.resolutionAudits();
       for(const audit of this.resolutionAudits())if(!stagedAudits.some(candidate=>canonicalJson(candidate)===canonicalJson(audit)))throw new DesktopStorageError('pending_work','This backup would roll back recorded conflict decisions. Use a newer recovery file.');
       stage.queueView();

@@ -47,7 +47,7 @@ export function useWorkspaceAdapter() {
             salesInvoicePath: (id: string) =>
               generatePath(SALES_INVOICE_DETAIL_PATH, { invoiceId: id }),
             sourceNote:
-              "Downloaded transaction history. Local opening changes are included in the ledger; pending effects are identified in the sync status.",
+              "Local transaction history includes pending invoices, payments, returns and reversals. Review synchronization and conflicts in Saved Changes.",
           },
         }
       : {}),

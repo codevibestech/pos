@@ -35,6 +35,10 @@ test('offline grants recheck live session, tenant device, role and membership ep
     const publicKey = createPublicKey({ key: Buffer.from(process.env.OFFLINE_GRANT_PUBLIC_KEY!, 'base64'), type: 'spki', format: 'der' });
     assert.equal(verify(null, Buffer.from(OFFLINE_SIGNING_PREFIX + envelope.payload), publicKey, Buffer.from(envelope.signature, 'base64url')), true);
   });
+  await t.test('financial-v1 is opt-in and signs the registered counter code and financial permissions',async()=>{
+    const old=await call('/auth/offline-grant',request(),session.accessToken);const legacy=offlineGrantClaimsSchema.parse(JSON.parse(old.data.payload));assert.equal(legacy.financialVersion,undefined);assert.ok(!legacy.permissions.includes('transaction.create'));
+    const result=await call('/auth/offline-grant',{...request(),financialVersion:1},session.accessToken);assert.equal(result.status,200);const claims=offlineGrantClaimsSchema.parse(JSON.parse(result.data.payload));assert.equal(claims.financialVersion,1);assert.ok(claims.counterCode);assert.ok(claims.permissions.includes('transaction.create'));assert.ok(claims.permissions.includes('invoice.revise'));
+  });
   await t.test('body cannot select tenant or permissions; missing auth and mismatched device denied', async () => {
     assert.equal((await call('/auth/offline-grant', { ...request(), businessId: uuidv7(), permissions: ['party.patch'] }, session.accessToken)).status, 400);
     assert.equal((await call('/auth/offline-grant', request())).status, 401);

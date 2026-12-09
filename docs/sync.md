@@ -492,8 +492,165 @@ Desktop's QueryClient uses `networkMode: always` so Chromium's offline flag
 cannot pause native reads or local saves. Online account/user/store operations
 still require their live adapters and current server authorization.
 
-The user approved explicit owner review for future financial conflicts: retain
-issued numbers, original commands and history, pause affected descendants and
-recheck server stock/credit/payment/return entitlement. DWP-018–022 must implement
-that policy before posting is enabled. Generic master-data replacement/discard
-must not be applied to an issued financial document without this extension.
+The user approved explicit owner review for financial conflicts. DWP-018–022 now
+implement the immutable financial review extension described below. Production
+Sales screen wiring and snapshot printing remain Phase 6 work.
+
+## Offline financial foundation (Desktop Web Parity Phase 5)
+
+DWP-018–022 add local issuance and synchronization infrastructure. Phase 6 still
+owns connecting the Sales editor, full list/history, linked-action dialogs and
+snapshot printing. Existing preview/demo routes are not enabled as production
+posting screens by this foundation.
+
+### Upgrade and authorization
+
+Deploy the updated API before releasing this desktop build. No new PostgreSQL
+migration is required: accepted issued snapshots are retained in the existing
+immutable `workspace_commands` rows, and publish a `financial-issue` invalidation
+inside the posting transaction. Desktop migration **6** adds protected immutable
+`financial_issues` history with unique device/year/serial keys. The normal upgrade
+keeps a database-aware pre-upgrade backup. Existing commands and grant signatures
+remain readable.
+
+1. Register the persistent Windows device through the existing session flow.
+2. Request `POST /auth/offline-grant` with the current secure refresh token,
+   deviceId, fresh nonce and **financialVersion:1**. The signed claims add
+   financialVersion:1 and the registered counterCode. Verify the existing signature,
+   account/business/device/nonce/key and seven-day expiry. Native main checks the
+   exact operation permission; role alone cannot authorize an offline save.
+3. Capture `POST /sync/downloads` with **includeFinancials:true**, preferably with
+   includeItemProvenance:true. The manifest echoes these flags. The four additional
+   complete datasets are `bank-account`, `invoice-settings`, `device-series` and
+   `financial-issue`. Existing complete transaction, revision, cancellation,
+   allocation, original-opening, stock and ledger facts remain prerequisites.
+4. Stage and publish all pages atomically. Financial publication requires invoice
+   settings and the selected device series. Bank metadata includes archived
+   accounts; it follows existing all-member business-bank read permissions and
+   does not include private Party bank details. Invoice settings include logical
+   version-0 defaults. The device-series value contains id (registered device UUID),
+   counterCode, financialVersion:1 and nextByYear (financial-year tag to next unused
+   positive safe-integer serial). A capture does not reserve numbers.
+
+Both new capabilities are optional. Omitted requests preserve legacy permissions,
+manifest fields and datasets. Reusing requestId with a changed capability returns
+409; changing capability on an old cursor returns 410, requiring a fresh requestId
+and cursor:null. Pending work is retained. Desktop renews an otherwise valid legacy
+grant when financial-v1 becomes required. Expiry blocks new saves; reads and
+recovery remain available under the existing policy. Uploads require current online
+owner/device authorization, even after the offline lease expires.
+
+### Native intentions and local saves
+
+The existing scoped `financialRequest` bridge adds `preview`, `issue`, `issues`,
+`issueDetail`, `banks` and `settings`. Renderer requests contain scope, the named
+operation and at most two args. `preview` receives the ordinary invoice preview
+input; `issue` receives one validated intention:
+
+| Intention | Input | Queued command |
+|---|---|---|
+| invoice.issue | Preview draft plus mutationId; no number | transaction.create |
+| payment.issue | Existing payment-create input without number | transaction.payment |
+| return.issue | Existing linked-return input without number | transaction.return |
+| payment.allocate | transactionId and existing allocation input | transaction.allocate |
+| transaction.cancel | transactionId and existing cancellation input | transaction.cancel |
+| invoice.revise | transactionId and existing revision input | invoice.revise |
+
+Use client-generated UUIDs and reuse the same mutationId only for an exact retry.
+The renderer cannot supply a number, issued snapshot, confirmed facts, SQL or
+authorization. Main performs the signed-grant/bootstrap checks and takes an
+exclusive SQLite transaction. It first resolves an exact saved retry, then takes
+the maximum of the downloaded sequence baseline and immutable local consumption.
+Invoices, payments and returns share `INV/<counterCode>/<financialYear>/<serial>`;
+revisions and cancellations retain the original document number and consume no
+new invoice serial. Failed transactions consume no number. Successful saves retain
+the intention, command, response, issued event and stock/ledger projections together.
+A crash after commit preserves them all. Explicit local voids never release numbers.
+
+Shared `resolveFinancialDraft`, `prepareInvoiceSnapshot` and
+`prepareReturnSnapshot` are used by both API and local preparation. Calculations,
+price selection, discounts, GST, primary/alternative quantities, return proration
+and balances use `@pos/domain`. Local validation checks complete local source facts,
+credit, bank selections, chronology, active locations, batch/serial availability,
+linked entitlement and the same restricted invoice-edit rules as the API. Preview
+returns the existing preview response, including resolved input, exact invoice,
+settings, price sources, availability and blocking issues; it reserves nothing.
+Posting validates again. Documents exceeding 1,900,000 encoded command bytes are
+rejected before issuance to stay below the existing HTTP body limit.
+
+`issues`/`issueDetail` retain issued snapshots, including downloaded accepted
+snapshots and locally voided/failed issuance. Read the saved-change inspection and
+resolution decision for their upload/void state; snapshot presence alone is not
+proof of acceptance or a printable settled invoice. Working lists and reports
+project active local commands over confirmed facts. Restoring a backup cannot roll
+back locally retained issued history or consumed numbers. A recovered workspace
+still requires online authorization and a fresh authoritative bootstrap before
+writing. Device identity cloning is unsupported; conflicting issued numbers require
+owner review and are never silently replaced.
+
+### Upload fields and revalidation
+
+`POST /sync/push` and `GET /sync/commands/{mutationId}` retain their existing methods,
+permissions, ordering, per-command receipt and result-lookup rules. Each new
+financial operation is documented as a typed payload in Swagger. The ordinary
+posting fields, units and validation remain documented in [Transactions](transactions.md).
+Financial payloads add these fields:
+
+| Field | Required meaning |
+|---|---|
+| issued.id | Immutable issued-event UUID: document id on create/payment/return; correction/cancellation payload.id on those actions; original mutationId on allocation. Preserve through reviewed retry. |
+| issued.operation | The exact queued financial operation. |
+| issued.issuedAt | Native issuance time, UTC ISO timestamp. Audit information, never authorization. |
+| issued.deviceId / counterCode | Registered Windows device and its signed counter code. |
+| issued.transaction | Full issued document, including original party/shipping, line, unit, batch/serial, pricing, tax, payment and totals snapshots. Server preparation must match, apart from server createdAt. |
+| issued.business | Full selected-business profile captured for issuance/output. |
+| issued.invoiceSettings | Full versioned settings/default snapshot, including referenced display/QR account selectors. |
+| issued.bankAccounts | Exactly the unique accounts referenced by payments or display/QR selectors, ordered by UUID; empty when none. Full existing metadata, not a payment-execution instruction. |
+| allocationIds | Required only for payment and allocation commands. Unique client UUIDs in the same order/count as allocations; empty for a payment without allocations. Server persists these exact IDs. |
+
+resourceId is the target transaction UUID, also for allocate/cancel/revise. For
+cancel/revise, payload.id identifies the separate append-only event. payload.mutationId
+must equal the envelope mutationId. On a reviewed retry, only mutationId/dependency
+links change; issued.id, original issued snapshot, number and allocation IDs remain.
+
+Under the existing business lock and tenant transaction, upload verifies the live
+owner, registered device, dependencies, series/number collision, bank metadata and
+business/settings semantic values. Version/update audit fields alone do not alter
+printed metadata identity. It then calls the ordinary transaction service and
+compares the resulting document with the immutable issued snapshot. Posting,
+allocation identities, stock, ledger, mutation replay, issued invalidation and
+accepted receipt commit together. Any mismatch rolls them back. Exactly-once
+receipts and result lookup recover an uncertain/lost upload response. Accepted
+issued snapshots and their facts suppress local overlays together even if a download
+arrives before the lost receipt, preventing duplicate stock or balances.
+
+Swagger's **financial** request/accepted-response examples contain a complete
+50000-paise cash advance, its issued metadata/settings and empty allocations.
+The **financialConflict** example uses the same complete command with null response
+and appliedSeq and an `issued_snapshot_conflict` error. These examples are parsed
+against the runtime schemas by API tests; no placeholder signature, real account or
+payment execution is implied.
+
+A 200 batch can contain a conflict, rejection or blocked result. A conflict may be
+`issued_snapshot_conflict`, credit-limit, stock/serial/return/allocation eligibility,
+stale revision or unavailable document/number/allocation identity. Retain the
+command and show its error.message. Malformed payloads fail validation; unaccepted
+schema/domain failures retain a rejected receipt where supported. Known 401/403
+requires current session/access recovery; 503 or lost connection is uncertain and
+must use result lookup or retry the unchanged original command. Do not invent a
+replacement number after any response.
+
+### Explicit owner review
+
+Only the existing current-owner online verification flow can resolve a failed
+branch. A financial review displays immutable issued values and disables generic
+payload editing, new resource IDs and automatic version rebasing. It can preview
+an unchanged resubmission with fresh mutation IDs, then explicitly apply it; local
+and server validation must still accept the exact original issued values. If current
+stock, credit or eligibility cannot support them, review remains unresolved until
+the owner chooses a supported action. The owner can explicitly void an entirely
+unaccepted local branch: its working projections retire, while issued documents,
+consumed numbers, original effects/commands, receipts and resolution decisions stay
+immutable. Already accepted documents cannot use this action and need their normal
+append-only cancellation. Only affected dependent uploads pause; unrelated work
+can continue. No automatic renumbering, snapshot rewrite or history deletion occurs.

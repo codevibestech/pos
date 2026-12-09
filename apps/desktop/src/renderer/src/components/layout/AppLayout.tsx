@@ -39,7 +39,7 @@ export default function AppLayout() {
   const business = auth.session?.businesses.find(row => row.id === auth.context?.businessId)
   const sidebar = {
     currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname,
-    canCreateInvoice: false,
+    canCreateInvoice: auth.canWrite,
     businessSelection: {
       selectedId: auth.context?.businessId ?? null,
       options: auth.session?.businesses ?? [],

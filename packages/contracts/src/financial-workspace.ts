@@ -1,13 +1,24 @@
 import { z } from "zod";
 import { localWorkspaceScopeSchema } from "./local-storage.ts";
 
-/** Read-only native operations over a completely bootstrapped local workspace. */
-export const financialWorkspaceOperationSchema = z.enum([
+/** Scoped native operations over a completely bootstrapped local workspace. */
+export const financialReadOperationSchema = z.enum([
   "transactions",
   "transaction",
   "ledger",
   "outstanding",
   "ageing",
+  "document",
+]);
+export const financialWorkspaceOperationSchema = z.enum([
+  ...financialReadOperationSchema.options,
+  "issue",
+  "preview",
+  "issues",
+  "issueDetail",
+  "banks",
+  "settings",
+  "previewRevision",
 ]);
 export const financialWorkspaceRequestSchema = z
   .object({

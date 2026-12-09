@@ -1110,3 +1110,17 @@ export * from './online-workspace.ts';
 export * from './workspace-links.ts';
 
 export * from './barcode-preferences.ts';
+
+export {prepareReturnSnapshot,prepareInvoiceSnapshot,FinancialValidationError,returnStockAllocations,convertedStockQuantity} from './financial-preparation.ts';
+
+export {resolveFinancialDraft} from './financial-draft.ts';
+
+export {buildFinancialCommand,planLocalFinancialCommand,previewLocalInvoice} from './workspace-local-posting.ts';
+
+export {LocalWorkspaceModel} from './workspace-local-model.ts';
+
+export {localFinancialDocument,localFinancialOutput} from './workspace-local-financials.ts';
+export {renderFinancialOutput} from './financial-output.ts';
+export {invoiceRevisionFields} from './invoice-revision.ts';
+
+export {remainingReturnLine} from './financial-preparation.ts';

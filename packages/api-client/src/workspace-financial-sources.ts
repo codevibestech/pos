@@ -2,7 +2,7 @@ import * as C from "@pos/contracts";
 import type { LocalWorkspaceModel } from "./workspace-local-model.ts";
 
 /** One effective-date source projection for module cards and financial reports. */
-const indiaDay = (timestamp: string) =>
+export const financialTimestampDay = (timestamp: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(timestamp));
 export function financialSources(model: LocalWorkspaceModel, asOfDate?: string) {
   const revisions = model.all("transaction-revision", C.invoiceRevisionFactSchema);
@@ -26,6 +26,6 @@ export function financialSources(model: LocalWorkspaceModel, asOfDate?: string) 
   );
   const allocations = model
     .all("payment-allocation", C.allocationFactSchema)
-    .filter((row) => !asOfDate || (row.date ?? indiaDay(row.createdAt)) <= asOfDate);
+    .filter((row) => !asOfDate || (row.date ?? financialTimestampDay(row.createdAt)) <= asOfDate);
   return { documents, cancelled, allocations };
 }

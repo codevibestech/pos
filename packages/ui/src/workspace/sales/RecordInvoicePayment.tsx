@@ -19,7 +19,7 @@ const field = workspaceField + ' py-2'
 const label = 'grid gap-1 text-ink-muted'
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' })
 
-export type InvoicePaymentActions = { scope: string; partyId: string; invoiceId: string; initialAttempt?: CreateTransactionPaymentInput | undefined; loadAccounts: () => Promise<BankAccount[]>; save: (input: CreateTransactionPaymentInput) => Promise<void> }
+export type InvoicePaymentActions = { automaticNumbering?:boolean; issue?:(input:Omit<CreateTransactionPaymentInput,'number'>)=>Promise<void>; scope: string; partyId: string; invoiceId: string; initialAttempt?: CreateTransactionPaymentInput | undefined; loadAccounts: () => Promise<BankAccount[]>; save: (input: CreateTransactionPaymentInput) => Promise<void> }
 export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose, actions }: {
   actions?: InvoicePaymentActions | undefined
   number: string; amount: number; pending: number; dueDate: string | null | undefined; onClose: () => void
@@ -45,12 +45,12 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     if (!actions) return false
     if (!submitted.current) {
       if (!valid || date > today) { setError('Enter a positive amount within the invoice balance and a date no later than today.'); return false }
-      const parsed = createTransactionPaymentSchema.safeParse({ ...identity, kind: 'payment-in', partyId: actions.partyId, number: paymentNumber,
+      const parsed = createTransactionPaymentSchema.safeParse({ ...identity, kind: 'payment-in', partyId: actions.partyId, number: actions.automaticNumbering?'LOCAL':paymentNumber,
         date, note, payments: [{ mode, amountPaise: receivedPaise, bankAccountId: mode === 'cash' ? null : bankAccountId }], allocations: [{ transactionId: actions.invoiceId, amountPaise: receivedPaise }] })
       if (!parsed.success) { setError(parsed.error.issues.map(issue => issue.path.join('.') + ': ' + issue.message).join('\n')); return false }
       submitted.current = parsed.data
     }
-    try { await actions.save(submitted.current); toast.success('Payment recorded.'); onClose(); return true }
+    try { if(actions.automaticNumbering){const {number:_number,...input}=submitted.current;await actions.issue!(input);}else await actions.save(submitted.current); toast.success('Payment recorded.'); onClose(); return true }
     catch (failure) {
       const definite = definitiveWriteRejection(failure)
       if (definite && !uncertain) { submitted.current = null; setUncertain(false) } else setUncertain(true)
@@ -70,7 +70,7 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={label}>Payment Date<FormInput className={field} type="date" max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
           <label className={label}>Payment Mode<FormSelect className={field} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setBankAccountId('') }}>{['cash', 'upi', 'bank', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</FormSelect></label>
-          <label className={label}>Payment number<FormInput className={field} maxLength={40} value={paymentNumber} onChange={event => setPaymentNumber(event.target.value)} /></label>
+          {!actions?.automaticNumbering && <label className={label}>Payment number<FormInput className={field} maxLength={40} value={paymentNumber} onChange={event => setPaymentNumber(event.target.value)} /></label>}
           {mode !== 'cash' && <label className={label}>Bank account<FormSelect className={field} value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}><option value="">Select account</option>{accounts.data?.filter(account => !account.archivedAt).map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</FormSelect></label>}
           {(accounts.isError || accounts.isPaused) && mode !== 'cash' && <p role="alert">Could not load accounts. <Button type="button" onClick={() => { void accounts.refetch() }}>Retry</Button></p>}
         </div>

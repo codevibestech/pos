@@ -17,6 +17,8 @@ import { AddVoucherChargeButton, VoucherAmountSummary, VoucherRoundOffFields } f
 export type LiveInvoiceActions = {
   canWrite: boolean
   onlineQuote?: OnlineQuote
+  numbering?: 'automatic'
+  issue?: (input: Omit<CreateTransactionInput,'number'>) => Promise<string>
   numberPrefix: (date: string) => string | undefined
   registerDevice: () => Promise<void>
   preview: (input: PreviewInvoiceInput) => Promise<PreviewInvoiceResponse>
@@ -44,7 +46,7 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
   const [result, setResult] = useState<{ key: string; data: PreviewInvoiceResponse }>()
   const action = useUIAction()
   const previewFlight = useRef<Promise<PreviewInvoiceResponse> | null>(null)
-  const pendingPost = useRef<CreateTransactionInput | null>(null)
+  const pendingPost = useRef<(Omit<CreateTransactionInput,'number'> & {number?:string}) | null>(null)
   const registrationIntent = useRef({}).current
   const key = JSON.stringify({ basic, note, supply, roundOff, manual, negative, discount, charges, payments, draftIssue })
   const revision = useMemo(() => ({}), [key, serial])
@@ -90,14 +92,14 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
       if (!actions?.canWrite) throw new Error('Only the current owner can post an invoice.')
       if (!pendingPost.current) {
         const prefix = actions.numberPrefix(basic.date)
-        if (!prefix) throw new Error('Register this browser for invoice numbering first.')
-        if (!/^\d{1,12}$/.test(serial) || Number(serial) < 1 || !Number.isSafeInteger(Number(serial))) throw new Error('Enter an unused positive invoice sequence (up to 12 digits).')
+        if (actions.numbering!=='automatic' && !prefix) throw new Error('Register this browser for invoice numbering first.')
+        if (actions.numbering!=='automatic' && (!/^\d{1,12}$/.test(serial) || Number(serial) < 1 || !Number.isSafeInteger(Number(serial)))) throw new Error('Enter an unused positive invoice sequence (up to 12 digits).')
         if(actions.onlineQuote && (!current?.canPost || reviewedKey!==key))throw new Error('Open Preview Mode and confirm the original versus proposed invoice before saving.');
         const preview = await getPreview()
         if (!preview.canPost) throw new Error(preview.issues.map(issue => issue.message).join('\n') || 'Resolve preview issues before saving.')
-        pendingPost.current = { ...preview.input, number: prefix + serial.padStart(4, '0'), mutationId: uuidv7() }
+        pendingPost.current = { ...preview.input, ...(actions.numbering==='automatic'?{}:{number: prefix + serial.padStart(4, '0')}), mutationId: uuidv7() }
       }
-      const id = await actions.post(pendingPost.current)
+      const id = actions.numbering==='automatic' ? await actions.issue!(pendingPost.current) : await actions.post(pendingPost.current as CreateTransactionInput)
       flushSync(() => { setAccepted(true); setUncertain(false) })
       toast.success('Sales invoice saved.')
       if (navigate) actions.onSaved(id, next)

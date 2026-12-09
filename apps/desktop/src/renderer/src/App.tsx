@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster, AsyncError, AgeingReportView } from '@pos/ui'
-import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH, AGEING_REPORT_PATH, SALES_INVOICE_DETAIL_PATH, WORKSPACE_PARTIES_PATH } from '@pos/contracts'
+import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH, AGEING_REPORT_PATH, SALES_INVOICE_DETAIL_PATH, SALES_INVOICES_PATH, CREATE_SALES_INVOICE_PATH, CREATE_CREDIT_NOTE_PATH, WORKSPACE_PARTIES_PATH } from '@pos/contracts'
 import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
 import { DesktopCashBank, DesktopExpenses, DesktopInvoiceSettings, DesktopPrinting, DesktopStaff } from './pages/ParityPages'
 import { AuthGate } from '@pos/ui/auth'
@@ -19,6 +19,9 @@ import AuditVoucher from './pages/reports/AuditVoucher'
 import { PARTIES_PATH } from './config'
 import PartyReport from './pages/reports/PartyReport'
 import SalesInvoiceDetail from './pages/SalesInvoiceDetail'
+import SalesInvoices from './pages/SalesInvoices'
+import CreateSalesInvoice from './pages/CreateSalesInvoice'
+import CreateSalesReturn from './pages/CreateSalesReturn'
 
 function ManageUsersRedirect() {
   const location = useLocation()
@@ -44,6 +47,13 @@ function App() {
           <Route path="reports/stock-summary" element={<InventoryReportPending backTo="/app/items" />} />
           <Route path="reports/show" element={<PartyReport />} />
           <Route path={AGEING_REPORT_PATH} element={<AgeingReportView backTo={PARTIES_PATH} />} />
+          <Route path={SALES_INVOICES_PATH} element={<SalesInvoices/>}/>
+          <Route path={CREATE_SALES_INVOICE_PATH} element={<CreateSalesInvoice/>}/>
+          <Route path={CREATE_SALES_INVOICE_PATH+'/:invoiceId'} element={<CreateSalesInvoice/>}/>
+          <Route path={CREATE_CREDIT_NOTE_PATH} element={<CreateSalesReturn/>}/>
+          <Route path="sales/invoices" element={<Navigate to={SALES_INVOICES_PATH} replace/>}/>
+          <Route path="sales/invoices/new" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace/>}/>
+          <Route path="vouchers/sales_invoice/create" element={<Navigate to={CREATE_SALES_INVOICE_PATH} replace/>}/>
           <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />
           <Route path="parties" element={<LegacyPartiesRedirect />} />
           <Route path="parties/new" element={<LegacyPartiesRedirect />} />

@@ -47,6 +47,9 @@ import {
 import { itemBatchMutationSchema } from "./item-batches.ts";
 import { itemSerialOpeningSchema } from "./item-serials.ts";
 import { postedTransactionSchema, partyLedgerResponseSchema } from "./transactions.ts";
+import { financialCommandRequest, financialCommandValidators, financialIssueSchema, financialSeriesSchema, financialIntentSchema, isFinancialCommand } from './offline-financial.ts';
+import { bankAccountSchema } from './bank-accounts.ts';
+import { invoiceSettingsSchema } from './invoice-settings.ts';
 import { invoiceRevisionFactSchema, cancellationFactSchema, allocationFactSchema, legacyInvoiceFactSchema } from './financial-facts.ts';
 
 // Local persistence contracts, not new HTTP endpoints or an offline authorization grant.
@@ -56,6 +59,7 @@ export const localWorkspaceScopeSchema = z
 export type LocalWorkspaceScope = z.infer<typeof localWorkspaceScopeSchema>;
 
 export const localRecordValidators = {
+  'bank-account':bankAccountSchema, 'invoice-settings':invoiceSettingsSchema, 'device-series':financialSeriesSchema, 'financial-issue':financialIssueSchema,
   party: partySchema,
   "party-category": partyDefinitionSchema.refine((value) => value.kind === "category"),
   "party-custom-field": partyDefinitionSchema.refine((value) => value.kind === "custom-field"),
@@ -74,6 +78,7 @@ export const localRecordValidators = {
   'legacy-invoice': legacyInvoiceFactSchema,
 } as const;
 export const localRecordEntitySchema = z.enum([
+  'bank-account', 'invoice-settings', 'device-series', 'financial-issue',
   "party",
   "party-category",
   "party-custom-field",
@@ -125,6 +130,7 @@ export const localRecordSchema = z
 export type LocalRecord = z.infer<typeof localRecordSchema>;
 
 export const localCommandValidators = {
+  ...financialCommandValidators,
   "party.create": createPartySchema,
   "party.patch": patchPartySchema,
   "party.opening": createPartyOpeningEntrySchema,
@@ -181,14 +187,18 @@ export const localCommandSchema = z
       !parsed?.success ||
       (createWithLocalId && command.payload && typeof command.payload === 'object' && 'id' in command.payload && command.payload.id !== command.resourceId) ||
       parsed.data.mutationId !== command.mutationId ||
-      ("id" in parsed.data && parsed.data.id !== command.resourceId) ||
+      ("id" in parsed.data && !["invoice.revise","transaction.cancel"].includes(command.operation) && parsed.data.id !== command.resourceId) ||
       ("itemId" in parsed.data && parsed.data.itemId !== command.resourceId) ||
       new Set(command.dependsOn).size !== command.dependsOn.length ||
       command.dependsOn.includes(command.mutationId) ||
+      (isFinancialCommand(command.operation) && (parsed.data as {issued?:{operation:string}}).issued?.operation!==command.operation) ||
       command.operation.includes("-party") !== Boolean(command.relatedId)
     ) {
       ctx.addIssue({ code: "custom", message: "Invalid local command or retry identity" });
       return z.NEVER;
+    }
+    if(isFinancialCommand(command.operation)){
+      try{financialCommandRequest(command.operation,parsed.data);}catch{ctx.addIssue({code:'custom',message:'Invalid financial request'});return z.NEVER;}
     }
     return { ...command, payload: parsed.data };
   });
@@ -205,11 +215,12 @@ export const localLedgerFactSchema = partyLedgerResponseSchema.shape.entries.ele
 export const localSaveSchema = z
   .object({
     command: localCommandSchema,
-    records: z.array(localRecordSchema).max(200).default([]),
-    stock: z.array(stockMovementSchema).max(1000).default([]),
+    records: z.array(localRecordSchema).max(1000).default([]),
+    stock: z.array(stockMovementSchema).max(50000).default([]),
     ledger: z.array(localLedgerFactSchema).max(200).default([]),
     // Trusted local operation response for exact retry after restart; never renderer input.
     result: z.unknown().optional(),
+    financialInput: financialIntentSchema.optional(),
   })
   .strict();
 export type LocalSave = z.infer<typeof localSaveSchema>;

@@ -8,6 +8,7 @@ import {
   localRequired,
 } from "./workspace-local-model.ts";
 
+import {localChangeSummaries} from './workspace-conflicts.ts';
 import { financialSources as sources } from "./workspace-financial-sources.ts";
 
 function transactionView(
@@ -336,13 +337,43 @@ function report(model: LocalWorkspaceModel, input: unknown, ageing: boolean) {
   });
 }
 
+export function localFinancialDocument(model:LocalWorkspaceModel,id:string):C.FinancialDocument{
+ const data=sources(model),original=localRequired(model.all('transaction',C.postedTransactionSchema).find(row=>row.id===id));
+ const revisions=model.all('transaction-revision',C.invoiceRevisionFactSchema).filter(row=>row.transactionId===id).map(({transactionId:_transactionId,...row})=>row);
+ const history=[{id:original.id,version:1,effectiveDate:original.date,reason:'Created',actorId:original.createdByUserId,createdAt:original.createdAt,transaction:original},...revisions].sort((a,b)=>b.version-a.version);
+ const ids=new Set([id,...data.documents.filter(row=>row.sourceId===id).map(row=>row.id)]);
+ const payments=data.documents.filter(row=>data.allocations.some(part=>part.transactionId===id&&part.paymentId===row.id)).map(row=>{
+   ids.add(row.id);return {payment:transactionView(model,row,data),allocatedPaise:sumPaise(data.allocations.filter(part=>part.transactionId===id&&part.paymentId===row.id).map(part=>part.amountPaise))};
+ });
+ const summaries=localChangeSummaries(model.data);
+ const issueStates:C.FinancialDocument['issueStates']=[];
+ const issues=new Map(model.all('financial-issue',C.financialIssueSchema).filter(row=>row.transaction.id===id).map(row=>[row.id,row]));
+ for(const entry of model.data.commands)if(C.isFinancialCommand(entry.save.command.operation)){
+  const issued=C.financialIssueSchema.parse((entry.save.command.payload as {issued:unknown}).issued);if(issued.transaction.id===id){issues.set(issued.id,issued);const summary=summaries.find(row=>row.mutationId===entry.save.command.mutationId);if(summary)issueStates.push({...summary,issueId:issued.id});}
+ }
+ return C.financialDocumentSchema.parse({invoice:transactionView(model,localRequired(data.documents.find(row=>row.id===id)),data),
+ history:{transactionId:id,currentVersion:history[0]!.version,page:1,perPage:100,totalCount:history.length,revisions:history},
+ payments,issueStates,returns:data.documents.filter(row=>row.sourceId===id).map(row=>transactionView(model,row,data)),issues:[...issues.values()],changes:localChangeSummaries(model.data).filter(row=>ids.has(row.resourceId))});
+}
+export function localFinancialOutput(document:C.FinancialDocument,issueId?:string):C.FinancialOutput{
+ const transaction=document.invoice.transaction;
+ const issued=issueId?localRequired(document.issues.find(row=>row.id===issueId)):
+  [...document.issues].reverse().find(row=>['transaction.create','transaction.payment','transaction.return','invoice.revise'].includes(row.operation)&&row.transaction.version===transaction.version)??null;
+ if(issued&&issued.transaction.id!==transaction.id)localInvalid('Choose an issued snapshot of this document.');
+ const changes=document.changes,failed=changes.find(row=>['blocked','conflict','rejected'].includes(row.status));
+ const issueChange=issued?[...document.issueStates].reverse().find(row=>row.issueId===issued.id):undefined;
+ const state=issueChange?.status==='resolved'?'Locally voided or replaced; review saved changes before use':failed?`${failed.status}: ${failed.message}`:changes.some(row=>row.status==='pending')?'Pending synchronization':changes.some(row=>row.status==='accepted')?'Accepted; download pending':'Synchronized document';
+ return C.financialOutputSchema.parse({transaction:issued?.transaction??transaction,issued,state,cancelled:!!document.invoice.cancellation});
+}
+
 export function readLocalFinancials(
   model: LocalWorkspaceModel,
   operation: string,
   args: unknown[],
 ) {
-  const code = C.financialWorkspaceOperationSchema.parse(operation);
+  const code = C.financialReadOperationSchema.parse(operation);
   if (args.length > (code === "ledger" ? 2 : 1)) localInvalid("Invalid financial read arguments.");
+  if(code==="document")return localFinancialDocument(model,C.uuidSchema.parse(args[0]));
   if (code === "transactions") return transactionList(model, args[0] ?? {});
   if (code === "ledger") return ledger(model, args[0], args[1] ?? {});
   if (code === "transaction") {

@@ -5,6 +5,7 @@ import { readLocalParties, readLocalInventory } from "./workspace-local-reads.ts
 import { localPartyWrites, planLocalParty } from "./workspace-local-parties.ts";
 import { localInventoryWrites, planLocalItem } from "./workspace-local-items.ts";
 import { planLocalStock } from "./workspace-local-stock.ts";
+import { planLocalFinancialCommand } from './workspace-local-posting.ts';
 import { readLocalFinancials } from './workspace-local-financials.ts';
 
 export type LocalWorkspaceArea = "parties" | "inventory" | "business" | "financials";
@@ -12,7 +13,7 @@ export function localWorkspacePermission(
   area: LocalWorkspaceArea,
   operation: string,
 ): C.OfflinePermission {
-  if (area === 'financials' && C.financialWorkspaceOperationSchema.safeParse(operation).success)
+  if (area === 'financials' && C.financialReadOperationSchema.safeParse(operation).success)
     return 'workspace.read';
   if (area === "business") {
     if (operation === "saveBusinessProfile") return "business.patch";
@@ -217,7 +218,8 @@ export function executeLocalWorkspace(options: {
 export function planWorkspaceCommand(model: LocalWorkspaceModel, command: C.LocalCommand): C.LocalSave {
     const code=command.operation, id=command.resourceId, relatedId=command.relatedId;
     let save: C.LocalSave;
-    if (code.startsWith("party")) save = planLocalParty(model, code, id, command.payload);
+    if(C.isFinancialCommand(code))save=planLocalFinancialCommand(model,command);
+    else if (code.startsWith("party")) save = planLocalParty(model, code, id, command.payload);
     else if (code.startsWith("stock.") || code === "batch.mutate" || code === "serial.opening")
       save = planLocalStock(model, code, id, command.payload);
     else if (code === "business.patch") {

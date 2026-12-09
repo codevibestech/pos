@@ -4,14 +4,15 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, f
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
-import { ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import { financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
+import { LocalWorkspaceModel, localFinancialDocument, localFinancialOutput, FinancialValidationError, ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
+import { financialPrintRequestSchema, financialIntentSchema, uuidSchema, financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
 import { DesktopWorkspace } from './storage/workspace'
 import { DesktopOfflineAccess } from './storage/offline'
 import { DesktopConflictRecovery } from './storage/conflicts'
+import { printFinancialSnapshot } from './financialPrint'
 import { DesktopStorageError } from './storage/errors'
 
 declare const __POS_DESKTOP_API_URL__: string
@@ -101,7 +102,7 @@ export function registerAuthHandlers(rendererUrl: string) {
     },
   })
 
-  offline = new DesktopOfflineAccess({ controller, store, stateKey: `pos-offline.${endpoint}.v1`,
+  offline = new DesktopOfflineAccess({ financial:true, controller, store, stateKey: `pos-offline.${endpoint}.v1`,
     businessId: () => persistence.read()?.businessId ?? null,
     publicKey: __POS_OFFLINE_GRANT_PUBLIC_KEY__, newId: uuidv7, wall: Date.now, monotonic: () => performance.now(),
     open: scope => DesktopWorkspace.open({ directory: app.getPath('userData'), baseUrl, scope, protection: desktopProtection }),
@@ -151,13 +152,15 @@ export function registerAuthHandlers(rendererUrl: string) {
         })
       }
       // Network I/O holds no SQLite handle or local-operation lock. Recheck selection before every commit.
-      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, step: work => work({
+      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, includeFinancials: true, step: work => work({
         startDownload: request => remote(api => api.startDownload(request)),
         downloadPage: (id, offset) => remote(api => api.downloadPage(id, offset)),
       }, {
         downloadState: () => local(workspace => {
+            const progress=workspace.downloadState().pending
+            if(progress && !progress.request.includeFinancials)workspace.resetDownload()
             const pending = workspace.downloadState().pending?.manifest
-            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance)) workspace.resetDownload()
+            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance || !pending.includeFinancials)) workspace.resetDownload()
             if (!workspace.downloadState().pending && workspace.localData().records.some(row => row.entity === 'legacy-invoice' && !('itemIds' in row.value))) workspace.resetDownload()
             return workspace.downloadState()
         }),
@@ -261,7 +264,8 @@ export function registerAuthHandlers(rendererUrl: string) {
       }
       try { return { ok: true, value: await (exclusive ? desktopExclusive(() => operation(...args)) : operation(...args)) } }
       catch (error) {
-        if (error instanceof DesktopStorageError) return { ok: false, code: error.code, message: error.message }
+        if(error instanceof FinancialValidationError)return {ok:false,status:error.status,code:error.code,message:error.message}
+        if (error instanceof DesktopStorageError) return { ok: false, ...(error.code==='invalid_request'?{status:400}:error.code==='conflict'?{status:409}:['offline_expired','offline_permission_denied','bootstrap_required','clock_rollback'].includes(error.code)?{status:422}:{}), code: error.code, message: error.message }
         if (error instanceof ApiError || error instanceof InventoryItemSetupError) {
           if (error instanceof ApiError && [401, 403].includes(error.status)) access.lockCurrent('revoked')
           return { ok: false, ...(error.status !== undefined && { status: error.status }), ...(error instanceof ApiError ? { code: error.code } : {}), message: error.message }
@@ -343,10 +347,77 @@ export function registerAuthHandlers(rendererUrl: string) {
     if (!scope) throw new DesktopStorageError('offline_not_enrolled', 'Select an enrolled business first.')
     return scope
   }
-  handle('financialRequest', async input => {
-    const request = financialWorkspaceRequestSchema.parse(input)
-    return runLocal(request.scope, 'financials', request.operation, request.args)
-  })
+  handle('printFinancial',async input=>{
+    const request=financialPrintRequestSchema.parse(input);
+    const output=await access.withAccess(request.scope,'workspace.read',async(_identity,workspace)=>workspace.localTransaction(()=>{
+      const model=new LocalWorkspaceModel(workspace.localData(),request.scope,new Date().toISOString(),uuidv7);
+      return localFinancialOutput(localFinancialDocument(model,request.transactionId),request.issueId);
+    }));
+    return printFinancialSnapshot(output,request.operation);
+  },false)
+  handle("financialRequest", async (input) => {
+    const request = financialWorkspaceRequestSchema.parse(input);
+    if (
+      ["issue", "preview", "issues", "issueDetail", "banks", "settings", "previewRevision"].includes(request.operation)
+    ) {
+      const intent =
+        request.operation === "issue" ? financialIntentSchema.parse(request.args[0]) : null;
+      const permission = intent
+        ? (
+            {
+              "invoice.issue": "transaction.create",
+              "payment.issue": "transaction.payment",
+              "return.issue": "transaction.return",
+              "payment.allocate": "transaction.allocate",
+              "invoice.revise": "invoice.revise",
+              "transaction.cancel": "transaction.cancel",
+            } as const
+          )[intent.operation]
+        : "workspace.read";
+      const result = await access.withAccess(
+        request.scope,
+        permission,
+        async (identity, workspace, _permissions, claims) => {
+          if (request.operation === "issue")
+            return workspace.issueFinancial(intent, claims, new Date().toISOString(), uuidv7);
+          if(request.operation==='previewRevision')return workspace.previewFinancialRevision(request.args[0],claims,new Date().toISOString(),uuidv7);
+          if (request.operation === "preview")
+            return workspace.previewFinancial(
+              request.args[0],
+              identity.deviceId!,
+              new Date().toISOString(),
+              uuidv7,
+            );
+          if (request.operation === "issues") return workspace.financialIssueHistory();
+          if (request.operation === "issueDetail")
+            return (
+              workspace
+                .financialIssueHistory()
+                .find((row) => row.id === uuidSchema.parse(request.args[0])) ?? null
+            );
+          if (request.operation === "banks")
+            return {
+              bankAccounts: workspace
+                .localData()
+                .records.filter((row) => row.entity === "bank-account")
+                .map((row) => row.value),
+            };
+          return {
+            invoiceSettings:
+              workspace.readRecord("invoice-settings", request.scope.businessId)?.value ?? null,
+          };
+        },
+      );
+      if (intent) {
+        changed(request.scope);
+        setImmediate(() => {
+          void runDownloads();
+        });
+      }
+      return result;
+    }
+    return runLocal(request.scope, "financials", request.operation, request.args);
+  });
   handle('businessCatalogs', async () => {
     const scope = access.selectedScope()
     return scope ? runLocal(scope, 'business', 'businessCatalogs', []) : controller.businessCatalogs()

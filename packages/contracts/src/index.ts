@@ -54,3 +54,7 @@ export * from './workspace-conflicts.ts';
 export * from './financial-workspace.ts';
 export * from './workspace-paths.ts';
 export * from './desktop-workspace.ts';
+
+export * from './offline-financial.ts';
+
+export * from './financial-document.ts';

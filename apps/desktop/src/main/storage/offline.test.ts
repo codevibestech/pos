@@ -29,7 +29,7 @@ async function fixture(t: TestContext) {
   let session: SessionResponse | null = { accessToken: 'access', refreshToken: 'refresh-token-long-enough', expiresIn: 3600, businessId, deviceId: null, counterCode: null,
     businesses: [{ id: businessId, name: 'A', role }, { id: otherBusiness, name: 'B', role }] };
   const devices = new Set<string>();
-  let requests = 0;
+  let requests = 0,financial=false;
   const controller = createSessionController({ baseUrl: 'https://offline.test', read: () => session, write: value => { session = value; }, exclusive: work => work(), platform: 'windows',
     fetch: async (url, init) => {
       requests++;
@@ -48,7 +48,7 @@ async function fixture(t: TestContext) {
         assert.equal(input.refreshToken, session!.refreshToken);
         const issuedAt = Math.floor(wall / 1000);
         const payload = JSON.stringify({ version: 1, issuer: 'pos-api', audience: 'pos-offline', keyId, userId, businessId: session!.businessId, businessName: 'Synthetic', role,
-          membershipSessionVersion: 1, deviceId: input.deviceId, nonce: input.nonce, permissions: offlinePermissionsForRole(role), policyVersion: 1, issuedAt, expiresAt: issuedAt + OFFLINE_GRANT_SECONDS });
+          membershipSessionVersion: 1, deviceId: input.deviceId, nonce: input.nonce, permissions: offlinePermissionsForRole(role,input.financialVersion===1),...(input.financialVersion?{financialVersion:1,counterCode:'C1'}:{}), policyVersion: 1, issuedAt, expiresAt: issuedAt + OFFLINE_GRANT_SECONDS });
         return json({ payload, signature: sign(null, Buffer.from(OFFLINE_SIGNING_PREFIX + payload), pair.privateKey).toString('base64url') });
       }
       throw new Error('Unexpected fixture request');
@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
   });
   const open = (selected = scope) => DesktopWorkspace.open({ directory, baseUrl: 'https://offline.test', scope: selected,
     protection: { encrypt: value => Buffer.from(value), decrypt: value => value.toString() } });
-  const makeAccess = () => new DesktopOfflineAccess({ controller, store, stateKey: 'offline', publicKey, newId: randomUUID, wall: () => wall, monotonic: () => mono,
+  const makeAccess = () => new DesktopOfflineAccess({ ...(financial?{financial:true as const}:{}), controller, store, stateKey: 'offline', publicKey, newId: randomUUID, wall: () => wall, monotonic: () => mono,
     open, businessId: () => session?.businessId ?? null });
   let access = makeAccess(); await access.config(); await access.restore();
   const complete = async (selected = scope) => {
@@ -64,7 +64,7 @@ async function fixture(t: TestContext) {
     // Synthetic completed Phase 4 fixture only; production enrollment never sets this marker.
     (workspace as unknown as { db: { exec(sql: string): void } }).db.exec('UPDATE sync_state SET bootstrap_complete=1'); workspace.close();
   };
-  return { requests: () => requests, get access() { return access; }, restart() { access = makeAccess(); }, open, complete, devices,
+  return { requests: () => requests, get access() { return access; }, enableFinancial(){financial=true;access=makeAccess();}, restart() { access = makeAccess(); }, open, complete, devices,
     network(value: boolean) { connected = value; }, deny() { denied = true; }, role(value: Role) { role = value; },
     advance(ms: number) { wall += ms; mono += ms; }, rollback(ms: number) { wall -= ms; mono += 1; },
     remaining: async () => {
@@ -194,4 +194,15 @@ test('logout remains locked after a failed state rewrite and restart, without de
   f.network(false); f.restart(); await assert.rejects(f.access.restore(), /enroll/);
   const workspace = await f.open(); assert.equal(workspace.pending().length, 1); workspace.close();
   f.network(true); await f.access.restore(); assert.equal(f.devices.size, 1);
+});
+
+test('financial capability upgrades a still-valid legacy lease and obeys native seven-day write expiry',async t=>{
+ const f=await fixture(t);await f.complete();await assert.rejects(f.access.withAccess(scope,'transaction.create',async()=>true),/not permitted/);
+ f.enableFinancial();await f.access.restore();
+ assert.equal(await f.access.withAccess(scope,'transaction.create',async(_identity,_workspace,_permissions,claims)=>claims.financialVersion),1);
+ f.network(false);f.restart();await f.access.resume();
+ assert.equal(await f.access.withAccess(scope,'transaction.create',async()=>true),true);
+ f.advance(OFFLINE_GRANT_SECONDS*1000+1);
+ await assert.rejects(f.access.withAccess(scope,'transaction.create',async()=>true),/before saving/);
+ assert.equal(await f.access.withAccess(scope,'workspace.read',async()=>true),true);
 });
