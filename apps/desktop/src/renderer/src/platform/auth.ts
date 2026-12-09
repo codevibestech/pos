@@ -41,6 +41,8 @@ export const desktopAuth = {
   onlineRequest: input => unwrap(window.api.auth.onlineRequest(input), 'read'),
   printFinancial: input => unwrap(window.api.auth.printFinancial(input),'read'),
   financialRequest: input => unwrap(window.api.auth.financialRequest(input), 'read'),
+  staffRequest: input => unwrap(window.api.auth.staffRequest(input), 'read'),
+  onlineStoreRequest: input => unwrap(window.api.auth.onlineStoreRequest(input), 'read'),
   refreshMemberships: () => unwrap(window.api.auth.refreshMemberships(), 'read'),
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {

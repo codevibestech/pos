@@ -1104,7 +1104,7 @@ export { verifyOfflineGrant, permitsOfflineFallback } from './offline-access.ts'
 export { downloadWorkspace, type WorkspaceDownloadStore, type WorkspaceDownloadTransport } from './workspace-download.ts';
 export { uploadWorkspaceCommands, type WorkspaceUploadStore, type WorkspaceUploadTransport } from './workspace-upload.ts';
 export { executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea } from './workspace-local.ts';
-export { affectedLocalChanges, localChangeSummaries, inspectLocalChange, previewLocalResolution } from './workspace-conflicts.ts';
+export { affectedLocalChanges, localChangeResources, localChangeSummaries, inspectLocalChange, previewLocalResolution } from './workspace-conflicts.ts';
 export { createFinancialWorkspaceClient, type FinancialWorkspaceApi } from './financial-workspace.ts';
 export * from './online-workspace.ts';
 export * from './workspace-links.ts';
@@ -1124,3 +1124,5 @@ export {renderFinancialOutput} from './financial-output.ts';
 export {invoiceRevisionFields} from './invoice-revision.ts';
 
 export {remainingReturnLine} from './financial-preparation.ts';
+export { staffEnrollmentProblem, staffAttendanceDateProblem, resolveStaffOvertime, staffUpdateProblem, type StaffRuleProblem } from './staff-rules.ts';
+export { createStaffWorkspaceClient } from './staff-workspace.ts';

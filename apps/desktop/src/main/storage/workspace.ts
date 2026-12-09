@@ -2,8 +2,8 @@ import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, fsyncSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { financialIntentSchema, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type FinancialIssue, type OfflineGrantClaims, resolutionAuditSchema, resolutionDecisionSchema, type ResolutionDecision, type ResolutionPreview, commandResponseValidators, localWorkspaceDataSchema, type LocalWorkspaceData, canonicalJson, localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, commandReceiptSchema, commandQueueViewSchema, type CommandReceipt, type CommandQueueEntry, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
-import { LocalWorkspaceModel, buildFinancialCommand, planLocalFinancialCommand, previewLocalInvoice, affectedLocalChanges, localChangeSummaries } from '@pos/api-client';
+import { onlineInvoiceReservationSchema, onlineOrderWriteAttemptSchema, type OnlineInvoiceReservation, type OnlineOrderWriteAttempt, financialIntentSchema, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type FinancialIssue, type OfflineGrantClaims, resolutionAuditSchema, resolutionDecisionSchema, type ResolutionDecision, type ResolutionPreview, commandResponseValidators, localWorkspaceDataSchema, type LocalWorkspaceData, canonicalJson, localRecordSchema, localSaveSchema, localLedgerFactSchema, stockMovementSchema, localStorageStatusSchema, localWorkspaceScopeSchema, offlineStoredEnrollmentSchema, startDownloadSchema, downloadStateSchema, downloadManifestSchema, downloadPageSchema, downloadEntrySchema, downloadEntryIdentity, DOWNLOAD_PAGE_SIZE, commandReceiptSchema, commandQueueViewSchema, type CommandReceipt, type CommandQueueEntry, type DownloadEntry, type DownloadManifest, type DownloadPage, type DownloadProgress, type LocalRecord, type LocalSave, type LocalWorkspaceScope } from '@pos/contracts';
+import { LocalWorkspaceModel, buildFinancialCommand, planLocalFinancialCommand, previewLocalInvoice, affectedLocalChanges, localChangeResources, localChangeSummaries } from '@pos/api-client';
 import { financialYearTag,formatInvoiceNumber } from '@pos/domain';
 import { desktopMigrations } from './migrations.ts';
 import { DesktopStorageError, storageFailure } from './errors.ts';
@@ -331,6 +331,123 @@ export class DesktopWorkspace {
         this.seal(`issue:${issue.id}`, issue),
       );
   }
+  /** Next unused serial: server baseline, local issues and online-order reservations. */
+  private nextSerial(deviceId: string, year: string, baseline: number) {
+    const issued = this.financialIssues()
+      .filter((row) => row.deviceId === deviceId)
+      .map((row) => this.issueSequence(row))
+      .filter((row) => row?.year === year)
+      .map((row) => row!.serial);
+    const reserved = this.onlineReservations()
+      .filter((row) => row.deviceId === deviceId && row.year === year)
+      .map((row) => row.serial);
+    const next = [...issued, ...reserved].reduce((value, serial) => Math.max(value, serial + 1), baseline);
+    if (!Number.isSafeInteger(next) || next < 1)
+      throw new DesktopStorageError("conflict", "Device series is exhausted.");
+    return next;
+  }
+  onlineReservations(): OnlineInvoiceReservation[] {
+    return (this.db.prepare("SELECT * FROM online_invoice_reservations ORDER BY rowid").all() as (PayloadRow & {
+      id: string; order_id: string; device_id: string; year: string; serial: number; state: string;
+    })[]).map((row) => {
+      const value = onlineInvoiceReservationSchema.parse(this.unseal(`online-number:${row.id}`, row.payload));
+      if (value.id !== row.id || value.orderId !== row.order_id || value.deviceId !== row.device_id || value.year !== row.year ||
+        value.serial !== row.serial || value.state !== row.state)
+        throw new DesktopStorageError("invalid_backup", "Reserved invoice numbers are inconsistent.");
+      return value;
+    });
+  }
+  private saveReservation(value: OnlineInvoiceReservation, insert: boolean) {
+    const sealed = this.seal(`online-number:${value.id}`, value);
+    if (insert)
+      this.db.prepare("INSERT INTO online_invoice_reservations VALUES(?,?,?,?,?,?,?)")
+        .run(value.id, value.orderId, value.deviceId, value.year, value.serial, value.state, sealed);
+    else
+      this.db.prepare("UPDATE online_invoice_reservations SET state=?, payload=? WHERE id=? AND state='reserved'")
+        .run(value.state, sealed, value.id);
+  }
+  /**
+   * Hold one device-series number for an online order's conversion. A retry for the
+   * same order and financial year keeps its number; offline issuance skips it.
+   */
+  reserveOnlineInvoiceNumber(orderId: string, date: string, claims: OfflineGrantClaims, newId: () => string) {
+    return this.localTransaction(() => {
+      if (claims.financialVersion !== 1 || !claims.counterCode || claims.role !== "owner" ||
+        claims.userId !== this.location.scope.userId || claims.businessId !== this.location.scope.businessId)
+        throw new DesktopStorageError("offline_permission_denied", "Reconnect to authorize invoice numbering on this device.");
+      const savedSeries = this.readRecord("device-series", claims.deviceId);
+      if (!savedSeries)
+        throw new DesktopStorageError("bootstrap_required", "Reconnect to download this device's invoice series first.");
+      const series = financialSeriesSchema.parse(savedSeries.value);
+      if (series.counterCode !== claims.counterCode)
+        throw new DesktopStorageError("bootstrap_required", "Refresh the registered device series before issuing documents.");
+      const [y, m] = date.split("-").map(Number), year = financialYearTag(y!, m!);
+      const prior = this.liveReservation(orderId);
+      if (prior?.state === "issued")
+        throw new DesktopStorageError("conflict", "This order was already invoiced from this device.");
+      if (prior && prior.year === year && prior.deviceId === claims.deviceId) return prior.number;
+      // A changed financial year (or device) needs another series; the old number is freed or kept as a gap.
+      if (prior) this.releaseOnlineInvoiceNumber(orderId);
+      const serial = this.nextSerial(claims.deviceId, year, series.nextByYear[year] ?? 1);
+      const value = onlineInvoiceReservationSchema.parse({
+        id: newId(), orderId, deviceId: claims.deviceId, year, serial, state: "reserved",
+        number: formatInvoiceNumber(claims.counterCode, year, serial),
+      });
+      this.saveReservation(value, true);
+      return value.number;
+    });
+  }
+  private liveReservation(orderId: string) {
+    return this.onlineReservations().find((row) => row.orderId === orderId && row.state !== "void") ?? null;
+  }
+  completeOnlineInvoiceNumber(orderId: string) {
+    this.localTransaction(() => {
+      const prior = this.liveReservation(orderId);
+      if (prior?.state === "reserved") this.saveReservation({ ...prior, state: "issued" }, false);
+    });
+  }
+  /** Free a reserved number when it is still the newest in its series; otherwise keep it as a gap. */
+  releaseOnlineInvoiceNumber(orderId: string) {
+    return this.localTransaction(() => {
+      const attempt = this.readOnlineAttempt();
+      if (attempt?.kind === "invoice" && attempt.id === orderId)
+        throw new DesktopStorageError("conflict", "Recover the unconfirmed conversion before releasing its number.");
+      const prior = this.liveReservation(orderId);
+      if (prior?.state !== "reserved") return null;
+      const savedSeries = this.readRecord("device-series", prior.deviceId);
+      const baseline = savedSeries ? (financialSeriesSchema.parse(savedSeries.value).nextByYear[prior.year] ?? 1) : 1;
+      this.db.prepare("DELETE FROM online_invoice_reservations WHERE id=? AND state='reserved'").run(prior.id);
+      if (this.nextSerial(prior.deviceId, prior.year, baseline) === prior.serial) return "freed" as const;
+      this.saveReservation({ ...prior, state: "void" }, true);
+      return "void" as const;
+    });
+  }
+  readOnlineAttempt(): OnlineOrderWriteAttempt | null {
+    const row = this.db.prepare("SELECT payload FROM online_store_attempt WHERE singleton=1").get() as PayloadRow | undefined;
+    return row ? onlineOrderWriteAttemptSchema.parse(this.unseal("online-attempt", row.payload)) : null;
+  }
+  /** Persist the exact request before sending; a different unconfirmed request blocks it. */
+  beginOnlineAttempt(input: OnlineOrderWriteAttempt) {
+    return this.localTransaction(() => {
+      const attempt = onlineOrderWriteAttemptSchema.parse(input), prior = this.readOnlineAttempt();
+      if (prior && canonicalJson(prior) !== canonicalJson(attempt))
+        throw new DesktopStorageError("conflict",
+          "An earlier online-store action is unconfirmed. Reload Online Orders and recover it before changing the request.");
+      if (!prior) this.db.prepare("INSERT INTO online_store_attempt VALUES(1,?)").run(this.seal("online-attempt", attempt));
+      return prior !== null;
+    });
+  }
+  clearOnlineAttempt() { this.db.prepare("DELETE FROM online_store_attempt").run(); }
+  readOnlineCache(key: string): { value: unknown; cachedAt: string } | null {
+    const row = this.db.prepare("SELECT payload FROM online_store_cache WHERE key=?").get(hash(key)) as PayloadRow | undefined;
+    if (!row) return null;
+    const saved = this.unseal(`online-cache:${key}`, row.payload) as { value: unknown; cachedAt: string };
+    return { value: saved.value, cachedAt: saved.cachedAt };
+  }
+  writeOnlineCache(key: string, value: unknown, cachedAt: string) {
+    this.db.prepare("INSERT INTO online_store_cache VALUES(?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload")
+      .run(hash(key), this.seal(`online-cache:${key}`, { value, cachedAt }));
+  }
   issueFinancial(input: unknown, claims: OfflineGrantClaims, now: string, newId: () => string) {
     const intent = financialIntentSchema.parse(input);
     return this.localTransaction(() => {
@@ -378,17 +495,11 @@ export class DesktopWorkspace {
         const date = (intent.input as { date: string }).date,
           [y, m] = date.split("-").map(Number),
           year = financialYearTag(y!, m!);
-        const history = this.financialIssues()
-          .filter((row) => row.deviceId === claims.deviceId)
-          .map((row) => this.issueSequence(row))
-          .filter((row) => row?.year === year);
-        const sequence = history.reduce(
-          (next, row) => Math.max(next, row!.serial + 1),
-          series.nextByYear[year] ?? 1,
+        number = formatInvoiceNumber(
+          claims.counterCode,
+          year,
+          this.nextSerial(claims.deviceId, year, series.nextByYear[year] ?? 1),
         );
-        if (!Number.isSafeInteger(sequence) || sequence < 1)
-          throw new DesktopStorageError("conflict", "Device series is exhausted.");
-        number = formatInvoiceNumber(claims.counterCode, year, sequence);
       }
       const command = buildFinancialCommand(
         model,
@@ -524,7 +635,7 @@ export class DesktopWorkspace {
       }
       const entry=data.commands.find(row=>row.save.command.mutationId===summary.mutationId)!;
       const state=summary.status==='rejected'?'conflict':summary.status as 'pending'|'blocked'|'conflict'|'accepted';
-      const resources=[...entry.save.records.map(row=>({entity:row.entity,recordId:row.recordId})),...entry.save.stock.flatMap(row=>[{entity:'item' as const,recordId:row.itemId},{entity:'godown' as const,recordId:row.godownId}]),...entry.save.ledger.map(row=>({entity:'party' as const,recordId:row.partyId}))];
+      const resources=localChangeResources(entry.save);
       const priority={accepted:0,pending:1,blocked:2,conflict:3};
       for(const resource of resources){const key=resource.entity+':'+resource.recordId,old=states.get(key);if(!old || priority[state]>priority[old.state])states.set(key,{...resource,state});}
     }
@@ -618,7 +729,7 @@ export class DesktopWorkspace {
     const manifest = downloadManifestSchema.parse(input); const progress = this.downloadState().pending;
     const { last_seq: lastSeq } = this.db.prepare('SELECT last_seq FROM sync_state WHERE singleton=1').get() as { last_seq: number };
     if (!progress || progress.manifest || manifest.id !== progress.request.requestId || manifest.baseCursor !== progress.request.cursor ||
-        Boolean(manifest.includeFinancials)!==Boolean(progress.request.includeFinancials) || Boolean(manifest.includeItemProvenance)!==Boolean(progress.request.includeItemProvenance) ||
+        Boolean(manifest.includeFinancials)!==Boolean(progress.request.includeFinancials) || Boolean(manifest.includeStaff)!==Boolean(progress.request.includeStaff) || Boolean(manifest.includeItemProvenance)!==Boolean(progress.request.includeItemProvenance) ||
         manifest.userId !== this.location.scope.userId || manifest.businessId !== this.location.scope.businessId || manifest.headSeq < lastSeq)
       throw new DesktopStorageError('forbidden', 'The download does not match this workspace or request.');
     this.saveDownloadProgress({ ...progress, manifest });
@@ -626,7 +737,7 @@ export class DesktopWorkspace {
 
   private checkDownloadEntry(entry: DownloadEntry, manifest: DownloadManifest) {
     const identity = downloadEntryIdentity(entry);
-    if (!manifest.datasets.includes(identity.dataset) || (identity.dataset === 'party-bank' && manifest.role !== 'owner'))
+    if (!manifest.datasets.includes(identity.dataset) || ((identity.dataset === 'party-bank' || identity.dataset === 'staff' || identity.dataset === 'staff-attendance' || identity.dataset === 'staff-settings') && manifest.role !== 'owner'))
       throw new DesktopStorageError('forbidden', 'The download contains an unauthorized dataset.');
     if (entry.kind === 'record') this.checkRecord(entry.record);
     return identity;

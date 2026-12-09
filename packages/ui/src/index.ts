@@ -103,7 +103,7 @@ export { StaffAttendanceView } from './workspace/staff/StaffAttendance.tsx';
 export { ExpensesView } from './workspace/expenses/Expenses.tsx';
 export { CashBankView } from './workspace/cash-bank/CashBank.tsx';
 
-export { onlineInvoiceSelections, createLiveMerchantOrders, createLiveStorefront, displayOnlineQuote, displayMerchantOrder, type OnlineOrdersRun } from "./workspace/online-orders/live.ts";
+export { onlineInvoiceSelections, createLiveMerchantOrders, createLiveStorefront, displayOnlineQuote, displayMerchantOrder, type OnlineOrdersRun, type OnlineStoreApi } from "./workspace/online-orders/live.ts";
 
 export {createSalesInvoiceInventory} from './workspace/sales/invoiceInventory.ts';
 export {ConnectedSalesInvoices} from './workspace/sales/ConnectedSalesInvoices.tsx';

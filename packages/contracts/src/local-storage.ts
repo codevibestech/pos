@@ -51,6 +51,7 @@ import { financialCommandRequest, financialCommandValidators, financialIssueSche
 import { bankAccountSchema } from './bank-accounts.ts';
 import { invoiceSettingsSchema } from './invoice-settings.ts';
 import { invoiceRevisionFactSchema, cancellationFactSchema, allocationFactSchema, legacyInvoiceFactSchema } from './financial-facts.ts';
+import { offlineCreateStaffSchema, putStaffSettingsSchema, staffAttendanceCommandSchema, staffAttendanceRecordSchema, staffDayRecordId, staffDayRecordIdSchema, staffMemberSchema, staffSettingsResponseSchema, updateStaffSchema } from './staff.ts';
 
 // Local persistence contracts, not new HTTP endpoints or an offline authorization grant.
 export const localWorkspaceScopeSchema = z
@@ -76,6 +77,9 @@ export const localRecordValidators = {
   'transaction-cancellation': cancellationFactSchema,
   'payment-allocation': allocationFactSchema,
   'legacy-invoice': legacyInvoiceFactSchema,
+  staff: staffMemberSchema,
+  'staff-attendance': staffAttendanceRecordSchema,
+  'staff-settings': staffSettingsResponseSchema,
 } as const;
 export const localRecordEntitySchema = z.enum([
   'bank-account', 'invoice-settings', 'device-series', 'financial-issue',
@@ -95,11 +99,16 @@ export const localRecordEntitySchema = z.enum([
   'transaction-cancellation',
   'payment-allocation',
   'legacy-invoice',
+  'staff',
+  'staff-attendance',
+  'staff-settings',
 ]);
+/** Record keys: UUIDs, the main godown, or staffId/date for an attendance day. */
+export const localRecordIdSchema = z.union([godownIdSchema, staffDayRecordIdSchema]);
 export const localRecordSchema = z
   .object({
     entity: localRecordEntitySchema,
-    recordId: godownIdSchema,
+    recordId: localRecordIdSchema,
     version: z.number().int().safe().nonnegative(),
     value: z.unknown(),
   })
@@ -111,7 +120,14 @@ export const localRecordSchema = z
       return z.NEVER;
     }
     const value = parsed.data;
+    if ((record.entity === 'staff-attendance') !== staffDayRecordIdSchema.safeParse(record.recordId).success) {
+      ctx.addIssue({ code: "custom", message: "Local record identity/version mismatch" });
+      return z.NEVER;
+    }
     const identity =
+      record.entity === 'staff-attendance' && 'staffId' in value && 'date' in value
+        ? staffDayRecordId(value.staffId, value.date)
+        :
       "id" in value
         ? value.id
         : "partyId" in value
@@ -161,6 +177,10 @@ export const localCommandValidators = {
   "item-pricing.put-party": putItemPartyPriceSchema,
   "item-pricing.delete-party": deleteItemPartyPriceSchema,
   "business.patch": patchBusinessSchema,
+  "staff.create": offlineCreateStaffSchema,
+  "staff.update": updateStaffSchema,
+  "staff.attendance": staffAttendanceCommandSchema,
+  "staff.settings": putStaffSettingsSchema,
 } as const;
 
 export const localCommandOperationSchema = z.enum(Object.keys(localCommandValidators) as [keyof typeof localCommandValidators, ...(keyof typeof localCommandValidators)[]]);
@@ -233,7 +253,7 @@ export const commandQueueViewSchema = z.object({
   awaitingDownload: z.number().int().nonnegative().default(0),
   blocked: z.number().int().nonnegative().default(0),
   resolved: z.number().int().nonnegative().default(0),
-  records: z.array(z.object({entity:localRecordEntitySchema,recordId:godownIdSchema,
+  records: z.array(z.object({entity:localRecordEntitySchema,recordId:localRecordIdSchema,
     state:z.enum(['pending','blocked','conflict','accepted'])}).strict()).default([]),
 }).strict();
 export type CommandQueueView = z.infer<typeof commandQueueViewSchema>;
@@ -247,7 +267,7 @@ export const localStorageRequestSchema = z.discriminatedUnion("operation", [
       operation: z.literal("readRecord"),
       scope: localWorkspaceScopeSchema,
       entity: localRecordEntitySchema,
-      recordId: godownIdSchema,
+      recordId: localRecordIdSchema,
     })
     .strict(),
   z.object({ operation: z.literal("backup"), scope: localWorkspaceScopeSchema }).strict(),

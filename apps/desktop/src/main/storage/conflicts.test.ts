@@ -403,7 +403,7 @@ test("an upgrade to resolution storage keeps queued work and an abandoned review
   legacy.commit(f.db.pending().find((save) => save.command.mutationId === first));
   legacy.close();
   const upgraded = await DesktopWorkspace.open({ ...f.options, directory });
-  assert.equal(upgraded.status().schemaVersion, 6);
+  assert.equal(upgraded.status().schemaVersion, desktopMigrations.at(-1)!.version);
   assert.equal(upgraded.pending().length, 1);
   upgraded.close();
 });

@@ -331,3 +331,44 @@ on-demand summaries. The cart shows an early estimate followed by the
 server-reviewed total. Customer-facing delivery-tax presentation remains an
 open decision. See ONORD-08..18 in the backlog for remaining work and release
 tests.
+
+## Desktop integration — 2026-12-09 (DWP-032–034)
+
+Desktop now renders Web's shared Online Orders screens through its own routes
+(`/app/home/vouchers/online_orders`, `…/general-settings`,
+`/app/home/vouchers/quotation/view|history|create/:orderId`). No API endpoint or
+database schema changed; desktop calls the existing merchant endpoints through one
+named IPC bridge (`onlineStoreRequest`, contract `online-orders-desktop.ts`).
+
+These choices were approved by the user before implementation:
+
+- **Offline reads — cache last read.** Store settings, the order list, quotation
+  details and bank accounts are read online and saved, encrypted, in the
+  business's desktop workspace. When the PC is offline the screens show the last
+  saved copy with "Offline: showing Online Orders saved <time>"; cancelling,
+  converting and store-settings changes are disabled until it reconnects.
+- **Uncertain writes — same as Web.** Store-settings saves, cancellations and
+  conversions store their exact request before sending. If no reply arrives,
+  Online Orders shows "Recover online-store action" with **Retry original
+  action** and blocks a different online-store change until it is resolved.
+  Offline billing is not blocked. The generic desktop online IPC refuses these
+  writes, so they always go through recovery.
+- **Conversion numbering — keep the number for the order.** Desktop converts
+  with Web's server review-token flow (preview → review → post). The invoice
+  number comes from this PC's registered device series, the same series offline
+  invoices use: desktop holds the next number for the order before posting, and
+  offline issuance skips held numbers. A definite rejection (for example "Preview
+  and review it again") keeps the number for that order's retry. **Release
+  number** on the quotation frees it only if no later number used the series;
+  otherwise it stays as a skipped number. A changed financial year takes that
+  year's series. A held number is released automatically once the order is
+  invoiced or cancelled elsewhere (unless its own post is still unconfirmed).
+  The posted invoice reaches the local workspace with the next download.
+- **Store links — default browser.** View and Copy link use the root
+  `DESKTOP_WEB_ORIGIN` (exposed to desktop as `VITE_WEB_ORIGIN`) +
+  `/store/<slug>`, opened in the default browser. Without it the screen shows
+  "Store web address not configured". Quotation Copy link shares the Web merchant
+  address the same way. The desktop window opens only http(s) links externally.
+
+Quotation edit history, quotation deletion, store branding and MRP display stay
+unavailable, as on Web.

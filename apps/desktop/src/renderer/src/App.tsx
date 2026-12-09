@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Toaster, AsyncError, AgeingReportView } from '@pos/ui'
 import { CREATE_QUOTATION_PATH, QUOTATIONS_PATH, PAYMENT_IN_PATH, SALES_RETURNS_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, BARCODE_PRINT_PATH, AGEING_REPORT_PATH, SALES_INVOICE_DETAIL_PATH, SALES_INVOICES_PATH, CREATE_SALES_INVOICE_PATH, CREATE_CREDIT_NOTE_PATH, WORKSPACE_PARTIES_PATH } from '@pos/contracts'
 import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/workspace-demos'
@@ -22,10 +22,16 @@ import SalesInvoiceDetail from './pages/SalesInvoiceDetail'
 import SalesInvoices from './pages/SalesInvoices'
 import CreateSalesInvoice from './pages/CreateSalesInvoice'
 import CreateSalesReturn from './pages/CreateSalesReturn'
+import OnlineOrders from './pages/OnlineOrders'
 
 function ManageUsersRedirect() {
   const location = useLocation()
   return <Navigate to={'/app/settings/users' + location.search} replace />
+}
+
+function OnlineConversionRoute() {
+  const { orderId = '' } = useParams()
+  return <CreateSalesInvoice key={orderId} onlineOrderId={orderId} />
 }
 
 function LegacyPartiesRedirect() {
@@ -41,6 +47,7 @@ function App() {
         <Route path="/create-account" element={<CreateAccount />} />
         <Route path="/app" element={<AuthGate><AppLayout /></AuthGate>}>
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
+          <Route path="setup" element={<Navigate to="/app/settings/company" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="items" element={<Inventory />} />
           <Route path="items/godowns" element={<Inventory showGodowns />} />
@@ -81,6 +88,12 @@ function App() {
           <Route path="home/vouchers/expense" element={<Navigate to="/app/expenses" replace/>}/>
           <Route path="home/vouchers/expense/create" element={<Navigate to="/app/expenses/new" replace/>}/>
           <Route path="staff-attendance-payroll" element={<DesktopStaff/>}/>
+          <Route path="home/vouchers/online_orders" element={<OnlineOrders/>}/>
+          <Route path="home/vouchers/online_orders/general-settings" element={<OnlineOrders settingsPage/>}/>
+          <Route path="home/vouchers/quotation/view/:orderId" element={<OnlineOrders quotationPage/>}/>
+          <Route path="home/vouchers/quotation/history/:orderId" element={<OnlineOrders quotationPage historyPage/>}/>
+          <Route path="home/vouchers/quotation/create/:orderId" element={<OnlineConversionRoute/>}/>
+          <Route path="online-orders" element={<Navigate to="/app/home/vouchers/online_orders" replace/>}/>
           <Route path="staff-management" element={<Navigate to="/app/staff-attendance-payroll" replace/>}/>
           <Route path={QUOTATIONS_PATH} element={<QuotationPage page="list"/>}/>
           <Route path={CREATE_QUOTATION_PATH} element={<QuotationPage page="new"/>}/>

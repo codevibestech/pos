@@ -10,7 +10,7 @@ type Store = { getItem(key: string): string | null; setItem(key: string, value: 
 const scopeKey = (scope: LocalWorkspaceScope) => `${scope.userId}:${scope.businessId}`;
 
 export class DesktopOfflineAccess {
-  private readonly options: { financial?:true; controller: Controller; businessId(): string | null; open(scope: LocalWorkspaceScope): Promise<DesktopWorkspace>; store: Store; stateKey: string; publicKey: string; newId(): string; wall(): number; monotonic(): number };
+  private readonly options: { financial?:true; staff?:true; controller: Controller; businessId(): string | null; open(scope: LocalWorkspaceScope): Promise<DesktopWorkspace>; store: Store; stateKey: string; publicKey: string; newId(): string; wall(): number; monotonic(): number };
   private readonly anchors = new Map<string, number>();
   // Logout and selection changes cancel results from earlier asynchronous authorization.
   private authorizationGeneration = 0;
@@ -149,11 +149,11 @@ export class DesktopOfflineAccess {
       const local = await this.local(scope, generation);
       const remaining = local.claims.expiresAt * 1000 - this.entry(local.state, scope)!.clock!.effectiveTimeMs;
       local.workspace.close();
-      if ((!this.options.financial || local.claims.financialVersion===1) && remaining > 24 * 60 * 60 * 1000 && local.view.reason !== 'clock_rollback' && local.claims.role === online.context.role) return online;
+      if ((!this.options.financial || local.claims.financialVersion===1) && (!this.options.staff || local.claims.staffVersion===1) && remaining > 24 * 60 * 60 * 1000 && local.view.reason !== 'clock_rollback' && local.claims.role === online.context.role) return online;
     } catch { /* A fresh online grant is required, never a fabricated local authorization. */ }
     this.assertAuthorization(generation);
     const nonce = this.options.newId(); const started = this.options.monotonic();
-    const envelope = await this.options.controller.withBusiness(scope.userId, scope.businessId, api => api.auth.offlineGrant({ deviceId, nonce, ...(this.options.financial?{financialVersion:1 as const}:{}) }));
+    const envelope = await this.options.controller.withBusiness(scope.userId, scope.businessId, api => api.auth.offlineGrant({ deviceId, nonce, ...(this.options.financial?{financialVersion:1 as const}:{}), ...(this.options.staff?{staffVersion:1 as const}:{}) }));
     this.assertAuthorization(generation);
     const elapsed = Math.ceil(this.options.monotonic() - started);
     if (elapsed < 0 || elapsed > 60_000) throw new DesktopStorageError('offline_locked', 'Offline enrollment took too long. Reconnect and retry.');

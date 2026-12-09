@@ -8,7 +8,7 @@ import {
   planLocalFinancialCommand,
   previewLocalInvoice,
 } from "./workspace-local-posting.ts";
-import { previewLocalResolution } from "./workspace-conflicts.ts";
+import { localChangeResources, previewLocalResolution } from "./workspace-conflicts.ts";
 import { localFinancialDocument, localFinancialOutput } from "./workspace-local-financials.ts";
 import { renderFinancialOutput } from "./financial-output.ts";
 import { invoiceRevisionFields } from "./invoice-revision.ts";
@@ -411,4 +411,71 @@ test("revision draft fields preserve tax, charge, round-off, shipping and alloca
   assert.equal(fields.manualRoundOffPaise, -1);
   assert.equal(fields.lines[0]!.ratePaise, 10001);
   assert.equal(fields.shippingAddressId, original.shippingAddressId ?? null);
+});
+
+test("local change resources mark the invoice changed by returns, payments and cancellations", () => {
+  const f = fixture(),
+    itemId = f.item({ salePricePaise: 10000 });
+  f.run("inventory", "openingStock", [
+    { mutationId: randomUUID(), itemId, godownId: "main", date: "2026-12-08", qtyMilli: 5000 },
+  ]);
+  const invoice = issue(f, sale(f, itemId, 2000)),
+    doc = C.transactionResponseSchema.parse(invoice.result).transaction;
+  const marks = (save: C.LocalSave) =>
+    localChangeResources(save).some(
+      (row) => row.entity === "transaction" && row.recordId === doc.id,
+    );
+  assert.ok(marks(invoice));
+  const returned = issue(
+    f,
+    {
+      operation: "return.issue",
+      input: {
+        id: randomUUID(),
+        mutationId: randomUUID(),
+        sourceId: doc.id,
+        date: doc.date,
+        lines: [{ id: randomUUID(), sourceLineId: doc.lines[0]!.id, qtyMilli: 1000 }],
+      },
+    },
+    2,
+  );
+  assert.ok(marks(returned));
+  const paid = issue(
+    f,
+    {
+      operation: "payment.issue",
+      input: {
+        id: randomUUID(),
+        mutationId: randomUUID(),
+        partyId: f.partyId,
+        kind: "payment-in",
+        date: doc.date,
+        payments: [{ mode: "cash", amountPaise: 1000 }],
+        allocations: [{ transactionId: doc.id, amountPaise: 1000 }],
+      },
+    },
+    3,
+  );
+  assert.ok(marks(paid));
+  const payment = C.transactionResponseSchema.parse(paid.result).transaction;
+  const cancelPayment = issue(f, {
+    operation: "transaction.cancel",
+    transactionId: payment.id,
+    input: { id: randomUUID(), mutationId: randomUUID(), date: doc.date, reason: "cancel payment" },
+  });
+  // Cancelling the payment marks the payment, not the invoice it was allocated to.
+  assert.equal(marks(cancelPayment), false);
+  assert.ok(
+    localChangeResources(cancelPayment).some(
+      (row) => row.entity === "transaction" && row.recordId === payment.id,
+    ),
+  );
+  const resources = localChangeResources(invoice);
+  assert.equal(
+    new Set(resources.map((row) => row.entity + ":" + row.recordId)).size,
+    resources.length,
+  );
+  assert.ok(resources.some((row) => row.entity === "party" && row.recordId === f.partyId));
+  assert.ok(resources.some((row) => row.entity === "item" && row.recordId === itemId));
 });

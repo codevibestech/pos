@@ -2,7 +2,7 @@ import { useAuth } from '@pos/ui/auth'
 import { CashBankView, ExpensesView, InvoiceSettingsView, StaffAttendanceView } from '@pos/ui'
 import { LowStockSummaryView } from '@pos/ui/inventory'
 import { ConnectedBarcodePrinting, ConnectedPrintSettings } from '@pos/ui/printing-workspace'
-import { createInventoryWorkspaceRequest, createPartyWorkspaceClient, readBarcodePreferences as readBarcodePrintSettings, saveBarcodePreferences as saveBarcodePrintSettings } from '@pos/api-client'
+import { createInventoryWorkspaceRequest, createPartyWorkspaceClient, createStaffWorkspaceClient, readBarcodePreferences as readBarcodePrintSettings, saveBarcodePreferences as saveBarcodePrintSettings } from '@pos/api-client'
 import { WORKSPACE_ITEMS_PATH } from '@pos/contracts'
 import { desktopAuth } from '../platform/auth'
 import { desktopOnlineClient } from '../platform/online'
@@ -16,9 +16,12 @@ export function DesktopExpenses() {
   const banks = desktopOnlineClient(scope, 'bankAccounts');
   return <ExpensesView key={scope.userId + ':' + scope.businessId} scope={scope.userId + ':' + scope.businessId} loadParties={parties.list} loadBankAccounts={async () => (await banks.list()).bankAccounts} />;
 }
+/** Staff reads and writes use the local workspace and upload through the sync queue (DWP-030). */
 export function DesktopStaff() {
   const { context } = useAuth(); if (!context?.businessId) return null;
-  const client = desktopOnlineClient(context, 'staff'), scope = context.userId + ':' + context.businessId;
+  const local = { userId: context.userId, businessId: context.businessId };
+  const client = createStaffWorkspaceClient((operation, args) => desktopAuth.staffRequest({ scope: local, operation, args }));
+  const scope = local.userId + ':' + local.businessId;
   return <StaffAttendanceView key={scope} integration={{ scope, read: work => work(client), write: work => work(client) }} />;
 }
 export function DesktopLowStock() {

@@ -7,14 +7,19 @@ import { localInventoryWrites, planLocalItem } from "./workspace-local-items.ts"
 import { planLocalStock } from "./workspace-local-stock.ts";
 import { planLocalFinancialCommand } from './workspace-local-posting.ts';
 import { readLocalFinancials } from './workspace-local-financials.ts';
+import { localStaffCommand, planLocalStaff, readLocalStaff } from './workspace-local-staff.ts';
 
-export type LocalWorkspaceArea = "parties" | "inventory" | "business" | "financials";
+export type LocalWorkspaceArea = "parties" | "inventory" | "business" | "financials" | "staff";
 export function localWorkspacePermission(
   area: LocalWorkspaceArea,
   operation: string,
 ): C.OfflinePermission {
   if (area === 'financials' && C.financialReadOperationSchema.safeParse(operation).success)
     return 'workspace.read';
+  if (area === "staff" && C.staffWorkspaceOperationSchema.safeParse(operation).success)
+    return Object.hasOwn(C.staffWorkspaceWrites, operation)
+      ? C.staffWorkspaceWrites[operation as keyof typeof C.staffWorkspaceWrites]
+      : "workspace.read";
   if (area === "business") {
     if (operation === "saveBusinessProfile") return "business.patch";
     if (operation === "businessProfile" || operation === "businessCatalogs")
@@ -73,12 +78,12 @@ export function executeLocalWorkspace(options: {
   const permission = localWorkspacePermission(area, operation);
   if (
     !Array.isArray(args) ||
-    args.length >
+    (area !== "staff" && args.length >
       (operation === "createItem"
         ? 3
         : operation === "putItemPartyPrice" || operation === "deleteItemPartyPrice"
           ? 3
-          : 2)
+          : 2))
   )
     localInvalid("Invalid workspace arguments.");
   const model = () => new LocalWorkspaceModel(options.read(), scope, options.now, options.newId);
@@ -115,6 +120,13 @@ export function executeLocalWorkspace(options: {
     options.commit(save);
     return result;
   };
+  if (area === "staff") {
+    if (!Array.isArray(args) || args.length > 3) localInvalid("Invalid workspace arguments.");
+    const state = new LocalWorkspaceModel(options.read(), scope, options.now, options.newId);
+    const write = localStaffCommand(state, C.staffWorkspaceOperationSchema.parse(operation), args);
+    if (!write) return readLocalStaff(state, operation, args);
+    return apply(write.code, write.id, write.payload);
+  }
   if (area === "inventory" && operation === "createItem") {
     const request = C.createItemSchema.parse(args[0]);
     request.mutationId ??= request.id;
@@ -219,6 +231,8 @@ export function planWorkspaceCommand(model: LocalWorkspaceModel, command: C.Loca
     const code=command.operation, id=command.resourceId, relatedId=command.relatedId;
     let save: C.LocalSave;
     if(C.isFinancialCommand(code))save=planLocalFinancialCommand(model,command);
+    else if (C.isStaffCommand(code))
+      save = planLocalStaff(model, code as (typeof C.staffCommandOperations)[number], id, command.payload);
     else if (code.startsWith("party")) save = planLocalParty(model, code, id, command.payload);
     else if (code.startsWith("stock.") || code === "batch.mutate" || code === "serial.opening")
       save = planLocalStock(model, code, id, command.payload);

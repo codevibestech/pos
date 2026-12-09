@@ -172,8 +172,10 @@ export function OnlineOrderQuotationView({
         </Button>
         <ActionMenu label="Share" align="start" triggerClassName="oo-button"
           trigger={<><Share2 size={15} />Share<ChevronDown size={14} /></>}
-          actions={[{ label: "Copy link", icon: <Copy size={15} />, onClick: () => {
-            void navigator.clipboard.writeText(window.location.href)
+          actions={[{ label: "Copy link", icon: <Copy size={15} />,
+            ...(client.quotationLink?.(order.id) === null ? { disabled: true, disabledReason: "Merchant web address not configured" } : {}),
+            onClick: () => {
+            void navigator.clipboard.writeText(client.quotationLink?.(order.id) ?? window.location.href)
               .then(() => setNotice(client.mode === "live"
                 ? "Merchant link copied. The recipient needs authorized business access."
                 : "Quotation link copied"))

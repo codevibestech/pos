@@ -38,6 +38,8 @@ const api: DesktopBridge = { storage: {
     invoke("inventoryRequest", ...args),
   printFinancial: input => invoke('printFinancial',input),
   financialRequest: input => invoke('financialRequest', input),
+  staffRequest: input => invoke('staffRequest', input),
+  onlineStoreRequest: input => invoke('onlineStoreRequest', input),
   refreshMemberships: () => invoke('refreshMemberships'),
   onlineRequest: input => invoke('onlineRequest', input),
   logout: () => invoke("logout"),

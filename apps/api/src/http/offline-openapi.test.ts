@@ -10,7 +10,12 @@ test('offline Swagger examples match the request, signed claims, role policy and
   assert.ok(operation?.summary && operation.description);
   assert.deepEqual(operation.security, [{ bearerAuth: [] }]);
   const body = operation.requestBody; assert.ok(body && 'content' in body && body.required);
-  const request = offlineGrantRequestSchema.parse(body.content['application/json']?.example);
+  const requests = body.content['application/json']?.examples ?? {};
+  for (const example of Object.values(requests)) { assert.ok(example && typeof example === 'object' && 'value' in example); offlineGrantRequestSchema.parse(example.value); }
+  const legacy = requests.legacy; assert.ok(legacy && 'value' in legacy);
+  const request = offlineGrantRequestSchema.parse(legacy.value);
+  const desktop = requests.desktop; assert.ok(desktop && 'value' in desktop);
+  assert.equal(offlineGrantRequestSchema.parse(desktop.value).staffVersion, 1);
   const key = createPublicKey({ key: Buffer.from(offlineExamplePublicKey, 'base64'), format: 'der', type: 'spki' });
   const success = operation.responses['200']; assert.ok(success && 'content' in success);
   assert.ok(success.headers?.['Cache-Control']);

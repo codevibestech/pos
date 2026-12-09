@@ -4,6 +4,7 @@ import { roleSchema } from './roles.ts';
 import { uuidSchema } from './primitives.ts';
 import { authConfigResponseSchema, businessSummarySchema } from './auth.ts';
 import { localCommandOperationSchema, localWorkspaceScopeSchema } from './local-storage.ts';
+import { isStaffCommand } from './staff.ts';
 
 export const OFFLINE_GRANT_SECONDS = 7 * 24 * 60 * 60;
 export const OFFLINE_POLICY_VERSION = 1;
@@ -12,13 +13,15 @@ export const offlinePermissionSchema = z.union([
   z.enum(['workspace.read', 'party-bank.read', 'recovery.export']), localCommandOperationSchema,
 ]);
 export type OfflinePermission = z.infer<typeof offlinePermissionSchema>;
-export function offlinePermissionsForRole(role: z.infer<typeof roleSchema>, financial=false): OfflinePermission[] {
+export function offlinePermissionsForRole(role: z.infer<typeof roleSchema>, financial=false, staff=false): OfflinePermission[] {
   return role === 'owner'
-    ? ['workspace.read', 'party-bank.read', 'recovery.export', ...localCommandOperationSchema.options.filter(operation=>financial || !isFinancialCommand(operation))]
+    ? ['workspace.read', 'party-bank.read', 'recovery.export', ...localCommandOperationSchema.options.filter(operation=>
+      (financial || !isFinancialCommand(operation)) && (staff || !isStaffCommand(operation)))]
     : ['workspace.read'];
 }
 export const offlineGrantInputSchema = z.object({
   financialVersion:z.literal(1).optional().describe('Opt in to financial-v1 local commands and a signed device counter code. Omit for legacy permissions.'),
+  staffVersion:z.literal(1).optional().describe('Opt in to staff-v1 owner commands (staff.create, staff.update, staff.attendance, staff.settings). Omit for legacy permissions.'),
   deviceId: uuidSchema.describe('Persistent device UUID already registered in the selected business/session.'),
   nonce: uuidSchema.describe('Fresh client UUID for this issuance attempt. Verify the signed nonce before retaining the response.'),
 }).strict();
@@ -29,6 +32,7 @@ export type OfflineGrantInput = z.infer<typeof offlineGrantInputSchema>;
 export const offlineGrantClaimsSchema = z.object({
   version: z.literal(1).describe('Signed envelope format version.'),
   financialVersion:z.literal(1).optional(),counterCode:z.string().min(1).max(32).optional(),
+  staffVersion:z.literal(1).optional().describe('Present when the grant includes staff-v1 owner commands.'),
   issuer: z.literal('pos-api').describe('Domain-separated grant issuer; this grant is never an API access token.'),
   audience: z.literal('pos-offline').describe('Offline POS authorization only.'),
   keyId: z.string().regex(/^[a-f0-9]{64}$/).describe('SHA-256 of the pinned Ed25519 public SPKI DER, identifying this deployment key.'),
@@ -45,7 +49,7 @@ export const offlineGrantClaimsSchema = z.object({
   nonce: uuidSchema.describe('Echo of this issuance request, signed to prevent accepting an unrelated response.'),
 }).strict().superRefine((value, ctx) => {
   if (Boolean(value.financialVersion)!==Boolean(value.counterCode) || value.expiresAt - value.issuedAt !== OFFLINE_GRANT_SECONDS || new Set(value.permissions).size !== value.permissions.length ||
-      value.permissions.some(permission => !offlinePermissionsForRole(value.role,value.financialVersion===1).includes(permission)))
+      value.permissions.some(permission => !offlinePermissionsForRole(value.role,value.financialVersion===1,value.staffVersion===1).includes(permission)))
     ctx.addIssue({ code: 'custom', message: 'Invalid offline duration or role permissions' });
 });
 export type OfflineGrantClaims = z.infer<typeof offlineGrantClaimsSchema>;

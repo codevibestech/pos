@@ -45,6 +45,23 @@ filters available when switching tabs.
   stale version the view refreshes the server record and keeps the draft
   open. Review the latest values before applying the draft again.
 
+## Desktop offline
+
+Desktop (staff-v1, owners only) reads Staff from its local workspace and saves
+every Staff write offline: Add Staff, profile/pay/status edits, attendance marks
+and settings. Saves queue as upload commands and apply the same rules as the
+API (shared `@pos/api-client` `staff-rules.ts`).
+
+- Staff added offline keep the India date they were added (today back 7 days),
+  so marks made before upload stay valid.
+- Linked Manage Users staff accept marks and first-time pay setup offline;
+  mobile and status stay read-only.
+- If the same profile, day or settings changed elsewhere first, the upload
+  becomes a conflict in the Sync panel; the owner chooses Discard or Replace.
+
+Web keeps calling the API directly. Details, commands and errors are in
+[the sync guide](sync.md#offline-staff-desktop-web-parity-phase-7).
+
 ## Payroll and payment controls
 
 The roster retains Balance, Last Month Due and Clear Dues. The detail view

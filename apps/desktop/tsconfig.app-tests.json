@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": {
+      "playwright/test": [
+        "../../node_modules/.pnpm/node_modules/playwright/test"
+      ]
+    }
+  },
+  "include": [
+    "tests/**/*.ts"
+  ]
+}
