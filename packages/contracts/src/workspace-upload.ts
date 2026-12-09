@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {transactionResponseSchema,paymentAllocationResponseSchema} from "./transactions.ts";
 import { uuidSchema } from "./primitives.ts";
 import { localCommandSchema, localCommandValidators, type LocalCommand } from "./local-storage.ts";
 import {
@@ -14,6 +15,8 @@ import { itemPricingResponseSchema } from "./item-pricing.ts";
 import { businessProfileResponseSchema } from "./businesses.ts";
 
 export const commandResponseValidators = {
+  'transaction.create':transactionResponseSchema,'transaction.payment':transactionResponseSchema,'transaction.return':transactionResponseSchema,
+  'transaction.cancel':transactionResponseSchema,'invoice.revise':transactionResponseSchema,'transaction.allocate':paymentAllocationResponseSchema,
   "party.create": partyResponseSchema,
   "party.patch": partyResponseSchema,
   "party.opening": partyResponseSchema,

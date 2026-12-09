@@ -35,7 +35,7 @@ function SettingsButton({ label, onClick }: { label: string; onClick?: () => voi
 }
 
 export type CreditNoteEditor = {
-  serial: string; prefix: string | undefined; date: string; note: string; error: string
+  automatic?: boolean; serial: string; prefix: string | undefined; date: string; note: string; error: string
   busy: boolean; uncertain: boolean; canWrite: boolean
   setSerial: (value: string) => void; setDate: (value: string) => void; setNote: (value: string) => void
   save: () => void; register: () => void
@@ -187,9 +187,9 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
     </VoucherEditorHeader>
     {creditEditor?.error && <p role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{creditEditor.error}</p>}
     {creditEditor && <p className="px-2 text-xs text-ink-muted">Original invoice amounts are shown. Earlier returns may reduce availability. Final credit amount is confirmed on save.{creditEditor.uncertain && ' Save is unconfirmed; retry the same request before editing.'}</p>}
-    {creditEditor && !creditEditor.prefix && <Button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</Button>}
+    {creditEditor && !creditEditor.automatic && !creditEditor.prefix && <Button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</Button>}
     {liveEnabled && live.error && <div role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{live.error}{live.uncertain && <p>Save result is unconfirmed. Editing is locked. Retry the same save to recover the original result safely.</p>}</div>}
-    {liveEnabled && !prefix && <div className="text-sm">This browser needs a registered device for invoice numbering. <Button type="button" className={button} disabled={live.busy} onClick={() => { void live.register() }}>Register browser</Button></div>}
+    {liveEnabled && liveActions?.numbering!=='automatic' && !prefix && <div className="text-sm">This browser needs a registered device for invoice numbering. <Button type="button" className={button} disabled={live.busy} onClick={() => { void live.register() }}>Register browser</Button></div>}
     {onlineSource && <div className="rounded border border-border bg-white p-3 text-sm"><p>Converting quotation #{onlineSource.quotationNumber}. Choose a real billing party and allocate stock using Add Item. Original checkout shipping is retained.</p><p>Original total: {formatINR(liveActions!.onlineQuote!.totalPaise)} · Proposed total: {live.current?formatINR(live.current.invoice.totals.totalPaise):'Preview required'}</p>
 
     </div>}
@@ -229,7 +229,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
               <SettingsButton label="Invoice detail settings" onClick={() => setQuickSettingsSection('invoice')} />
             </div>}>
           <div className="invoice-details-grid grid grid-cols-2 gap-3 p-3">
-            <label className="grid gap-1 text-sm">{documentLabel} No.{creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><FormInput className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><FormInput className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <FormInput className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
+            <label className="grid gap-1 text-sm">{documentLabel} No.{(creditEditor?.automatic || (liveEnabled && liveActions?.numbering==='automatic')) ? <span className={field}>Assigned when saved</span> : creditEditor ? <span className="invoice-sequence-control"><span className="invoice-sequence-prefix">{creditEditor.prefix ?? '—'}</span><FormInput className={field} aria-label="Credit note sequence" inputMode="numeric" maxLength={12} value={creditEditor.serial} onChange={event => creditEditor.setSerial(event.target.value)} /></span> : liveEnabled ? <><span className="invoice-sequence-control"><span className="invoice-sequence-prefix" title={prefix}>{prefix ?? '—'}</span><FormInput className={field} aria-label="Invoice sequence" inputMode="numeric" maxLength={12} disabled={live.busy || live.uncertain} value={live.serial} onChange={event => live.setSerial(event.target.value)} aria-invalid={live.attempted && !/^[0-9]+$/.test(live.serial)} /></span><small>Enter the next unused sequence for this device series.</small></> : <FormInput className={field} readOnly placeholder="—" value={invoiceNumber} />}</label>
             <label className="grid gap-1 text-sm">{documentLabel} Date<FormInput className={field} type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} aria-invalid={liveEnabled && live.attempted && !invoiceDate} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} /></label>
             {creditNote ? <label className="col-span-2 grid gap-1 text-sm">Link to Invoice
               <FormInput className={field} readOnly value={posted?.number ?? ''} /></label> : paymentTerms === null
@@ -327,7 +327,7 @@ export function CreateSalesInvoiceView({ businessName, partyScope, loadParties, 
         <div className="grid grid-cols-2 border border-ink">
           <strong className="border-r border-ink p-4">{businessName}</strong>
           <dl className="grid grid-cols-2 gap-2 p-4 text-center text-xs">
-            <div><dt className="font-semibold">{documentLabel} No.</dt><dd>{creditEditor?.prefix && creditEditor.serial ? creditEditor.prefix + creditEditor.serial.padStart(4, '0') : liveEnabled && prefix && live.serial ? prefix + live.serial.padStart(4, '0') : invoiceNumber || '—'}</dd></div>
+            <div><dt className="font-semibold">{documentLabel} No.</dt><dd>{(creditEditor?.automatic || (liveEnabled && liveActions?.numbering==='automatic')) ? 'Assigned when saved' : creditEditor?.prefix && creditEditor.serial ? creditEditor.prefix + creditEditor.serial.padStart(4, '0') : liveEnabled && prefix && live.serial ? prefix + live.serial.padStart(4, '0') : invoiceNumber || '—'}</dd></div>
             <div><dt className="font-semibold">{documentLabel} Date</dt><dd>{invoiceDate ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(invoiceDate)) : '—'}</dd></div>
             {dueDate && <div className="col-span-2"><dt className="font-semibold">Due Date</dt><dd>{new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(dueDate))}</dd></div>}
           </dl>

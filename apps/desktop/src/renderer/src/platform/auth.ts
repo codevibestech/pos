@@ -1,6 +1,7 @@
 import type { DesktopAuthOperations, DesktopAuthResult } from '../../../authBridge'
 import type { AuthSessionSource } from '@pos/ui/auth'
 import type { OfflineAccessView } from '@pos/contracts'
+import { ApiError } from '@pos/api-client'
 
 type SessionListener = Parameters<NonNullable<AuthSessionSource['observe']>>[0]
 const listeners = new Set<SessionListener>()
@@ -17,7 +18,7 @@ async function unwrap<T>(
   if (business && !response.ok && response.status === 401) notify({ signedOut: true, expired: true })
   else if (business === 'write') notify({ background: true })
   if (response.ok) return response.value
-  throw Object.assign(new Error(response.message), { status: response.status })
+  throw new ApiError(response.status ?? 0, response.code ?? 'desktop_request_failed', response.message)
 }
 
 export const desktopAuth = {
@@ -37,6 +38,10 @@ export const desktopAuth = {
   completeBusinessCreation: input => unwrap(window.api.auth.completeBusinessCreation(input), 'write'),
   partyRequest: (...args) => unwrap(window.api.auth.partyRequest(...args), 'read'),
   inventoryRequest: (...args) => unwrap(window.api.auth.inventoryRequest(...args), 'read'),
+  onlineRequest: input => unwrap(window.api.auth.onlineRequest(input), 'read'),
+  printFinancial: input => unwrap(window.api.auth.printFinancial(input),'read'),
+  financialRequest: input => unwrap(window.api.auth.financialRequest(input), 'read'),
+  refreshMemberships: () => unwrap(window.api.auth.refreshMemberships(), 'read'),
   logout: () => unwrap(window.api.auth.logout()),
   observe(listener) {
     listeners.add(listener)

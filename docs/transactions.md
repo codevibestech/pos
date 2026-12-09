@@ -773,3 +773,9 @@ authoritative for POS. No new browser investigation ran during this cleanup.
   duplicate/triplicate/all/thermal and thermal left/right margins. Actual POS
   output, recurrence, OCR, fiscal integrations and full platform parity remain
   backlog work.
+
+Desktop financial-v1 issuance now reuses the shared catalogue/default, invoice and
+return snapshot preparation used by these services. Registered-device local
+numbering, immutable issued snapshots, stable allocation identities and reviewed
+upload conflicts are documented in [the sync guide](sync.md#offline-financial-foundation-desktop-web-parity-phase-5).
+This foundation does not enable the remaining Phase 6 production Sales screens.

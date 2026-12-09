@@ -101,13 +101,29 @@ test('workspace downloads are consistent, resumable, complete and tenant/actor/d
     assert.equal(ledger.reduce((total, entry) => total + (entry.kind === 'ledger' ? entry.value.amountPaise : 0), 0), (await owner.parties.balance(party.id)).balancePaise);
     assert.equal(JSON.stringify(ledger).includes('runningBalancePaise'), false);
     const data=localWorkspaceDataSchema.parse({records:entries.flatMap(row => row.kind === 'record' ? [row.record] : []),stock:entries.flatMap(row => row.kind === 'stock' ? [row.value] : []),ledger:entries.flatMap(row => row.kind === 'ledger' ? [row.value] : []),commands:[]});
-    const local=(area:'parties'|'inventory',operation:string,args:unknown[]=[]) => executeLocalWorkspace({area,operation,args,scope:{userId:account.userId,businessId},now:'2026-12-08T10:00:00.000Z',newId:uuidv7,read:()=>data,commit:()=>assert.fail('read must not write')});
+    const local=(area:'parties'|'inventory'|'financials',operation:string,args:unknown[]=[]) => executeLocalWorkspace({area,operation,args,scope:{userId:account.userId,businessId},now:'2026-12-08T10:00:00.000Z',newId:uuidv7,read:()=>data,commit:()=>assert.fail('read must not write')});
     for (const asOfDate of ['2025-04-01','2025-05-01','2025-05-02','2025-05-03','2025-05-04','2026-12-08']) {
       assert.deepEqual(local('parties','summary',[{asOfDate}]),await owner.parties.summary({asOfDate}));
       assert.deepEqual(local('parties','balance',[party.id,{asOfDate}]),await owner.parties.balance(party.id,{asOfDate}));
+      for (const direction of ['receivable','payable'] as const) {
+        const report={asOfDate,direction,partyId:party.id,perPage:1};
+        assert.deepEqual(local('financials','outstanding',[report]),await owner.reports.outstanding(report));
+        assert.deepEqual(local('financials','ageing',[report]),await owner.reports.ageing(report));
+      }
+      for(const page of [1,2,3]) {
+        const query={startDate:'2025-05-01',endDate:asOfDate,page,perPage:1};
+        if(query.startDate<=query.endDate)
+          assert.deepEqual(local('financials','ledger',[party.id,query]),await owner.parties.ledger(party.id,query));
+      }
       const query={asOfDate,includeBalance:'true' as const,sortBy:'balance' as const,perPage:100};
       assert.deepEqual(local('parties','list',[query]),await owner.parties.list(query));
     }
+    for(const sortBy of ['date','number','partyName','totalPaise','remainingPaise','dueDate'] as const)
+      for(const sortDirection of ['asc','desc'] as const) {
+        const query={partyId:party.id,sortBy,sortDirection,page:1,perPage:1};
+        assert.deepEqual(local('financials','transactions',[query]),await owner.transactions.list(query));
+      }
+    assert.deepEqual(local('financials','transaction',[sale.id]),await owner.transactions.get(sale.id));
     assert.deepEqual(local('inventory','balances',[{itemId:item.id}]),await owner.inventory.balances({itemId:item.id}));
     assert.deepEqual(local('inventory','itemActivity',[item.id]),await owner.items.activity(item.id));
     assert.deepEqual(local('inventory','searchItems',[{includeSummary:'true'}]),await owner.inventory.searchItems({includeSummary:'true'}));

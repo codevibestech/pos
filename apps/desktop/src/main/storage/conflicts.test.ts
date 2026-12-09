@@ -15,7 +15,8 @@ async function fixture(t: TestContext) {
   const scratch = fileURLToPath(new URL("../../../.scratch/", import.meta.url));
   mkdirSync(scratch, { recursive: true });
   const directory = mkdtempSync(join(scratch, "conflict-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  let workspace!: DesktopWorkspace;
+  t.after(() => { workspace?.close(); rmSync(directory, { recursive: true, force: true }); });
   const scope = { userId: randomUUID(), businessId: randomUUID() },
     originalDevice = randomUUID();
   let device: string = originalDevice,
@@ -32,8 +33,7 @@ async function fixture(t: TestContext) {
       decrypt: (value: Buffer) => value.toString(),
     },
   };
-  let workspace = await DesktopWorkspace.open(options);
-  t.after(() => workspace.close());
+  workspace = await DesktopWorkspace.open(options);
   workspace.putConfirmed({
     entity: "godown",
     recordId: "main",
@@ -403,7 +403,7 @@ test("an upgrade to resolution storage keeps queued work and an abandoned review
   legacy.commit(f.db.pending().find((save) => save.command.mutationId === first));
   legacy.close();
   const upgraded = await DesktopWorkspace.open({ ...f.options, directory });
-  assert.equal(upgraded.status().schemaVersion, 5);
+  assert.equal(upgraded.status().schemaVersion, 6);
   assert.equal(upgraded.pending().length, 1);
   upgraded.close();
 });

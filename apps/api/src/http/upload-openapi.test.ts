@@ -23,9 +23,11 @@ test("workspace upload Swagger documents typed operation payloads, identity, rec
       assert.ok(body && "content" in body);
       const json = body.content["application/json"];
       assert.ok(json);
-      uploadBatchSchema.parse(json.example);
+      for(const example of Object.values(json.examples??{})){assert.ok(example&&typeof example==='object'&&'value' in example);uploadBatchSchema.parse(example.value);}
       assert.match(JSON.stringify(json.schema), /godown.create/);
       assert.match(JSON.stringify(json.schema), /baseVersion/);
+      assert.match(JSON.stringify(json.schema),/transaction.payment/);
+      assert.match(JSON.stringify(json.schema),/issued/);
     }
   }
 });

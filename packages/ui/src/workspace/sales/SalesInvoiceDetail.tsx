@@ -2,7 +2,7 @@ import { IconButton, Button } from "../../components/Button.tsx";
 import { WorkspaceBackButton } from "../../components/WorkspaceBackButton.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceHeader } from "../../components/WorkspaceHeader.tsx";
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Keyboard, X } from 'lucide-react'
 import type { PostedTransaction, PostedTransactionLine, TransactionsResponse } from '@pos/contracts'
@@ -36,8 +36,9 @@ export type InvoicePaymentHistoryEntry = {
   href: string
 }
 
-export function SalesInvoiceDetailView({ businessName, data, loading, failed, onRetry, audit = false, paymentActions, paymentHistory,
+export function SalesInvoiceDetailView({ actions, outputActions, syncNote, documentLabel="Sales Invoice", businessName, data, loading, failed, onRetry, audit = false, paymentActions, paymentHistory,
   backTo = { to: SALES_INVOICES_PATH, label: 'Back to Sales Invoices' }, preview = false }: {
+  documentLabel?:string; actions?:ReactNode; outputActions?:ReactNode; syncNote?:string|undefined;
   paymentActions?: InvoicePaymentActions | undefined
   paymentHistory?: readonly InvoicePaymentHistoryEntry[]
   backTo?: { to: string; label: string }
@@ -54,25 +55,26 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
   const status = data?.status
   const amount = invoice?.totals.totalPaise ?? 0
   const received = data?.settledPaise ?? 0
-  const balance = data?.remainingPaise ?? (amount - received)
+  const balance = data?.remainingPaise ?? sumPaise([amount, -received])
   const canRecord = !audit && (!invoice || !!paymentActions) && (!!paymentActions?.initialAttempt || ((status === 'unpaid' || status === 'partial') && balance > 0))
-  const initial = invoice?.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) ?? received
+  const initial = invoice ? sumPaise(invoice.payments.map(payment => payment.amountPaise)) : received
   const historyReceived = paymentHistory && sumPaise([initial, ...paymentHistory.map(entry => entry.amountPaise)])
-  const tax = invoice ? invoice.totals.cgstPaise + invoice.totals.sgstPaise + invoice.totals.igstPaise + invoice.totals.cessPaise : 0
+  const tax = invoice ? sumPaise([invoice.totals.cgstPaise, invoice.totals.sgstPaise, invoice.totals.igstPaise, invoice.totals.cessPaise]) : 0
 
   return <section className="workspace-list-panel gap-3 p-4" aria-labelledby="sales-invoice-detail-title">
     <WorkspaceHeader
       className="flex shrink-0 flex-wrap items-center gap-3"
       titleId="sales-invoice-detail-title"
-      title={audit ? 'Voucher' : 'Sales Invoice' + (number ? ' #' + number : '')}
+      title={audit ? 'Voucher' : documentLabel + (number ? ' #' + number : '')}
       titleClassName="text-lg font-semibold text-ink"
       leading={<WorkspaceBackButton className={control} label={backTo.label} iconSize={17} to={backTo.to} />}
       badge={preview && <span className="rounded bg-bg px-2 py-1 text-xs text-ink-muted">Demo invoice</span>}
-      actions={<>
+      actions={<>{actions}
         {status && <span className={'rounded px-2 py-1 text-xs font-medium ' + (status === 'unpaid' ? 'bg-red-50 text-red-700' : status === 'partial' ? 'bg-amber-50 text-amber-800' : status === 'paid' ? 'bg-green-50 text-green-800' : 'bg-bg')}>{statusLabels[status]}</span>}
         <IconButton type="button" aria-label="Keyboard shortcuts" aria-expanded={shortcutsOpen} className={control + ' ml-auto cursor-pointer'} onClick={() => setShortcutsOpen(true)}><Keyboard size={17} /></IconButton>
       </>}
     />
+    {syncNote&&<p role="status" className="text-sm text-ink-muted">{syncNote}</p>}
     {!invoice ? <div className="min-h-0 flex-1 overflow-auto rounded border border-border bg-surface-sunken p-4" role={loading ? undefined : 'status'}>
       {loading ? <SkeletonLayout as="article" label="Loading invoice preview" className="mx-auto grid max-w-4xl gap-3 rounded border border-border bg-white p-6" pulse>
         <SkeletonBlock solid className="h-5 w-1/2" />
@@ -83,7 +85,8 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
       </SkeletonLayout> : failed ? <>Could not load this invoice. <Button type="button" className="cursor-pointer underline" onClick={onRetry}>Retry</Button></> : 'Sales invoice not found.'}
     </div> : <>
       {!audit && <div className="flex shrink-0 flex-wrap gap-2 border-b border-border pb-3">
-        {['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice'].map(label =>
+        {outputActions}
+        {(outputActions?['Share','Generate E-way Bill','Generate e-Invoice']:['Download PDF', 'Print Thermal', 'Share', 'Generate E-way Bill', 'Generate e-Invoice']).map(label =>
           <Button type="button" key={label} className={control} disabled>{label}</Button>)}
         {!paymentsOpen && <Button type="button" className={control + ' cursor-pointer'} onClick={() => setPaymentsOpen(true)}>Payment History</Button>}
         {canRecord && <Button type="button" className={control + ' ml-auto cursor-pointer border-primary bg-primary font-semibold text-white hover:bg-primary-hover'} onClick={() => setPaymentOpen(true)}>Record Payment In</Button>}
@@ -91,7 +94,7 @@ export function SalesInvoiceDetailView({ businessName, data, loading, failed, on
       <div className={'grid min-h-0 flex-1 gap-3 overflow-auto ' + (paymentsOpen ? 'lg:grid-cols-[minmax(0,5fr)_minmax(15rem,2fr)]' : '')}>
         <div className="min-h-0 overflow-auto rounded bg-surface-sunken p-3 md:p-5" tabIndex={0} aria-label="Invoice preview">
           <article className="mx-auto max-w-4xl rounded border border-border bg-white p-4 text-sm text-ink md:p-7">
-            <p className="mb-3 text-xs font-semibold">SALES INVOICE <span className="ml-2 font-normal text-ink-muted">ORIGINAL FOR RECIPIENT</span></p>
+            <p className="mb-3 text-xs font-semibold">{documentLabel.toUpperCase()} <span className="ml-2 font-normal text-ink-muted">ORIGINAL FOR RECIPIENT</span></p>
             <div className="grid grid-cols-2 border border-border">
               <strong className="border-r border-border p-3">{businessName}</strong>
               <div className="grid grid-cols-2 gap-2 p-3"><span>Invoice No.<strong className="block">{number}</strong></span>

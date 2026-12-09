@@ -10,7 +10,7 @@ import {
   type PreviewInvoiceInput,
   type PreviewInvoiceResponse,
 } from "@pos/contracts";
-import { resolveInvoiceCatalogueDefaults, invoiceDueDate, QTY_SCALE, sumPaise } from "@pos/domain";
+import { invoiceDueDate, QTY_SCALE, sumPaise } from "@pos/domain";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "../../db/client.ts";
 import { withTenant } from "../../db/tenant.ts";
@@ -26,6 +26,9 @@ import { itemPricing } from "../../db/schema/item-pricing.ts";
 import { businessItemSettings } from "../../db/schema/item-settings.ts";
 import { badRequest, notFound } from "../../http/errors.ts";
 import type { RequestContext } from "../../http/context.ts";
+import { resolveFinancialDraft, FinancialValidationError } from "@pos/api-client";
+import { serializeItem } from "../items/items.service.ts";
+import { serializeItemPricing } from "../items/item-pricing.service.ts";
 import { prepareInvoice } from "./transactions.service.ts";
 
 export function previewInvoice(ctx: RequestContext, input: PreviewInvoiceInput) {
@@ -77,55 +80,21 @@ export async function previewInvoiceInTransaction(
         catalogue.map((item) => item.id),
       ),
     );
-  const priceSources: PreviewInvoiceResponse["priceSources"] = [];
-  const lines = request.lines.map((line) => {
-    const item = catalogue.find((item) => item.id === line.itemId);
-    if (!item) throw badRequest("Choose active items from this business");
-    const defaults = resolveInvoiceCatalogueDefaults(
-      item,
-      line,
-      request.kind,
-      request.invoiceDiscount?.timing === "before-tax",
-      {
-        wholesaleEnabled: flags.wholesalePriceEnabled,
-        partyPricesEnabled: flags.partyWisePriceEnabled,
-        partyId: contact.id,
-        wholesale: pricingRows.find((row) => row.itemId === item.id)?.values.wholesale ?? null,
-        partyPrices: pricingRows.find((row) => row.itemId === item.id)?.values.partyPrices ?? [],
-      },
-    );
-    priceSources.push({
-      lineId: line.id,
-      source: defaults.source,
-      pricingVersion: pricingRows.find((row) => row.itemId === item.id)?.version ?? 0,
-    });
-    return {
-      ...line,
-      ...defaults.values,
-      ...(item.type === "product" && item.tracking.mode === "none" && !line.stockAllocations
-        ? {
-            stockAllocations: [
-              {
-                godownId: MAIN_GODOWN,
-                batchId: null,
-                qtyMilli: defaults.stockQtyMilli,
-              },
-            ],
-          }
-        : {}),
-    };
-  });
-  const resolved = createTransactionSchema.parse({
-    ...request,
-    lines,
-    mutationId: request.id,
-    number: "PREVIEW",
-    supplyType:
-      request.supplyType ??
-      (business?.stateCode && destinationState && business.stateCode !== destinationState
-        ? "inter"
-        : "intra"),
-  });
+  const { resolved, priceSources } = (() => {
+    try {
+      return resolveFinancialDraft({
+        request,
+        catalogue: catalogue.map(serializeItem),
+        pricing: pricingRows.map((row) => serializeItemPricing(ctx.businessId, row.itemId, row)),
+        flags,
+        businessState: business?.stateCode ?? null,
+        partyState: destinationState,
+      });
+    } catch (error) {
+      if (error instanceof FinancialValidationError) throw badRequest(error.message);
+      throw error;
+    }
+  })();
   const value = await prepareInvoice(tx, ctx, resolved, 0, shippingOverride);
   const [saved] = await tx
     .select()

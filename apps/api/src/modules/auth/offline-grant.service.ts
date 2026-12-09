@@ -36,7 +36,8 @@ export async function issueOfflineGrant(ctx: RequestContext, input: unknown) {
     const issuedAt = Math.floor(now.getTime() / 1000);
     return signer.issue({ version: 1, issuer: 'pos-api', audience: 'pos-offline', userId: ctx.userId, businessId: ctx.businessId,
       deviceId: device.id, businessName: business!.name, role: member.role, membershipSessionVersion: member.sessionVersion,
-      permissions: offlinePermissionsForRole(member.role), policyVersion: OFFLINE_POLICY_VERSION,
+      permissions: offlinePermissionsForRole(member.role,request.financialVersion===1),
+      ...(request.financialVersion ? {financialVersion:1 as const,counterCode:device.counterCode}:{}), policyVersion: OFFLINE_POLICY_VERSION,
       issuedAt, expiresAt: issuedAt + OFFLINE_GRANT_SECONDS, nonce: request.nonce });
   });
 }

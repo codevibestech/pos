@@ -36,3 +36,4 @@ export const patchAccountProfileSchema = z
   .strict();
 export type AccountProfile = z.infer<typeof accountProfileSchema>;
 export type PatchAccountProfileInput = z.input<typeof patchAccountProfileSchema>;
+export type AccountProfileResponse = z.infer<typeof accountProfileResponseSchema>;

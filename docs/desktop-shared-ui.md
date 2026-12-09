@@ -99,3 +99,40 @@ user dialogs and activity/voucher views. A packaged Windows runtime still needs
 its platform release smoke test.
 
 Shared focus presentation uses one thin green boundary in packages/ui/src/theme.css. Avoid stacking module outlines, Tailwind rings or inset shadows on field borders; grouped fields display focus at their existing outer border. Keyboard controls retain a single inset indicator and forced-colors uses the system highlight.
+
+
+## Desktop parity integration audit — 2026-12-08
+
+The [desktop integration checklist](../apps/desktop/docs/new_integration_plan.md)
+and DWP IDs in the single backlog distinguish implemented screens from offline
+adapters. Shared demos, advanced Inventory, barcode and online account/users/Staff
+adapters already existed at cc7b023. This pass adds native-authorized local Party
+financial reads and report/detail routes, repairs canonical Party navigation with
+query-preserving legacy aliases, and runs native queries when Chromium is offline.
+The projector/transport/envelope live in common packages; native storage/auth stays
+in main. No renderer SQL, raw HTTP paths or tokens are exposed.
+
+Barcode Printing has a distinct cache key under catalogue invalidation: its
+item-array result cannot collide with Inventory's catalogue response object.
+Desktop print preferences now use account/business-scoped device storage. Old
+business-only preferences remain intact for Web and are not silently imported
+into another desktop account. Windows system printing still needs physical
+acceptance. Invoice preview drafts reset on account/business changes; all demo
+results remain session-only and separate from real financial facts/commands.
+
+Manage Users and Account Settings expose **Refresh business access** after
+accepting an invitation in the Web app. Main uses the existing refresh-rotation
+journal/controller, revalidates access and updates business choices. The refresh
+is also available before selecting a business. Missing/invalid
+`DESKTOP_WEB_ORIGIN` is reported before issuing/renewing invitation links; set
+that HTTP(S) origin in root `.env` and rebuild desktop. Account/user management
+remains online. Expenses business-bank selectors and Staff still need offline
+hydration/adapters; live merchant routes and offline financial posting are not
+implemented by this pass. See DWP-018–022/030/032–034 for the remaining work.
+
+Verification used shared/workspace/environment checks, 183 disposable PostgreSQL
+tests without skips and a built Electron real-IPC/SQLite run with synthetic
+signing/encryption/HTTP fixtures and Chromium set offline. Reports, canonical
+Party aliases, saved invoice details, barcode navigation, membership refresh and
+offline relaunch passed. Task-specific temporary keys/profile/scripts/captures
+were removed. This is host verification, not physical Windows/printer acceptance.

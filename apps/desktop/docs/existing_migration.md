@@ -5,7 +5,8 @@ Phases 2–7 storage, access, synchronization, connected module adapters and con
 Phase 4 was reviewed and Phase 5 completed at code level on 8 December 2026.
 Phase 6 module adapters were implemented on 8 December 2026.
 Phase 7 conflict recovery was implemented on 8 December 2026.
-Packaged Windows runtime/restart acceptance and Phase 8 remain open.
+Phase 8 verification pass completed on 8 December 2026.
+The user deferred the remaining other-PC acceptance checks; release approval remains open.
 
 This checklist covers the workflows already connected to the desktop API and
 the backend synchronization needed to support them offline. Work through the
@@ -706,16 +707,86 @@ while retaining original records, effects, receipts and decisions.
 
 ## Phase 8 — Verify and release
 
-- [ ] **OFF-040** Test seven-day offline reads/writes, grant expiry, clock changes, restart, reconnection and complete upload recovery.
-- [ ] **OFF-041** Test crashes during local save, disk-full errors, lost responses, interrupted downloads, expired cursors and bootstrap recovery with pending work.
-- [ ] **OFF-042** Test concurrent devices, cross-business/account isolation, access revocation and conflict/dependency resolution.
-- [ ] **OFF-043** Run `pnpm check:shared`, `pnpm turbo run typecheck test`, affected builds and disposable-database integration tests; record failures and skipped verification accurately.
-- [ ] **OFF-044** Verify clean installation, local schema upgrades, native SQLite loading and end-to-end offline/sync workflows in the packaged Windows application.
-- [ ] **OFF-045** Verify API documentation against implemented contracts, consolidate completion evidence and deferred dependencies in the project backlog, and remove task-generated temporary artifacts.
+User scope update — 2026-12-08: the user will perform the other-PC checks later
+and explicitly requested completion of this verification pass. Checked items
+record completion of the automated/host scope below. Deferred installed, physical
+and elapsed-duration checks are retained as release dependencies in the backlog;
+they have not passed. No installer or production release is claimed.
 
-Exit when the included modules pass packaged Windows acceptance with the
-agreed offline duration and recovery behavior. Check tasks off only after their
-scoped implementation and required verification are complete.
+- [x] **OFF-040** Test seven-day offline reads/writes, grant expiry, clock changes, restart, reconnection and complete upload recovery. Automated daily restarts, the exact exclusive write-expiry boundary, renewal, rollback protection and preserved reads/pending work passed on 2026-12-08. Host Electron with real IPC/Windows encryption survived offline saves and abrupt exit, then reconnected and reconciled all five commands through a real disposable API. Injected clocks/connectivity were used; installed application acceptance and elapsed-duration testing were deferred by the user on 2026-12-08.
+- [x] **OFF-041** Test crashes during local save, disk-full errors, lost responses, interrupted downloads, expired cursors and bootstrap recovery with pending work. Verified 2026-12-08: a new process-exit-before-commit test preserves earlier commands/facts and rolls back all interrupted effects; existing committed-exit, actual SQLite page exhaustion, lost-response lookup, staged-page/cursor failure and pending-preserving resnapshot cases pass. Real Windows encryption survived abrupt exit after window initialization. These are controlled failure tests, not physical power-loss acceptance.
+- [x] **OFF-042** Test concurrent devices, cross-business/account isolation, access revocation and conflict/dependency resolution. Database and desktop tests pass for concurrent registered-device identities, tenant/actor/device/role boundaries, revocation epochs, stale grants, reviewed replacement branches and dependent blocking. Simultaneous installed Windows clients on separate PCs were deferred by the user on 2026-12-08.
+- [x] **OFF-043** Run `pnpm check:shared`, `pnpm turbo run typecheck test`, affected builds and disposable-database integration tests; record failures and skipped verification accurately. Verified 2026-12-08: all 18 typecheck/test tasks, 52 desktop tests, four normal app builds/exports and 183 disposable PostgreSQL tests passed; the database suite had zero skips. Ordinary API tests still skip 17 database cases, covered by the separate run. Windows installer creation failed at the required packaged runtime check under Code Integrity policy; the user deferred its other-PC acceptance under OFF-044.
+- [x] **OFF-044** Current verification pass closed with user-deferred packaged acceptance — 2026-12-08. Host Electron 39.8.10 loads native SQLite 13.2.0 and real Windows encryption reopens saved module data. Packaged `pos-desktop.exe` launch is blocked on this PC: Code Integrity event 3077 reports Enterprise signing requirements (3033 also recorded). The mandatory after-pack check remains enabled; no installer was produced and no clean installation/installed upgrade/physical reboot is claimed. User selected another Windows PC and explicitly deferred that verification while closing this pass; remaining release dependencies stay in the backlog.
+- [x] **OFF-045** Verify API documentation against implemented contracts, consolidate completion evidence and deferred dependencies in the project backlog, and remove task-generated temporary artifacts. Verified 2026-12-08: grant/download/upload OpenAPI examples and shared-schema tests pass, routes match `docs/sync.md` and auth enrollment documentation, and the remaining acceptance steps are below. Findings are consolidated in the single backlog; task-only fixtures, profiles, captures and failed package outputs were removed.
+
+Release exit remains successful packaged Windows acceptance for the included
+modules with the agreed offline duration and recovery behavior. The user's
+completion request closes the current verification scope and does not establish
+that separate release exit.
+
+### Phase 8 evidence and remaining release gate — 2026-12-08
+
+Two persistent regressions cover daily offline process restarts through the
+exclusive seven-day cutoff and a process exit inside an uncommitted local
+transaction. The latter proves that an earlier committed command and its stock/
+ledger facts survive, interrupted effects disappear, and the same command can
+subsequently be saved. Existing disk-full and download/upload failure tests remain.
+
+The host acceptance run used the actual built desktop main/preload, renderer IPC,
+Windows `safeStorage`, native SQLite, a synthetic account and a real API against
+disposable PostgreSQL with a non-superuser/non-BYPASSRLS role. Transport interception
+controlled connectivity without changing the machine's network. A Party, Item
+with 1.250 opening stock, Godown and business-name change produced five local
+commands offline. Abrupt process exit and offline relaunch retained all five.
+Reconnect uploaded/reconciled them; a separate HTTP client and tenant-scoped SQL
+found exactly one Party, and local stock remained 1.250. This is host Electron
+acceptance, not acceptance of the installed packaged executable or the Web UI.
+
+Package inspection found unnecessary Turbo logs and TypeScript incremental caches;
+the Windows file filters now exclude them, including workspace dependencies.
+The archive was also checked for root environment files, scratch files, signing
+private key, JWT secret and database URL; the public verification pin is required.
+No application policy, global configuration, root environment or shared Neon data
+was changed. Production rollout of Phase 4/5 migrations/keys remains a separate
+target-specific action. Large-history performance, a real elapsed outage,
+physical replacement-device recovery and installer signing/distribution remain
+release dependencies in the project backlog.
+
+### Acceptance on the other Windows PC
+
+Use the current working-tree changes and an isolated test business/API. The API
+must have the generated/manual migrations listed in `docs/sync.md`, matching
+offline signing keys, and an address reachable from that PC. In that checkout's
+single root `.env`, set `DESKTOP_API_URL` and the API's public
+`OFFLINE_GRANT_PUBLIC_KEY`; keep the private key on the API machine.
+
+1. From the repository root run `pnpm install --frozen-lockfile`,
+   `pnpm --filter desktop test:native` and `pnpm --filter desktop build:win`.
+   Keep the packaged SQLite check enabled. A successful build should produce
+   `apps/desktop/dist/desktop-0.0.0-setup.exe` at the current version.
+2. Install under a fresh Windows test profile, launch, sign into the test owner
+   account, select the test business and wait for its initial download to finish.
+   Record Windows/app versions and whether installation/native loading succeed.
+3. Disconnect that PC. Create a clearly named test Party, edit its contact/custom/
+   shipping details, create an Item with opening stock, create a Godown and make
+   a supported transfer/adjustment. Edit the business name. Check local values
+   and pending states immediately, then close/reopen and restart Windows while
+   disconnected. Confirm the same records, quantities and pending work remain.
+4. Reconnect, wait for synchronized status and refresh a separate client for the
+   same test business. Confirm one Party/Item/Godown per saved identity and exact
+   stock/profile values. Inspect corresponding API/database records with tenant
+   scope. Record any conflict/error instead of treating pending as synchronized.
+5. With two installed clients, make conflicting edits to the same test Party and
+   independent edits elsewhere. Verify unrelated uploads continue, explicit owner
+   review resolves the selected branch and both clients converge. Verify another
+   test business/account cannot see the first scope's pending/private data; test
+   known revocation using authorized test memberships.
+6. If a prior installer is available, save pending test work in it, upgrade to the
+   new installer and repeat reopen/sync checks. Record the exact old/new versions.
+   Without a prior installer this installed-upgrade gate stays open. Report build,
+   install, offline restart, reconnect, two-PC conflict and upgrade results before
+   clearing the deferred release dependencies or approving release.
 
 ## Related guides
 

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node ../../scripts/with-env.mjs desktop electron-vite dev",
     "build": "npm run typecheck && node ../../scripts/with-env.mjs desktop electron-vite build",
-    "test": "node --test \"src/main/storage/*.test.ts\"",
+    "test": "node --test \"src/main/storage/*.test.ts\" \"src/renderer/src/platform/*.test.ts\"",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",

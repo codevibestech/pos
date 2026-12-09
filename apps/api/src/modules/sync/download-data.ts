@@ -1,11 +1,16 @@
-import { and, eq } from 'drizzle-orm';
-import { businessCatalogs, downloadEntrySchema, type DownloadDataset, type DownloadEntry } from '@pos/contracts';
+import { and, eq, sql } from 'drizzle-orm';
+import { businessCatalogs, downloadEntrySchema, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type DownloadDataset, type DownloadEntry } from '@pos/contracts';
 import type { Tx } from '../../db/client.ts';
 import type { RequestContext } from '../../http/context.ts';
 import { parties, partyDefinitions, partyOpeningEntries } from '../../db/schema/parties.ts';
 import { items, itemCategories } from '../../db/schema/items.ts';
 import { itemPricing } from '../../db/schema/item-pricing.ts';
-import { businesses } from '../../db/schema/businesses.ts';
+import { listBankAccounts } from '../bank-accounts/bank-accounts.service.ts';
+import { getInvoiceSettings } from '../invoice-settings/invoice-settings.service.ts';
+import { workspaceCommands } from '../../db/schema/workspace-commands.ts';
+import { syncCounters } from '../../db/schema/sync.ts';
+import { financialYearTag, formatInvoiceNumber } from '@pos/domain';
+import { businesses,devices } from '../../db/schema/businesses.ts';
 import { godowns } from '../../db/schema/godowns.ts';
 import { stockMovements } from '../../db/schema/ledger.ts';
 import { postedTransactions, transactionCancellations, paymentAllocations } from '../../db/schema/transactions.ts';
@@ -28,6 +33,68 @@ export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets:
   const record = (entity: DownloadDataset, recordId: string, version: number, value: unknown) => {
     entries.push(downloadEntrySchema.parse({ kind: 'record', record: { entity, recordId, version, value } }));
   };
+  if (has("bank-account"))
+    for (const bank of (await listBankAccounts(ctx, true)).bankAccounts)
+      record("bank-account", bank.id, bank.version, bank);
+  if (has("invoice-settings")) {
+    const value = (await getInvoiceSettings(ctx)).invoiceSettings;
+    record("invoice-settings", ctx.businessId, value.version, value);
+  }
+  if (has("financial-issue"))
+    for (const row of await tx.select().from(workspaceCommands)) {
+      if (row.receipt.status === "accepted" && isFinancialCommand(row.command.operation)) {
+        const value = financialIssueSchema.parse(
+          (row.command.payload as { issued: unknown }).issued,
+        );
+        record("financial-issue", value.id, 1, value);
+      }
+    }
+  if (has("device-series")) {
+    const [device] = await tx
+      .select()
+      .from(devices)
+      .where(and(eq(devices.businessId, ctx.businessId), eq(devices.id, ctx.deviceId!)));
+    const [counter] = await tx
+      .select()
+      .from(syncCounters)
+      .where(eq(syncCounters.businessId, ctx.businessId));
+    const nextByYear: Record<string, number> = {};
+    const rows = await tx
+      .select({ number: postedTransactions.number, date: postedTransactions.date })
+      .from(postedTransactions)
+      .where(sql`${postedTransactions.document}->>'deviceId' = ${ctx.deviceId!}`);
+    const old = await tx
+      .select({ number: invoices.number, finYear: invoices.finYear })
+      .from(invoices)
+      .where(eq(invoices.deviceId, ctx.deviceId!));
+    for (const row of [
+      ...rows.map((row) => {
+        const [y, m] = row.date.split("-").map(Number);
+        return { number: row.number, finYear: financialYearTag(y!, m!) };
+      }),
+      ...old,
+    ]) {
+      const prefix = formatInvoiceNumber(device!.counterCode, row.finYear, 1).slice(0, -4),
+        suffix = row.number.slice(prefix.length);
+      if (row.number.startsWith(prefix) && /^\d{4,}$/.test(suffix)) {
+        const next = Number(BigInt(suffix) + 1n);
+        if (!Number.isSafeInteger(next))
+          throw new Error("Invoice series exceeds safe sequence range");
+        nextByYear[row.finYear] = Math.max(nextByYear[row.finYear] ?? 1, next);
+      }
+    }
+    record(
+      "device-series",
+      device!.id,
+      counter!.seq,
+      financialSeriesSchema.parse({
+        id: device!.id,
+        counterCode: device!.counterCode,
+        financialVersion: 1,
+        nextByYear,
+      }),
+    );
+  }
   if (has('party')) {
     const rows = await tx.select({ party: profileColumns, opening: partyOpeningEntries }).from(parties).leftJoin(partyOpeningEntries,
       and(eq(parties.businessId, partyOpeningEntries.businessId), eq(parties.id, partyOpeningEntries.partyId)));

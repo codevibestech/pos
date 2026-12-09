@@ -19,6 +19,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",
     "@pos/contracts": "workspace:*",
+    "@pos/api-client": "workspace:*",
     "@pos/domain": "workspace:*",
     "@pos/payments": "workspace:*",
     "cors": "^2.8.6",
@@ -31,7 +32,6 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@pos/api-client": "workspace:*",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",

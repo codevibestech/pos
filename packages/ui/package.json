@@ -17,7 +17,12 @@
     "./quotations/model": "./src/workspace/quotations/quotationViewModel.ts",
     "./sales-vouchers": "./src/sales-vouchers.ts",
     "./sales-vouchers/model": "./src/workspace/sales/salesVoucherPreview.ts",
-    "./theme.css": "./src/theme.css"
+    "./theme.css": "./src/theme.css",
+    "./workspace-demos": "./src/workspace/demo/index.ts",
+    "./workspace-demo-models": "./src/workspace/demo/models.ts",
+    "./account-settings": "./src/workspace/settings/ConnectedAccountSettings.tsx",
+    "./barcode-print": "./src/workspace/inventory/printBarcodes.ts",
+    "./printing-workspace": "./src/workspace/inventory/PrintingWorkspace.tsx"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\"",

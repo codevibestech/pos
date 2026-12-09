@@ -1,12 +1,152 @@
 # Project module backlog — remaining work
 
-Updated: **2026-12-06, Asia/Kolkata**.
+Updated: **2026-12-08, Asia/Kolkata**.
 
 This is the single backlog for all modules. It records open implementation,
 product decisions and verification gaps. An implemented API does not establish
 myBillBook parity, frontend integration or production readiness. Statuses below
 refer to the remaining scope only. Completed work is removed from active tasks;
 its contract and useful reference findings stay in the existing module guides.
+
+## Desktop Web Parity — 2026-12-08
+
+User-approved roadmap: include every implemented Web screen; port session demos
+before their later API completion; issue numbered operational invoices offline.
+Account/user management and live store actions require a connection. Reuse the
+OFF foundation, retaining its Windows acceptance limitations. A source audit at
+cc7b023 found shared desktop demos, live online account/users/Staff adapters,
+advanced offline Inventory and barcode/Low Stock routes already implemented.
+Phases 3, 4 and 5 are now complete at code level; Phases 1/2/6/7 remain partial.
+The financial foundation is implemented; live Sales screen integration, offline
+Staff and merchant screens remain open. See the user-requested [integration plan](../apps/desktop/docs/new_integration_plan.md).
+
+The user approved explicit owner review for financial conflicts before financial
+writes are implemented: preserve issued numbers/original commands/history, pause
+affected dependencies and revalidate server stock/credit/payment/return eligibility.
+Never silently renumber, overwrite or discard an issued financial document.
+DWP-018–022 now implement this policy in the local planners, native issuance, server upload and owner review; Phase 6 still must wire production Sales actions.
+Staff stale versions, attendance/settings changes and linked-membership conflicts
+must be discussed before DWP-030 write implementation.
+
+### Phase 1 — Shared navigation and integration foundations
+- [x] **DWP-001** Record the live/preview/unavailable/already-integrated matrix. Source matrix refreshed on 2026-12-08 against cc7b023 and the current adapters; live, demo and unavailable behavior are distinguished.
+- [ ] **DWP-002** Add canonical routes and legacy aliases; meaningful unavailable states. Partial: demo/account/inventory/Staff/report/detail routes and aliases exist. Full live Sales and merchant destinations are still missing; current fallback is explicit.
+- [x] **DWP-003** Share portable workflows/presentation and update existing Web consumers. Existing shared demo models/screens, printing controls and named clients are reused. New financial read contracts/projectors are shared; Web invitation preflight uses the same helper.
+- [ ] **DWP-004** Add validated, scoped IPC for additional named module operations. Partial: scoped named account/users/Staff/bank/store operations and financial read/preview/issue/history IPC exist. Financial contracts are implemented in DWP-018–022; offline Staff remains DWP-030.
+
+### Phase 2 — Existing Web demos on desktop
+- [x] **DWP-005** Manual Quotation list/editor/detail/history/duplicate/demo conversion. Shared QuotationPage/provider supplies list/editor/detail/history/duplicate and demo conversion. Session data resets with account/business scope and never enters the real queue.
+- [x] **DWP-006** Standalone Payment In/Sales Return demos and shortcuts. Shared SalesVoucherPage/provider supplies standalone payment/return demo routes and supported shortcuts; scope reset follows the enclosing demo provider.
+- [x] **DWP-007** Cash & Bank session preview and statement/dialog flows. Shared CashBankView supplies the preview accounts/movements/transfers/dialogs and resets with the selected account/business.
+- [ ] **DWP-008** Expenses session preview with existing real selector reads. Partial: shared Expenses demo and local Party selector exist; business bank selectors still call the API. DWP-019 now hydrates offline metadata; this demo selector adapter still needs local wiring.
+- [x] **DWP-009** Invoice Designer/customization previews; retain save/media restrictions. Shared designer/customization previews are routed; desktop now remounts their draft on account/business changes. Authenticated save and media restrictions remain.
+
+### Phase 3 — Account and business-access management
+- [x] **DWP-010** Connect Account Settings GET/PATCH. ConnectedAccountSettings uses account-profile GET/PATCH through main-process withAccount. This account-management exception intentionally requires a connection.
+- [x] **DWP-011** Connect all current Manage Users operations and owner restrictions. ManageUsersView uses named scoped main-process operations with live owner/protected-owner checks at the existing API; detailed role permissions remain deferred.
+- [x] **DWP-012** CA navigation, existing Web invitation acceptance and membership refresh. CA navigation retains unavailable report-delivery controls. Existing Web invitation acceptance is reused; Refresh business access rotates the session and reloads memberships through main.
+- [x] **DWP-013** Configure a public Web origin for invitation/storefront links. DESKTOP_WEB_ORIGIN already exists in root public projection. Invitation issue/renewal now validates its link configuration before any write and shows the variable/setup instruction when absent.
+
+### Phase 4 — Inventory and barcode parity
+- [x] **DWP-014** Enable supported advanced inventory panels. Desktop enables existing shared item management; its pricing, batch and serial operations already use the durable local planner/queue.
+- [x] **DWP-015** Verify local pricing, batch and serial workflows. Existing local and API upload tests cover wholesale/party price version chains, batch maintenance/conversion/transfers and serial opening/status; no second inventory engine was added.
+- [x] **DWP-016** Barcode printing and device-local print settings. Shared barcode/settings screens use local item/settings reads and local printing. Corrected a catalogue cache-shape collision and scoped desktop preferences by account/business/device storage. Physical Windows printing remains DWP-038.
+- [x] **DWP-017** Local Low Stock report/navigation. Low Stock Summary reads local search/stock projections and is reachable through report navigation. Local queries now run when Chromium reports offline.
+
+### Phase 5 — Offline financial foundation
+- [x] **DWP-018** Shared financial commands/planners and SQLite migrations. Implemented: six shared financial commands, common invoice/default/return preparation used by API and local planners, trusted intention-only native issuance, and SQLite migration 6 for immutable issued history.
+- [x] **DWP-019** Capability-compatible downloads, grants and required metadata. Implemented: opt-in financialVersion:1 grants with signed counterCode and includeFinancials:true captures for bank accounts, invoice settings, registered-device series and accepted issued snapshots; legacy clients retain their old payloads and cursor upgrades require bootstrap.
+- [x] **DWP-020** Atomic device-series/financial-year number allocation and recovery. Implemented: exclusive SQLite issuance takes the downloaded/local high-water maximum, commits number/snapshot/command/effects together, returns exact retries, preserves fiscal-year sequences across restart/crashes and rejects recovery that rolls back consumed numbers.
+- [x] **DWP-021** Shared local preview/validation with complete source facts. Implemented: local preview resolves shared catalogue defaults and exact domain calculations over complete facts; bank, stock/batch/serial, credit, chronology and linked eligibility are validated while immutable issued snapshots retain original numbers.
+- [x] **DWP-022** Upload/replay/dependencies/conflicts and exact effect reconciliation. Implemented: registered-device upload uses existing transaction services with exact snapshot/metadata validation, stable allocation IDs, atomic receipts/effects/events, dependency blocking, lost-result recovery and echo suppression. Explicit owner review retries unchanged snapshots or voids an entirely unaccepted local branch while retaining all history; accepted documents require append-only cancellation.
+
+### Phase 6 — Live Sales and Party financial screens
+- [ ] **DWP-023** Local invoice list/detail/filter/totals/history. Partial: saved Sales Invoice detail links now read local snapshots. Full list/history/revision surfaces remain.
+- [ ] **DWP-024** Create/preview/duplicate/Save & New and supported revisions.
+- [ ] **DWP-025** Durable invoice-linked payments and returns.
+- [ ] **DWP-026** Append-only cancellation/reversal and dependencies.
+- [x] **DWP-027** Party Transactions/Ledger/Outstanding/Ageing projections. Added native-authorized local Transactions, Ledger, Outstanding and Ageing adapters, dates/filtering/paging/global summaries and saved invoice links. Downloaded history and pending opening effects are labelled; all money uses domain helpers.
+- [ ] **DWP-028** Snapshot-based PDF/system printing and pending state.
+
+### Phase 7 — Staff Attendance
+- [x] **DWP-029** Live Staff roster/detail/settings routes. Shared Staff roster/detail/settings routes and named API adapters already exist. They currently require a connection; DWP-030 is still open, so Phase 7 is incomplete.
+- [ ] **DWP-030** Local Staff records/commands and synchronization. Pending: Staff currently calls online APIs; local records, grants, commands, sync and conflict handling are absent.
+- [ ] **DWP-031** Preserve current access and unavailable payroll capabilities. Partial: online APIs preserve owner/linked-membership restrictions and unavailable payroll controls. Offline enforcement awaits DWP-030.
+
+### Phase 8 — Merchant Online Orders
+- [ ] **DWP-032** Merchant list/detail/settings and quotation/history destinations.
+- [ ] **DWP-033** Online source-review conversion and durable uncertain recovery.
+- [ ] **DWP-034** Public storefront links and truthful cached/online states.
+
+### Phase 9 — Parity verification
+- [ ] **DWP-035** Routes, navigation, shortcuts, dialogs and responsive shared UI. Partial: source audit and scoped regression/runtime checks cover this change; full parity acceptance remains.
+- [ ] **DWP-036** Offline issuance/expiry/crashes/numbering/conflicts/isolation.
+- [ ] **DWP-037** Shared/workspace/build/disposable DB checks and API examples. Partial: current checks are recorded below; this gate must also cover later financial/Staff/store/API phases.
+- [ ] **DWP-038** Other-PC installation/printing/upgrade/restart when user resumes the deferred acceptance.
+
+### Verification and limits for this integration pass
+
+Earlier source-audit verification (2026-12-08): shared boundaries, all 22 workspace typecheck/test/build
+tasks and five root environment/key tests passed. The disposable PostgreSQL
+suite passed 183 tests with zero skips, including API/local comparisons for
+current transaction sorting/settlement, effective-date revisions, dated/cancelled
+allocations, opening/closing/running statements across pages and outstanding/
+ageing totals for both debt directions. Existing Party overdue cards and the new
+reports share the same effective-date source projector. No backend service, HTTP
+contract, database migration or shared Neon data was changed.
+
+The built Electron application with real IPC/SQLite and synthetic HTTP/signing/
+encryption fixtures passed: Chromium navigator offline mode; legacy-to-canonical
+Party navigation with query parameters; Transactions/Ledger/Outstanding/Ageing;
+saved invoice detail; Inventory-to-Barcode navigation; online membership refresh
+and reopening reports after an offline process relaunch. The print-job unsaved
+change guard was respected; no physical printer or real invitation was used.
+Temporary fixture keys, profile, scripts, screenshots and logs were deleted after
+consolidation. These host checks do not verify real Windows DPAPI/printing,
+other-PC installation, signing policy or physical restarts (DWP-038 remains open).
+
+Phase 5 implementation verification: DWP-018–022 are complete at code level.
+All 22 workspace typecheck/test/build tasks, shared boundaries, five root
+environment/key tests and 201 contracts/client/desktop tests passed. The final
+API disposable-PostgreSQL suite passed 185 tests with zero skips; the normal
+migration runner applied and safely reran all existing migrations. Financial-v1
+coverage includes legacy capability compatibility, exact document/allocation IDs,
+linked payments/returns/revisions/cancellations, immutable original replay,
+changed stock and metadata conflicts, explicit unchanged owner-reviewed retry,
+and rollback of transaction/stock/ledger after a changed party snapshot.
+
+Six native financial storage tests also passed under Electron 39.8.10 on this
+host, including fiscal-year allocation, restart/exact retry, rollback, backup
+high-water protection and abrupt exits before/after commit. Signed native access
+tests verify upgrading a still-valid legacy grant, offline restart and the exact
+seven-day write cutoff. Local financial tests cover serial return entitlement,
+batch/alternative-unit revisions and echo suppression before a lost receipt is
+recovered. This is host code/runtime verification, not packaged Windows
+DPAPI, physical printing or another-PC acceptance. Production Sales screens and
+snapshot output remain Phase 6; Staff/merchant work remains in later phases.
+
+The changed endpoint schemas and complete financial upload/receipt examples are
+in Swagger and [the financial sync guide](sync.md#offline-financial-foundation-desktop-web-parity-phase-5).
+Deploy the API before the new desktop build; desktop automatically applies SQLite
+migration 6. No PostgreSQL migration was added or applied to shared Neon. No real
+account or financial history was changed. Test containers were removed; temporary
+Phase 5 logs were deleted after consolidation. Retained tests and API examples
+are the reproducible provenance. No commit or push was performed.
+
+Next implementation dependencies remain visible: DWP-008 offline demo selector
+wiring (metadata is now hydrated by DWP-019); DWP-023–026/028 full invoice lifecycle/output;
+DWP-030 offline Staff and its reviewed conflict rules; DWP-032–034 merchant
+screens and uncertain conversion recovery. DWP-039–043 deliberately remain the
+later backend/API milestone. No commit or push was requested or performed.
+
+### Phase 10 — Later durable APIs for demos
+User chose desktop demos first; these are subsequent backend milestones with
+the existing accounting/research dependencies, not claims of live persistence.
+- [ ] **DWP-039** Durable Quotations/conversion (FLOW-01).
+- [ ] **DWP-040** Cash/Bank movements/statements/corrections (BANK-01, CASH-UI-04).
+- [ ] **DWP-041** Expenses posting/catalogues/settings (EXP-UI-02/03).
+- [ ] **DWP-042** Standalone payments/returns and unresolved settlement/TDS/correction rules (TXN-02/03, WEB-PAYIN-02, WEB-RETURN-02).
+- [ ] **DWP-043** Invoice Designer/settings mapping and persistence; S3/media remains deferred.
 
 ## Completion plan: Items, Parties, Sales and Purchases
 
@@ -998,6 +1138,69 @@ Cross-device command reassignment and mobile adoption are not implemented.
 Large-history performance remains to be measured. No new HTTP endpoint, server
 migration, root environment change, shared Neon deployment, commit or push was
 made for Phase 7. Prior Phase 4/5 API/key/bootstrap rollout is still required.
+
+Desktop review fixes — 2026-12-08 (DAUTH-02 / CLIENT-02): stale enrollment/local
+authorization completions are cancelled after logout, revocation or selection
+changes; cancelled work cannot clear a later authorized unlock. Local Godown
+and item-category edits preserve the archive flag when omitted, matching the
+existing API; restoring still requires an explicit `archived:false`. Regression
+tests reproduce the delayed-grant/late-read races and archived edit/restore
+flows. All 18 workspace typecheck/test tasks and shared-code boundary checks
+passed, including 50 desktop and 62 API-client tests. Desktop, web and API builds
+and the mobile export passed. The ordinary API run skipped
+17 database cases; database integration was not rerun for these client fixes.
+These fixes do not close the remaining packaged Windows acceptance gates.
+
+Desktop development runtime repair — 2026-12-08 (CLIENT-02): a dependency restore
+with install scripts disabled left Electron 39.8.10 without its executable,
+causing `pnpm run dev` to fail with `Electron uninstall`. Restored the cached
+Windows runtime after matching its SHA-256 against the installed package's
+checksums. The Electron native SQLite smoke passed and desktop dev reached
+`starting electron app` without the missing-runtime error. This repairs local
+dependencies; it does not establish packaged Windows acceptance or live sync.
+
+### Phase 8 desktop acceptance — 2026-12-08
+
+OFF-040–045 are closed for the current automated/host verification scope. On
+2026-12-08 the user explicitly requested completion of this verification pass
+and deferred the other-PC checks until later. Installed Windows/outage/two-PC
+acceptance and production release remain deferred dependencies, not passed tests.
+Two new regressions verify daily offline restarts through the exact exclusive
+seven-day write cutoff and process exit before the outer local transaction
+commits. Earlier saved commands/stock/ledger survive; interrupted effects roll
+back, retry succeeds, and expired access retains pending reads until renewal.
+
+All 52 desktop tests, 18 workspace typecheck/test tasks, shared boundaries and
+four normal builds/exports passed. The disposable PostgreSQL suite applied and
+reran migrations and passed 183 tests with zero skips; the ordinary API run's
+17 database skips are covered by that separate run. Grant/download/upload
+Swagger examples and shared schemas match the route/documented contracts.
+
+An isolated host Electron run used actual built main/preload/renderer IPC,
+Windows safeStorage and native SQLite with a real disposable API/database and
+synthetic owner/business. Controlled disconnection saved Party, Item/opening
+stock, Godown and business-name changes as five commands. Abrupt process exit,
+offline relaunch, reconnect, upload and covering download all passed. A separate
+HTTP client and tenant-scoped SQL saw exactly one Party; stock remained 1.250.
+Separate Windows encryption probes passed graceful and post-window abrupt
+process relaunch. These are host checks, not an installed executable/Web UI or
+physical reboot/seven-day wall-clock soak. No real account/shared Neon data or
+root environment was modified; both task-created PostgreSQL containers were removed.
+
+The Windows archive now excludes Turbo logs and TypeScript build caches.
+Artifact inspection checks root environment/scratch exclusion, the public pin
+and absence of the configured server signing private key, JWT secret and DB URL.
+Installer creation remains blocked by Code Integrity signing policy: event
+3077 (also 3033) identifies Enterprise signing requirements for the packaged
+`pos-desktop.exe`. The required after-pack SQLite probe is retained. A later
+retry also encountered GitHub DNS failure. No installer/release is claimed.
+The user selected another Windows PC; its build/install/restart/reconnect,
+two-client conflict and prior-version upgrade steps are in the Phase 8 section
+of `apps/desktop/docs/existing_migration.md`. Physical device recovery,
+large-history performance, signing/distribution and target Phase 4/5 API rollout
+remain dependencies. Temporary fixtures, profiles and failed package output were
+removed after consolidation; no raw capture is retained. Original material and
+unrelated working-tree changes were preserved. No commit or push was made.
 
 ## Infrastructure and production readiness
 

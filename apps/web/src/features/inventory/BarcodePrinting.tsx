@@ -1,33 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { inventoryQueryKeys } from '@pos/ui/inventory'
-import { AsyncError, BarcodePrintingView, ContentSkeleton } from '@pos/ui'
-import { BARCODE_PRINT_JOB_LIMIT, uuidSchema } from '@pos/contracts'
-import { useSearchParams } from 'react-router-dom'
+import { ConnectedBarcodePrinting } from '@pos/ui/printing-workspace'
 import { useAuth } from '../auth/AuthProvider.tsx'
-import { readBarcodePrintSettings } from './barcodePrintSettings.ts'
-import { printBarcodes } from './printBarcode.ts'
 import { readBusiness } from '../auth/session.ts'
-
-export default function BarcodePrinting() {
-  const { context, session } = useAuth()
-  const [params] = useSearchParams()
-  const userId = context?.userId
-  const businessId = context?.businessId
-  const printItems = params.get('printItems') ?? ''
-  const ids = [...new Set(printItems.split(',').filter(id => uuidSchema.safeParse(id).success))].slice(0, BARCODE_PRINT_JOB_LIMIT)
-  const items = useQuery({
-    queryKey: inventoryQueryKeys(userId ?? '', businessId ?? '').catalog,
-    enabled: Boolean(userId && businessId),
-    retry: false,
-    queryFn: () => readBusiness({ userId: userId!, businessId: businessId! }, api => api.inventory.listItems()),
-  })
-  if (!userId || !businessId) return null
-  if (!items.data) return items.isError || items.isPaused
-    ? <AsyncError title="Could not load items for barcode printing." onRetry={() => { void items.refetch() }} />
-    : <ContentSkeleton label="Loading items for barcode printing" />
-  const business = session?.businesses.find(row => row.id === businessId)
-  const initialItem = ids.find(id => items.data.items.some(item => item.id === id))
-  return <BarcodePrintingView key={userId + ':' + businessId + ':' + printItems} items={items.data.items}
-    initialIds={ids} businessName={business?.name ?? 'My Business'} settings={readBarcodePrintSettings(businessId)} onPrint={printBarcodes}
-    backPath={'/app/home/items' + (initialItem ? '?' + new URLSearchParams({ item: initialItem }) : '')} />
-}
+import { readBarcodePrintSettings } from './barcodePrintSettings.ts'
+export default function BarcodePrinting(){const {context,session}=useAuth();if(!context?.businessId)return null;const scope={userId:context.userId,businessId:context.businessId};return <ConnectedBarcodePrinting {...scope} businessName={session?.businesses.find(row=>row.id===scope.businessId)?.name??'My Business'} settings={readBarcodePrintSettings(scope.businessId)} itemsPath="/app/home/items" loadItems={async()=>(await readBusiness(scope,api=>api.inventory.listItems())).items}/>;}

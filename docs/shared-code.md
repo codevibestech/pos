@@ -51,6 +51,17 @@ and live authorization; no server/native driver enters shared packages. See
 [sync integration](sync.md). Mobile can reuse this coordinator when its adapter
 is implemented; it was not wired into mobile in this change.
 
+Financial-v1 contracts and immutable issued snapshots live in
+`@pos/contracts/offline-financial.ts`. The shared client owns catalogue draft
+resolution, invoice/return preparation and local financial command planning;
+existing API preview/posting consumers use the same preparation helpers. All
+pricing, tax, proration and money/quantity calculations remain in `@pos/domain`.
+Desktop owns migration 6, registered-series allocation, protected issued history,
+authorization, native IPC and transactional persistence. Server upload retains
+live owner/device checks, revalidates ordinary transaction services and matches
+the issued snapshot before committing. Financial grants/downloads are opt-in for
+compatibility. See [the financial sync guide](sync.md#offline-financial-foundation-desktop-web-parity-phase-5).
+
 ## Required workflow for every AI change
 
 Phase 6 local module coordination lives in `@pos/api-client/workspace-local*`
@@ -75,6 +86,17 @@ device/result verification, preview lifetime and data fingerprint, atomic
 protected resolution audits, restore guards and secure IPC. Mobile can reuse
 the schemas/planner with its own authorized transactional adapter; it is not wired
 in this change. See [conflict recovery](sync.md#desktop-conflict-review-and-recovery).
+
+DWP financial read operations and their native envelope are defined in
+`@pos/contracts/financial-workspace.ts`. The shared client/projector in
+`@pos/api-client` reuses transaction/ledger/report schemas and domain aggregation;
+desktop supplies native scope/grant/bootstrap checks and existing SQLite facts.
+The optional shared financial-source note leaves Web presentation unchanged.
+Barcode preferences support optional account scoping for desktop, preserving
+existing business-only Web callers. Shared `guardInvitationLinks` validates
+invitation delivery configuration before issue/renewal in both apps. It prevents
+a successful invitation write from being followed by a missing-origin render
+failure; delivery capabilities remain private and never enter business sync.
 
 1. Read root `AGENTS.md`, root `CLAUDE.md`, this guide, and applicable app/package
    instructions. Identify all consumers of the behavior being changed.

@@ -12,7 +12,7 @@ const backendKeys = [
   'S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY',
   'GSP_BASE_URL', 'GSP_CLIENT_ID', 'GSP_CLIENT_SECRET', 'MSG_PROVIDER_KEY',
 ];
-const publicKeys = ['VITE_API_URL', 'VITE_SENTRY_DSN', 'VITE_UPDATE_FEED_URL', 'VITE_OFFLINE_GRANT_PUBLIC_KEY', 'EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_SENTRY_DSN'];
+const publicKeys = ['VITE_API_URL', 'VITE_WEB_ORIGIN', 'VITE_SENTRY_DSN', 'VITE_UPDATE_FEED_URL', 'VITE_OFFLINE_GRANT_PUBLIC_KEY', 'EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_SENTRY_DSN'];
 
 /** Tooling only: never import into a client bundle. Process overrides beat .env.
  * Clients receive an explicit public projection, not the shared file/its secrets. */
@@ -45,6 +45,7 @@ export function appEnvironment(target, configured, inherited = process.env) {
     env.VITE_API_URL = value('VITE_API_URL', value(target === 'web' ? 'WEB_API_URL' : 'DESKTOP_API_URL', target === 'web' ? '/api' : 'http://localhost:3000'));
     env.VITE_SENTRY_DSN = value('VITE_SENTRY_DSN', value(target === 'web' ? 'WEB_SENTRY_DSN' : 'DESKTOP_SENTRY_DSN') || value('CLIENT_SENTRY_DSN'));
     if (target === 'desktop') {
+      if (value('DESKTOP_WEB_ORIGIN')) env.VITE_WEB_ORIGIN = value('DESKTOP_WEB_ORIGIN');
       env.VITE_UPDATE_FEED_URL = value('VITE_UPDATE_FEED_URL', value('DESKTOP_UPDATE_FEED_URL'));
       env.VITE_OFFLINE_GRANT_PUBLIC_KEY = value('OFFLINE_GRANT_PUBLIC_KEY');
     }

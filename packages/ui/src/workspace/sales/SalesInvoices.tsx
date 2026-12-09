@@ -1,3 +1,4 @@
+import {LocalRecordSyncStatus} from '../sync/LocalChangeIndicators.tsx';
 import { IconButton, Button } from "../../components/Button.tsx";
 import { WorkspaceTable } from "../../components/WorkspaceTable.tsx";
 import { WorkspaceForm } from "../../components/WorkspaceForm.tsx";
@@ -228,7 +229,7 @@ export function SalesInvoicesView({ data, page, onPage, range, onRange, status, 
             void navigate(href)
           }}>
             <td><FormInput type="checkbox" aria-label={'Select invoice ' + invoice.number} checked={checked} onChange={() => setSelected(checked ? selected.filter(id => id !== invoice.id) : [...selected, invoice.id])} /></td>
-            <td>{dateLabel.format(new Date(invoice.date))}</td><td><Link className="hover:underline focus-visible:underline" to={href}>{invoice.number}</Link></td><td>{invoice.partyNameSnapshot}</td>
+            <td>{dateLabel.format(new Date(invoice.date))}</td><td><Link className="hover:underline focus-visible:underline" to={href}>{invoice.number}</Link><LocalRecordSyncStatus entity="transaction" id={invoice.id}/></td><td>{invoice.partyNameSnapshot}</td>
             <td>{invoice.dueDate && row.remainingPaise > 0 ? dateLabel.format(new Date(invoice.dueDate)) : '—'}</td>
             <td>{formatINR(invoice.totals.totalPaise)}{!row.cancellation && row.remainingPaise > 0 && <small className="block text-ink-muted">({formatINR(row.remainingPaise)} unpaid)</small>}</td>
             <td><span className={'rounded-md px-2 py-1 text-xs font-medium ' + (row.status === 'paid' ? 'bg-green-50 text-green-800' : row.status === 'partial' ? 'bg-amber-50 text-amber-800' : row.status === 'unpaid' ? 'bg-red-50 text-red-700' : 'bg-bg')}>{statusLabels[row.status]}</span></td>

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSessionController, executeLocalWorkspace, localWorkspacePermission } from '@pos/api-client';
-import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
+import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, offlineRegistrySchema, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
 import { DesktopWorkspace } from './workspace.ts';
 import { DesktopOfflineAccess } from './offline.ts';
 
@@ -29,7 +29,7 @@ async function fixture(t: TestContext) {
   let session: SessionResponse | null = { accessToken: 'access', refreshToken: 'refresh-token-long-enough', expiresIn: 3600, businessId, deviceId: null, counterCode: null,
     businesses: [{ id: businessId, name: 'A', role }, { id: otherBusiness, name: 'B', role }] };
   const devices = new Set<string>();
-  let requests = 0;
+  let requests = 0,financial=false;
   const controller = createSessionController({ baseUrl: 'https://offline.test', read: () => session, write: value => { session = value; }, exclusive: work => work(), platform: 'windows',
     fetch: async (url, init) => {
       requests++;
@@ -48,7 +48,7 @@ async function fixture(t: TestContext) {
         assert.equal(input.refreshToken, session!.refreshToken);
         const issuedAt = Math.floor(wall / 1000);
         const payload = JSON.stringify({ version: 1, issuer: 'pos-api', audience: 'pos-offline', keyId, userId, businessId: session!.businessId, businessName: 'Synthetic', role,
-          membershipSessionVersion: 1, deviceId: input.deviceId, nonce: input.nonce, permissions: offlinePermissionsForRole(role), policyVersion: 1, issuedAt, expiresAt: issuedAt + OFFLINE_GRANT_SECONDS });
+          membershipSessionVersion: 1, deviceId: input.deviceId, nonce: input.nonce, permissions: offlinePermissionsForRole(role,input.financialVersion===1),...(input.financialVersion?{financialVersion:1,counterCode:'C1'}:{}), policyVersion: 1, issuedAt, expiresAt: issuedAt + OFFLINE_GRANT_SECONDS });
         return json({ payload, signature: sign(null, Buffer.from(OFFLINE_SIGNING_PREFIX + payload), pair.privateKey).toString('base64url') });
       }
       throw new Error('Unexpected fixture request');
@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
   });
   const open = (selected = scope) => DesktopWorkspace.open({ directory, baseUrl: 'https://offline.test', scope: selected,
     protection: { encrypt: value => Buffer.from(value), decrypt: value => value.toString() } });
-  const makeAccess = () => new DesktopOfflineAccess({ controller, store, stateKey: 'offline', publicKey, newId: randomUUID, wall: () => wall, monotonic: () => mono,
+  const makeAccess = () => new DesktopOfflineAccess({ ...(financial?{financial:true as const}:{}), controller, store, stateKey: 'offline', publicKey, newId: randomUUID, wall: () => wall, monotonic: () => mono,
     open, businessId: () => session?.businessId ?? null });
   let access = makeAccess(); await access.config(); await access.restore();
   const complete = async (selected = scope) => {
@@ -64,9 +64,15 @@ async function fixture(t: TestContext) {
     // Synthetic completed Phase 4 fixture only; production enrollment never sets this marker.
     (workspace as unknown as { db: { exec(sql: string): void } }).db.exec('UPDATE sync_state SET bootstrap_complete=1'); workspace.close();
   };
-  return { requests: () => requests, get access() { return access; }, restart() { access = makeAccess(); }, open, complete, devices,
+  return { requests: () => requests, get access() { return access; }, enableFinancial(){financial=true;access=makeAccess();}, restart() { access = makeAccess(); }, open, complete, devices,
     network(value: boolean) { connected = value; }, deny() { denied = true; }, role(value: Role) { role = value; },
     advance(ms: number) { wall += ms; mono += ms; }, rollback(ms: number) { wall -= ms; mono += 1; },
+    remaining: async () => {
+      const view = await access.offlineStatus();
+      if (!view) throw new Error('Fixture must be enrolled');
+      const state = offlineRegistrySchema.parse(JSON.parse(memory.get('offline')!));
+      return Date.parse(view.expiresAt) - state.entries.find(entry => entry.scope.businessId === businessId)!.clock!.effectiveTimeMs;
+    },
     failState(value: boolean) { failStateWrite = value; },
   };
 }
@@ -123,6 +129,27 @@ test('seven-day expiry preserves commands/read recovery and requires online rene
   f.network(true); await f.access.restore(); f.network(false); assert.equal((await f.access.restore())?.offlineAccess?.canWrite, true);
   assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 1);
 });
+
+test('daily offline restarts preserve writes until the exact exclusive lease cutoff', async t => {
+  const f = await fixture(t); await f.complete(); f.network(false);
+  const before = f.requests();
+  for (let day = 0; day < 7; day++) {
+    f.restart();
+    assert.equal((await f.access.resume()).offlineAccess?.canWrite, true);
+    await f.access.commit(scope, command());
+    if (day < 6) f.advance(24 * 60 * 60 * 1000);
+  }
+  f.advance(await f.remaining() - 1); f.restart();
+  await f.access.commit(scope, command());
+  f.advance(1); f.restart();
+  assert.equal((await f.access.resume()).offlineAccess?.reason, 'offline_expired');
+  await assert.rejects(f.access.commit(scope, command()), /before saving/);
+  assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 8);
+  assert.equal(f.requests(), before);
+  f.network(true); await f.access.restore(); f.network(false); f.restart();
+  await f.access.commit(scope, command());
+  assert.equal(await f.access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.pending().length), 9);
+});
 test('rollback is latched through restart and an old database backup cannot reset authorization', async t => {
   const f = await fixture(t); await f.complete(); const workspace = await f.open(); const backup = join(workspace.filename, '..', 'test.pos-backup'); await workspace.backup(backup); workspace.close();
   f.network(false); f.advance(1000); await f.access.restore(); f.rollback(100); f.restart();
@@ -167,4 +194,15 @@ test('logout remains locked after a failed state rewrite and restart, without de
   f.network(false); f.restart(); await assert.rejects(f.access.restore(), /enroll/);
   const workspace = await f.open(); assert.equal(workspace.pending().length, 1); workspace.close();
   f.network(true); await f.access.restore(); assert.equal(f.devices.size, 1);
+});
+
+test('financial capability upgrades a still-valid legacy lease and obeys native seven-day write expiry',async t=>{
+ const f=await fixture(t);await f.complete();await assert.rejects(f.access.withAccess(scope,'transaction.create',async()=>true),/not permitted/);
+ f.enableFinancial();await f.access.restore();
+ assert.equal(await f.access.withAccess(scope,'transaction.create',async(_identity,_workspace,_permissions,claims)=>claims.financialVersion),1);
+ f.network(false);f.restart();await f.access.resume();
+ assert.equal(await f.access.withAccess(scope,'transaction.create',async()=>true),true);
+ f.advance(OFFLINE_GRANT_SECONDS*1000+1);
+ await assert.rejects(f.access.withAccess(scope,'transaction.create',async()=>true),/before saving/);
+ assert.equal(await f.access.withAccess(scope,'workspace.read',async()=>true),true);
 });

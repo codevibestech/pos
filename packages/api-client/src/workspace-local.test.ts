@@ -50,7 +50,7 @@ function fixture() {
     1,
   );
   const run = (
-    area: "parties" | "inventory" | "business",
+    area: "parties" | "inventory" | "business" | "financials",
     operation: string,
     args: unknown[] = [],
   ) =>
@@ -73,6 +73,21 @@ function fixture() {
   };
   return { scope, data, run, add, item, now };
 }
+
+test('editing archived Godowns and categories preserves archive state until explicitly restored', () => {
+  for (const entity of ['godown', 'item-category'] as const) {
+    const f = fixture(); const id = randomUUID();
+    f.add(entity, id, { id, name: 'Archived original', version: 1, archived: true, ...(entity === 'godown' ? { address: 'Kept address' } : {}) }, 1);
+    const operation = entity === 'godown' ? 'patchGodown' : 'updateCategory';
+    const schema = entity === 'godown' ? C.godownResponseSchema : C.itemCategoryResponseSchema;
+    const renamed = schema.parse(f.run('inventory', operation, [id, { mutationId: randomUUID(), baseVersion: 1, name: 'Renamed' }]));
+    const value = 'godown' in renamed ? renamed.godown : renamed.category;
+    assert.equal(value.archived, true);
+    assert.equal('archived' in f.data.commands.at(-1)!.save.command.payload, false);
+    const restored = schema.parse(f.run('inventory', operation, [id, { mutationId: randomUUID(), baseVersion: 2, archived: false }]));
+    assert.equal(('godown' in restored ? restored.godown : restored.category).archived, false);
+  }
+});
 
 test("local party lifecycle preserves private metadata, definition IDs, shipping and exact restart-safe retry", () => {
   const f = fixture();
@@ -633,5 +648,36 @@ test("dated overdue cards apply invoice revisions, both return directions and ca
     const summary = C.partySummaryResponseSchema.parse(f.run("parties", "summary", [{ asOfDate }]));
     assert.equal(summary.overdueReceivablePaise, receivable);
     assert.equal(summary.overduePayablePaise, payable);
+    const receivables = C.outstandingResponseSchema.parse(f.run("financials","outstanding",[{asOfDate}]));
+    const payables = C.outstandingResponseSchema.parse(f.run("financials","outstanding",[{asOfDate,direction:"payable"}]));
+    assert.equal(receivables.summary.overduePaise,receivable);
+    assert.equal(payables.summary.overduePaise,payable);
+    const ageing=C.ageingResponseSchema.parse(f.run("financials","ageing",[{asOfDate}]));
+    assert.equal(ageing.summary.totalOutstandingPaise,receivables.summary.totalOutstandingPaise);
+    assert.equal(ageing.parties[0]?.totalOutstandingPaise,receivables.summary.totalOutstandingPaise);
+
   }
+});
+
+
+test("offline ledgers include local opening effects once and carry chronological balances across pages", () => {
+  const f = fixture(), partyId=randomUUID();
+  f.run("parties","create",[{id:partyId,mutationId:randomUUID(),name:"Ledger party",
+    openingEntry:{id:randomUUID(),amountPaise:10001,asOfDate:"2026-12-01"}}]);
+  for(const [date,amountPaise,kind] of [["2026-12-02",2000,"sale"],["2026-12-02",-1500,"payment-in"],["2026-12-03",-501,"payment-in"]] as const)
+    f.data.ledger.push(C.localLedgerFactSchema.parse({id:randomUUID(),partyId,date,amountPaise,kind,
+      referenceId:randomUUID(),note:null,createdAt:date+"T10:00:00Z",source:"ledger"}));
+  const read=(query:unknown)=>C.partyLedgerResponseSchema.parse(f.run("financials","ledger",[partyId,query]));
+  const full=read({}), second=read({startDate:"2026-12-02",endDate:"2026-12-03",page:2,perPage:2});
+  assert.equal(full.totalCount,4);assert.equal(full.closingBalancePaise,10000);
+  assert.equal(second.openingBalancePaise,10001);assert.equal(second.closingBalancePaise,10000);
+  assert.equal(second.totalCount,3);assert.equal(second.entries.length,1);
+  assert.equal(second.entries[0]!.runningBalancePaise,10000);
+  f.data.ledger.push(f.data.commands[0]!.save.ledger[0]!);
+  assert.equal(read({}).closingBalancePaise,10000);
+  const before=JSON.stringify(f.data);
+  assert.throws(()=>f.run("financials","ledger",[partyId,{startDate:"2026-12-20"}]),/Invalid ledger/);
+  assert.throws(()=>f.run("financials","ledger",[randomUUID(),{}]),/unavailable/);
+  assert.throws(()=>f.run("financials","invoice.post",[{}]),/unavailable/);
+  assert.equal(JSON.stringify(f.data),before);
 });

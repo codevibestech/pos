@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ChangeInspection, ResolutionPreview } from "@pos/contracts";
+import { isFinancialCommand, type ChangeInspection, type ResolutionPreview } from "@pos/contracts";
 import { Button } from "../../components/Button.tsx";
 import { FormInput } from "../../components/FormControls.tsx";
 import { RecoveryEditor, RecoveryValues, recoveryLabel } from "./RecoveryValues.tsx";
@@ -45,6 +45,7 @@ export function ConflictReview({
     () => [...edits].map(([mutationId, payload]) => ({ mutationId, payload })),
     [edits],
   );
+  const financial=inspection.originals.some(save=>isFinancialCommand(save.command.operation));
   const terminal = ["conflict", "rejected"].includes(inspection.change.status);
   const changeEdit = (id: string, payload: unknown) => {
     setEdited(true);
@@ -79,7 +80,7 @@ export function ConflictReview({
         <p role="status">
           Resolved on {inspection.decision.decidedAt}:{" "}
           {inspection.decision.action === "discard"
-            ? "Kept downloaded values"
+            ? financial ? "Voided unaccepted local branch" : "Kept downloaded values"
             : "Created reviewed replacements"}
           . Original records and decisions remain in recovery history.
         </p>
@@ -114,6 +115,7 @@ export function ConflictReview({
             </section>
           ))}
       </details>
+      {financial && <p>Issued numbers and snapshots are final. Resubmission keeps the original document unchanged. Voiding removes only this unaccepted local branch from working balances; original documents, numbers and decisions remain in history. Accepted documents require an append-only cancellation.</p>}
       {terminal && (
         <>
           <p>
@@ -128,7 +130,7 @@ export function ConflictReview({
                 open={save.command.mutationId === inspection.original.command.mutationId}
               >
                 <summary>{recoveryLabel(save.command.operation)}</summary>
-                <RecoveryEditor
+                {financial ? <RecoveryValues value={save.command.payload} records={inspection.confirmed}/> : <RecoveryEditor
                   value={edits.get(save.command.mutationId)}
                   records={[
                     ...inspection.confirmed,
@@ -141,10 +143,10 @@ export function ConflictReview({
                         : "item-category"),
                   )}
                   onChange={(next) => changeEdit(save.command.mutationId, next)}
-                />
+                />}
               </details>
             ))}
-            {inspection.originals.some((save) => save.command.operation.endsWith(".create")) && (
+            {!financial && inspection.originals.some((save) => save.command.operation.endsWith(".create")) && (
               <label className="flex items-center gap-2">
                 <FormInput
                   type="checkbox"
@@ -167,7 +169,7 @@ export function ConflictReview({
               Preview resubmission
             </Button>
             <Button variant="neutral" disabled={busy} onClick={() => request("discard")}>
-              Preview keeping downloaded values
+              {financial ? "Preview voiding unaccepted local branch" : "Preview keeping downloaded values"}
             </Button>
           </div>
         </>
