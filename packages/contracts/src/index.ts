@@ -37,6 +37,7 @@ export * from "./staff-preview.ts";
 export * from './expense-preview.ts';
 export * from './cash-bank-preview.ts';
 export * from './online-orders-ui.ts';
+export * from './online-orders-desktop.ts';
 
 export * from "./staff.ts";
 export * from './local-storage.ts';
@@ -45,6 +46,8 @@ export * from './workspace-download.ts';
 export * from './workspace-upload.ts';
 export * from './offline-access.ts';
 export * from './quotation-draft.ts';
+export * from './quotations.ts';
+export * from './cash-bank.ts';
 export * from './voucher-quick-settings.ts';
 export * from './sales-voucher-preview.ts';
 
@@ -54,6 +57,9 @@ export * from './workspace-conflicts.ts';
 export * from './financial-workspace.ts';
 export * from './workspace-paths.ts';
 export * from './desktop-workspace.ts';
+export * from './staff-workspace.ts';
+export * from './quotation-workspace.ts';
+export * from './cash-bank-workspace.ts';
 
 export * from './offline-financial.ts';
 

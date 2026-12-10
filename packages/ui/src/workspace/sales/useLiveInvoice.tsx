@@ -27,11 +27,11 @@ export type LiveInvoiceActions = {
 }
 type BasicDraft = Pick<PreviewInvoiceInput, 'kind' | 'id' | 'partyId' | 'date' | 'dueDate' | 'shippingAddressId' | 'lines'>
 
-export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string) {
+export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string, initialSupply: '' | 'intra' | 'inter' = '') {
   const purchase = basic.kind === 'purchase'
   const [fullyPaid, setFullyPaid] = useState(false)
   const [note, setNote] = useState('')
-  const [supply, setSupply] = useState('')
+  const [supply, setSupply] = useState<string>(initialSupply)
   const [serial, setSerial] = useState('')
   // Charges keep an optional cess so an online order's delivery charge posts unchanged.
   const [pricing, setPricing] = useState<Omit<VoucherPricing, 'charges'> & { charges: (VoucherPricing['charges'][number] & { cess?: number })[] }>(() => {

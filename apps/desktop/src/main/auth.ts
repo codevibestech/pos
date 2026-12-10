@@ -4,8 +4,8 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, f
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { uuidv7 } from 'uuidv7'
-import { LocalWorkspaceModel, localFinancialDocument, localFinancialOutput, FinancialValidationError, ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
-import { financialPrintRequestSchema, financialIntentSchema, uuidSchema, financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
+import { definitiveWriteRejection, permitsOfflineFallback, LocalWorkspaceModel, localFinancialDocument, localFinancialOutput, FinancialValidationError, ApiError, BusinessCreationError, InventoryItemSetupError, createBusinessCreationPersistence, executeOnlineWorkspaceRequest, createRotationJournal, createSessionController, createSessionPersistence, executeLocalWorkspace, localWorkspacePermission, type LocalWorkspaceArea, downloadWorkspace, uploadWorkspaceCommands, type WorkspaceUploadTransport, type WorkspaceDownloadTransport, SessionStorageError } from '@pos/api-client'
+import { desktopOnlineStoreRequestSchema, onlineStoreCacheKey, onlineOrderWriteAttemptSchema, type OnlineOrderWriteAttempt, financialPrintRequestSchema, financialIntentSchema, staffWorkspaceRequestSchema, quotationWorkspaceRequestSchema, cashBankWorkspaceRequestSchema, uuidSchema, financialWorkspaceRequestSchema, onlineWorkspaceRequestSchema, localWorkspaceScopeSchema, type AccountContext, type CommandReceipt, type LocalWorkspaceScope } from '@pos/contracts'
 import type { DesktopAuthOperations, DesktopAuthResult } from '../authBridge'
 import { desktopProtection, requireDesktopEncryption } from './secureStorage'
 import { registerStorageHandlers } from './storage/ipc'
@@ -102,7 +102,7 @@ export function registerAuthHandlers(rendererUrl: string) {
     },
   })
 
-  offline = new DesktopOfflineAccess({ financial:true, controller, store, stateKey: `pos-offline.${endpoint}.v1`,
+  offline = new DesktopOfflineAccess({ financial:true, staff:true, quotation:true, cashBank:true, controller, store, stateKey: `pos-offline.${endpoint}.v1`,
     businessId: () => persistence.read()?.businessId ?? null,
     publicKey: __POS_OFFLINE_GRANT_PUBLIC_KEY__, newId: uuidv7, wall: Date.now, monotonic: () => performance.now(),
     open: scope => DesktopWorkspace.open({ directory: app.getPath('userData'), baseUrl, scope, protection: desktopProtection }),
@@ -152,15 +152,15 @@ export function registerAuthHandlers(rendererUrl: string) {
         })
       }
       // Network I/O holds no SQLite handle or local-operation lock. Recheck selection before every commit.
-      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, includeFinancials: true, step: work => work({
+      const refresh = () => downloadWorkspace({ newId: uuidv7, includeItemProvenance: true, includeFinancials: true, includeStaff: true, includeQuotations: true, includeCashBank: true, step: work => work({
         startDownload: request => remote(api => api.startDownload(request)),
         downloadPage: (id, offset) => remote(api => api.downloadPage(id, offset)),
       }, {
         downloadState: () => local(workspace => {
             const progress=workspace.downloadState().pending
-            if(progress && !progress.request.includeFinancials)workspace.resetDownload()
+            if(progress && (!progress.request.includeFinancials || !progress.request.includeStaff || !progress.request.includeQuotations || !progress.request.includeCashBank))workspace.resetDownload()
             const pending = workspace.downloadState().pending?.manifest
-            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance || !pending.includeFinancials)) workspace.resetDownload()
+            if (pending && (pending.role !== selected.role || pending.deviceId !== selected.deviceId || !pending.includeItemProvenance || !pending.includeFinancials || !pending.includeStaff || !pending.includeQuotations || !pending.includeCashBank)) workspace.resetDownload()
             if (!workspace.downloadState().pending && workspace.localData().records.some(row => row.entity === 'legacy-invoice' && !('itemIds' in row.value))) workspace.resetDownload()
             return workspace.downloadState()
         }),
@@ -282,6 +282,9 @@ export function registerAuthHandlers(rendererUrl: string) {
   handle('config', () => access.config())
   handle('onlineRequest', async (input: unknown) => {
     const request = onlineWorkspaceRequestSchema.parse(input)
+    // Store writes need durable recovery and series numbers: only the online-store bridge sends them.
+    if ((request.area === 'onlineStore' && request.operation === 'patch') || (request.area === 'onlineOrders' && ['cancel', 'invoice'].includes(request.operation)))
+      throw new DesktopStorageError('invalid_request', 'Use Online Orders to change the store or orders.')
     if (request.area === 'account') return controller.withAccount(request.scope.userId, api => executeOnlineWorkspaceRequest(api, request))
     if (!request.scope.businessId) throw new DesktopStorageError('forbidden', 'Select the authorized business first.')
     return controller.withBusiness(request.scope.userId, request.scope.businessId, api => executeOnlineWorkspaceRequest(api, request))
@@ -327,8 +330,10 @@ export function registerAuthHandlers(rendererUrl: string) {
   const runLocal = async (scopeInput: LocalWorkspaceScope, area: LocalWorkspaceArea, operation: string, args: unknown[]) => {
     const scope = localWorkspaceScopeSchema.parse(scopeInput)
     const permission = localWorkspacePermission(area, operation)
-    const result = await access.withAccess(scope, permission, async (_identity, workspace, permissions) =>
+    const result = await access.withAccess(scope, permission, async (_identity, workspace, permissions, claims) =>
       workspace.localTransaction(() => executeLocalWorkspace({ area, operation, args, scope,
+        // The signed grant names this device and its counter code; quotation numbers are issued from them.
+        ...(claims.counterCode ? { device: { deviceId: claims.deviceId, counterCode: claims.counterCode } } : {}),
         now: new Date().toISOString(), newId: uuidv7, read: () => workspace.localData(), commit: save => {
           if (!permissions.includes(save.command.operation)) throw new DesktopStorageError('offline_permission_denied', 'This local operation is not permitted for this account.')
           workspace.commit(save)
@@ -418,6 +423,86 @@ export function registerAuthHandlers(rendererUrl: string) {
     }
     return runLocal(request.scope, "financials", request.operation, request.args);
   });
+  handle('staffRequest', async (input) => {
+    const request = staffWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'staff', request.operation, request.args)
+  })
+  // Manual quotations (DWP-039): local workspace with this device's own number series.
+  handle('quotationRequest', async (input) => {
+    const request = quotationWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'quotations', request.operation, request.args)
+  })
+  // Cash & Bank (DWP-040): balances derived from the local workspace; entries queue as uploads.
+  handle('cashBankRequest', async (input) => {
+    const request = cashBankWorkspaceRequestSchema.parse(input)
+    return runLocal(request.scope, 'cashBank', request.operation, request.args)
+  })
+  // Online Orders (DWP-032–034): server-owned data. Reads fall back to the last encrypted copy;
+  // writes and conversion stay online with one durable uncertain attempt, as on Web.
+  const onlineAttempt = async (scope: LocalWorkspaceScope, input: OnlineOrderWriteAttempt, recovering: boolean) => {
+    const attempt = onlineOrderWriteAttemptSchema.parse(input)
+    const prior = recovering || await access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.beginOnlineAttempt(attempt))
+    const finish = (work: (workspace: DesktopWorkspace) => void) => access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.localTransaction(() => work(workspace)))
+    try {
+      const result = await controller.withBusiness(scope.userId, scope.businessId, async api => {
+        if (attempt.kind === 'settings') return api.onlineStore.patch(attempt.input)
+        if (attempt.kind === 'cancel') return api.onlineOrders.cancel(attempt.id, attempt.input)
+        return api.onlineOrders.invoice(attempt.id, attempt.input)
+      })
+      await finish(workspace => {
+        if (attempt.kind === 'invoice') workspace.completeOnlineInvoiceNumber(attempt.id)
+        workspace.clearOnlineAttempt()
+      })
+      if (attempt.kind === 'invoice') { changed(scope); setImmediate(() => { void runDownloads() }) }
+      return result
+    } catch (error) {
+      if (!prior && definitiveWriteRejection(error)) { await finish(workspace => workspace.clearOnlineAttempt()); throw error }
+      throw new ApiError(0, 'online_result_unconfirmed', (error instanceof Error ? error.message : 'The request did not finish.') +
+        ' Result unconfirmed. Retry unchanged or reload Online Orders to recover the original request.')
+    }
+  }
+  handle('onlineStoreRequest', async (input: unknown) => {
+    const request = desktopOnlineStoreRequestSchema.parse(input)
+    const scope = request.scope
+    const local = <T>(work: (workspace: DesktopWorkspace) => T) => access.withAccess(scope, 'workspace.read', async (_identity, workspace) => workspace.localTransaction(() => work(workspace)))
+    if (request.action === 'read') {
+      const key = onlineStoreCacheKey(request.area, request.operation, request.args)
+      try {
+        const value = await controller.withBusiness(scope.userId, scope.businessId, api =>
+          executeOnlineWorkspaceRequest(api, { area: request.area, operation: request.operation, scope, args: request.args }))
+        // A failed cache write never hides a successful online read.
+        try {
+          await local(workspace => {
+            workspace.writeOnlineCache(key, value, new Date().toISOString())
+            // Free a held number once the order was invoiced or cancelled elsewhere.
+            const order = request.area === 'onlineOrders' && request.operation === 'detail' && value && typeof value === 'object' && 'order' in value
+              ? value.order as { id: string; status: string } : null
+            const attempt = workspace.readOnlineAttempt()
+            if (order && order.status !== 'open' && !(attempt?.kind === 'invoice' && attempt.id === order.id)) workspace.releaseOnlineInvoiceNumber(order.id)
+          })
+        } catch { /* cache is best effort */ }
+        return { value, cachedAt: null }
+      } catch (error) {
+        if (!permitsOfflineFallback(error)) throw error
+        const cached = await local(workspace => workspace.readOnlineCache(key)).catch(() => null)
+        if (!cached) throw error
+        return cached
+      }
+    }
+    if (request.action === 'pending')
+      return local(workspace => ({ attempt: workspace.readOnlineAttempt(), reservations: workspace.onlineReservations().filter(row => row.state === 'reserved') }))
+    if (request.action === 'release') return local(workspace => workspace.releaseOnlineInvoiceNumber(request.orderId))
+    if (request.action === 'recover') {
+      const attempt = await local(workspace => workspace.readOnlineAttempt())
+      if (!attempt) return null
+      return onlineAttempt(scope, attempt, true)
+    }
+    if (request.action === 'write') return onlineAttempt(scope, request.attempt, false)
+    // Conversion: hold this device's next series number for the order, then post online.
+    const number = await access.withAccess(scope, 'transaction.create', async (_identity, workspace, _permissions, claims) =>
+      workspace.reserveOnlineInvoiceNumber(request.orderId, request.request.invoice.date, claims, uuidv7))
+    return onlineAttempt(scope, { kind: 'invoice', id: request.orderId, input: { ...request.request, number } }, false)
+  }, false)
   handle('businessCatalogs', async () => {
     const scope = access.selectedScope()
     return scope ? runLocal(scope, 'business', 'businessCatalogs', []) : controller.businessCatalogs()

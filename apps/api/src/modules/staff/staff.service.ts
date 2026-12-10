@@ -14,7 +14,13 @@ import {
   type staffDailyQuerySchema,
   type updateStaffSchema,
 } from "@pos/contracts";
-import { calculateStaffOvertime } from "@pos/domain";
+import {
+  resolveStaffOvertime,
+  staffAttendanceDateProblem,
+  staffEnrollmentProblem,
+  staffUpdateProblem,
+  type StaffRuleProblem,
+} from "@pos/api-client";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Tx } from "../../db/client.ts";
@@ -55,6 +61,20 @@ function read<T>(ctx: RequestContext, work: (tx: Tx) => Promise<T>) {
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }
+
+function raise(problem: StaffRuleProblem): never {
+  throw problem.kind === "conflict" ? conflict(problem.message) : badRequest(problem.message);
+}
+
+// The common feed carries invalidation only: salaries, phones and marks reach
+// owner devices through the owner-only download, never through sync_log payloads.
+const staffEvent = (row: { id: string; version: number }, op: "create" | "update") => ({
+  entity: "staff",
+  entityId: row.id,
+  op,
+  version: row.version,
+  payload: { id: row.id, version: row.version },
+});
 
 function assertVersion(current: number, base: number) {
   if (current !== base)
@@ -139,7 +159,19 @@ export function getStaff(ctx: RequestContext, staffId: string) {
   return read(ctx, async (tx) => staffView(await findStaff(tx, ctx, staffId)));
 }
 
-export function createStaff(ctx: RequestContext, request: z.output<typeof createStaffSchema>) {
+/**
+ * enrolledOn is only supplied by a registered device uploading a staff member it
+ * added offline; it must fall within the offline enrollment window.
+ */
+export function createStaff(
+  ctx: RequestContext,
+  request: z.output<typeof createStaffSchema>,
+  enrolledOn?: string,
+) {
+  if (enrolledOn) {
+    const problem = staffEnrollmentProblem(enrolledOn, today());
+    if (problem) raise(problem);
+  }
   return writeTenantResource(
     ctx,
     "staff.create.v1",
@@ -158,13 +190,13 @@ export function createStaff(ctx: RequestContext, request: z.output<typeof create
           phone,
           staffType,
           pay,
-          enrolledOn: today(),
+          enrolledOn: enrolledOn ?? today(),
           ...audit(ctx, 1),
         })
         .onConflictDoNothing()
         .returning();
       if (!row) throw conflict("This staff ID or mobile number already exists");
-      return { response: staffView(row), events: [] };
+      return { response: staffView(row), events: [staffEvent(row, "create")] };
     },
   );
 }
@@ -184,11 +216,12 @@ export function updateStaff(
       const current = await findStaff(tx, ctx, staffId);
       assertVersion(current.version, request.baseVersion);
       const { status, ...changes } = request.changes;
-      if (changes.pay && current.pay !== null)
-        throw conflict("Payroll terms are already configured for this staff member");
+      const problem = staffUpdateProblem(
+        { ...current, linked: current.managedUserId !== null },
+        changes,
+      );
+      if (problem) raise(problem);
       if (current.managedUserId) {
-        if (changes.phone && changes.phone !== current.phone)
-          throw conflict("The mobile number is linked to Manage Users");
         if (status && status !== (current.inactiveOn === null ? "active" : "inactive")) {
           const member = await activeMembership(tx, ctx.businessId, current.managedUserId);
           if (member?.role === "staff" || (current.pay === null && changes.pay === undefined))
@@ -210,7 +243,7 @@ export function updateStaff(
         })
         .where(staffKey(ctx, staffId))
         .returning();
-      return { response: staffView(row!), events: [] };
+      return { response: staffView(row!), events: [staffEvent(row!, "update")] };
     },
   );
 }
@@ -295,28 +328,11 @@ async function resolveOvertime(
   current: Pick<typeof staffAttendance.$inferSelect, "overtime" | "overtimeMinutes"> | undefined,
   request: z.output<typeof putStaffAttendanceSchema>,
 ): Promise<StaffOvertimeSnapshot | null> {
-  const { overtime, overtimeMinutes: minutes, code } = request;
-  if (overtime === null) return null;
-  if (overtime === undefined) {
-    if (!current?.overtime) return null;
-    if (minutes !== current.overtimeMinutes || (code !== "P" && code !== "HD")) {
-      throw conflict(
-        "Update or explicitly remove the saved overtime before changing its duration or attendance status",
-      );
-    }
-    return current.overtime;
-  }
-  if (overtime.type === "fixed") return { ...overtime, ...calculateStaffOvertime(overtime) };
-  if (overtime.type === "hourly_custom") {
-    return { ...overtime, ...calculateStaffOvertime({ ...overtime, minutes }) };
-  }
-  if (!staff.pay) throw conflict("Set up staff salary before using an overtime multiplier");
-  const { salaryPaise, payout } = staff.pay;
-  const {
-    settings: { shiftMinutes },
-  } = await readSettings(tx, ctx);
-  const terms = { ...overtime, salaryPaise, payout, shiftMinutes };
-  return { ...terms, ...calculateStaffOvertime({ ...terms, minutes }) };
+  const multiplier = request.overtime?.type === "hourly_multiplier" && staff.pay;
+  const shiftMinutes = multiplier ? (await readSettings(tx, ctx)).settings.shiftMinutes : 0;
+  const resolved = resolveStaffOvertime(staff, current, request, shiftMinutes);
+  if ("problem" in resolved) raise(resolved.problem);
+  return resolved.overtime;
 }
 
 export function saveStaffAttendance(
@@ -333,9 +349,8 @@ export function saveStaffAttendance(
     staffAttendanceEntrySchema,
     async (tx) => {
       const staff = await findStaff(tx, ctx, staffId);
-      if (staff.inactiveOn) throw conflict("Reactivate staff before editing attendance");
-      if (date < staff.enrolledOn || date > today())
-        throw badRequest("Choose a date from enrollment through today");
+      const dateProblem = staffAttendanceDateProblem(staff, date, today());
+      if (dateProblem) raise(dateProblem);
       const key = and(
         eq(staffAttendance.businessId, ctx.businessId),
         eq(staffAttendance.staffId, staffId),
@@ -369,7 +384,18 @@ export function saveStaffAttendance(
           set: values,
         })
         .returning();
-      return { response: attendanceView(row!), events: [] };
+      return {
+        response: attendanceView(row!),
+        events: [
+          {
+            entity: "staff-attendance",
+            entityId: staffId,
+            op: version === 0 ? ("create" as const) : ("update" as const),
+            version: row!.version,
+            payload: { staffId, date, version: row!.version },
+          },
+        ],
+      };
     },
   );
 }
@@ -407,7 +433,27 @@ export function saveStaffSettings(
         .insert(staffAttendanceSettings)
         .values({ businessId: ctx.businessId, ...update })
         .onConflictDoUpdate({ target: staffAttendanceSettings.businessId, set: update });
-      return { response: { settings: update.settings, version: update.version }, events: [] };
+      return {
+        response: { settings: update.settings, version: update.version },
+        events: [
+          {
+            entity: "staff-settings",
+            entityId: ctx.businessId,
+            op: current.version === 0 ? ("create" as const) : ("update" as const),
+            version: update.version,
+            payload: { version: update.version },
+          },
+        ],
+      };
     },
   );
+}
+
+/** Every staff member, saved attendance day and the settings, for an owner workspace download. */
+export async function readStaffDownload(tx: Tx, ctx: RequestContext) {
+  const members = (await tx.select().from(payrollStaff).where(eq(payrollStaff.businessId, ctx.businessId))).map(staffView);
+  const days = (
+    await tx.select().from(staffAttendance).where(eq(staffAttendance.businessId, ctx.businessId))
+  ).map((row) => ({ staffId: row.staffId, ...attendanceView(row) }));
+  return { members, days, settings: await readSettings(tx, ctx) };
 }

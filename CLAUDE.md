@@ -1,9 +1,72 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # pos — GST billing and POS for Indian small businesses
 
 One product, four apps, one repo. `README.md` has the layout and the reasoning.
 This file is the rules that hold no matter which app you are working in.
 
-Each app has its own `CLAUDE.md` with rules specific to it. Read that too.
+Each app and each package has its own `CLAUDE.md` with rules specific to it.
+Read that too. `AGENTS.md` holds the longer agent context (UI composition, API
+documentation and PR description rules, dated implementation/verification notes).
+
+## Repository map
+
+```text
+apps/api             Express 5 + Drizzle + PostgreSQL (Neon); the source of truth
+apps/mobile          Expo / React Native; local SQLite for offline billing
+apps/desktop         Electron (Windows); shared React UI + native/SQLite adapters
+apps/web             React / Vite back-office; offline reading only
+packages/contracts   Zod schemas, inferred types, catalogs, roles, API paths
+packages/domain      Integer money/GST calculations, input scaling (no deps)
+packages/api-client  Typed HTTP client, injected fetch/storage, coordinated refresh
+packages/payments    Static UPI URI / QR generation (never executes payments)
+packages/ui          Shared web/desktop design system, auth flow, workspace views
+```
+
+How the pieces fit: clients compute immediate previews with `@pos/domain`, but
+the API validates (via `@pos/contracts` schemas) and recalculates before saving.
+Swagger/OpenAPI is generated from the same Zod schemas. Desktop (and later
+mobile) keep a local SQLite workspace that hydrates via `POST /sync/downloads`
+and replays queued commands upward — see `docs/sync.md`. Per-module workflows
+live in `docs/*.md` (auth, parties, inventory, transactions, …); open work lives
+only in `docs/project-backlog.md`.
+
+## Commands
+
+Node ≥ 22.18, pnpm (version pinned in root `package.json`). Run everything from
+the repo root. `pnpm install --frozen-lockfile` installs host deps and the Husky
+pre-commit hook (`pnpm lint` + `pnpm check:shared`).
+
+```bash
+pnpm docker:setup              # create/migrate root .env, JWT secret
+pnpm dev:backend               # migrations → Docker API on :3000 (Swagger at /docs)
+pnpm dev:web                   # API + Vite on :5173
+pnpm dev:desktop               # API + host Electron
+pnpm dev:mobile                # API + host Metro (-- --device ios|phone --host <ip>)
+pnpm docker:status | docker:logs api | docker:down
+
+pnpm turbo run typecheck test  # what CI runs (plus build)
+pnpm check:shared              # shared-boundary / duplicate-name checker
+pnpm lint                      # oxlint, web only for now
+pnpm --filter api test:integration   # Docker disposable Postgres, RLS-enforcing role
+pnpm --filter desktop test:app       # built Electron app vs disposable API (Docker; reuses Web's Playwright)
+
+pnpm --filter api db:generate  # drizzle-kit migration from schema changes
+pnpm --filter api db:migrate   # applies generated + apps/api/drizzle/manual/*.sql
+```
+
+Tests use the built-in `node --test` runner directly on `.ts` files (no Jest/
+Vitest). Run one file with, e.g.
+`node --test packages/domain/src/money.test.ts`, or one test by name with
+`--test-name-pattern "<name>"`. Ordinary API test runs skip database cases;
+only `test:integration` exercises RLS. Never point destructive fixtures at the
+shared Neon database.
+
+Migrations come in two kinds: Drizzle-generated (`apps/api/drizzle/NNNN_*.sql`)
+and hand-written SQL in `apps/api/drizzle/manual/` (RLS policies, triggers,
+grants). A schema change usually needs both.
 
 ---
 

@@ -1,4 +1,6 @@
 import { registerStaffPaths } from "./staff-openapi.ts";
+import { registerQuotationPaths } from "./quotations-openapi.ts";
+import { registerCashBankPaths } from "./cash-bank-openapi.ts";
 import { registerOfflinePaths } from './offline-openapi.ts';
 import { registerDownloadPaths } from './download-openapi.ts';
 import { registerUploadPaths } from './upload-openapi.ts';
@@ -1061,6 +1063,8 @@ registry.registerPath({
 });
 
 registerStaffPaths(registry);
+registerQuotationPaths(registry);
+registerCashBankPaths(registry);
 registerOfflinePaths(registry);
 registerDownloadPaths(registry);
 registerUploadPaths(registry);

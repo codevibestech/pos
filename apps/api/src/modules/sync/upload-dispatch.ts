@@ -30,7 +30,15 @@ import {
 } from "../inventory/inventory.service.ts";
 import { postSerialOpening } from "../inventory/item-serials.service.ts";
 import { patchBusinessProfile } from "../businesses/businesses.service.ts";
+import {
+  createStaff,
+  saveStaffAttendance,
+  saveStaffSettings,
+  updateStaff,
+} from "../staff/staff.service.ts";
 
+import { cancelQuotation, convertQuotation, createQuotation, updateQuotation } from "../quotations/quotations.service.ts";
+import { createCashBankEntry } from "../cash-bank/cash-bank.service.ts";
 import { dispatchFinancialCommand } from "./upload-financial.ts";
 
 /** Validated domain commands only. Every handler retains its normal checks and replay. */
@@ -40,7 +48,7 @@ export function dispatchWorkspaceCommand(
 ): Promise<unknown> {
   const { operation, resourceId: id, payload } = command;
   if (
-    ["business.patch", "item-settings.patch", "stock.transfer"].includes(operation) &&
+    ["business.patch", "item-settings.patch", "stock.transfer", "staff.settings"].includes(operation) &&
     id !== ctx.businessId
   )
     throw badRequest("This command must target the selected business");
@@ -123,6 +131,35 @@ export function dispatchWorkspaceCommand(
       );
     case "business.patch":
       return patchBusinessProfile(ctx, validators[operation].parse(payload));
+    case "staff.create": {
+      // Same request as Add Staff, plus the India date the device added it offline.
+      const { enrolledOn, ...request } = validators[operation].parse(payload);
+      return createStaff(ctx, request, enrolledOn);
+    }
+    case "staff.update":
+      return updateStaff(ctx, id, validators[operation].parse(payload));
+    case "staff.attendance": {
+      const { date, ...request } = validators[operation].parse(payload);
+      return saveStaffAttendance(ctx, id, date, request);
+    }
+    case "staff.settings":
+      return saveStaffSettings(ctx, validators[operation].parse(payload));
+    case "quotation.create": {
+      const request = validators[operation].parse(payload);
+      if (request.id !== id) throw badRequest("resourceId must be the quotation ID");
+      return createQuotation(ctx, request);
+    }
+    case "quotation.update":
+      return updateQuotation(ctx, id, validators[operation].parse(payload));
+    case "quotation.cancel":
+      return cancelQuotation(ctx, id, validators[operation].parse(payload));
+    case "quotation.convert":
+      return convertQuotation(ctx, id, validators[operation].parse(payload));
+    case "cash-bank.entry": {
+      const request = validators[operation].parse(payload);
+      if (request.id !== id) throw badRequest("resourceId must be the entry ID");
+      return createCashBankEntry(ctx, request);
+    }
   }
   throw badRequest("Unsupported command");
 }

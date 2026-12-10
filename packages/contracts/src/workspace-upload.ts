@@ -13,6 +13,9 @@ import { itemBatchMutationResponseSchema } from "./item-batches.ts";
 import { itemSettingsResponseSchema } from "./item-settings.ts";
 import { itemPricingResponseSchema } from "./item-pricing.ts";
 import { businessProfileResponseSchema } from "./businesses.ts";
+import { quotationSchema } from "./quotations.ts";
+import { cashBankEntryResponseSchema } from "./cash-bank.ts";
+import { staffAttendanceEntrySchema, staffMemberSchema, staffSettingsResponseSchema } from "./staff.ts";
 
 export const commandResponseValidators = {
   'transaction.create':transactionResponseSchema,'transaction.payment':transactionResponseSchema,'transaction.return':transactionResponseSchema,
@@ -47,6 +50,15 @@ export const commandResponseValidators = {
   "item-pricing.put-party": itemPricingResponseSchema,
   "item-pricing.delete-party": itemPricingResponseSchema,
   "business.patch": businessProfileResponseSchema,
+  "staff.create": staffMemberSchema,
+  "staff.update": staffMemberSchema,
+  "staff.attendance": staffAttendanceEntrySchema,
+  "staff.settings": staffSettingsResponseSchema,
+  "quotation.create": quotationSchema,
+  "quotation.update": quotationSchema,
+  "quotation.cancel": quotationSchema,
+  "quotation.convert": quotationSchema,
+  "cash-bank.entry": cashBankEntryResponseSchema,
 } satisfies Record<keyof typeof localCommandValidators, z.ZodTypeAny>;
 
 export const uploadBatchSchema = z

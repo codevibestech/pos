@@ -21,6 +21,7 @@ import { useLiveInvoice, type LiveInvoiceActions } from './useLiveInvoice.tsx'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
 import { OnlineInvoiceReview } from '../online-orders/OnlineInvoiceReview.tsx'
 import { estimatePurchaseLine, invoiceUnitIssue } from './invoiceDraft.ts'
+import type { QuotationInvoicePrefill } from '../quotations/quotationRecord.ts'
 import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
 import { VoucherEditorDetails, VoucherEditorHeader, VoucherEditorLayout, VoucherEditorPanel, VoucherEditorSection, VoucherItemActions } from './VoucherEditorLayout.tsx'
 import { PurchasePhoneUpload } from '../purchases/PurchaseBillCapture.tsx'
@@ -44,8 +45,10 @@ export type CreditNoteEditor = {
   lineDetails: (id: string) => ReactNode
 }
 
-export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, pagedItems, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor, onlineSource }: {
+export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope, loadParties, loadParty, loadBankAccounts, loadItems, loadGodowns, pagedItems, showPurchasePrice, renderCreateItem, invoiceId, posted, duplicate = false, creditNote = false, initialOrder, initialParty, backHref = SALES_INVOICES_PATH, liveActions, creditEditor, onlineSource, quotationSource }: {
   kind?: 'sale' | 'purchase'
+  /** Converting a saved quotation: its items, rates, tax and line discounts start the invoice. */
+  quotationSource?: QuotationInvoicePrefill | undefined
   onlineSource?: { quotationNumber: string; lines: InvoiceItemSelection[] } | undefined
   creditEditor?: CreditNoteEditor | undefined
   liveActions?: LiveInvoiceActions | undefined
@@ -88,8 +91,8 @@ export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope
   const [creatingParty, setCreatingParty] = useState(false)
   const [itemPickerOpen, setItemPickerOpen] = useState(false)
   const [scanMode, setScanMode] = useState(false)
-  const [lines, setLines] = useState<InvoiceItemSelection[]>(()=>onlineSource?.lines ?? [])
-  const [overrides, setOverrides] = useState<Record<string, { rate?: string; discount?: string; gst?: string; cess?: number; inclusive?: boolean; unit?: string; quantity?: string }>>(()=>Object.fromEntries((liveActions?.onlineQuote?.lines??[]).map(line=>[line.itemId,{rate:formatScaledInteger(line.ratePaise,2),gst:formatScaledInteger(line.gstRateBp,2),cess:line.cessRateBp,inclusive:line.rateIsInclusive,discount:'0'}])))
+  const [lines, setLines] = useState<InvoiceItemSelection[]>(()=>onlineSource?.lines ?? quotationSource?.lines ?? [])
+  const [overrides, setOverrides] = useState<Record<string, { rate?: string; discount?: string; gst?: string; cess?: number; inclusive?: boolean; unit?: string; quantity?: string }>>(()=>quotationSource ? { ...quotationSource.overrides } : Object.fromEntries((liveActions?.onlineQuote?.lines??[]).map(line=>[line.itemId,{rate:formatScaledInteger(line.ratePaise,2),gst:formatScaledInteger(line.gstRateBp,2),cess:line.cessRateBp,inclusive:line.rateIsInclusive,discount:'0'}])))
   const [lineDetails, setLineDetails] = useState<Record<string, { description?: string; hsn?: string }>>({})
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [localDate, setLocalDate] = useState(() => (isEdit ? posted?.date : undefined) ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))
@@ -146,6 +149,11 @@ export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope
     ...(overrides[line.item.id]?.inclusive !== undefined ? { rateIsInclusive: overrides[line.item.id]!.inclusive! } : {}),
     ...(line.serialSelections ? { serialSelections: line.serialSelections } : line.item.type === 'product' ? { stockAllocations: line.stockAllocations ?? Object.entries(line.quantities).filter(([, quantity]) => quantity > 0).map(([godownId, qtyMilli]) => ({ godownId, qtyMilli, batchId: null })) } : {}),
   }))
+  const draftIssue = purchase && duplicate && posted?.lines.some(line => !removed.includes(line.id) && line.serialSelections?.length)
+    ? 'Remove copied serial-tracked lines and add the serials from the new receipt.'
+    : lines.map(line => overrides[line.item.id]?.unit && line.item.alternativeUnit
+      ? invoiceUnitIssue(overrides[line.item.id]?.quantity ?? '', line.item.alternativeUnit.primaryQtyMilli, line.quantity, line.item.name)
+      : undefined).find(Boolean)
   const live = useLiveInvoice(liveActions, {
     kind, id: draftId, partyId: party?.id ?? '', date: invoiceDate, dueDate: dueDate || null,
     ...(purchase ? { shippingAddressId: null } : shippingChoice !== undefined ? { shippingAddressId: shippingChoice || null } : {}),
@@ -159,10 +167,7 @@ export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope
       })) : []),
       ...itemDraftLines,
     ],
-  }, partyScope, loadBankAccounts, purchase && duplicate && posted?.lines.some(line => !removed.includes(line.id) && line.serialSelections?.length)
-    ? 'Remove copied serial-tracked lines and add the serials from the new receipt.'
-    : lines.map(line => overrides[line.item.id]?.unit && line.item.alternativeUnit
-    ? invoiceUnitIssue(overrides[line.item.id]?.quantity ?? '', line.item.alternativeUnit.primaryQtyMilli, line.quantity, line.item.name) : undefined).find(Boolean))
+  }, partyScope, loadBankAccounts, draftIssue, quotationSource?.supplyType)
   const liveEnabled = !!liveActions && !isEdit && !creditNote
   const resolvedLines = new Map(live.current?.invoice.lines.map(line => [line.id, line]))
   const purchaseLineAmounts = purchase && liveEnabled ? itemDraftLines.map((draft, index) =>
@@ -206,7 +211,7 @@ export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope
       previewDisabled={live.busy || live.uncertain} onSettings={() => setQuickSettingsSection('invoice')}
       shortcutsOpen={shortcutsOpen} onShortcuts={() => setShortcutsOpen(true)}>
       {purchase && !creditNote && !isEdit && <Button type="button" variant="neutral" onClick={() => setPhoneUpload(true)}><Smartphone size={15} />Upload using Phone</Button>}
-      {!isEdit && <Button type="button" disabled={!!onlineSource || !liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} title={onlineSource?'One invoice can be linked to this order':undefined} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</Button>}
+      {!isEdit && <Button type="button" disabled={!!onlineSource || !!quotationSource || !liveEnabled || !liveActions?.canWrite || live.busy || live.uncertain} title={onlineSource?'One invoice can be linked to this order':undefined} onClick={() => { void live.save(true) }} className={button + ' bg-bg'}>Save &amp; New</Button>}
       <Button type="button" disabled={creditEditor ? !creditEditor.canWrite || creditEditor.busy : !liveEnabled || !liveActions?.canWrite || live.busy} onClick={() => { if (creditEditor) creditEditor.save(); else void live.save() }} className={button + ' border-primary bg-primary text-white'} title={isEdit ? 'Updating posted invoices is unavailable' : undefined}>{(creditEditor?.busy ?? live.busy) ? 'Saving…' : (creditEditor?.uncertain ?? live.uncertain) ? 'Retry same save' : isEdit ? title : 'Save'}</Button>
     </VoucherEditorHeader>
     {creditEditor?.error && <p role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{creditEditor.error}</p>}
@@ -214,6 +219,7 @@ export function CreateSalesInvoiceView({ kind = 'sale', businessName, partyScope
     {creditEditor && !creditEditor.automatic && !creditEditor.prefix && <Button type="button" className={button} disabled={creditEditor.busy} onClick={creditEditor.register}>Register browser</Button>}
     {liveEnabled && live.error && <div role="alert" tabIndex={-1} className="whitespace-pre-line rounded border border-danger p-3 text-sm text-danger">{live.error}{live.uncertain && <p>Save result is unconfirmed. Editing is locked. Retry the same save to recover the original result safely.</p>}</div>}
     {liveEnabled && liveActions?.numbering!=='automatic' && !prefix && <div className="text-sm">This browser needs a registered device for invoice numbering. <Button type="button" className={button} disabled={live.busy} onClick={() => { void live.register() }}>Register browser</Button></div>}
+    {quotationSource && <div className="rounded border border-border bg-white p-3 text-sm" role="note"><p>Converting quotation #{quotationSource.number}. Its items, prices, tax and line discounts are filled in. Allocate stock for each product using Add Item, and add any bill-level charges or discount yourself.</p><p>Quoted total: {formatINR(quotationSource.totalPaise)} · Invoice total: {live.current?formatINR(live.current.invoice.totals.totalPaise):'Preview required'}</p></div>}
     {onlineSource && <div className="rounded border border-border bg-white p-3 text-sm"><p>Converting quotation #{onlineSource.quotationNumber}. Choose a real billing party and allocate stock using Add Item. Original checkout shipping is retained.</p><p>Original total: {formatINR(liveActions!.onlineQuote!.totalPaise)} · Proposed total: {live.current?formatINR(live.current.invoice.totals.totalPaise):'Preview required'}</p>
 
     </div>}

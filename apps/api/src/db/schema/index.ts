@@ -19,3 +19,5 @@ export * from "./invoice-revisions.ts";
 
 export * from "./staff.ts";
 export * from './workspace-commands.ts';
+export * from "./quotations.ts";
+export * from "./cash-bank.ts";

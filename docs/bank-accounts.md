@@ -3,7 +3,8 @@
 The backend now manages tenant-owned bank account metadata and generates a static
 UPI QR locally. Invoice Settings can independently select a display account and
 a QR account. This does not connect to a bank, verify a UPI address, execute a
-payment, reconcile statements or maintain a running balance.
+payment or reconcile statements. Running balances and statements are in
+[Cash & Bank](cash-bank.md).
 
 The myBillBook form was inspected, but live create/edit/selection requests could
 not be recorded because browser use became disabled. The backend contract below

@@ -8,7 +8,6 @@ import {
 import {
   cashAccountEffect,
   formatINR,
-  formatScaledInteger,
   parseExactScaledDecimal,
   sumPaise,
 } from "@pos/domain";
@@ -18,96 +17,19 @@ import { useUIAction } from "../../hooks/useUIAction.ts";
 import { dateText } from "../dateRange.ts";
 import { FormInput, FormSelect, FormTextarea } from "../../components/FormControls.tsx";
 
-export function CashAdjustmentDetails({
-  account,
-  number,
-  date,
-  amountPaise,
-  reducing,
-  currentBalance,
-  entryBalance,
-  remarks,
-  onClose,
-}: {
-  account: string;
-  number: string;
-  date: string;
-  amountPaise: number;
-  reducing: boolean;
-  currentBalance: number;
-  entryBalance: number;
-  remarks: string;
-  onClose: () => void;
-}) {
-  return (
-    <Modal
-      title={`Adjust Balance - ${number}`}
-      className="cash-bank-dialog cash-adjustment-detail"
-      onClose={onClose}
-    >
-      <div className="cash-bank-modal-body">
-        <PreviewField label="Adjust money in">
-          <FormSelect value="account" disabled aria-label="Adjust money in">
-            <option value="account">{account}</option>
-          </FormSelect>
-        </PreviewField>
-        <div className="cash-adjustment-choice">
-          <span>Add or Reduce</span>
-          <div className="cash-bank-kind" role="group" aria-label="Add or Reduce">
-            <Button type="button" disabled aria-pressed={!reducing}>
-              + Add Money
-            </Button>
-            <Button type="button" disabled aria-pressed={reducing}>
-              − Reduce Money
-            </Button>
-          </div>
-        </div>
-        <div className="cash-bank-two">
-          <div className="cash-bank-balance">
-            <span>Current Balance</span>
-            <strong>{formatINR(currentBalance)}</strong>
-          </div>
-          <PreviewField label="Date">
-            <FormInput type="date" value={date} readOnly />
-          </PreviewField>
-        </div>
-        <div className="cash-adjustment-amount">
-          <label htmlFor="cash-adjustment-recorded-amount">Enter Amount</label>
-          <div>
-            <span className={reducing ? "cash-bank-danger" : "cash-adjustment-plus"}>
-              {reducing ? "−" : "+"}
-            </span>
-            <span>₹</span>
-            <FormInput
-              id="cash-adjustment-recorded-amount"
-              aria-label="Enter Amount"
-              value={formatScaledInteger(amountPaise, 2)}
-              readOnly
-            />
-          </div>
-        </div>
-        <div className="cash-bank-balance">
-          <span>New balance</span>
-          <strong title="Balance after this recorded entry">{formatINR(entryBalance)}</strong>
-        </div>
-        <PreviewField label="Remarks">
-          <FormTextarea rows={3} value={remarks} readOnly />
-        </PreviewField>
-      </div>
-    </Modal>
-  );
-}
-
 export function CashMovementDialog({
   initial,
   accounts,
   onSave,
   onClose,
+  live = false,
 }: {
   initial: CashMovementPreview;
   accounts: { id: string; name: string; balance: number }[];
-  onSave: (value: CashMovementPreview) => boolean;
+  onSave: (value: CashMovementPreview) => boolean | Promise<boolean>;
   onClose: () => void;
+  /** Saved entries: hides the session-preview notice. */
+  live?: boolean;
 }) {
   const today = dateText(new Date());
   const schema = useMemo(
@@ -244,7 +166,9 @@ export function CashMovementDialog({
               </Button>
             )}
             <p className="cash-bank-hint">
-              Session preview only. No money is transferred and no accounting entry is posted.
+              {live
+                ? "Records an entry in your books. It cannot be edited; record another entry to undo it. No money moves at the bank."
+                : "Session preview only. No money is transferred and no accounting entry is posted."}
             </p>
           </>
         );

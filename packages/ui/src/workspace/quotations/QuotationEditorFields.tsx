@@ -15,11 +15,12 @@ function QuoteText({ label, error, ...props }: ComponentProps<typeof FormTextare
   return <OutlinedField label={label} error={error}><FormTextarea className="quote-field" {...props} /></OutlinedField>;
 }
 
-export function QuotationDates({ draft, today, errors, change, invoice = false, salesReturn, actions }: {
+export function QuotationDates({ draft, today, errors, change, invoice = false, salesReturn, actions, numberLocked }: {
   draft: QuotationInput; today: string; errors: Record<string, string>; change: (patch: Partial<QuotationInput>) => void;
   invoice?: boolean;
   salesReturn?: ReactNode;
   actions?: ReactNode;
+  numberLocked?: boolean | undefined;
 }) {
   const dateValid = calendarDaySchema.safeParse(draft.date).success;
   const days = draft.validFor ?? (dateValid && calendarDaySchema.safeParse(draft.expiresOn).success ? String(quotationDayDifference(draft.date, draft.expiresOn)) : '');
@@ -32,7 +33,8 @@ export function QuotationDates({ draft, today, errors, change, invoice = false, 
   return <VoucherEditorSection heading="Invoice Details" actions={actions}>
     <div className="grid gap-3 p-3">
       <div className="quote-form-grid">
-        <QuoteField label={label + ' No.'} value={draft.number} required maxLength={64} error={errors.number} onChange={event => change({ number: event.target.value })} />
+        <QuoteField label={label + ' No.'} value={draft.number} required maxLength={64} error={errors.number} readOnly={numberLocked}
+          title={numberLocked ? 'Numbers come from this device\'s quotation series and never change.' : undefined} onChange={event => change({ number: event.target.value })} />
         <QuoteField label={label + ' Date'} value={draft.date} required type="date" max={today} error={errors.date} onChange={event => {
           const date = event.target.value;
           change({ date, expiresOn: duration(date, days) || draft.expiresOn });

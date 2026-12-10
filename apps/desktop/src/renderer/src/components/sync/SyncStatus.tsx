@@ -3,11 +3,13 @@ import {
   Button,
   ConflictReview,
   FormSelect,
+  IconButton,
   LocalChangeIndicatorsProvider,
   Modal,
   PagePagination,
   useUIAction,
 } from "@pos/ui";
+import { X } from "lucide-react";
 import { useAuth } from "@pos/ui/auth";
 import {
   commandQueueViewSchema,
@@ -22,7 +24,7 @@ import {
 } from "@pos/contracts";
 
 export function SyncStatus({ children }: { children: ReactNode }) {
-  const { context, canWrite } = useAuth();
+  const { context, canWrite, offlineAccess } = useAuth();
   if (!context?.businessId) return <>{children}</>;
   return (
     <ScopedSyncStatus
@@ -30,6 +32,7 @@ export function SyncStatus({ children }: { children: ReactNode }) {
       scope={{ userId: context.userId, businessId: context.businessId }}
       owner={context.role === "owner"}
       canWrite={canWrite}
+      online={!offlineAccess}
     >
       {children}
     </ScopedSyncStatus>
@@ -39,16 +42,19 @@ function ScopedSyncStatus({
   scope,
   owner,
   canWrite,
+  online,
   children,
 }: {
   scope: LocalWorkspaceScope;
   owner: boolean;
   canWrite: boolean;
+  online: boolean;
   children: ReactNode;
 }) {
   const [view, setView] = useState<CommandQueueView>();
   const [error, setError] = useState("");
-  const [open, setOpen] = useState(false),
+  const [dismissed, setDismissed] = useState(false),
+    [open, setOpen] = useState(false),
     [page, setPage] = useState(1),
     [filter, setFilter] = useState<"attention" | "all" | "resolved">("attention");
   const [listing, setListing] = useState<ReturnType<typeof localChangePageSchema.parse>>();
@@ -153,11 +159,26 @@ function ScopedSyncStatus({
         setPreview(undefined);
       }
     });
+  const unsynced = view ? view.pending + view.conflicts + view.rejected + view.awaitingDownload : 0;
+  // The "all synchronized" notice is only history; let the user hide it until new work needs attention.
+  useEffect(() => { if (unsynced) setDismissed(false); }, [unsynced]);
   return (
     <LocalChangeIndicatorsProvider records={view?.records ?? []}>
       {view &&
-        !!(view.pending + view.accepted + view.conflicts + view.rejected + view.resolved) && (
-          <div className="border-b border-border bg-amber-50 px-3 py-2 text-sm">
+        !!(view.pending + view.accepted + view.conflicts + view.rejected + view.resolved) &&
+        !(dismissed && !unsynced && online) && (
+          <div className="relative border-b border-border bg-amber-50 px-3 py-2 text-sm">
+            {!unsynced && online && (
+              <IconButton
+                variant="neutral"
+                aria-label="Hide synchronization status"
+                title="Hide"
+                className="absolute right-3 top-2"
+                onClick={() => setDismissed(true)}
+              >
+                <X size={16} aria-hidden="true" />
+              </IconButton>
+            )}
             <p role="status">
               {view.pending + view.conflicts + view.rejected
                 ? `${view.pending} pending · ${view.conflicts} conflicts · ${view.rejected} failed changes`

@@ -1,24 +1,44 @@
+import { useMemo } from 'react'
 import { useAuth } from '@pos/ui/auth'
-import { CashBankView, ExpensesView, InvoiceSettingsView, StaffAttendanceView } from '@pos/ui'
+import { ConnectedCashBankView, ExpensesView, type CashBankWorkspace, InvoiceSettingsView, StaffAttendanceView } from '@pos/ui'
 import { LowStockSummaryView } from '@pos/ui/inventory'
 import { ConnectedBarcodePrinting, ConnectedPrintSettings } from '@pos/ui/printing-workspace'
-import { createInventoryWorkspaceRequest, createPartyWorkspaceClient, readBarcodePreferences as readBarcodePrintSettings, saveBarcodePreferences as saveBarcodePrintSettings } from '@pos/api-client'
+import { createCashBankWorkspaceClient, createInventoryWorkspaceRequest, createPartyWorkspaceClient, createStaffWorkspaceClient, readBarcodePreferences as readBarcodePrintSettings, saveBarcodePreferences as saveBarcodePrintSettings } from '@pos/api-client'
 import { WORKSPACE_ITEMS_PATH } from '@pos/contracts'
 import { desktopAuth } from '../platform/auth'
-import { desktopOnlineClient } from '../platform/online'
+import { desktopFinancial } from '../platform/financial'
 
-export function DesktopCashBank() { const { context } = useAuth(); return <CashBankView key={context?.userId + ':' + context?.businessId} /> }
+/** Cash & Bank from the local workspace: balances work offline and entries queue as uploads. */
+export function DesktopCashBank() {
+  const { context, canWrite } = useAuth()
+  const userId = context?.userId, businessId = context?.businessId, role = context?.role
+  const workspace = useMemo<CashBankWorkspace | null>(() => {
+    if (!userId || !businessId) return null
+    const scope = { userId, businessId }
+    return {
+      scope: userId + ':' + businessId,
+      // The signed offline grant carries Cash & Bank access for owners only.
+      owner: role === 'owner' && canWrite,
+      client: createCashBankWorkspaceClient((operation, args) => desktopAuth.cashBankRequest({ scope, operation, args })),
+      loadBanks: async () => (await desktopFinancial(scope).banks()).bankAccounts,
+    }
+  }, [userId, businessId, role, canWrite])
+  return workspace && <ConnectedCashBankView key={workspace.scope} workspace={workspace} />
+}
 export function DesktopInvoiceSettings({ customize = false }: { customize?: boolean }) { const { context } = useAuth(); return <InvoiceSettingsView key={context?.userId + ':' + context?.businessId} customize={customize} /> }
 export function DesktopExpenses() {
   const { context } = useAuth(); if (!context?.businessId) return null;
   const scope = { userId: context.userId, businessId: context.businessId };
   const parties = createPartyWorkspaceClient((operation, args) => desktopAuth.partyRequest(scope, operation, args));
-  const banks = desktopOnlineClient(scope, 'bankAccounts');
-  return <ExpensesView key={scope.userId + ':' + scope.businessId} scope={scope.userId + ':' + scope.businessId} loadParties={parties.list} loadBankAccounts={async () => (await banks.list()).bankAccounts} />;
+  const financial = desktopFinancial(scope); // local bank metadata (DWP-019), works offline
+  return <ExpensesView key={scope.userId + ':' + scope.businessId} scope={scope.userId + ':' + scope.businessId} loadParties={parties.list} loadBankAccounts={async () => (await financial.banks()).bankAccounts} />;
 }
+/** Staff reads and writes use the local workspace and upload through the sync queue (DWP-030). */
 export function DesktopStaff() {
   const { context } = useAuth(); if (!context?.businessId) return null;
-  const client = desktopOnlineClient(context, 'staff'), scope = context.userId + ':' + context.businessId;
+  const local = { userId: context.userId, businessId: context.businessId };
+  const client = createStaffWorkspaceClient((operation, args) => desktopAuth.staffRequest({ scope: local, operation, args }));
+  const scope = local.userId + ':' + local.businessId;
   return <StaffAttendanceView key={scope} integration={{ scope, read: work => work(client), write: work => work(client) }} />;
 }
 export function DesktopLowStock() {

@@ -156,3 +156,39 @@ test('real disk exhaustion during page staging and a failed cursor commit preser
   await run(f.open, { ...remote.api, downloadPage: async () => { throw new Error('Final staged page must not be fetched again'); } });
   const reopened = await f.open(); assert.equal(reopened.status().bootstrapComplete, true); assert.equal(reopened.readConfirmedFacts('stock').length, 196); reopened.close();
 });
+test('staff-v1 download stores owner staff, attendance days and settings; local day saves show as pending', async t => {
+  const f = fixture(t), staffId = randomUUID();
+  const member = { id: staffId, name: 'Synthetic staff', staffType: 'Staff', phone: '+919000000001', status: 'active', enrolledOn: '2026-12-01',
+    inactiveOn: null, source: 'manual', pay: null, version: 2 };
+  const day = { staffId, date: '2026-12-05', code: 'P', checkIn: null, checkOut: null, overtimeMinutes: 0, overtime: null, version: 1 };
+  const rows = [...defaults(), record('staff', staffId, 2, member), record('staff-attendance', `${staffId}/2026-12-05`, 1, day),
+    record('staff-settings', businessId, 0, { version: 0, settings: { presentDefault: false, shiftMinutes: 480, weeklyOff: [0] } })];
+  const staffSource = (role: 'owner' | 'staff') => {
+    let manifest: DownloadManifest;
+    const api: WorkspaceDownloadTransport = {
+      startDownload: async request => manifest ??= downloadManifestSchema.parse({ id: request.requestId, baseCursor: null, formatVersion: 1,
+        userId, businessId, deviceId, role, membershipSessionVersion: 1, mode: 'bootstrap', headSeq: 1,
+        datasets: downloadDatasetsForCapabilities(false, true), rowCount: rows.length, createdAt: time, expiresAt: '2026-12-08T00:00:00.000Z', includeStaff: true }),
+      downloadPage: async (id, offset) => ({ downloadId: id, offset, entries: rows.slice(offset), nextOffset: null }),
+    };
+    return api;
+  };
+  const download = (api: WorkspaceDownloadTransport) => downloadWorkspace({ newId: randomUUID, includeStaff: true, step: async work => {
+    const store = await f.open(); try { return await work(api, store); } finally { store.close(); } } });
+  // A non-owner capture must never carry payroll records.
+  await assert.rejects(download(staffSource('staff')));
+  let store = await f.open(); store.resetDownload(); store.close();
+  await download(staffSource('owner'));
+  store = await f.open();
+  assert.equal(store.readRecord('staff-attendance', `${staffId}/2026-12-05`)?.version, 1);
+  assert.equal(store.readRecord('staff', staffId)?.version, 2);
+  const mutationId = randomUUID();
+  store.commit({ command: { mutationId, operation: 'staff.attendance', resourceId: staffId,
+    payload: { mutationId, baseVersion: 1, date: '2026-12-05', code: 'A', checkIn: null, checkOut: null, overtimeMinutes: 0 } },
+    records: [(record('staff-attendance', `${staffId}/2026-12-05`, 2, { ...day, code: 'A', version: 2 }) as Extract<DownloadEntry, { kind: 'record' }>).record] });
+  assert.equal(store.projectedRecord('staff-attendance', `${staffId}/2026-12-05`)?.version, 2);
+  // The day's staff member is marked too, so a roster row can show its pending change.
+  assert.ok(store.queueView().records.some(row => row.entity === 'staff' && row.recordId === staffId));
+  assert.ok(store.queueView().records.some(row => row.entity === 'staff-attendance' && row.recordId === `${staffId}/2026-12-05`));
+  store.close();
+});

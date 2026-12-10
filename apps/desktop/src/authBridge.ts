@@ -1,4 +1,4 @@
-import type { FinancialPrintRequest, ConflictRequest, ConflictResult, AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView, OnlineWorkspaceRequest, FinancialWorkspaceRequest } from '@pos/contracts'
+import type { FinancialPrintRequest, ConflictRequest, ConflictResult, AuthConfig, BusinessCatalogs, BusinessCreationDraft, BusinessProfileResponse, LoginInput, PatchBusinessInput, RegisterInput, SessionContextSnapshot, LocalStorageRequest, LocalStorageResult, OfflineAccessView, OnlineWorkspaceRequest, FinancialWorkspaceRequest, StaffWorkspaceRequest, QuotationWorkspaceRequest, CashBankWorkspaceRequest, DesktopOnlineStoreRequest } from '@pos/contracts'
 import type { InventoryWorkspaceTransport, PartyWorkspaceOperation, PartyWorkspaceScope } from '@pos/api-client'
 
 export interface DesktopAuthOperations {
@@ -21,6 +21,10 @@ export interface DesktopAuthOperations {
   onlineRequest(input: OnlineWorkspaceRequest): Promise<unknown>
   printFinancial(input:FinancialPrintRequest):Promise<{cancelled:boolean}>
   financialRequest(input: FinancialWorkspaceRequest): Promise<unknown>
+  staffRequest(input: StaffWorkspaceRequest): Promise<unknown>
+  quotationRequest(input: QuotationWorkspaceRequest): Promise<unknown>
+  cashBankRequest(input: CashBankWorkspaceRequest): Promise<unknown>
+  onlineStoreRequest(input: DesktopOnlineStoreRequest): Promise<unknown>
   refreshMemberships(): Promise<void>
   logout(): Promise<boolean>
 }

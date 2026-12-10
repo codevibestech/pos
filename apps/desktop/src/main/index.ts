@@ -26,7 +26,8 @@ function createWindow(rendererUrl: string): void {
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url);
+    // Store and share links open in the default browser; nothing else leaves the app.
+    if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url);
     return { action: "deny" };
   });
 

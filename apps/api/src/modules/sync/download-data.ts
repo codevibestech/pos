@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { businessCatalogs, downloadEntrySchema, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type DownloadDataset, type DownloadEntry } from '@pos/contracts';
+import { businessCatalogs, downloadEntrySchema, staffDayRecordId, financialIssueSchema, financialSeriesSchema, isFinancialCommand, type DownloadDataset, type DownloadEntry } from '@pos/contracts';
 import type { Tx } from '../../db/client.ts';
 import type { RequestContext } from '../../http/context.ts';
 import { parties, partyDefinitions, partyOpeningEntries } from '../../db/schema/parties.ts';
@@ -25,6 +25,9 @@ import { serializeItemPricing } from '../items/item-pricing.service.ts';
 import { readSettings } from '../items/item-settings.service.ts';
 import { businessProfile } from '../businesses/businesses.profile.ts';
 import { main, movementDate, serializeMovement, serializeGodown } from '../inventory/inventory.service.ts';
+import { readStaffDownload } from '../staff/staff.service.ts';
+import { readQuotationDownload } from '../quotations/quotations.service.ts';
+import { readCashBankEntries } from '../cash-bank/cash-bank.service.ts';
 
 /** All reads use the caller's repeatable-read tenant transaction, including archived data and old facts. */
 export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets: DownloadDataset[], includeItemProvenance = false) {
@@ -146,6 +149,17 @@ export async function readDownloadEntries(tx: Tx, ctx: RequestContext, datasets:
     issuedAt: row.issuedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(),
     ...(includeItemProvenance ? {itemIds: [...new Set(legacyLines.filter(line => line.invoiceId === row.id).flatMap(line => line.itemId ? [line.itemId] : []))].sort()} : {}),
   });
+  // Payroll directory, marks and settings are owner-only, like the Staff API itself.
+  if (ctx.role === 'owner' && (has('staff') || has('staff-attendance') || has('staff-settings'))) {
+    const staff = await readStaffDownload(tx, ctx);
+    if (has('staff')) for (const row of staff.members) record('staff', row.id, row.version, row);
+    if (has('staff-attendance')) for (const row of staff.days) record('staff-attendance', staffDayRecordId(row.staffId, row.date), row.version, row);
+    if (has('staff-settings')) record('staff-settings', ctx.businessId, staff.settings.version, staff.settings);
+  }
+  // Quotations are business documents every member can read, like invoices.
+  if (has('quotation')) for (const row of await readQuotationDownload(tx, ctx)) record('quotation', row.id, row.version, row);
+  // Cash & Bank entries are owner-only, like the Cash & Bank API.
+  if (ctx.role === 'owner' && has('cash-bank-entry')) for (const row of await readCashBankEntries(tx, ctx.businessId)) record('cash-bank-entry', row.id, 1, row);
   if (has('stock')) for (const { row, date } of await tx.select({ row: stockMovements, date: movementDate }).from(stockMovements))
     entries.push(downloadEntrySchema.parse({ kind: 'stock', value: serializeMovement(row, date) }));
   if (has('ledger')) for (const value of await readPartyFacts(tx, ctx.businessId)) entries.push({ kind: 'ledger', value });

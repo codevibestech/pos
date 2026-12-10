@@ -1,4 +1,4 @@
-import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, HybridWorkspace, LoadingSpinner, SALES_INVOICES_PATH, WorkspaceUIProvider, toast, useUIAction, type InvoiceListing } from '@pos/ui'
+import { CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, HybridWorkspace, LoadingSpinner, navigationPathname, SALES_INVOICES_PATH, WorkspaceUIProvider, toast, useUIAction, type InvoiceListing } from '@pos/ui'
 import { useBusinessSwitch } from '@pos/ui/auth'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { SessionStorageError } from '@pos/api-client'
@@ -75,9 +75,7 @@ export default function AppLayout() {
       pending: businessSwitch.pending,
       onSelect: businessSwitch.select,
     },
-    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: manualQuotation ? '/app/sales/quotations' : location.pathname
-      .replace(PARTIES_PATH, '/app/parties').replace('/app/home/items', '/app/items').replace(SALES_INVOICES_PATH, '/app/sales/invoices')
-      .replace(PAYMENT_IN_PATH, '/app/sales/payment-in').replace(SALES_RETURNS_PATH, '/app/sales/returns'),
+    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: manualQuotation ? '/app/sales/quotations' : navigationPathname(location.pathname),
     onNavigate: (path: string) => {
       const target = path === '/app/sales/quotations' ? QUOTATIONS_PATH : path === '/app/sales/quotations/new' ? CREATE_QUOTATION_PATH :
         path === '/app/sales/invoices' ? SALES_INVOICES_PATH : path.replace(/^\/app\/parties(?=\/|$)/, PARTIES_PATH)

@@ -654,3 +654,242 @@ consumed numbers, original effects/commands, receipts and resolution decisions s
 immutable. Already accepted documents cannot use this action and need their normal
 append-only cancellation. Only affected dependent uploads pause; unrelated work
 can continue. No automatic renumbering, snapshot rewrite or history deletion occurs.
+
+## Offline Staff (Desktop Web Parity Phase 7)
+
+Implemented 2026-12-09 (DWP-030/031). Desktop Staff Attendance now reads and
+writes the local workspace and uploads through the normal command queue. Web is
+unchanged and keeps calling the Staff API directly. All Staff data stays
+owner-only, exactly like the Staff API.
+
+### Agreed policy
+
+These choices were approved by the user before implementation:
+
+- **Offline scope:** all Staff writes — Add Staff, profile/pay/status edits,
+  attendance marks (status, times, overtime) and Staff settings.
+- **Conflicts:** a stale `baseVersion` (the same profile, day or settings changed
+  elsewhere first) becomes a retained `conflict` receipt for owner review in the
+  Sync panel: **Discard** or **Replace** on the latest version. Nothing is
+  overwritten automatically.
+- **Enrollment date:** staff added offline keep the India date they were added,
+  so marks saved before upload stay valid. The API accepts it from today back
+  7 days and never in the future.
+- **Linked (Manage Users) staff:** attendance and first-time pay setup work
+  offline; mobile and active status stay read-only and follow Manage Users. If
+  the membership was removed meanwhile, the server refuses the upload and it
+  goes to owner review.
+
+Payroll balances, payments and collections remain unavailable, as on Web.
+
+### Capabilities and upgrade
+
+Staff-v1 is opt-in on both the grant and the download, so older desktop builds
+keep parsing their grants and downloads:
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `staffVersion: 1` | Signed claims add `staffVersion: 1` and, for owners only, the `staff.create`, `staff.update`, `staff.attendance` and `staff.settings` permissions. |
+| `POST /sync/downloads` | `includeStaff: true` | Adds the `staff`, `staff-attendance` and `staff-settings` datasets. Non-owners receive them empty; desktop rejects any staff row in a non-owner capture. |
+
+Changing `includeStaff` needs a fresh bootstrap: an old cursor returns `410
+download_cursor_expired`, and desktop resets and re-downloads automatically.
+Deploy the API before the desktop build. No PostgreSQL or SQLite migration is
+needed; Staff records use the existing local record tables.
+
+### Local records
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `staff` | staff ID | The Staff API member (`staffMemberSchema`). |
+| `staff-attendance` | `staffId/YYYY-MM-DD` | One saved day: the Staff API day entry plus `staffId`. Same key the API uses for day writes. |
+| `staff-settings` | business ID | `{ version, settings }` as returned by `GET /staff/settings`. |
+
+Staff writes publish **invalidation-only** sync events (`staff`,
+`staff-attendance`, `staff-settings`) carrying IDs, dates and versions — never
+salaries, phones or marks. The values reach owner devices only through the
+download. Manage Users membership changes already invalidate every dataset, so
+linked staff refresh too.
+
+### Commands
+
+| Operation | `resourceId` | Payload |
+|---|---|---|
+| `staff.create` | new staff ID | `POST /staff` body plus `enrolledOn` (India date added offline). |
+| `staff.update` | staff ID | `PATCH /staff/{staffId}` body. |
+| `staff.attendance` | staff ID | `PUT /staff/{staffId}/attendance/{date}` body plus `date`. |
+| `staff.settings` | business ID | `PUT /staff/settings` body. |
+
+Example — a staff member added offline on 6 December and marked present that
+day, uploaded later:
+
+```json
+{
+  "commands": [
+    {
+      "formatVersion": 1,
+      "mutationId": "01900000-0000-7000-8000-000000000030",
+      "operation": "staff.create",
+      "resourceId": "01900000-0000-7000-8000-000000000031",
+      "payload": {
+        "id": "01900000-0000-7000-8000-000000000031",
+        "mutationId": "01900000-0000-7000-8000-000000000030",
+        "name": "Ravi Kumar", "staffType": "Salesman", "phone": "+919000000001",
+        "pay": { "payout": "Monthly", "salaryPaise": 1500000, "cycleDay": 1, "openingBalancePaise": 0 },
+        "enrolledOn": "2026-12-06"
+      },
+      "dependsOn": []
+    },
+    {
+      "formatVersion": 1,
+      "mutationId": "01900000-0000-7000-8000-000000000032",
+      "operation": "staff.attendance",
+      "resourceId": "01900000-0000-7000-8000-000000000031",
+      "payload": {
+        "mutationId": "01900000-0000-7000-8000-000000000032",
+        "date": "2026-12-06", "baseVersion": 0, "code": "P",
+        "checkIn": "09:30", "checkOut": "18:30", "overtimeMinutes": 0
+      },
+      "dependsOn": ["01900000-0000-7000-8000-000000000030"]
+    }
+  ]
+}
+```
+
+The accepted attendance receipt's `response` is the saved day entry
+(`{ date, code, checkIn, checkOut, overtimeMinutes, overtime, version }`).
+
+### Dependencies
+
+An attendance day waits only for its staff member's latest profile command and
+for earlier saves of the **same day**. Different days are independent, and a
+later profile edit does not wait for attendance, so discarding one day's
+conflict never discards other days. Settings saves chain only on settings.
+
+### Server revalidation and errors
+
+The upload runs the same Staff service as the REST endpoints, which shares its
+rules with the offline planner (`@pos/api-client` `staff-rules.ts`):
+
+| Situation | Receipt |
+|---|---|
+| Stale `baseVersion` | `conflict`: "Reload the record before editing. Current version is N." |
+| `enrolledOn` in the future or more than 7 days ago | `rejected` |
+| Day before enrollment or after today | `rejected` |
+| Staff inactive (including a removed Manage Users member) | `conflict` |
+| Duplicate mobile, pay already configured, linked mobile/status change | `conflict` |
+| Overtime multiplier without pay | `conflict` |
+| Not the current owner | The upload request fails with 403 and no receipt is stored; the command stays queued. |
+
+The REST `POST /staff` endpoint is unchanged: it keeps the server's India date
+and rejects `enrolledOn`.
+
+## Offline Quotations (Desktop Web Parity Phase 10)
+
+Server side (slice 1) and desktop offline storage (slice 2) implemented
+2026-12-09 (DWP-039); the shared screens use the clients below (see
+[Quotations](quotations.md#screens-web-and-desktop)).
+The workflow, fields and lifecycle are in [Quotations](quotations.md).
+
+### Capabilities and upgrade
+
+Quotation-v1 is opt-in on both the grant and the download, so older desktop
+builds keep parsing their grants and downloads:
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `quotationVersion: 1` | Needs `financialVersion: 1` too (it supplies the signed `counterCode`). Signed claims add `quotationVersion: 1` and, for owners only, the `quotation.create`, `quotation.update`, `quotation.cancel` and `quotation.convert` permissions. |
+| `POST /sync/downloads` | `includeQuotations: true` | Adds the `quotation` dataset: every quotation with its version history, for every member. |
+
+Changing `includeQuotations` needs a fresh bootstrap: an old cursor returns
+`410 download_cursor_expired`. Deploy the API (with migration
+`0033_quotations`) before any desktop build that requests these capabilities.
+
+### Local records and numbering
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `quotation` | quotation ID | `GET /quotations/{quotationId}` response, including `versions`. |
+
+Quotation writes publish **invalidation-only** `quotation` sync events
+(`{ id, version }`); content reaches devices through the download.
+
+There is no separate series dataset. A device's next quotation serial for a
+financial year is the highest serial of its own `QTN/<counterCode>/<year>/`
+numbers among downloaded quotations and **every** local `quotation.create`
+command (pending, accepted, refused or owner-voided), plus one. Local commands
+are never deleted, so a voided offline quotation never frees its number.
+`@pos/domain` `deviceQuotationSerial` parses them.
+
+### Desktop local workspace
+
+Desktop main exposes the scoped `quotationRequest` IPC: `{ scope, operation,
+args }` with `operation` one of `list`, `get`, `create`, `update`, `cancel`,
+`convert` and the same arguments as the Quotations API client.
+`createQuotationWorkspaceClient` (`@pos/api-client`) wraps it with that
+client's exact method shapes, so shared screens can use either.
+
+- **create** omits `number`. Main takes this device's ID and counter code from
+  the signed offline grant (never from the renderer) and the shared planner
+  issues the next number inside the same exclusive SQLite transaction that
+  queues the command. An exact retry (same `mutationId`) keeps its first number.
+  Without a quotation-v1 grant, create fails with "Renew offline access".
+- Edits, cancellation and conversion check the same `quotation-rules.ts` as the
+  server against local data: a pending invoice issued offline can be linked
+  immediately, and `quotation.convert` then waits for that invoice's upload.
+- Until the server's copy is downloaded, locally saved versions show
+  `actorName` "This device (not yet synced)". The Sync panel labels quotation
+  changes "number · party".
+- Restoring an older backup can bring back an earlier high-water mark; a
+  re-issued number is then refused by the server's unique number and goes to
+  owner review. Quotations, unlike invoices, have no separate immutable
+  issuance table.
+
+`pnpm --filter desktop test:app` (`tests/app/quotations.spec.ts`) creates two
+quotations and converts one offline in the built app, reconnects, and checks
+the server kept the device numbers and the invoice link.
+
+### Commands
+
+| Operation | `resourceId` | Payload |
+|---|---|---|
+| `quotation.create` | new quotation ID | `POST /quotations` body with the device-issued `number` (required). |
+| `quotation.update` | quotation ID | `PATCH /quotations/{id}` body. |
+| `quotation.cancel` | quotation ID | `POST /quotations/{id}/cancel` body. |
+| `quotation.convert` | quotation ID | `POST /quotations/{id}/convert` body. Depends on the invoice's `transaction.create` command and the quotation's latest command. |
+
+Uploads run the same quotation service as the REST endpoints, which shares its
+rules with the offline planner (`@pos/api-client` `quotation-rules.ts`). A
+stale `baseVersion`, an already converted or cancelled quotation, an archived
+party, a deleted item or an invoice that is cancelled or linked elsewhere
+returns a retained `conflict` receipt for owner review; a number outside the
+device's series is `rejected`. Nothing is renumbered or overwritten.
+
+## Offline Cash & Bank (Desktop Web Parity Phase 10)
+
+Implemented 2026-12-09 (DWP-040). Workflow and rules: [Cash & Bank](cash-bank.md).
+
+| Request | Field | Effect |
+|---|---|---|
+| `POST /auth/offline-grant` | `cashBankVersion: 1` | Needs `financialVersion: 1`. Signed claims add `cashBankVersion: 1` and, for owners only, the `cash-bank.entry` permission. |
+| `POST /sync/downloads` | `includeCashBank: true` | Needs `includeFinancials: true` (400 otherwise). Adds the `cash-bank-entry` dataset; only owners receive rows. |
+
+Changing `includeCashBank` needs a fresh bootstrap (`410 download_cursor_expired`
+for an old cursor). Deploy the API with migration `0034_cash_bank_entries`
+before a desktop build that requests these capabilities.
+
+| Entity | `recordId` | Value |
+|---|---|---|
+| `cash-bank-entry` | entry ID | The `entry` of `POST /cash-bank/entries` |
+
+Entry writes publish a `cash-bank-entry` sync event carrying the immutable
+entry. Balances are never synced: desktop derives them from local bank
+accounts, transactions, cancellations and entries with the same rules as the API.
+
+Desktop main exposes the scoped `cashBankRequest` IPC (`summary`, `statement`,
+`createEntry`). Reads need the owner-only `party-bank.read` permission and are
+not treated as changes; `createEntry` needs `cash-bank.entry`, is checked with
+`cashBankEntryProblem` against local data, queued as `cash-bank.entry` and
+waits for the upload of any bank account it names. The server revalidates on
+upload; a refused entry becomes a normal sync conflict.
+

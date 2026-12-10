@@ -28,6 +28,9 @@ test("workspace upload Swagger documents typed operation payloads, identity, rec
       assert.match(JSON.stringify(json.schema), /baseVersion/);
       assert.match(JSON.stringify(json.schema),/transaction.payment/);
       assert.match(JSON.stringify(json.schema),/issued/);
+      assert.match(JSON.stringify(json.schema),/staff.attendance/);
+      assert.match(JSON.stringify(json.schema),/enrolledOn/);
+      assert.match(operation.description,/staffVersion:1/);
     }
   }
 });

@@ -140,6 +140,19 @@ export const apiRoutes = {
     invoicePreview: "/:id/invoice-preview",
     invoice: "/:id/invoice",
   },
+  quotations: {
+    base: "/quotations",
+    collection: "/",
+    byId: "/:quotationId",
+    cancel: "/:quotationId/cancel",
+    convert: "/:quotationId/convert",
+  },
+  cashBank: {
+    base: "/cash-bank",
+    summary: "/summary",
+    statement: "/statement",
+    entries: "/entries",
+  },
   sync: { base: "/sync", pull: "/pull", downloads: '/downloads', downloadPage: '/downloads/:downloadId/pages', push: '/push', command: '/commands/:mutationId' },
 } as const;
 
@@ -269,4 +282,8 @@ export function staffPath(
   return apiPath(apiRoutes.staff, operation)
     .replace(":staffId", encodeURIComponent(uuidSchema.parse(staffId)))
     .replace(":date", encodeURIComponent(date ?? ""));
+}
+
+export function quotationPath(id: string, operation: "byId" | "cancel" | "convert" = "byId"): string {
+  return apiPath(apiRoutes.quotations, operation).replace(":quotationId", encodeURIComponent(uuidSchema.parse(id)));
 }

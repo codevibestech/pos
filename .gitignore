@@ -25,6 +25,8 @@ apps/mobile/dist/
 apps/desktop/release/
 apps/desktop/out/
 apps/desktop/.scratch/
+apps/desktop/out-test/
+apps/desktop/test-results/
 
 # electron-builder's build-resources folder (icons, entitlements) — an input,
 # not output, despite the name. The generic "build/" rule above would

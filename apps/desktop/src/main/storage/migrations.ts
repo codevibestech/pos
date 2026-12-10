@@ -94,4 +94,15 @@ export const desktopMigrations = [{ version: 1, sql: `
  CHECK((year IS NULL AND serial IS NULL) OR (year IS NOT NULL AND serial IS NOT NULL)), UNIQUE(device_id,year,serial)) STRICT;
  CREATE TRIGGER immutable_issue_update BEFORE UPDATE ON financial_issues BEGIN SELECT RAISE(ABORT,'Issued documents are immutable'); END;
  CREATE TRIGGER immutable_issue_delete BEFORE DELETE ON financial_issues BEGIN SELECT RAISE(ABORT,'Issued documents are immutable'); END;
+` }, {version:7,sql:`
+ CREATE TABLE online_store_cache (key TEXT PRIMARY KEY, payload BLOB NOT NULL) STRICT;
+ CREATE TABLE online_store_attempt (singleton INTEGER PRIMARY KEY CHECK(singleton=1), payload BLOB NOT NULL) STRICT;
+ CREATE TABLE online_invoice_reservations (id TEXT PRIMARY KEY, order_id TEXT NOT NULL, device_id TEXT NOT NULL, year TEXT NOT NULL,
+   serial INTEGER NOT NULL CHECK(serial>0 AND serial<=9007199254740991), state TEXT NOT NULL CHECK(state IN ('reserved','issued','void')),
+   payload BLOB NOT NULL, UNIQUE(device_id,year,serial)) STRICT;
+ CREATE UNIQUE INDEX online_reservation_live ON online_invoice_reservations(order_id) WHERE state IN ('reserved','issued');
+ CREATE TRIGGER online_reservation_final BEFORE UPDATE ON online_invoice_reservations WHEN OLD.state<>'reserved'
+   BEGIN SELECT RAISE(ABORT,'Issued or voided invoice numbers are final'); END;
+ CREATE TRIGGER online_reservation_keep BEFORE DELETE ON online_invoice_reservations WHEN OLD.state<>'reserved'
+   BEGIN SELECT RAISE(ABORT,'Issued or voided invoice numbers are final'); END;
 ` }] as const;
