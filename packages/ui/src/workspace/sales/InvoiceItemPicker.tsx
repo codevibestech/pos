@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ScanBarcode, Search } from 'lucide-react'
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner.ts'
 import { formatINR, formatQty, formatScaledInteger, parseExactScaledDecimal, mulDiv, sumPaise, QTY_SCALE } from '@pos/domain'
-import type { InventorySearchQuery, PreviewInvoiceInput } from '@pos/contracts'
+import type { InventorySearchQuery, PostedTransactionLine, PreviewInvoiceInput } from '@pos/contracts'
 import { Modal } from '../../components/Modal.tsx'
 import { ContentSkeleton, TableSkeletonRows } from '../../components/AsyncState.tsx'
 import { PagePagination } from '../../components/Pagination.tsx'
@@ -17,14 +17,15 @@ import './invoice-item-picker.css'
 import { FormInput, FormSelect } from '../../components/FormControls.tsx'
 
 export type InvoiceItemCatalog = { items: InventoryItem[]; categories: { id: string; name: string }[]; totalCount?: number }
-export type InvoiceGodown = { id: string; name: string; stock: number; godownId?: string; batchId?: string; serialId?: string }
-export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number>; stockAllocations?: PreviewInvoiceInput['lines'][number]['stockAllocations']; serialSelections?: PreviewInvoiceInput['lines'][number]['serialSelections'] }
+export type InvoiceBatchDetails = Pick<NonNullable<PostedTransactionLine['batchSnapshots']>[number], 'batchId' | 'number' | 'expiresOn' | 'manufacturedOn'>
+export type InvoiceGodown = { id: string; name: string; stock: number; godownId?: string; batchId?: string; serialId?: string; batch?: InvoiceBatchDetails }
+export type InvoiceItemSelection = { item: InventoryItem; quantity: number; quantities: Record<string, number>; batches?: InvoiceBatchDetails[]; stockAllocations?: PreviewInvoiceInput['lines'][number]['stockAllocations']; serialSelections?: PreviewInvoiceInput['lines'][number]['serialSelections'] }
 
 const action = workspaceButton + ' enabled:cursor-pointer'
 const primary = action + ' bg-primary font-semibold text-white'
 const add = action + ' bg-primary/10 font-semibold text-primary-deep'
 
-export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pagedItems = false, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm, draftDocument }: {
+export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pagedItems = false, initial, showPurchasePrice, renderCreateItem, onClose, onConfirm, draftDocument, purchase = false }: {
   scanMode: boolean
   scope: string
   loadItems: (query?: InventorySearchQuery) => Promise<InvoiceItemCatalog>
@@ -32,6 +33,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
   loadGodowns: (itemId: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
   initial: InvoiceItemSelection[]
   showPurchasePrice: boolean
+  purchase?: boolean
   draftDocument?: 'Quotation' | 'Sales Return'
   renderCreateItem?: ((onClose: () => void) => ReactNode) | undefined
   onClose: () => void
@@ -72,7 +74,7 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
     if (pagedItems && total !== undefined && page > 1 && (page - 1) * pageSize >= total)
       setPage(Math.max(1, Math.ceil(total / pageSize)))
   }, [catalog.data, page, pagedItems])
-  const total = (() => { try { return sumPaise(selected.map(line => mulDiv(line.item.salePricePaise, line.quantity, QTY_SCALE))) } catch { return null } })()
+  const total = (() => { try { return sumPaise(selected.map(line => mulDiv(purchase ? line.item.purchasePricePaise : line.item.salePricePaise, line.quantity, QTY_SCALE))) } catch { return null } })()
   const ready = !catalog.isError && !catalog.isPaused && !catalog.isPending
   const canConfirm = ready && total !== null && (selected.length > 0 || initial.length > 0)
   const scan = (value: string) => {
@@ -180,11 +182,13 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
     })}
     {editing && (draftDocument || editing.type === 'service') ? <VoucherItemQuantity label={draftDocument ? 'Quantity' : 'Service quantity'} item={editing} initial={selected.find(line => line.item.id === editing.id)?.quantity ?? 1000} onClose={() => setEditing(null)} onSave={quantity => {
       setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities: {} }] : [])]); setEditing(null)
-    }} /> : editing && <GodownPicker scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
+    }} /> : editing && <GodownPicker purchase={purchase} scope={scope} item={editing} loadGodowns={loadGodowns} initial={selected.find(line => line.item.id === editing.id)?.quantities}
       onClose={() => setEditing(null)} onSave={(quantities, locations) => {
         const quantity = Object.values(quantities).reduce((sum, value) => sum + value, 0)
         const chosen = locations.filter(row => (quantities[row.id] ?? 0) > 0)
+        const batches = new Map(chosen.flatMap(row => row.batch ? [[row.batch.batchId, row.batch] as const] : []))
         setSelected(lines => [...lines.filter(line => line.item.id !== editing.id), ...(quantity ? [{ item: editing, quantity, quantities,
+          ...(batches.size ? { batches: [...batches.values()] } : {}),
           ...(editing.tracking.mode === 'serial' ? { serialSelections: chosen.map(row => ({ serialId: row.serialId!, godownId: row.godownId! })) } : { stockAllocations: chosen.map(row => ({ godownId: row.godownId ?? row.id, batchId: row.batchId ?? null, qtyMilli: quantities[row.id]! })) }),
         }] : [])])
         setEditing(null)
@@ -192,18 +196,21 @@ export function InvoiceItemPicker({ scanMode, scope, loadItems, loadGodowns, pag
   </>
 }
 
-function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
-  scope: string; item: InventoryItem; loadGodowns: (id: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
+function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave, purchase }: {
+  purchase: boolean; scope: string; item: InventoryItem; loadGodowns: (id: string, item?: InventoryItem) => Promise<InvoiceGodown[]>
   initial: Record<string, number> | undefined; onClose: () => void; onSave: (quantities: Record<string, number>, locations: InvoiceGodown[]) => void
 }) {
   const [showAll, setShowAll] = useState(false)
   const [quantities, setQuantities] = useState(initial ?? {})
   const [quantityText, setQuantityText] = useState<Record<string, string>>({})
-  const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id], queryFn: () => loadGodowns(item.id, item), retry: false })
+  const godowns = useQuery({ ...workspaceReadPolicy, queryKey: ['invoice-godowns', scope, item.id, purchase ? 'purchase' : 'sale'], queryFn: () => loadGodowns(item.id, item), retry: false })
   const rows = godowns.data ?? []
   const update = (id: string, quantity: number) => { setQuantities(current => ({ ...current, [id]: quantity })); setQuantityText(current => ({ ...current, [id]: formatScaledInteger(quantity, 3) })) }
-  const validText = Object.entries(quantityText).every(([id, text]) => { const quantity = parseExactScaledDecimal(text, 3); return quantity !== null && quantity >= 0 && rows.some(row => row.id === id && quantity <= row.stock && (!row.serialId || quantity === 0 || quantity === 1000)) })
-  const canSave = godowns.isSuccess && validText && Number.isSafeInteger(Object.values(quantities).reduce((sum, value) => sum + value, 0)) && Object.entries(quantities).every(([id, quantity]) => Number.isSafeInteger(quantity) && quantity >= 0 && (quantity === 0 || rows.some(row => row.id === id && quantity <= row.stock && (!row.serialId || quantity === 1000))))
+  const limit = (row: InvoiceGodown) => row.serialId ? QTY_SCALE : purchase ? Number.MAX_SAFE_INTEGER : row.stock
+  const chosenSerials = rows.filter(row => row.serialId && quantities[row.id]).map(row => row.serialId)
+  const uniqueSerials = new Set(chosenSerials).size === chosenSerials.length
+  const validText = Object.entries(quantityText).every(([id, text]) => { const quantity = parseExactScaledDecimal(text, 3); return quantity !== null && quantity >= 0 && rows.some(row => row.id === id && quantity <= limit(row) && (!row.serialId || quantity === 0 || quantity === 1000)) })
+  const canSave = godowns.isSuccess && validText && uniqueSerials && Number.isSafeInteger(Object.values(quantities).reduce((sum, value) => sum + value, 0)) && Object.entries(quantities).every(([id, quantity]) => Number.isSafeInteger(quantity) && quantity >= 0 && (quantity === 0 || rows.some(row => row.id === id && quantity <= limit(row) && (!row.serialId || quantity === 1000))))
 
   return <Modal title="Add Item by Godown" className="invoice-picker" onClose={onClose}>
     <div className="p-3"><span className="text-ink-muted">Item Name</span><p className="mt-1">{item.name}</p></div>
@@ -211,21 +218,23 @@ function GodownPicker({ scope, item, loadGodowns, initial, onClose, onSave }: {
     <div className="min-h-0 overflow-auto">
       {godowns.isError || godowns.isPaused ? <p className="p-3">Could not load stock. <Button type="button" className="cursor-pointer underline" onClick={() => { void godowns.refetch() }}>Retry</Button></p>
         : godowns.isPending ? <ContentSkeleton label="Loading stock" cards={1} />
-        : !showAll && !rows.some(row => row.stock > 0 || quantities[row.id]) ? <p className="p-3">No godowns with available stock.</p> : null}
-      {rows.filter(row => showAll || row.stock > 0 || quantities[row.id]).map(row => {
+        : !rows.some(row => purchase || showAll || row.stock > 0 || quantities[row.id]) ? <p className="p-3">{purchase && item.tracking.mode !== 'none'
+          ? 'Register a batch or serial number in Items before receiving tracked stock.' : 'No godowns with available stock.'}</p> : null}
+      {rows.filter(row => purchase || showAll || row.stock > 0 || quantities[row.id]).map(row => {
         const quantity = quantities[row.id] ?? 0
         return <div key={row.id} className="flex items-center justify-between gap-3 border-b border-border p-3">
           <div>{row.name}<small className="mt-1 block text-ink-muted">Stock: {formatQty(row.stock)} {item.unit}</small></div>
           {quantity > 0 || Object.hasOwn(quantityText, row.id) ? <div className="flex items-center gap-2 rounded border border-border p-1">
             <Button type="button" className={add} aria-label={'Decrease quantity in ' + row.name} onClick={() => update(row.id, Math.max(0, quantity - QTY_SCALE))}>−</Button>
             <FormInput className="w-20 rounded border border-border px-2 py-1" aria-label={'Quantity in ' + row.name} inputMode="decimal" value={quantityText[row.id] ?? formatScaledInteger(quantity, 3)} aria-invalid={!validText} onChange={event => { const text = event.target.value; setQuantityText(current => ({ ...current, [row.id]: text })); const parsed = parseExactScaledDecimal(text, 3); if (parsed !== null && parsed >= 0) setQuantities(current => ({ ...current, [row.id]: parsed })) }} />
-            <Button type="button" className={add} disabled={quantity >= row.stock} aria-label={'Increase quantity in ' + row.name} onClick={() => update(row.id, Math.min(row.stock, quantity + QTY_SCALE))}>+</Button>
+            <Button type="button" className={add} disabled={quantity >= limit(row)} aria-label={'Increase quantity in ' + row.name} onClick={() => update(row.id, Math.min(limit(row), quantity + QTY_SCALE))}>+</Button>
             <span className="bg-bg px-2">{item.unit}</span>
-          </div> : <Button type="button" className={add + ' min-w-24'} disabled={row.stock <= 0} onClick={() => update(row.id, Math.min(row.stock, QTY_SCALE))}>+ Add</Button>}
+          </div> : <Button type="button" className={add + ' min-w-24'} disabled={limit(row) <= 0} onClick={() => update(row.id, Math.min(limit(row), QTY_SCALE))}>+ Add</Button>}
         </div>
       })}
     </div>
-    {godowns.isSuccess && <Button type="button" className="cursor-pointer p-3 text-left text-primary-deep" onClick={() => setShowAll(value => !value)}>{showAll ? 'Hide Godowns With No Stock' : 'View All Godowns'}</Button>}
+    {!uniqueSerials && <p className="p-3 text-danger" role="alert">Select one godown per serial number.</p>}
+    {!purchase && godowns.isSuccess && <Button type="button" className="cursor-pointer p-3 text-left text-primary-deep" onClick={() => setShowAll(value => !value)}>{showAll ? 'Hide Godowns With No Stock' : 'View All Godowns'}</Button>}
     <footer className="invoice-picker-footer"><Button type="button" className={action} onClick={onClose}>Cancel</Button><Button type="button" className={primary} disabled={!canSave} onClick={() => onSave(quantities, rows)}>Save</Button></footer>
   </Modal>
 }

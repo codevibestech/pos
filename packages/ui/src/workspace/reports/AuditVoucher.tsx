@@ -43,7 +43,7 @@ export default function AuditVoucherView() {
             <tr><td>1</td><td>{line.item}</td><td>{formatQty(line.qtyMilli)} PCS</td><td>{formatINR(line.ratePaise)}</td><td>{formatINR(activity.amountPaise)}</td></tr>
           </WorkspaceTable></div>
           <div className="voucher-subtotal"><span>SUBTOTAL</span><span>{formatQty(line.qtyMilli)}</span><strong>{formatINR(activity.amountPaise)}</strong></div>
-          <footer className="voucher-footer"><div className="voucher-terms"><h3>Terms &amp; Conditions</h3><p>1. Goods once sold will not be taken back or exchanged.</p><p>2. All disputes are subject to local jurisdiction only.</p></div><div className="voucher-totals"><div><strong>Total Amount</strong><strong>{formatINR(activity.amountPaise)}</strong></div><div><span>Paid Amount</span><span>{formatINR(0)}</span></div><h3>Total Amount (in words)</h3><p>{line.words}</p></div></footer>
+          <footer className="audit-voucher-footer"><div className="voucher-terms"><h3>Terms &amp; Conditions</h3><p>1. Goods once sold will not be taken back or exchanged.</p><p>2. All disputes are subject to local jurisdiction only.</p></div><div className="voucher-totals"><div><strong>Total Amount</strong><strong>{formatINR(activity.amountPaise)}</strong></div><div><span>Paid Amount</span><span>{formatINR(0)}</span></div><h3>Total Amount (in words)</h3><p>{line.words}</p></div></footer>
         </article>
       </div>
       <VoucherVersionHistory entries={[{ id: activity.id, version: '1.0', at: activity.at, actorName: activity.actorName, action: 'created' }]} />

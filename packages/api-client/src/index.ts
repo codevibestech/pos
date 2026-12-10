@@ -1124,3 +1124,5 @@ export {renderFinancialOutput} from './financial-output.ts';
 export {invoiceRevisionFields} from './invoice-revision.ts';
 
 export {remainingReturnLine} from './financial-preparation.ts';
+
+export { loadPurchaseInvoices } from './purchase-invoice-list.ts';

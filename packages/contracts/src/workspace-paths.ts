@@ -1,6 +1,10 @@
 export const SALES_INVOICES_PATH = '/app/home/vouchers/sales_invoice';
 export const CREATE_SALES_INVOICE_PATH = SALES_INVOICES_PATH + '/create';
 export const SALES_INVOICE_DETAIL_PATH = SALES_INVOICES_PATH + '/view/:invoiceId';
+export const PURCHASE_INVOICES_PATH = '/app/home/vouchers/purchase_record';
+export const CREATE_PURCHASE_INVOICE_PATH = PURCHASE_INVOICES_PATH + '/create';
+export const PURCHASE_INVOICE_DETAIL_PATH = PURCHASE_INVOICES_PATH + '/view/:invoiceId';
+export const CREATE_PURCHASE_DEBIT_NOTE_PATH = PURCHASE_INVOICES_PATH + '/debit-note/create';
 export const CREATE_CREDIT_NOTE_PATH = '/app/home/vouchers/credit_memo/create';
 export const DEMO_SALES_INVOICE_DETAIL_PATH = SALES_INVOICES_PATH + '/view/demo/:invoiceId';
 export const WORKSPACE_PARTIES_PATH = '/app/home/parties';

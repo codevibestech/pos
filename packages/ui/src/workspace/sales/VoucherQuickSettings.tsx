@@ -44,12 +44,12 @@ function ItemOption({ label, description, checked = false, onToggle }: {
 }
 
 export function VoucherQuickSettings({ documentName, initial, initialSection = 'invoice', showPurchasePrice = false, onClose, onSave }: {
-  documentName: 'Invoice' | 'Quotation' | 'Sales Return'; initial: VoucherQuickSettingsDraft; initialSection?: VoucherQuickSettingsSection;
+  documentName: 'Invoice' | 'Purchase Invoice' | 'Quotation' | 'Sales Return'; initial: VoucherQuickSettingsDraft; initialSection?: VoucherQuickSettingsSection;
   showPurchasePrice?: boolean; onClose: () => void; onSave?: (draft: VoucherQuickSettingsDraft) => boolean | Promise<boolean>;
 }) {
   const [section, setSection] = useState<VoucherQuickSettingsSection>(initialSection);
   const [purchasePrice, setPurchasePrice] = useState(showPurchasePrice);
-  const invoice = documentName === 'Invoice';
+  const invoice = documentName === 'Invoice' || documentName === 'Purchase Invoice';
   const forDocument = initial.number !== undefined;
   const invoicePreview = invoice && !forDocument;
   const settingsSection = (invalid: string | undefined) => setSection(invalid?.startsWith('partyFields') ? 'party' : invalid?.startsWith('itemCustomFields') ? 'items' : 'invoice');
@@ -70,7 +70,7 @@ export function VoucherQuickSettings({ documentName, initial, initialSection = '
             </FormSelect>
           </OutlinedField>
         </section> : <VoucherNumberingFields name={documentName} value={value.numbering} errors={errors} preview={!invoice}
-          description={invoice ? 'Sales invoice numbers are assigned to registered devices.' : 'Set the prefix and starting sequence for new documents.'}
+          description={invoice ? 'Invoice numbers are assigned to registered devices.' : 'Set the prefix and starting sequence for new documents.'}
           fallback={initial.numbering ?? { prefix: documentName === 'Quotation' ? 'Q-' : '', sequence: '1' }}
           onChange={numbering => set('numbering', numbering)} />}
         <section className="voucher-settings-card">
@@ -109,7 +109,7 @@ export function VoucherQuickSettings({ documentName, initial, initialSection = '
           checked={purchasePrice} onToggle={setPurchasePrice} />}
         <ItemOption label="Show Item Image on Invoice" description="Item image rendering is unavailable in Quick Settings." />
         <ItemOption label="Price History" description="Party-specific price history is unavailable." />
-        {invoicePreview && <ItemOption label="Restrict sales of out-of-stock items" description="Sales invoices validate available stock when previewing and saving." checked />}
+        {invoicePreview && documentName !== 'Purchase Invoice' && <ItemOption label="Restrict sales of out-of-stock items" description="Sales invoices validate available stock when previewing and saving." checked />}
         <section className="voucher-settings-card">
           <h3 className="text-sm font-semibold">Show or Hide Item Table Columns</h3>
           <p className="text-xs text-ink-muted">Fixed Columns</p>

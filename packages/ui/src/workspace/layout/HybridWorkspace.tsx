@@ -2,6 +2,7 @@ import { Button, IconButton } from "../../components/Button.tsx";
 import { useId, useState, type ReactNode } from 'react'
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Modal } from '../../components/Modal.tsx'
+import { PURCHASE_INVOICES_PATH } from '@pos/contracts'
 import { MAIN_NAV, SETTINGS_ENTRY, SETTINGS_NAV, type NavItem } from '../config/navigation.ts'
 import { ProfileBlock, WorkspaceCreateAction, type SidebarProps } from './Sidebar.tsx'
 import './hybrid-workspace.css'
@@ -15,9 +16,10 @@ const secondaryNavigation = MAIN_NAV.map(section => ({
 const matchesRoute = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(path + '/')
 
-export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand, ...props }: SidebarProps & {
+export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand, purchaseInvoices = false, ...props }: SidebarProps & {
   children: ReactNode
   brand: string
+  purchaseInvoices?: boolean
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
 }) {
@@ -31,7 +33,10 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
     if (button && text) setHint({ text, top: Math.min(button.getBoundingClientRect().top, window.innerHeight - 40) })
   }
   const settings = props.pathname.startsWith('/app/settings')
-  const activeModule = primaryNavigation.find(item => matchesRoute(props.pathname, item.path))
+  const workspacePrimary = purchaseInvoices ? primaryNavigation.map(item => item.path === '/app/purchases'
+    ? { ...item, children: [{ label: 'Purchase Invoices', path: PURCHASE_INVOICES_PATH }] } : item) : primaryNavigation
+  const activeModule = workspacePrimary.find(item => matchesRoute(props.pathname, item.path) ||
+    item.children?.some(child => matchesRoute(props.pathname, child.path)))
   const contextItems = settings ? SETTINGS_NAV : activeModule?.children ?? []
   const navigate = (path: string) => {
     setMobileOpen(false)
@@ -56,7 +61,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
   }
   const sidebar = <>
     <nav aria-label="Business tools" className="hybrid-tools">
-      <div className="hybrid-mobile-primary">{primaryNavigation.map(renderItem)}</div>
+      <div className="hybrid-mobile-primary">{workspacePrimary.map(renderItem)}</div>
       {secondaryNavigation.map(section => <section key={section.heading}>
         {section.heading && <p className="hybrid-group-title">{section.heading}</p>}
         {section.items.map(renderItem)}
@@ -85,7 +90,7 @@ export function HybridWorkspace({ children, collapsed, onCollapsedChange, brand,
         aria-expanded={mobileOpen} aria-haspopup="dialog" onClick={() => setMobileOpen(true)}><Menu size={20} /></IconButton>
       <span className="hybrid-brand">{brand}</span>
       <nav className="hybrid-primary" aria-label="Primary navigation">
-        {primaryNavigation.map(item => <Button type="button" key={item.path}
+        {workspacePrimary.map(item => <Button type="button" key={item.path}
           aria-current={activeModule === item ? 'page' : undefined} onClick={() => goTo(item)}>
           {item.label}
         </Button>)}

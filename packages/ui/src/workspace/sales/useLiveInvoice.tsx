@@ -9,10 +9,10 @@ import { formatScaledInteger, sumPaise } from '@pos/domain'
 import { toast } from '../../store/toastStore.ts'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { workspaceReadPolicy } from '../readPolicy.ts'
-import { workspaceButton, workspaceField } from '../workspaceControls.ts'
 import { invoiceDecimal, validateInvoiceDraft } from './invoiceDraft.ts'
-import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx'
-import { AddVoucherChargeButton, VoucherAmountSummary, VoucherRoundOffFields } from './VoucherPricingFields.tsx'
+import { QuoteField, QuoteSelect, RemoveButton, VoucherAmountRow, VoucherFooter, VoucherFooterSection, VoucherPricingEditor, voucherLinkButton, type VoucherPricing } from './VoucherPricingFields.tsx'
+import { FormInput } from '../../components/FormControls.tsx'
+import { VoucherDocumentOptions } from './VoucherDocumentOptions.tsx'
 
 export type LiveInvoiceActions = {
   canWrite: boolean
@@ -25,17 +25,21 @@ export type LiveInvoiceActions = {
   post: (input: CreateTransactionInput) => Promise<string>
   onSaved: (id: string, next: boolean) => void
 }
-type BasicDraft = Pick<PreviewInvoiceInput, 'id' | 'partyId' | 'date' | 'dueDate' | 'shippingAddressId' | 'lines'>
+type BasicDraft = Pick<PreviewInvoiceInput, 'kind' | 'id' | 'partyId' | 'date' | 'dueDate' | 'shippingAddressId' | 'lines'>
 
 export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: BasicDraft, scope: string, loadBankAccounts: () => Promise<BankAccount[]>, draftIssue?: string) {
+  const purchase = basic.kind === 'purchase'
+  const [fullyPaid, setFullyPaid] = useState(false)
   const [note, setNote] = useState('')
   const [supply, setSupply] = useState('')
   const [serial, setSerial] = useState('')
-  const [roundOff, setRoundOff] = useState(false)
-  const [manual, setManual] = useState('')
-  const [negative, setNegative] = useState(false)
-  const [discount, setDiscount] = useState({ type: '', timing: 'after-tax', value: '' })
-  const [charges, setCharges] = useState<{ id: string; name: string; amount: string; tax: string; cess?: number }[]>(()=>actions?.onlineQuote?.deliveryCharge ? [{id:actions.onlineQuote.deliveryCharge.id,name:actions.onlineQuote.deliveryCharge.name,amount:formatScaledInteger(actions.onlineQuote.deliveryCharge.amountPaise,2),tax:formatScaledInteger(actions.onlineQuote.deliveryCharge.gstRateBp??0,2),cess:actions.onlineQuote.deliveryCharge.cessRateBp??0}]:[])
+  // Charges keep an optional cess so an online order's delivery charge posts unchanged.
+  const [pricing, setPricing] = useState<Omit<VoucherPricing, 'charges'> & { charges: (VoucherPricing['charges'][number] & { cess?: number })[] }>(() => {
+    const delivery = actions?.onlineQuote?.deliveryCharge
+    return { discount: null, roundOff: false, roundAdjustment: '', charges: delivery ? [{ id: delivery.id, name: delivery.name,
+      amount: formatScaledInteger(delivery.amountPaise, 2), tax: formatScaledInteger(delivery.gstRateBp ?? 0, 2), cess: delivery.cessRateBp ?? 0 }] : [] }
+  })
+  const { charges, discount, roundOff, roundAdjustment } = pricing
   const [payments, setPayments] = useState<{ id: string; amount: string; mode: 'cash' | 'bank' | 'upi' | 'cheque'; bankAccountId: string }[]>([])
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [error, setError] = useState('')
@@ -48,7 +52,7 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
   const previewFlight = useRef<Promise<PreviewInvoiceResponse> | null>(null)
   const pendingPost = useRef<(Omit<CreateTransactionInput,'number'> & {number?:string}) | null>(null)
   const registrationIntent = useRef({}).current
-  const key = JSON.stringify({ basic, note, supply, roundOff, manual, negative, discount, charges, payments, draftIssue })
+  const key = JSON.stringify({ basic, note, supply, pricing, payments, fullyPaid, draftIssue })
   const revision = useMemo(() => ({}), [key, serial])
   const latestKey = useRef(key)
   latestKey.current = key
@@ -63,18 +67,32 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
     if (draftIssue) throw new Error(draftIssue)
     if (current?.canPost) return current
     if (previewFlight.current) return previewFlight.current
-    const input = validateInvoiceDraft({ ...basic, kind: 'sale', note,
+    const input = validateInvoiceDraft({ ...basic, note,
       ...(supply ? { supplyType: supply as 'intra' | 'inter' } : {}), roundOff,
-      ...(!roundOff && manual.trim() ? { manualRoundOffPaise: (negative ? -1 : 1) * invoiceDecimal(manual, 2, 'Round off') } : {}),
-      ...(discount.type ? { invoiceDiscount: discount.type === 'percentage'
-        ? { type: 'percentage', timing: discount.timing as 'before-tax' | 'after-tax', rateBp: invoiceDecimal(discount.value, 2, 'Discount percentage') }
-        : { type: 'amount', timing: discount.timing as 'before-tax' | 'after-tax', amountPaise: invoiceDecimal(discount.value, 2, 'Discount amount') } } : {}),
+      ...(!roundOff && roundAdjustment.replace(/^-/, '').trim() ? { manualRoundOffPaise:
+        (roundAdjustment.startsWith('-') ? -1 : 1) * invoiceDecimal(roundAdjustment.replace(/^-/, ''), 2, 'Round off') } : {}),
+      ...(discount ? { invoiceDiscount: discount.type === 'percentage'
+        ? { type: 'percentage', timing: discount.timing, rateBp: invoiceDecimal(discount.amount, 2, 'Discount percentage') }
+        : { type: 'amount', timing: discount.timing, amountPaise: invoiceDecimal(discount.amount, 2, 'Discount amount') } } : {}),
       additionalCharges: charges.map(charge => ({ id: charge.id, name: charge.name, amountPaise: invoiceDecimal(charge.amount, 2, 'Charge amount'), gstRateBp: invoiceDecimal(charge.tax, 2, 'Charge GST'), cessRateBp: charge.cess ?? 0 })),
-      payments: payments.map(payment => ({ amountPaise: invoiceDecimal(payment.amount, 2, 'Payment amount'), mode: payment.mode, bankAccountId: payment.mode === 'cash' ? null : payment.bankAccountId })),
+      payments: (fullyPaid ? [] : payments).map(payment => ({ amountPaise: invoiceDecimal(payment.amount, 2, 'Payment amount'), mode: payment.mode, bankAccountId: payment.mode === 'cash' ? null : payment.bankAccountId })),
     }, today)
     setReviewedKey('')
     const requestKey = key
-    const task = actions.preview(input).then(data => {
+    const task = (async () => {
+      const preview = await actions.preview(input)
+      if (!fullyPaid || !preview.canPost || preview.invoice.totals.totalPaise === 0) return preview
+      const payment = payments[0]
+      const mode = payment?.mode ?? 'cash'
+      const paidPreview = await actions.preview(validateInvoiceDraft({
+        ...preview.input,
+        payments: [{ mode, amountPaise: preview.invoice.totals.totalPaise, bankAccountId: mode === 'cash' ? null : payment?.bankAccountId }],
+      }, today))
+      if (paidPreview.canPost && sumPaise(paidPreview.input.payments.map(row => row.amountPaise)) !== paidPreview.invoice.totals.totalPaise) {
+        throw new Error('The total changed while calculating the full payment. Preview the invoice again.')
+      }
+      return paidPreview
+    })().then(data => {
       if (latestKey.current !== requestKey) throw new Error('Draft changed during preview. Preview the updated draft.')
       setResult({ key: requestKey, data })
       return data
@@ -101,7 +119,7 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
       }
       const id = actions.numbering==='automatic' ? await actions.issue!(pendingPost.current) : await actions.post(pendingPost.current as CreateTransactionInput)
       flushSync(() => { setAccepted(true); setUncertain(false) })
-      toast.success('Sales invoice saved.')
+      toast.success(purchase ? 'Purchase invoice saved.' : 'Sales invoice saved.')
       if (navigate) actions.onSaved(id, next)
       return true
     } catch (failure) {
@@ -113,37 +131,65 @@ export function useLiveInvoice(actions: LiveInvoiceActions | undefined, basic: B
     }
   }, revision)
   const busy = action.pending || accepted
-  const footer = <fieldset disabled={busy || uncertain} className="sales-invoice-footer grid gap-3 border-t border-border p-3 md:grid-cols-2">
-    <div className="grid content-start gap-3">
-      <label className="grid gap-1 text-sm">Notes<FormTextarea className={workspaceField} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} /></label>
-      <Button type="button" className={workspaceButton} disabled title="Invoice-specific terms are not accepted by the transaction API">Add Terms &amp; Conditions</Button>
-      <Button type="button" className={workspaceButton} disabled title="Invoice bank display uses saved Invoice Settings; transaction-level overrides are unsupported">Add Bank Account</Button>
-      <Button type="button" className={workspaceButton} disabled title="Invoice QR display uses saved Invoice Settings; transaction-level overrides are unsupported">Add Payment QR</Button>
-      <label className="grid gap-1 text-sm">Supply type<FormSelect className={workspaceField} value={supply} onChange={event => setSupply(event.target.value)}><option value="">Determine from saved States</option><option value="intra">Within State (CGST + SGST)</option><option value="inter">Inter State (IGST)</option></FormSelect></label>
-      <p className="text-xs text-ink-muted">Terms, bank display and QR follow Invoice Settings. Custom terms, signature, HSN and item-text overrides are unavailable on this invoice.</p>
-      <Button type="button" className={workspaceButton} disabled title="Signature assets are not supported by the current API">+ Add Signature</Button>
-    </div>
-    <div className="grid content-start gap-3">
-      {charges.map((charge, index) => <div key={charge.id} className="invoice-charge-row"><label>Charge name {index + 1}<FormInput className={workspaceField + ' w-full'} maxLength={100} value={charge.name} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, name: event.target.value } : row))} /></label><label>Amount (₹)<FormInput className={workspaceField + ' w-full'} inputMode="decimal" value={charge.amount} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, amount: event.target.value } : row))} /></label><label>GST %<FormInput className={workspaceField + ' w-full'} inputMode="decimal" value={charge.tax} onChange={event => setCharges(rows => rows.map(row => row.id === charge.id ? { ...row, tax: event.target.value } : row))} /></label><Button type="button" onClick={() => setCharges(rows => rows.filter(row => row.id !== charge.id))}>Remove charge {index + 1}</Button></div>)}
-      <AddVoucherChargeButton count={charges.length} limit={20} onAdd={() => setCharges(rows => [...rows, { id: uuidv7(), name: '', amount: '', tax: '0' }])} />
-      <div className="invoice-discount-row"><label>Discount<FormSelect className={workspaceField} value={discount.type} onChange={event => setDiscount(row => ({ ...row, type: event.target.value }))}><option value="">None</option><option value="percentage">Percentage</option><option value="amount">Amount (₹)</option></FormSelect></label>{discount.type && <><label>Timing<FormSelect className={workspaceField} value={discount.timing} onChange={event => setDiscount(row => ({ ...row, timing: event.target.value }))}><option value="after-tax">After Tax</option><option value="before-tax">Before Tax</option></FormSelect></label><label>Discount value<FormInput className={workspaceField} inputMode="decimal" value={discount.value} onChange={event => setDiscount(row => ({ ...row, value: event.target.value }))} /></label></>}</div>
-      <VoucherRoundOffFields automatic={roundOff} negative={negative} amount={manual} amountLabel="Round Off Amount (₹, max 0.99)"
-        onAutomaticChange={setRoundOff} onNegativeChange={setNegative} onAmountChange={setManual} />
-      {payments.map((payment, index) => <div key={payment.id} className="invoice-payment-row">{payments.length > 1 && <strong className="invoice-payment-heading">Payment {index + 1}</strong>}<label>Amount received (₹)<FormInput aria-label={payments.length > 1 ? 'Amount received for payment ' + (index + 1) : 'Amount received'} className={workspaceField} inputMode="decimal" value={payment.amount} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, amount: event.target.value } : row))} /></label><label>Payment method<FormSelect aria-label={payments.length > 1 ? 'Payment method for payment ' + (index + 1) : 'Payment method'} className={workspaceField} value={payment.mode} onChange={event => { setAccountsOpen(true); setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, mode: event.target.value as typeof row.mode, bankAccountId: '' } : row)) }}>{['cash', 'bank', 'upi', 'cheque'].map(mode => <option key={mode}>{mode}</option>)}</FormSelect></label>{payment.mode !== 'cash' && <label className="invoice-payment-bank">Bank account<FormSelect aria-label={payments.length > 1 ? 'Bank account for payment ' + (index + 1) : 'Bank account'} className={workspaceField} value={payment.bankAccountId} onChange={event => setPayments(rows => rows.map(row => row.id === payment.id ? { ...row, bankAccountId: event.target.value } : row))}><option value="">Select active account</option>{activeAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</FormSelect></label>}<Button type="button" onClick={() => setPayments(rows => rows.filter(row => row.id !== payment.id))}>{payments.length > 1 ? 'Remove payment ' + (index + 1) : 'Remove payment'}</Button></div>)}
-      {accountsOpen && (accounts.isError || accounts.isPaused) && <p role="alert">Could not load bank accounts. <Button type="button" onClick={() => { void accounts.refetch() }}>Retry</Button></p>}
-      <Button type="button" className={workspaceButton} disabled={!!actions?.onlineQuote || payments.length >= 10} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', mode: 'cash', bankAccountId: '' }])}>+ Add / Split Payment</Button>
+  const changePayment = (id: string, patch: Partial<typeof payments[number]>) =>
+    setPayments(rows => rows.map(row => row.id === id ? { ...row, ...patch } : row))
+  const totals = current?.invoice.totals
+  const footer = <VoucherFooter disabled={busy || uncertain} options={<VoucherDocumentOptions notes={note} terms="" assets={{}} notesMaxLength={4000}
+    change={patch => { if (patch.notes !== undefined) setNote(patch.notes) }} locked={{
+      terms: 'Invoice-specific terms are not accepted by the transaction API',
+      bank: 'Invoice bank display uses saved Invoice Settings; transaction-level overrides are unsupported',
+      qr: 'Invoice QR display uses saved Invoice Settings; transaction-level overrides are unsupported',
+      signature: 'Signature assets are not supported by the current API',
+    }}>
+    <QuoteSelect label="Supply type" value={supply} onChange={event => setSupply(event.target.value)}>
+      <option value="">Determine from saved States</option><option value="intra">Within State (CGST + SGST)</option><option value="inter">Inter State (IGST)</option>
+    </QuoteSelect>
+    <p className="text-xs text-ink-muted">Terms, bank display and QR follow Invoice Settings. Custom terms, signature, HSN and item-text overrides are unavailable on this invoice.</p>
+  </VoucherDocumentOptions>}>
+    <VoucherPricingEditor value={pricing} change={patch => setPricing(current => ({ ...current, ...patch }))} chargeLimit={20}
+      discountLabel="Invoice Discount" discountPaise={current?.invoice.pricing?.invoiceDiscountPaise} roundOffLabel="Round Off Amount (₹, max 0.99)"
+      taxablePaise={totals?.taxablePaise} totalPaise={totals?.totalPaise} summary={totals ? [['CGST', totals.cgstPaise], ['SGST', totals.sgstPaise],
+        ['IGST', totals.igstPaise], ['Cess', totals.cessPaise], ['Round Off', totals.roundOffPaise]] : []} />
+    <VoucherFooterSection>
+      <VoucherAmountRow label={purchase ? 'Total Amount Paid' : 'Total Amount Received'} paise={current ? receivedPaise : undefined} />
+      {payments.map((payment, index) => {
+        const suffix = payments.length > 1 ? ' for payment ' + (index + 1) : ''
+        return <div key={payment.id} className="voucher-payment-row">
+          {payments.length > 1 && <strong>Payment {index + 1}</strong>}
+          <QuoteField label={purchase ? 'Amount paid (₹)' : 'Amount received (₹)'} aria-label={(purchase ? 'Amount paid' : 'Amount received') + suffix} inputMode="decimal" disabled={fullyPaid} value={fullyPaid ? current ? formatScaledInteger(receivedPaise, 2) : '' : payment.amount}
+            onChange={event => changePayment(payment.id, { amount: event.target.value })} />
+          <QuoteSelect label="Payment method" aria-label={'Payment method' + suffix} value={payment.mode} onChange={event => {
+            setAccountsOpen(true); changePayment(payment.id, { mode: event.target.value as typeof payment.mode, bankAccountId: '' })
+          }}>{(['cash', 'bank', 'upi', 'cheque'] as const).map(mode => <option key={mode} value={mode}>{mode === 'upi' ? 'UPI' : mode[0]!.toUpperCase() + mode.slice(1)}</option>)}</QuoteSelect>
+          <RemoveButton label={payments.length > 1 ? 'Remove payment ' + (index + 1) : 'Remove payment'} onClick={() => { setPayments(rows => rows.filter(row => row.id !== payment.id)); setFullyPaid(false) }} />
+          {payment.mode !== 'cash' && <div className="voucher-payment-bank"><QuoteSelect label="Bank account" aria-label={'Bank account' + suffix} value={payment.bankAccountId}
+            onChange={event => changePayment(payment.id, { bankAccountId: event.target.value })}>
+            <option value="">Select active account</option>{activeAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+          </QuoteSelect></div>}
+        </div>
+      })}
+      {accountsOpen && (accounts.isError || accounts.isPaused) && <p role="alert">Could not load bank accounts. <Button type="button" className={voucherLinkButton} onClick={() => { void accounts.refetch() }}>Retry</Button></p>}
+      <Button type="button" className={voucherLinkButton + ' justify-self-start'} disabled={fullyPaid || !!actions?.onlineQuote || payments.length >= 10} onClick={() => setPayments(rows => [...rows, { id: crypto.randomUUID(), amount: '', mode: 'cash', bankAccountId: '' }])}>+ Add / Split Payment</Button>
+      {purchase && <label className="flex w-fit items-center gap-2">
+        <FormInput type="checkbox" checked={fullyPaid} disabled={payments.length > 1}
+          onChange={event => {
+            setFullyPaid(event.target.checked)
+            if (event.target.checked && !payments.length) setPayments([{ id: uuidv7(), amount: '', mode: 'cash', bankAccountId: '' }])
+            else if (!event.target.checked && !payments[0]?.amount.trim()) setPayments([])
+          }} />Mark as fully paid
+      </label>}
       <p className="text-xs text-ink-muted">{actions?.onlineQuote ? 'Online conversion has no inline collection. Record actual receipt through Payment In after the invoice is saved.' : 'Leave payments empty for unpaid invoices. Payments must be positive and cannot exceed the invoice total.'}</p>
-      <div aria-live="polite">{current ? <>
-        <VoucherAmountSummary rows={[
-          ['Taxable Amount', current.invoice.totals.taxablePaise], ['Round Off', current.invoice.totals.roundOffPaise], ['Amount Received', receivedPaise],
-        ]} totalPaise={current.invoice.totals.totalPaise} balancePaise={sumPaise([current.invoice.totals.totalPaise, -receivedPaise])} />
-        {current.issues.map((issue, index) => <p key={index} role="alert">{issue.message}</p>)}
+    </VoucherFooterSection>
+    <VoucherFooterSection>
+      <VoucherAmountRow label="Balance Amount" paise={totals ? sumPaise([totals.totalPaise, -receivedPaise]) : undefined} tone="balance" />
+      <div aria-live="polite" className="grid gap-1">{current ? <>
+        {current.issues.map((issue, index) => <p key={index} role="alert" className="text-danger">{issue.message}</p>)}
         {current.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
-      </> : <p>Preview to calculate final taxes, pricing and stock checks.</p>}</div>
-    </div>
-  </fieldset>
+      </> : <p className="text-ink-muted">Preview to calculate final taxes, pricing and stock checks.</p>}</div>
+    </VoucherFooterSection>
+  </VoucherFooter>
   return { reviewed:reviewedKey===key, setReviewed:(value:boolean)=>setReviewedKey(value?key:''), footer, save, showPreview, current, error, attempted, busy, uncertain, accepted, serial, setSerial,
     register: () => action.run(async () => { try { await actions?.registerDevice(); setError(''); return true } catch (failure) { setError(failure instanceof Error ? failure.message : 'Device registration failed.'); return false } }, registrationIntent),
-    dirty: !accepted && (!!basic.partyId || basic.lines.length > 0 || !!note || charges.length > 0 || payments.length > 0),
+    dirty: !accepted && (!!basic.partyId || basic.lines.length > 0 || !!note || charges.length > 0 || payments.length > 0 || !!discount || roundOff || !!roundAdjustment || !!supply || !!serial),
   }
 }

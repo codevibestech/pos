@@ -20,10 +20,13 @@ const label = 'grid gap-1 text-ink-muted'
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' })
 
 export type InvoicePaymentActions = { automaticNumbering?:boolean; issue?:(input:Omit<CreateTransactionPaymentInput,'number'>)=>Promise<void>; scope: string; partyId: string; invoiceId: string; initialAttempt?: CreateTransactionPaymentInput | undefined; loadAccounts: () => Promise<BankAccount[]>; save: (input: CreateTransactionPaymentInput) => Promise<void> }
-export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose, actions }: {
+export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose, actions, purchase = false }: {
+  purchase?: boolean
   actions?: InvoicePaymentActions | undefined
   number: string; amount: number; pending: number; dueDate: string | null | undefined; onClose: () => void
 }) {
+  const amountLabel = purchase ? 'Amount Paid' : 'Amount Received'
+  const discountLabel = purchase ? 'Payment Out Discount' : 'Payment In Discount'
   const [received, setReceived] = useState(() => formatScaledInteger(pending, 2))
   const receivedPaise = parseExactScaledDecimal(received, 2)
   const valid = receivedPaise !== null && receivedPaise > 0 && receivedPaise <= pending
@@ -33,7 +36,7 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
   const [bankAccountId, setBankAccountId] = useState('')
   const [note, setNote] = useState('')
   const [identity] = useState(() => ({ id: uuidv7(), mutationId: uuidv7() }))
-  const [paymentNumber, setPaymentNumber] = useState(() => 'PAYIN/' + today.replaceAll('-', '') + '/' + identity.id.slice(-8))
+  const [paymentNumber, setPaymentNumber] = useState(() => (purchase ? 'PAYOUT/' : 'PAYIN/') + today.replaceAll('-', '') + '/' + identity.id.slice(-8))
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(!!actions?.initialAttempt)
   const submitted = useRef<CreateTransactionPaymentInput | null>(actions?.initialAttempt ?? null)
@@ -45,7 +48,7 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     if (!actions) return false
     if (!submitted.current) {
       if (!valid || date > today) { setError('Enter a positive amount within the invoice balance and a date no later than today.'); return false }
-      const parsed = createTransactionPaymentSchema.safeParse({ ...identity, kind: 'payment-in', partyId: actions.partyId, number: actions.automaticNumbering?'LOCAL':paymentNumber,
+      const parsed = createTransactionPaymentSchema.safeParse({ ...identity, kind: purchase ? 'payment-out' : 'payment-in', partyId: actions.partyId, number: actions.automaticNumbering?'LOCAL':paymentNumber,
         date, note, payments: [{ mode, amountPaise: receivedPaise, bankAccountId: mode === 'cash' ? null : bankAccountId }], allocations: [{ transactionId: actions.invoiceId, amountPaise: receivedPaise }] })
       if (!parsed.success) { setError(parsed.error.issues.map(issue => issue.path.join('.') + ': ' + issue.message).join('\n')); return false }
       submitted.current = parsed.data
@@ -64,8 +67,8 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
     <fieldset disabled={action.pending || uncertain} className="grid md:grid-cols-[2fr_1fr]">
       <div className="grid gap-4 p-4 md:border-r md:border-border">
         <div className="grid gap-3 rounded-lg border border-border bg-surface-sunken p-3 sm:grid-cols-2">
-          <label className={label}>Amount Received<FormInput className={field} inputMode="decimal" aria-invalid={!!error && !valid} value={received} onChange={event => setReceived(event.target.value)} /></label>
-          <label className={label}>Payment In Discount<FormInput className={field} value="0" disabled /></label>
+          <label className={label}>{amountLabel}<FormInput className={field} inputMode="decimal" aria-invalid={!!error && !valid} value={received} onChange={event => setReceived(event.target.value)} /></label>
+          <label className={label}>{discountLabel}<FormInput className={field} value="0" disabled title="Payment discounts are unavailable through the transaction API" /></label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={label}>Payment Date<FormInput className={field} type="date" max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
@@ -85,8 +88,8 @@ export function RecordInvoicePayment({ number, amount, pending, dueDate, onClose
         <h3 className="font-semibold">Record Payment Calculation</h3>
         <dl className="grid grid-cols-[1fr_auto] gap-1 rounded border border-border p-3 [&>dd]:text-right">
           <dt className="text-danger">Invoice Pending Amt.</dt><dd className="text-danger">{formatINR(pending)}</dd>
-          <dt>Amount Received</dt><dd>{valid ? formatINR(receivedPaise) : '—'}</dd>
-          <dt>Payment In Discount</dt><dd>{formatINR(0)}</dd>
+          <dt>{amountLabel}</dt><dd>{valid ? formatINR(receivedPaise) : '—'}</dd>
+          <dt>{discountLabel}</dt><dd>{formatINR(0)}</dd>
           <dt className="mt-2 border-t border-border pt-2 font-semibold">Balance Amount</dt>
           <dd className="mt-2 border-t border-border pt-2 font-semibold">{valid ? formatINR(pending - receivedPaise) : '—'}</dd>
         </dl>

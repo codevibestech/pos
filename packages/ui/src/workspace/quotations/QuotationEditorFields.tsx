@@ -1,33 +1,18 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { CalendarPlus, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarPlus, Search } from 'lucide-react';
 import { calendarDaySchema, defaultVoucherQuickPreferences, ITEM_GST_RATE_PRESETS_BP, VOUCHER_TRACKING_COLUMNS } from '@pos/contracts';
-import { BP, formatINR, formatQty, formatScaledInteger, invoiceDueDate, mulDiv, parseExactScaledDecimal, sumPaise } from '@pos/domain';
+import { formatINR, formatQty, formatScaledInteger, invoiceDueDate, parseExactScaledDecimal, sumPaise } from '@pos/domain';
 import { Button, IconButton } from '../../components/Button.tsx';
-import { FormInput, FormSelect, FormTextarea } from '../../components/FormControls.tsx';
+import { FormInput, FormTextarea } from '../../components/FormControls.tsx';
 import { OutlinedField } from '../../components/OutlinedField.tsx';
 import { TableHeaderRow, WorkspaceTable } from '../../components/WorkspaceTable.tsx';
 import { VoucherEditorSection, VoucherItemActions } from '../sales/VoucherEditorLayout.tsx';
-import { QuotationTotals } from './QuotationDocument.tsx';
-import { AddVoucherChargeButton, VoucherRoundOffFields } from '../sales/VoucherPricingFields.tsx';
-import { QuotationDocumentOptions, type QuotationBankActions } from './QuotationDocumentOptions.tsx';
-import { quotationDayDifference, type DiscountField, type QuotationInput, type QuotationLineInput, type QuotationSnapshot } from './quotationViewModel.ts';
-
-export function QuoteField({ label, error, className, ...props }: ComponentProps<typeof FormInput> & {
-  label: string; error?: string | undefined;
-}) {
-  return <OutlinedField label={label} error={error}><FormInput className={'quote-field ' + (className ?? '')} {...props} /></OutlinedField>;
-}
-
-function QuoteSelect({ label, error, children, ...props }: ComponentProps<typeof FormSelect> & { label: string; error?: string | undefined }) {
-  return <OutlinedField label={label} error={error}><FormSelect className="quote-field" {...props}>{children}</FormSelect></OutlinedField>;
-}
+import { gstOptions, QuoteDiscount, QuoteField, QuoteSelect, RemoveButton as Remove, VoucherAmountRow, VoucherFooter, VoucherFooterSection, VoucherPricingEditor } from '../sales/VoucherPricingFields.tsx';
+import { VoucherDocumentOptions, type VoucherBankActions } from '../sales/VoucherDocumentOptions.tsx';
+import { quotationDayDifference, type QuotationInput, type QuotationLineInput, type QuotationSnapshot } from './quotationViewModel.ts';
 
 function QuoteText({ label, error, ...props }: ComponentProps<typeof FormTextarea> & { label: string; error?: string | undefined }) {
   return <OutlinedField label={label} error={error}><FormTextarea className="quote-field" {...props} /></OutlinedField>;
-}
-
-function Remove({ label, onClick }: { label: string; onClick: () => void }) {
-  return <IconButton type="button" variant="neutral" aria-label={label} title={label} onClick={onClick}><Trash2 size={14} /></IconButton>;
 }
 
 export function QuotationDates({ draft, today, errors, change, invoice = false, salesReturn, actions }: {
@@ -66,30 +51,6 @@ export function QuotationDates({ draft, today, errors, change, invoice = false, 
       </div> : <Button type="button" variant="neutral" disabled={!dateValid || !duration(draft.date, '30')} onClick={() => change({ expiresOn: duration(draft.date, '30') })}><CalendarPlus size={15} />Add Due Date</Button>)}
     </div>
   </VoucherEditorSection>;
-}
-
-function QuoteDiscount({ label, value, error, base, calculated, onChange, disabled }: {
-  label: string; value: DiscountField; error?: string | undefined; base?: number | undefined; calculated?: number | undefined;
-  onChange: (discount: DiscountField) => void;
-  disabled?: boolean | undefined;
-}) {
-  const amount = value.type === 'amount' ? value.amount : calculated !== undefined ? formatScaledInteger(calculated, 2) : '';
-  const enteredAmount = value.type === 'amount' ? parseExactScaledDecimal(value.amount || '0', 2) : null;
-  const rate = value.type === 'percentage' ? value.amount : base && enteredAmount !== null && enteredAmount >= 0 && enteredAmount <= base
-    ? formatScaledInteger(mulDiv(enteredAmount, BP, base), 2) : '';
-  return <div className="quote-discount">
-    <QuoteField label={label + ' (₹)'} inputMode="decimal" value={amount} disabled={disabled} error={value.type === 'amount' ? error : undefined}
-      onChange={event => onChange({ type: 'amount', amount: event.target.value })} />
-    <QuoteField label={label + ' (%)'} inputMode="decimal" value={rate} disabled={disabled} error={value.type === 'percentage' ? error : undefined}
-      onChange={event => onChange({ type: 'percentage', amount: event.target.value })} />
-  </div>;
-}
-
-function gstOptions() {
-  return ITEM_GST_RATE_PRESETS_BP.map(rate => {
-    const value = formatScaledInteger(rate, 2);
-    return <option key={rate} value={value}>{rate ? value + '% GST' : 'No Tax Applicable'}</option>;
-  });
 }
 
 export function QuotationLines({ draft, snapshot, errors, changeLine, remove, add, scan, onHsn, invoice = false, salesReturn = false, linked = false, actions }: {
@@ -173,64 +134,27 @@ export function QuotationLines({ draft, snapshot, errors, changeLine, remove, ad
 export function QuotationFooter({ draft, totals, errors, change, accounts, invoice = false, salesReturn = false, linked = false, settlement, manualTotal }: {
   draft: QuotationInput; totals: QuotationSnapshot['totals'] | undefined; errors: Record<string, string>;
   change: (patch: Partial<QuotationInput>) => void;
-  accounts?: QuotationBankActions | undefined;
+  accounts?: VoucherBankActions | undefined;
   invoice?: boolean;
   salesReturn?: boolean;
   linked?: boolean;
   settlement?: ReactNode;
   manualTotal?: { value: string; onChange: (value: string) => void } | undefined;
 }) {
-  const subtract = draft.roundAdjustment.startsWith('-');
   const billDiscount = totals?.pricing?.invoiceDiscountPaise ?? 0;
   const discountBase = totals && (draft.discount?.timing === 'after-tax'
     ? sumPaise([totals.totalPaise, billDiscount, -totals.roundOffPaise])
     : sumPaise([...totals.lines.map(line => line.taxablePaise), billDiscount]));
-  const changeCharge = (id: string, patch: Partial<QuotationInput['charges'][number]>) =>
-    change({ charges: draft.charges.map(charge => charge.id === id ? { ...charge, ...patch } : charge) });
-  return <div className="quote-editor-grid quote-editor-footer">
-    <section className="quote-editor-card">
-      <QuotationDocumentOptions notes={draft.notes} terms={draft.terms} assets={draft} accounts={accounts} change={change} />
-    </section>
-    <section className="quote-editor-card">
-      <h2>Charges &amp; Totals</h2>
-      <fieldset disabled={linked} className="grid gap-3">
-      {draft.charges.map((charge, index) => <div className="quote-charge" key={charge.id}>
-        <QuoteField label={'Charge name ' + (index + 1)} maxLength={80} value={charge.name} error={errors['charges.' + index + '.name']}
-          onChange={event => changeCharge(charge.id, { name: event.target.value })} />
-        <QuoteField label={'Charge amount (₹) ' + (index + 1)} inputMode="decimal" value={charge.amount} error={errors['charges.' + index + '.amount']}
-          onChange={event => changeCharge(charge.id, { amount: event.target.value })} />
-        <QuoteSelect label={'Charge GST ' + (index + 1)} value={charge.tax} error={errors['charges.' + index + '.tax']}
-          onChange={event => changeCharge(charge.id, { tax: event.target.value })}>
-          {gstOptions()}
-        </QuoteSelect>
-        <Remove label={'Remove charge ' + (index + 1)} onClick={() => change({ charges: draft.charges.filter(row => row.id !== charge.id) })} />
-      </div>)}
-      <div className="quote-toolbar">
-        <AddVoucherChargeButton count={draft.charges.length} limit={10} onAdd={() => change({
-          charges: [...draft.charges, { id: crypto.randomUUID(), name: '', amount: '', tax: '0' }],
-        })} />
-        {!draft.discount && <Button type="button" variant="neutral" onClick={() => change({
-          discount: { timing: 'after-tax', type: 'amount', amount: '' },
-        })}><Plus size={14} />Add Discount</Button>}
-      </div>
-      {draft.discount && <div className="quote-invoice-discount">
-        <QuoteSelect label="Discount timing" value={draft.discount.timing} onChange={event => change({
-          discount: { ...draft.discount!, timing: event.target.value === 'before-tax' ? 'before-tax' : 'after-tax' },
-        })}><option value="after-tax">After Tax</option><option value="before-tax">Before Tax</option></QuoteSelect>
-        <QuoteDiscount label={salesReturn ? 'Sales Return Discount' : invoice ? 'Invoice Discount' : 'Quotation Discount'} value={draft.discount} error={errors['discount.amount']} calculated={billDiscount} base={discountBase}
-          onChange={discount => change({ discount: { ...discount, timing: draft.discount!.timing } })} />
-        <Remove label={salesReturn ? 'Remove sales return discount' : invoice ? 'Remove invoice discount' : 'Remove quotation discount'}
-          onClick={() => change({ discount: null })} />
-      </div>}
-      <VoucherRoundOffFields automatic={draft.roundOff} negative={subtract} amount={draft.roundAdjustment.replace(/^-/, '')}
-        amountError={errors.roundAdjustment} onAutomaticChange={roundOff => change({ roundOff })}
-        onNegativeChange={negative => change({ roundAdjustment: (negative ? '-' : '') + (draft.roundAdjustment.replace(/^-/, '') || '0') })}
-        onAmountChange={amount => change({ roundAdjustment: (subtract ? '-' : '') + amount.replace(/^[+-]/, '') })} />
-      </fieldset>
-      {manualTotal && <QuoteField label="Total Amount (₹)" inputMode="decimal" maxLength={16} value={manualTotal.value}
-        error={errors.manualAmount} placeholder="Enter return amount" onChange={event => manualTotal.onChange(event.target.value)} />}
-      <QuotationTotals totals={totals} showBalance={!salesReturn} />
+  return <VoucherFooter options={<VoucherDocumentOptions notes={draft.notes} terms={draft.terms} assets={draft} accounts={accounts} change={change} />}>
+    <VoucherPricingEditor value={draft} change={change} errors={errors} disabled={linked} discountPaise={billDiscount} discountBase={discountBase}
+      discountLabel={salesReturn ? 'Sales Return Discount' : invoice ? 'Invoice Discount' : 'Quotation Discount'}
+      taxablePaise={totals?.taxablePaise} totalPaise={totals?.totalPaise} summary={totals ? [['CGST', totals.cgstPaise], ['SGST', totals.sgstPaise],
+        ['IGST', totals.igstPaise], ['Cess', totals.cessPaise], ['Round Off', totals.roundOffPaise]] : []}
+      total={manualTotal && <QuoteField label="Total Amount (₹)" inputMode="decimal" maxLength={16} value={manualTotal.value}
+        error={errors.manualAmount} placeholder="Enter return amount" onChange={event => manualTotal.onChange(event.target.value)} />} />
+    {(settlement || !salesReturn) && <VoucherFooterSection>
+      {!salesReturn && <VoucherAmountRow label="Balance Amount" paise={totals?.totalPaise} tone="balance" />}
       {settlement}
-    </section>
-  </div>;
+    </VoucherFooterSection>}
+  </VoucherFooter>;
 }

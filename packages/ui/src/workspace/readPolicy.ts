@@ -13,7 +13,7 @@ export const workspaceReadPolicy = { refetchOnWindowFocus: false, staleTime: 30_
 export function financialInvalidationKeys(userId: string, businessId: string) {
   const scope = userId + ':' + businessId
   return [
-    ['sales-invoices', userId, businessId], ['sales-invoice',userId,businessId], ['financial-document',userId,businessId], ['invoice-return-history',userId,businessId], ['parties', scope, 'balances'],
+    ['sales-invoices', userId, businessId], ['purchase-invoices', userId, businessId], ['sales-invoice',userId,businessId], ['financial-document',userId,businessId], ['invoice-return-history',userId,businessId], ['parties', scope, 'balances'],
     ['parties', scope, 'list'], ['parties', scope, 'summary'], ['parties', scope, 'financials'],
     ['inventory', userId, businessId, 'catalog'], ['inventory', userId, businessId, 'balances'],
     ['inventory', userId, businessId, 'history'], ['godown-stock', scope],

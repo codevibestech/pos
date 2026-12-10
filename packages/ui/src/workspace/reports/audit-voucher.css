@@ -28,7 +28,7 @@
 .voucher-lines :is(th, td):first-child { width: 10%; text-align: center; }
 .voucher-subtotal { display: grid; grid-template-columns: 1fr 70px 160px; gap: 12px; align-items: center; padding: 9px; background: #f8f3e3; text-align: right; }
 .voucher-subtotal > span:first-child { text-align: left; padding-left: 12%; }
-.voucher-footer { display: grid; grid-template-columns: 1.2fr 1fr; gap: 30px; padding: 26px 22px 32px; }
+.audit-voucher-footer { display: grid; grid-template-columns: 1.2fr 1fr; gap: 30px; padding: 26px 22px 32px; }
 .voucher-terms h3 { font-size: 13px; margin-bottom: 8px; }
 .voucher-terms p { font-size: 10px; line-height: 1.5; }
 .voucher-totals > div { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; }

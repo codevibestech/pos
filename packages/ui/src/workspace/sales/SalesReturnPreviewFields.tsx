@@ -4,7 +4,7 @@ import { formatINR, formatScaledInteger, parseExactScaledDecimal, sumPaise } fro
 import { FormInput } from '../../components/FormControls.tsx';
 import { IconButton } from '../../components/Button.tsx';
 import { SearchSelect } from '../../components/SearchSelect.tsx';
-import { QuoteField } from '../quotations/QuotationEditorFields.tsx';
+import { QuoteField } from './VoucherPricingFields.tsx';
 import { quotationDateLabel } from '../quotations/quotationViewModel.ts';
 import { VoucherPaymentMode } from './VoucherPaymentFields.tsx';
 import type { DemoSalesInvoice } from './salesVoucherPreview.ts';

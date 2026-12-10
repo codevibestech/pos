@@ -128,8 +128,8 @@
 .quote-validity { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) auto; align-items: start; }
 .quote-party-summary { overflow-wrap: anywhere; }
 .quote-party-summary p { color: var(--color-ink-muted); white-space: pre-wrap; }
-.quote-editor .expense-field, .quote-dialog .expense-field { display: block; min-width: 0; position: relative; }
-.quote-editor .quote-field, .quote-dialog .quote-field {
+:is(.quote-editor, .voucher-footer) .expense-field, .quote-dialog .expense-field { display: block; min-width: 0; position: relative; }
+:is(.quote-editor, .voucher-footer) .quote-field, .quote-dialog .quote-field {
   margin-top: 3px;
   display: block;
   width: 100%;
@@ -141,11 +141,14 @@
   border: 1px solid var(--color-border-strong);
   border-radius: 5px;
 }
-.quote-editor textarea.quote-field, .quote-dialog textarea.quote-field { resize: vertical; }
-.quote-editor [aria-invalid="true"], .quote-dialog [aria-invalid="true"] { border-color: var(--color-danger); }
-.quote-error, .quote-editor .expense-field small, .quote-dialog .expense-field small { color: var(--color-danger); font-size: 12px; }
+:is(.quote-editor, .voucher-footer) textarea.quote-field, .quote-dialog textarea.quote-field { resize: vertical; }
+:is(.quote-editor, .voucher-footer) [aria-invalid="true"], .quote-dialog [aria-invalid="true"] { border-color: var(--color-danger); }
+.quote-error, :is(.quote-editor, .voucher-footer) .expense-field small, .quote-dialog .expense-field small { color: var(--color-danger); font-size: 12px; }
 .quote-line-section { display: grid; gap: 5px; min-width: 0; }
-.quote-editor-body > :is(.quote-line-section, .quote-editor-footer) { margin: 8px; }
+.quote-editor-body > .quote-line-section { margin: 8px; }
+.voucher-payment-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: start; }
+.voucher-payment-row > strong, .voucher-payment-bank { grid-column: 1 / -1; }
+.voucher-payment-row > button { margin-top: 7px; }
 .quote-line-table { min-width: 1120px; }
 .quote-line-table td { vertical-align: top; }
 .quote-line-table :is(th, td):first-child { width: 45px; }

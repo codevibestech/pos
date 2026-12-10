@@ -15,7 +15,8 @@ export type CancelInvoice = (id: string, input: CancelTransactionInput) => Promi
 const reasons = ['Order Cancelled', 'Duplicate entry', 'Wrong entry', 'Other']
 const button = workspaceButton + ' enabled:cursor-pointer font-medium'
 
-export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, onClose, onChooseCancel }: {
+export function InvoiceLifecycleDialog({ mode, id, canCancel, documentName = 'sales invoice', onCancelInvoice, onClose, onChooseCancel }: {
+  documentName?: string;
   mode: 'cancel' | 'delete'; id: string; canCancel: boolean; onCancelInvoice?: CancelInvoice | undefined
   onClose: () => void; onChooseCancel: () => void
 }) {
@@ -32,10 +33,10 @@ export function InvoiceLifecycleDialog({ mode, id, canCancel, onCancelInvoice, o
   const close = () => { if (!action.pending) onClose() }
   const details = reason === 'Other' ? other.trim() : reason
   const revision = useMemo(() => ({}), [details])
-  if (mode === 'delete') return <Modal title="Delete this sales invoice?" className="invoice-picker" onClose={close}>
+  if (mode === 'delete') return <Modal title={'Delete this ' + documentName + '?'} className="invoice-picker" onClose={close}>
     <div className="grid justify-items-center gap-3 p-5 text-center">
       <Trash2 size={36} className="text-danger" aria-hidden="true" />
-      <p>Permanent deletion is unavailable for posted sales invoices. Cancellation preserves the invoice number and history.</p>
+      <p>Permanent deletion is unavailable for posted invoices. Cancellation preserves the invoice number and history.</p>
     </div>
     <footer className="invoice-picker-footer">
       <Button className={button} type="button" onClick={close}>Go Back</Button>

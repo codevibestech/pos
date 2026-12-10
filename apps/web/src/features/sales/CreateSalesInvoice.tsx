@@ -3,7 +3,7 @@ import { Button, WorkspaceTitle, AsyncError, ContentSkeleton, CreateItemPreview,
 import { inventoryQueryKeys, useInventoryIntegration } from '@pos/ui/inventory'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { financialInvalidationKeys, workspaceReadPolicy } from '@pos/ui/query-policy'
-import { onlineInvoicePreviewSchema, uuidSchema, type OnlineInvoicePreviewInput, type PreviewInvoiceResponse, type CreateTransactionInput } from '@pos/contracts'
+import { PURCHASE_INVOICES_PATH, onlineInvoicePreviewSchema, uuidSchema, type OnlineInvoicePreviewInput, type PreviewInvoiceResponse, type CreateTransactionInput } from '@pos/contracts'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { readBusiness, sessionController } from '../auth/session.ts'
@@ -15,26 +15,28 @@ import { executeOnlineOrderAttempt } from '../online-orders/onlineOrderRecovery.
 import { ApiError } from '@pos/api-client'
 import { createInvoiceInventory } from './invoiceInventory.ts'
 
-export default function CreateSalesInvoice({ onlineOrderId }: { onlineOrderId?: string }) {
+export default function CreateSalesInvoice({ onlineOrderId, kind = 'sale' }: { onlineOrderId?: string; kind?: 'sale' | 'purchase' }) {
   const { context, session } = useAuth()
   if (!context?.businessId) return null
   const { userId, businessId, role } = context
   const businessName = session?.businesses.find(business => business.id === businessId)?.name ?? 'My Business'
-  return <ScopedCreateSalesInvoice key={userId + ':' + businessId} userId={userId} businessId={businessId}
+  return <ScopedCreateSalesInvoice key={kind + ':' + userId + ':' + businessId} kind={kind} userId={userId} businessId={businessId}
     canWrite={role === 'owner'} businessName={businessName} onlineOrderId={onlineOrderId} />
 }
 
-function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, onlineOrderId }: {
-  userId: string; businessId: string; canWrite: boolean; businessName: string; onlineOrderId: string | undefined
+function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, onlineOrderId, kind }: {
+  kind: 'sale' | 'purchase'; userId: string; businessId: string; canWrite: boolean; businessName: string; onlineOrderId: string | undefined
 }) {
+  const listingPath = kind === 'purchase' ? PURCHASE_INVOICES_PATH : SALES_INVOICES_PATH
+  const label = kind === 'purchase' ? 'purchase invoice' : 'sales invoice'
   const review = useRef<{ request: OnlineInvoicePreviewInput; resolved: PreviewInvoiceResponse['input']; token: string | null } | null>(null)
   const cache = useQueryClient()
-  const inventory = useMemo(() => createInvoiceInventory(cache, { userId, businessId }), [cache, userId, businessId])
+  const inventory = useMemo(() => createInvoiceInventory(cache, { userId, businessId }, kind), [cache, userId, businessId, kind])
   const scope = { userId, businessId }
   const navigate = useNavigate()
   const [generation, setGeneration] = useState(0)
   const [recovery, setRecovery] = useState<{ input?: CreateTransactionInput; error?: string }>(() => {
-    try { const input = readInvoiceAttempt(userId, businessId); return input ? { input } : {} }
+    try { const input = readInvoiceAttempt(userId, businessId, kind); return input ? { input } : {} }
     catch (failure) { return { error: failure instanceof Error ? failure.message : 'Invoice recovery storage is unavailable.' } }
   })
   const recoveryAction = useUIAction()
@@ -71,23 +73,23 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
     queryFn: () => readBusiness(scope, api => api.inventory.listItems()),
   })
   const postInvoice = (input: CreateTransactionInput) => withInvoiceAttemptLock(userId, businessId, async () => {
-    const previous = readInvoiceAttempt(userId, businessId)
+    const previous = readInvoiceAttempt(userId, businessId, kind)
     rememberInvoiceAttempt(userId, businessId, input)
     try {
       const result = await sessionController.withBusiness(userId, businessId, api => api.transactions.create(input))
-      clearInvoiceAttempt(userId, businessId)
+      clearInvoiceAttempt(userId, businessId, kind)
       cache.setQueryData(['sales-invoice', userId, businessId, result.transaction.id], result)
       void Promise.all(financialInvalidationKeys(userId, businessId).map(queryKey => cache.invalidateQueries({ queryKey })))
       return result.transaction.id
     } catch (failure) {
-      if (!previous && definitiveInvoiceRejection(failure)) clearInvoiceAttempt(userId, businessId)
+      if (!previous && definitiveInvoiceRejection(failure)) clearInvoiceAttempt(userId, businessId, kind)
       throw failure
     }
   })
   if (recovery.error) return <AsyncError title={recovery.error} />
   if (recovery.input) return <div className="grid gap-3 p-4"><WorkspaceTitle>Recover invoice save</WorkspaceTitle><p>Invoice {recovery.input.number} has an unconfirmed save. Retry its original request before creating another invoice.</p>{recoveryError && <p role="alert">{recoveryError}</p>}<Button type="button" disabled={recoveryAction.pending} onClick={() => {
     void recoveryAction.run(async () => {
-      try { const id = await postInvoice(recovery.input!); setRecovery({}); void navigate(SALES_INVOICES_PATH + '/view/' + id, { replace: true }); return true }
+      try { const id = await postInvoice(recovery.input!); setRecovery({}); void navigate(listingPath + '/view/' + id, { replace: true }); return true }
       catch (failure) { setRecoveryError(failure instanceof Error ? failure.message : 'Could not recover invoice.'); return false }
     }, recovery.input)
   }}>{recoveryAction.pending ? 'Recovering…' : 'Retry original save'}</Button></div>
@@ -96,10 +98,10 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
     if (initialParty.isError || initialParty.isPaused) return <AsyncError title="Could not load the selected party." onRetry={() => { void initialParty.refetch() }}><Link to={PARTIES_PATH}>Back to Parties</Link></AsyncError>
     if (!initialParty.data) return <ContentSkeleton label="Loading selected party" />
   }
-  if (liveId.success && !invoice.data && !invoice.isError && !invoice.isPaused) return <ContentSkeleton label="Loading sales invoice" />
-  if (liveId.success && (invoice.isError || invoice.isPaused)) return <AsyncError title="Could not load this sales invoice." onRetry={() => { void invoice.refetch() }}><Link to={SALES_INVOICES_PATH}>Back to Sales Invoices</Link></AsyncError>
-  if (liveId.success && invoice.data?.transaction.kind !== 'sale') return <AsyncError title="Could not load this sales invoice."><Link to={SALES_INVOICES_PATH}>Back to Sales Invoices</Link></AsyncError>
-  if (invoiceId && !liveId.success) return <AsyncError title="Invalid sales invoice."><Link to={SALES_INVOICES_PATH}>Back to Sales Invoices</Link></AsyncError>
+  if (liveId.success && !invoice.data && !invoice.isError && !invoice.isPaused) return <ContentSkeleton label={'Loading ' + label} />
+  if (liveId.success && (invoice.isError || invoice.isPaused)) return <AsyncError title={'Could not load this ' + label + '.'} onRetry={() => { void invoice.refetch() }}><Link to={listingPath}>Back to invoices</Link></AsyncError>
+  if (liveId.success && invoice.data?.transaction.kind !== kind) return <AsyncError title={'Could not load this ' + label + '.'}><Link to={listingPath}>Back to invoices</Link></AsyncError>
+  if (invoiceId && !liveId.success) return <AsyncError title={'Invalid ' + label + '.'}><Link to={listingPath}>Back to invoices</Link></AsyncError>
   if(onlineOrderId && (source.isError || sourceCatalog.isError || source.isPaused || sourceCatalog.isPaused))return <AsyncError title="Could not load the online order and inventory." onRetry={()=>{void source.refetch();void sourceCatalog.refetch();}}/>;
   if(onlineOrderId && (!source.data || !sourceCatalog.data))return <ContentSkeleton label="Loading online invoice draft"/>;
   const sourceOrder=source.data?.order;
@@ -108,6 +110,8 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
   try {if(sourceOrder && sourceCatalog.data)onlineSource={quotationNumber:sourceOrder.quotationNumber,lines:onlineInvoiceSelections(sourceOrder.quote,sourceCatalog.data.items)};}
   catch(failure){return <AsyncError title={failure instanceof Error?failure.message:'Original items could not be loaded.'}/>;}
   return <CreateSalesInvoiceView key={userId + ':' + businessId + ':' + (onlineOrderId ?? invoiceId ?? '') + ':' + duplicate + ':' + (partyId ?? '') + ':' + generation}
+    kind={kind}
+    backHref={listingPath}
     onlineSource={onlineSource}
     {...(onlineOrderId?{backHref:'/app/home/vouchers/quotation/view/'+onlineOrderId}:{})}
     liveActions={!invoiceId || duplicate ? {
@@ -134,8 +138,8 @@ function ScopedCreateSalesInvoice({ userId, businessId, canWrite, businessName, 
         return result.invoice.transaction.id;
       },
       onSaved: (id, next) => {
-        if (next) { void navigate(SALES_INVOICES_PATH + '/create', { replace: true }); setGeneration(value => value + 1) }
-        else void navigate(SALES_INVOICES_PATH + '/view/' + id, { replace: true })
+        if (next) { void navigate(listingPath + '/create', { replace: true }); setGeneration(value => value + 1) }
+        else void navigate(listingPath + '/view/' + id, { replace: true })
       },
     } : undefined}
     initialParty={!invoiceId ? initialParty.data : undefined}

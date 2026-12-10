@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema, defaultInvoiceSettingsValues, inventoryListResponseSchema, postedTransactionSchema, previewInvoiceResponseSchema, type CreateTransactionInput } from '@pos/contracts'
+import { createTransactionPaymentSchema, createTransactionReturnSchema, createTransactionSchema, defaultInvoiceSettingsValues, partyListEntrySchema, inventoryListResponseSchema, postedTransactionSchema, previewInvoiceResponseSchema, type CreateTransactionInput } from '@pos/contracts'
 import { calcInvoiceWithPricing } from '@pos/domain'
 import { auditBusinessId, auditUserId, mockEditableParty } from './api-request-fixture'
 
@@ -8,18 +8,21 @@ const deviceId = '01900000-0000-7000-8000-000000000009'
 const itemId = '01900000-0000-7000-8000-000000000008'
 const stamp = '2026-11-28T00:00:00Z'
 
-async function fixture(page: Page, failFirst = false) {
+async function fixture(page: Page, failFirst = false, kind: 'sale' | 'purchase' = 'sale') {
+  const purchase = kind === 'purchase'
+  const listPath = purchase ? '/app/home/vouchers/purchase_record' : base
   const party = await mockEditableParty(page)
   await page.addInitScript(({ deviceId }) => {
     const saved = JSON.parse(localStorage.getItem('pos.web.session.v1')!)
     localStorage.setItem('pos.web.session.v1', JSON.stringify({ ...saved, deviceId, counterCode: 'C7' }))
   }, { deviceId })
   await page.route('**/api/account/me', route => route.fulfill({ json: { userId: auditUserId, businessId: auditBusinessId, role: 'owner', deviceId } }))
-  const catalog = inventoryListResponseSchema.parse({ items: [{ id: itemId, businessId: auditBusinessId, name: 'Consultation', type: 'service', hsn: null, unit: 'UNT', salePricePaise: 10000, purchasePricePaise: 0, gstRateBp: 1800, cessRateBp: 0, priceIsInclusive: 0, lowStockAtMilli: null, version: 1, createdAt: stamp, updatedAt: stamp, deletedAt: null, stockQtyMilli: 0, lowStock: false }], lowStockCount: 0 })
+  const catalog = inventoryListResponseSchema.parse({ items: [{ id: itemId, businessId: auditBusinessId, name: 'Consultation', type: 'service', hsn: null, unit: 'UNT', salePricePaise: 10000, purchasePricePaise: 4000, gstRateBp: 1800, cessRateBp: 0, priceIsInclusive: 0, lowStockAtMilli: null, version: 1, createdAt: stamp, updatedAt: stamp, deletedAt: null, stockQtyMilli: 0, lowStock: false }], lowStockCount: 0 })
   await page.route('**/api/inventory/items/search?*', route => route.fulfill({ json: { items: catalog.items, page: 1, perPage: 25, totalCount: catalog.items.length } }))
   const previews: unknown[] = []
   const posts: CreateTransactionInput[] = []
-  const control = { blockPreview: false, rejectPost: false }
+  const control = { blockPreview: false, rejectPost: false, purchasePriceAfterPreview: undefined as number | undefined }
+  let purchaseCatalogueRate = 4000
   const settlements = new Map<string, number>()
   const saved = new Map<string, ReturnType<typeof postedTransactionSchema.parse>>()
   function invoice(input: CreateTransactionInput) {
@@ -41,7 +44,7 @@ async function fixture(page: Page, failFirst = false) {
     })
   }
   function response(transaction: ReturnType<typeof invoice>) {
-    const settledPaise = settlements.get(transaction.id) ?? 0
+    const settledPaise = settlements.get(transaction.id) ?? (purchase ? transaction.payments.reduce((sum, payment) => sum + payment.amountPaise, 0) : 0)
     const remainingPaise = transaction.totals.totalPaise - settledPaise
     return { transaction, cancellation: null, settledPaise, remainingPaise, unallocatedPaise: 0, isOverdue: false, status: remainingPaise ? settledPaise ? 'partial' : 'unpaid' : 'paid' }
   }
@@ -49,7 +52,8 @@ async function fixture(page: Page, failFirst = false) {
     const draft = route.request().postDataJSON()
     previews.push(draft)
     const input = createTransactionSchema.parse({ ...draft, supplyType: draft.supplyType ?? 'intra', number: 'INV/C7/2627/0001', mutationId: deviceId,
-      lines: draft.lines.map((line: object) => ({ ratePaise: 10000, gstRateBp: 1800, ...line })) })
+      lines: draft.lines.map((line: object) => ({ ratePaise: purchase ? purchaseCatalogueRate : 10000, gstRateBp: 1800, ...line })) })
+    if (purchase && control.purchasePriceAfterPreview !== undefined) purchaseCatalogueRate = control.purchasePriceAfterPreview
     const { number: _requestedNumber, mutationId: _mutationId, ...normalized } = input
     const {
       number: _postedNumber,
@@ -63,6 +67,11 @@ async function fixture(page: Page, failFirst = false) {
       settings: { version: 0, values: defaultInvoiceSettingsValues(), terms: '', bankAccountId: null, paymentQrBankAccountId: null },
       availability: [], issues: control.blockPreview ? [{ code: 'insufficient_stock', message: 'Stock changed: refresh item selection.' }] : [], warnings: [], canPost: !control.blockPreview, priceSources: input.lines.map(line => ({ lineId: line.id, source: 'regular', pricingVersion: 0 })),
     }) })
+  })
+  await page.route('**/api/transactions?*', route => {
+    const query = new URL(route.request().url()).searchParams
+    return route.fulfill({ json: { transactions: [], totalCount: 0, page: Number(query.get('page')), perPage: Number(query.get('perPage')),
+      summary: { activeCount: 0, cancelledCount: 0, totalPaise: 0, settledPaise: 0, remainingPaise: 0, overduePaise: 0, cancelledTotalPaise: 0 } } })
   })
   await page.route('**/api/transactions', async route => {
     if (route.request().method() === 'POST') {
@@ -80,12 +89,12 @@ async function fixture(page: Page, failFirst = false) {
     await route.fulfill({ json: response(saved.get(id)!) })
   })
   async function fill() {
-    await page.goto(base + '/create?partyId=' + party.id)
+    await page.goto(listPath + '/create?partyId=' + party.id)
     await page.getByRole('button', { name: '+ Add Item', exact: true }).click()
     await page.getByRole('button', { name: 'Set quantity for Consultation' }).click()
     await page.getByRole('dialog', { name: 'Quantity: Consultation' }).getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByRole('button', { name: 'Add to Bill [F7]' }).click()
-    await page.getByRole('textbox', { name: 'Invoice sequence', exact: true }).fill('1')
+    await page.getByRole('textbox', { name: purchase ? 'Purchase invoice sequence' : 'Invoice sequence', exact: true }).fill('1')
   }
   return { ...party, previews, posts, fill, control, saved, settlements, response, catalog }
 }
@@ -412,3 +421,151 @@ for (const width of [1280, 390]) {
     await page.screenshot({ path: testInfo.outputPath('invoice-footer.png') })
   })
 }
+
+test('purchase invoices use purchase pricing, the shared round-off layout and a guarded save', async ({ page }, testInfo) => {
+  const fixtureData = await fixture(page, false, 'purchase')
+  const purchasePath = '/app/home/vouchers/purchase_record'
+  await page.setViewportSize({ width: 390, height: 740 })
+  await fixtureData.fill()
+  await expect(page.getByRole('heading', { name: 'Bill From' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Autofill this bill' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Autofill bill', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Price per item for Consultation' })).toHaveValue('40.00')
+  const roundOff = page.getByRole('checkbox', { name: 'Auto Round Off' })
+  await expect(roundOff.locator('..')).toHaveCSS('display', 'flex')
+  await expect(page.locator('fieldset.voucher-footer')).toHaveCSS('grid-template-columns', /^(none|[\d.]+px)$/)
+  await roundOff.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('purchase-round-off-mobile.png') })
+  await roundOff.check()
+  await expect(page.getByText('Round Off Direction')).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Mark as fully paid' }).check()
+  fixtureData.control.purchasePriceAfterPreview = 6000
+  await page.getByRole('tab', { name: 'Preview Mode' }).click()
+  await expect(page.getByText('BILL FROM', { exact: true })).toBeVisible()
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.evaluate(button => { button.click(); button.click(); button.click() })
+  await expect(page).toHaveURL(new RegExp(purchasePath + '/view/'))
+  expect(fixtureData.posts).toHaveLength(1)
+  expect(fixtureData.posts[0]).toMatchObject({
+    kind: 'purchase',
+    shippingAddressId: null,
+    lines: [{ ratePaise: 4000 }],
+    roundOff: true,
+    payments: [{ amountPaise: 4700, mode: 'cash', bankAccountId: null }],
+  })
+  const download = page.getByRole('button', { name: 'Download PDF' })
+  await expect(download).toBeVisible()
+  const downloaded = page.waitForEvent('download')
+  await download.click()
+  expect((await downloaded).suggestedFilename()).toMatch(/^purchase-invoice-.*\.pdf$/)
+  await expect(page.getByRole('button', { name: 'Record Payment Out' })).toHaveCount(0)
+  await page.evaluate(() => { window.print = () => undefined })
+  await page.getByRole('button', { name: 'Other print options' }).click()
+  await page.getByRole('button', { name: 'Print Thermal (80 mm)' }).click()
+  await page.emulateMedia({ media: 'print' })
+  const printLines = page.locator('.quotation-print-portal[data-print-mode="thermal"] .invoice-document-lines')
+  expect(await printLines.evaluate(wrapper => {
+    const bounds = wrapper.getBoundingClientRect()
+    const amount = wrapper.querySelector('tbody td:nth-child(7)')!.getBoundingClientRect()
+    return amount.width > 0 && amount.right <= bounds.right
+  })).toBe(true)
+  await page.emulateMedia({ media: 'screen' })
+  await page.getByRole('button', { name: /Actions for invoice/ }).click()
+  await page.getByRole('link', { name: 'Edit History' }).click()
+  await expect(page.getByRole('heading', { name: 'Version History' })).toBeVisible()
+})
+
+test('purchase line estimates follow price, discount and the resolved preview', async ({ page }) => {
+  const state = await fixture(page, false, 'purchase')
+  await state.fill()
+  await expect(page.getByRole('heading', { name: 'Autofill this bill' })).toHaveCount(0)
+  const amount = page.getByRole('textbox', { name: 'Line amount', exact: true })
+  await expect(amount).toHaveValue('47.20')
+  await page.getByRole('textbox', { name: 'Price per item for Consultation' }).fill('60')
+  await page.getByRole('textbox', { name: 'Discount amount for Consultation' }).fill('10')
+  await expect(amount).toHaveValue('59.00')
+  await page.getByRole('tab', { name: 'Preview Mode' }).click()
+  await expect(page.getByLabel('Invoice preview').getByText('₹59.00', { exact: true }).first()).toBeVisible()
+  await page.getByRole('tab', { name: 'Edit Mode' }).click()
+  await expect(amount).toHaveValue('59.00')
+})
+
+test('purchase list filters by status and mobile number and saves a linked payment', async ({ page }, testInfo) => {
+  const fixtureData = await fixture(page, false, 'purchase')
+  await fixtureData.fill()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Record Payment Out' })).toBeVisible()
+  const record = [...fixtureData.saved.values()][0]!
+  fixtureData.settlements.set(record.id, 100)
+  const partPaid = fixtureData.response(record)
+  const requests: string[] = []
+  const partyFilters: string[] = []
+  const sortDirections: string[] = []
+  const mobile = '9000000100'
+  await page.route('**/api/parties?*', route => route.fulfill({ json: {
+    parties: [partyListEntrySchema.strip().parse({ ...fixtureData.profile(), phone: mobile })],
+    totalCount: 1, page: 1, perPage: 100,
+  } }))
+  await page.route('**/api/transactions?*', route => {
+    const request = new URL(route.request().url()).searchParams
+    expect(request.get('kind')).toBe('purchase')
+    const status = request.get('status')
+    if (status) requests.push(status)
+    if (request.has('partyId')) partyFilters.push(request.get('partyId')!)
+    if (request.has('sortDirection')) sortDirections.push(request.get('sortDirection')!)
+    const rows = !status || status === 'partial' ? [partPaid] : []
+    return route.fulfill({ json: { transactions: rows, totalCount: rows.length, page: 1,
+      perPage: Number(request.get('perPage')), summary: { activeCount: rows.length, cancelledCount: 0,
+      totalPaise: rows.length ? record.totals.totalPaise : 0, settledPaise: rows.length ? 100 : 0,
+      remainingPaise: rows.length ? partPaid.remainingPaise : 0, overduePaise: 0, cancelledTotalPaise: 0 } } })
+  })
+  await page.getByRole('link', { name: 'Back to Purchase Invoices' }).click()
+  await expect(page.getByRole('heading', { name: 'Purchase Invoices', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^Unpaid/ }).click()
+  await expect.poll(() => [...new Set(requests)].sort()).toEqual(['partial', 'unpaid'])
+  await expect(page.getByText('Partially Paid', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('purchase-invoices-desktop.png') })
+  await page.getByRole('button', { name: 'Search purchase invoices' }).click()
+  await page.getByRole('combobox', { name: 'Search mode' }).selectOption('mobile')
+  await page.getByRole('textbox', { name: 'Search by mobile number' }).fill(mobile)
+  await expect.poll(() => partyFilters.includes(fixtureData.id)).toBe(true)
+  await page.getByRole('tab', { name: 'Incomplete Scans' }).click()
+  await expect(page.getByRole('button', { name: 'Upload a Bill' })).toBeVisible()
+  await page.getByRole('tab', { name: 'All Invoices' }).click()
+  await page.getByRole('combobox', { name: 'Invoice date range' }).selectOption('Custom')
+  const invoiceDate = record.date
+  await page.getByLabel('From date').fill(invoiceDate)
+  await page.getByLabel('To date').fill(invoiceDate)
+  await page.getByRole('button', { name: 'Apply', exact: true }).click()
+  await page.getByRole('button', { name: 'Date ↕' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Date ↕' })).toHaveAttribute('aria-sort', 'ascending')
+  await expect.poll(() => sortDirections.includes('asc')).toBe(true)
+  await page.getByRole('link', { name: record.number }).click()
+  await page.getByRole('link', { name: 'Back to Purchase Invoices' }).click()
+  await expect(page.getByRole('button', { name: /^Unpaid/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('textbox', { name: 'Search by mobile number' })).toHaveValue(mobile)
+  await expect(page.getByRole('combobox', { name: 'Invoice date range' })).toHaveValue('Custom')
+  await expect(page.getByLabel('From date')).toHaveValue(invoiceDate)
+  await expect(page.getByLabel('To date')).toHaveValue(invoiceDate)
+  await expect(page.getByRole('columnheader', { name: 'Date ↕' })).toHaveAttribute('aria-sort', 'ascending')
+  await page.getByRole('link', { name: record.number }).click()
+  await page.getByRole('button', { name: 'Record Payment Out' }).click()
+  const payment = page.getByRole('dialog', { name: /Record Payment For Invoice/ })
+  await expect(payment.getByRole('textbox', { name: 'Amount Paid', exact: true })).toHaveValue('46.20')
+  await expect(payment.getByRole('textbox', { name: 'Payment Out Discount' })).toBeDisabled()
+  const payments: unknown[] = []
+  await page.route('**/api/transactions/payments', async route => {
+    const input = createTransactionPaymentSchema.parse(route.request().postDataJSON())
+    payments.push(input)
+    fixtureData.settlements.set(record.id, record.totals.totalPaise)
+    const transaction = postedTransactionSchema.parse({
+      ...record, id: input.id, kind: 'payment-out', number: input.number, date: input.date,
+      lines: [], payments: input.payments,
+    })
+    await route.fulfill({ status: 201, json: { ...fixtureData.response(transaction), status: 'posted' } })
+  })
+  await payment.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(payment).toHaveCount(0)
+  expect(payments).toHaveLength(1)
+  expect(payments[0]).toMatchObject({ kind: 'payment-out', allocations: [{ transactionId: record.id, amountPaise: partPaid.remainingPaise }] })
+})

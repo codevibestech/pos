@@ -5,12 +5,13 @@ import type { VoucherQuickSettingsSection } from './VoucherQuickSettingsPanels.t
 
 export type InvoiceQuickSettingsSection = VoucherQuickSettingsSection;
 
-export function InvoiceQuickSettings({ initialSection = 'invoice', showPurchasePrice = false, onClose }: {
+export function InvoiceQuickSettings({ initialSection = 'invoice', showPurchasePrice = false, documentName = 'Invoice', onClose }: {
+  documentName?: 'Invoice' | 'Purchase Invoice'
   initialSection?: InvoiceQuickSettingsSection;
   showPurchasePrice?: boolean;
   onClose: () => void;
 }) {
   const { partySettings } = useWorkspaceUI();
-  return <VoucherQuickSettings documentName="Invoice" initialSection={initialSection} showPurchasePrice={showPurchasePrice}
+  return <VoucherQuickSettings documentName={documentName} initialSection={initialSection} showPurchasePrice={showPurchasePrice}
     initial={{ ...defaultVoucherQuickPreferences, partyFields: partySettings.customFields }} onClose={onClose} />;
 }

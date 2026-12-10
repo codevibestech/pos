@@ -2,7 +2,7 @@ import { remainingReturnLine, definitiveWriteRejection } from '@pos/api-client'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { uuidv7 } from 'uuidv7'
-import { createTransactionReturnSchema, type CreateTransactionReturnInput, type PostedTransaction } from '@pos/contracts'
+import { PURCHASE_INVOICES_PATH, createTransactionReturnSchema, type CreateTransactionReturnInput, type PostedTransaction } from '@pos/contracts'
 import { formatQty, formatScaledInteger, parseExactScaledDecimal, primaryStockQuantity, sumPaise } from '@pos/domain'
 import { useUIAction } from '../../hooks/useUIAction.ts'
 import { UnsavedDraftScope } from '../../components/UnsavedDraftScope.tsx'
@@ -18,6 +18,8 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
   save: (input: CreateTransactionReturnInput) => Promise<void>; onSaved: () => void
   initialAttempt?: CreateTransactionReturnInput | undefined
 }) {
+  const purchase = source.kind === 'purchase'
+  const noteLabel = purchase ? 'debit note' : 'credit note'
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   const [date, setDate] = useState(today)
   const [serial, setSerial] = useState('')
@@ -40,11 +42,11 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
   const submit = (navigate = true) => action.run(async () => {
     setError('')
     try {
-      if (!canWrite) throw new Error('Only the current owner can post a credit note.')
+      if (!canWrite) throw new Error('Only the current owner can post a ' + noteLabel + '.')
       if (!submitted.current) {
         const series = prefix(date)
-        if (!automaticNumbering && !series) throw new Error('Register this browser before saving a credit note.')
-        if (!automaticNumbering && (!/^\d{1,12}$/.test(serial) || Number(serial) < 1)) throw new Error('Enter an unused positive credit-note sequence.')
+        if (!automaticNumbering && !series) throw new Error('Register this browser before saving a ' + noteLabel + '.')
+        if (!automaticNumbering && (!/^\d{1,12}$/.test(serial) || Number(serial) < 1)) throw new Error('Enter an unused positive ' + noteLabel + ' sequence.')
         if (date < source.date || date > today) throw new Error('Return date must be between the invoice date and today.')
         const lines = source.lines.flatMap(line => {
           const quantity = parseExactScaledDecimal(quantities[line.id] ?? '', 3)
@@ -69,13 +71,13 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
       }
       if(automaticNumbering){const {number:_number,...input}=submitted.current;await issue!(input);}else await save(submitted.current)
       flushSync(() => { setAccepted(true); setUncertain(false) })
-      toast.success('Credit note saved. Invoice settlement has been refreshed.')
+      toast.success((purchase ? 'Debit' : 'Credit') + ' note saved. Invoice settlement has been refreshed.')
       if (navigate) onSaved()
       return true
     } catch (failure) {
       const definite = definitiveWriteRejection(failure)
       if (definite && !uncertain) { submitted.current = null; setUncertain(false) } else if (submitted.current) setUncertain(true)
-      setError(failure instanceof Error ? failure.message : 'Could not save credit note.')
+      setError(failure instanceof Error ? failure.message : 'Could not save ' + noteLabel + '.')
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[role="alert"]')?.focus())
       return false
     }
@@ -83,7 +85,7 @@ export function SalesReturnEditor({ source, canWrite, prefix, register, save, on
   const busy = action.pending || accepted
   return <UnsavedDraftScope dirty={!accepted && !discarded} onSave={() => submit(false)} onDiscard={() => setDiscarded(true)} savingDisabled={busy}>
     <div ref={form}>
-      <CreateSalesInvoiceView businessName={businessName} partyScope={partyScope} creditNote invoiceId={source.id} posted={source}
+      <CreateSalesInvoiceView kind={purchase ? 'purchase' : 'sale'} {...(purchase ? { backHref: PURCHASE_INVOICES_PATH + '/view/' + source.id } : {})} businessName={businessName} partyScope={partyScope} creditNote invoiceId={source.id} posted={source}
         showPurchasePrice={false} loadParties={async () => []}
         loadParty={async () => { throw new Error('Credit notes use the original invoice party.') }}
         loadBankAccounts={async () => []} loadItems={async () => ({ items: [], categories: [] })} loadGodowns={async () => []}

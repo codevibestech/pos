@@ -1,0 +1,14 @@
+@media print {
+  .quotation-print-portal[data-print-mode="thermal"] .invoice-document-lines {
+    overflow: visible;
+  }
+
+  .quotation-print-portal[data-print-mode="thermal"] .invoice-document-lines > table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .quotation-print-portal[data-print-mode="thermal"] .invoice-document-lines > table > tfoot {
+    display: none;
+  }
+}

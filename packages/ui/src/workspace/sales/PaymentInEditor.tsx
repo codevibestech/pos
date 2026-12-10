@@ -24,7 +24,7 @@ import { WorkspaceUIProvider } from '../WorkspaceUI.tsx';
 import type { WorkspaceUIAdapter } from '../WorkspaceContext.ts';
 import CreatePartyDialog from '../parties/CreatePartyDialog.tsx';
 import { QuotationDemoNotice } from '../quotations/QuotationList.tsx';
-import { QuoteField } from '../quotations/QuotationEditorFields.tsx';
+import { QuoteField } from './VoucherPricingFields.tsx';
 import { quotationDateLabel } from '../quotations/quotationViewModel.ts';
 import { voucherDemoDirectoryContact } from '../quotations/QuotationEditor.tsx';
 import { VoucherBillTo } from './VoucherBillTo.tsx';

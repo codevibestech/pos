@@ -7,7 +7,7 @@ import { FieldHint } from "./FieldHint.tsx";
 import { PopoverPanel } from "./PopoverPanel.tsx";
 
 export type ActionMenuItem = { label: string; icon?: ReactNode; danger?: boolean; disabledReason?: string | undefined } & (
-  | { to: string }
+  | { to: string; state?: unknown }
   | { to?: never; onClick: () => void; disabled?: boolean | undefined }
   | { to?: never; onClick?: never; disabled: true }
 );
@@ -80,7 +80,7 @@ export function ActionMenu({
               {action.icon && <span className="shrink-0" aria-hidden="true">{action.icon}</span>}
               <span>{action.label}</span>
             </>;
-            if (action.to !== undefined) return <Link key={action.label} to={action.to} className={className} onClick={choose}>{content}</Link>;
+            if (action.to !== undefined) return <Link key={action.label} to={action.to} state={action.state} className={className} onClick={choose}>{content}</Link>;
             return <FieldHint key={action.label} label={action.label} hint={action.disabledReason} inline
               position={index > 0 && index === actions.length - 1 ? "above" : "below"}>
               <Button type="button" className={className} disabled={action.disabled || Boolean(action.disabledReason)}

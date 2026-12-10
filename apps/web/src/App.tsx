@@ -3,7 +3,7 @@ import { QuotationPage, SalesVoucherPage, SettledInvoicePage } from '@pos/ui/wor
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AsyncError, CREATE_CREDIT_NOTE_PATH, CREATE_SALES_INVOICE_PATH, LoadingSpinner, SALES_INVOICES_PATH, SALES_INVOICE_DETAIL_PATH, Toaster } from '@pos/ui'
 import { AuthGate } from '@pos/ui/auth'
-import { CREATE_QUOTATION_PATH, PAYMENT_IN_PATH, QUOTATIONS_PATH, SALES_RETURNS_PATH } from '@pos/contracts'
+import { CREATE_PURCHASE_DEBIT_NOTE_PATH, CREATE_PURCHASE_INVOICE_PATH, PURCHASE_INVOICES_PATH, PURCHASE_INVOICE_DETAIL_PATH, CREATE_QUOTATION_PATH, PAYMENT_IN_PATH, QUOTATIONS_PATH, SALES_RETURNS_PATH } from '@pos/contracts'
 import { AGEING_REPORT_PATH, BARCODE_PRINT_PATH, DEMO_SALES_INVOICE_DETAIL_PATH, PARTIES_PATH } from './config'
 import { USER_INVITATION_ROUTE } from './features/auth/userInvitationLink.ts'
 
@@ -67,6 +67,7 @@ function App() {
           <Route path="reports/audit-voucher/:activityId" element={<AuditVoucher />} />
           <Route path="reports/show" element={<PartyReport />} />
           <Route path="reports/staff-sales-summary" element={<SalesReportPending title="Sales Summary" />} />
+          <Route path="reports/gstr2" element={<SalesReportPending title="GSTR-2 (Purchase)" />} />
           <Route path="reports/gstr1" element={<SalesReportPending title="GSTR-1 (Sales)" />} />
           <Route path="reports/stock-summary" element={<AsyncError title="The stock summary report is still in development." />} />
           <Route path={AGEING_REPORT_PATH} element={<AgeingReport />} />
@@ -101,6 +102,14 @@ function App() {
           <Route path="sales/returns/new" element={<Navigate to={SALES_RETURNS_PATH + '/create'} replace />} />
           <Route path="home/vouchers/online_orders/general-settings" element={<OnlineOrders settingsPage />} />
           <Route path="online-orders" element={<Navigate to="/app/home/vouchers/online_orders" replace />} />
+          <Route path={PURCHASE_INVOICES_PATH} element={<SalesInvoices kind="purchase" />} />
+          <Route path={PURCHASE_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail kind="purchase" />} />
+          <Route path={PURCHASE_INVOICE_DETAIL_PATH + '/history'} element={<SalesInvoiceDetail kind="purchase" audit />} />
+          <Route path={CREATE_PURCHASE_INVOICE_PATH} element={<CreateSalesInvoice kind="purchase" />} />
+          <Route path={CREATE_PURCHASE_INVOICE_PATH + '/:invoiceId'} element={<CreateSalesInvoice kind="purchase" />} />
+          <Route path={CREATE_PURCHASE_DEBIT_NOTE_PATH} element={<CreateSalesReturn kind="purchase" />} />
+          <Route path="purchases" element={<Navigate to={PURCHASE_INVOICES_PATH} replace />} />
+          <Route path="purchases/new" element={<Navigate to={CREATE_PURCHASE_INVOICE_PATH} replace />} />
           <Route path={SALES_INVOICES_PATH} element={<SalesInvoices />} />
           <Route path={DEMO_SALES_INVOICE_DETAIL_PATH} element={<SettledInvoicePage />} />
           <Route path={SALES_INVOICE_DETAIL_PATH} element={<SalesInvoiceDetail />} />

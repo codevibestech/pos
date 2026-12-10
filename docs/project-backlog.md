@@ -2081,3 +2081,33 @@ Settled rows on demo Payment In receipts open the shared Sales Invoice detail
 with payment history and links back to demo receipts. The demo route reads the
 same session allocations and keeps amounts received distinct from discounts
 and return credits.
+
+
+## Purchase Invoices on Web — 2026-12-09
+
+Reference UI inspected at `/app/home/vouchers/purchase_record`. All Invoices
+offers Total Purchases, Paid and Unpaid filters, with Partially Paid included
+under Unpaid, date presets, invoice or party search and mobile search. The
+row menu shows Edit, Edit History, Duplicate, Issue Debit Note and Delete.
+The editor opens with a dismissible bill-capture panel, Bill From, internal
+and supplier invoice numbers, due terms, catalogue at purchase price, godown
+quantity selection, barcode entry, pricing and payment controls, and edit and
+preview tabs. The detail exposes PDF output, sharing and Record Payment Out.
+The reference purchase account was inspected without saving or deleting a
+posted document. The debit-note action returned to the list on the tested
+record. No raw captures were retained. A 390 px editor check found the audit
+report's footer selector leaking into shared voucher editors. The report
+footer now uses its own class, and the browser regression checks the
+mobile footer grid and Auto Round Off label. Purchase listing filters and
+page survive navigation within the tenant's workspace. Edit Mode uses the
+current line inputs for estimates and displays the resolved preview amounts
+when available. Full-payment preview reuses resolved pricing and checks that
+payment covers the final total. The thermal print table fits the receipt width.
+The user requested removal of the bill-autofill panel from the editor.
+
+| ID | Status | Work and remaining dependency |
+| --- | --- | --- |
+| PUR-WEB-01 | Implemented | Web routes, shared lists, due labels, number/name or phone search, date/filter controls, pagination and settlement totals. Mobile search uses the party's current number. Paid totals include linked returns because the transactions summary exposes settlement. See PLAN-030. |
+| PUR-WEB-02 | Partial | Shared editor posts and previews purchases, using the existing browser numbering series, request recovery, purchase prices, charge/discount/round-off controls, due dates and initial payments. Existing batches and serial IDs can be selected for receipt. Creating batch or serial identities inside the editor and storing Original Invoice No. require additional contracts. Duplicate carries item quantities, prices and due terms, with serials selected again and invoice adjustments/payments entered afresh. See PLAN-024 through PLAN-029. |
+| PUR-WEB-03 | Partial | Shared detail supports PDF download, print, browser sharing, original creation history, connected Payment Out and a linked return through Issue Debit Note. Purchase edit opens a read-only view. Delete leads to the existing cancellation workflow with a reason. Purchase revisions, payment discounts, and itemized Payment Out history need API support. See TXN-09, TXN-12 and TXN-15. |
+| PUR-WEB-04 | Pending backend | Incomplete Scans, local file selection and phone-upload entry points are present. OCR, scan persistence, phone handoff and scan review require the scan service. GSTR-2 and DayBook open the web report placeholder. Reference success states for purchase writes, sharing channel variants and debit-note completion remain unverified. See PLAN-122 and FISCAL-01/02. |

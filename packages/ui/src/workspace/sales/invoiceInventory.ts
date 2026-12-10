@@ -22,6 +22,7 @@ export function createSalesInvoiceInventory(
   cache: QueryClient,
   scope: BusinessScope,
   source: SalesInvoiceInventorySource,
+  kind: "sale" | "purchase" = "sale",
 ): InvoiceInventory {
   const keys = inventoryQueryKeys(scope.userId, scope.businessId);
 
@@ -65,6 +66,27 @@ export function createSalesInvoiceInventory(
       const active = locations.filter((location) => !location.archived);
       const activeById = new Map(active.map((location) => [location.id, location]));
 
+      if (kind === "purchase" && stock.kind === "batch") {
+        return stock.data.batches.flatMap(batch => active.map(location => ({
+          id: batch.id + ":" + location.id,
+          godownId: location.id,
+          batchId: batch.id,
+          batch: { batchId: batch.id, number: batch.number, expiresOn: batch.expiresOn, manufacturedOn: batch.manufacturedOn },
+          name: batch.number + " · " + location.name + (batch.expiresOn ? " · Exp " + batch.expiresOn : ""),
+          stock: batch.balances.find(balance => balance.godownId === location.id)?.qtyMilli ?? 0,
+        })));
+      }
+      if (kind === "purchase" && stock.kind === "serial") {
+        return stock.data.serials.filter(serial => serial.status !== "available").flatMap(serial =>
+          active.map(location => ({
+            id: serial.id + ":" + location.id,
+            serialId: serial.id,
+            godownId: location.id,
+            name: serial.number + " · " + location.name,
+            stock: 0,
+          })),
+        );
+      }
       if (stock.kind === "batch") {
         return stock.data.batches.flatMap((batch) =>
           batch.balances.flatMap((balance) => {

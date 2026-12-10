@@ -1,7 +1,7 @@
 import { quotationCatalogueItemSchema, type QuotationCatalogueItem } from '@pos/contracts';
 import { parseExactScaledDecimal } from '@pos/domain';
 import { PreviewDraftDialog } from '../../components/PreviewDraftDialog.tsx';
-import { QuoteField } from './QuotationEditorFields.tsx';
+import { QuoteField } from '../sales/VoucherPricingFields.tsx';
 
 const fields = [
   ['name', 'Item Name', 160], ['sku', 'Item Code / Barcode', 100], ['unit', 'Unit', 32],

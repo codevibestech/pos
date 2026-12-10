@@ -106,7 +106,7 @@ export { CashBankView } from './workspace/cash-bank/CashBank.tsx';
 export { onlineInvoiceSelections, createLiveMerchantOrders, createLiveStorefront, displayOnlineQuote, displayMerchantOrder, type OnlineOrdersRun } from "./workspace/online-orders/live.ts";
 
 export {createSalesInvoiceInventory} from './workspace/sales/invoiceInventory.ts';
-export {ConnectedSalesInvoices} from './workspace/sales/ConnectedSalesInvoices.tsx';
+export {ConnectedSalesInvoices, type InvoiceListing} from './workspace/sales/ConnectedSalesInvoices.tsx';
 export {InvoiceRevisionEditor} from './workspace/sales/InvoiceRevisionEditor.tsx';
 
 export {InvoiceLifecycleDialog} from './workspace/sales/InvoiceLifecycleDialog.tsx';

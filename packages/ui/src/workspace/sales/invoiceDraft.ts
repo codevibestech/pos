@@ -1,5 +1,21 @@
-import { previewInvoiceSchema, type PreviewInvoiceInput } from '@pos/contracts'
-import { parseExactScaledDecimal, primaryStockQuantity } from '@pos/domain'
+import { invoiceDraftLineSchema, previewInvoiceSchema, type PreviewInvoiceInput } from '@pos/contracts'
+import { calcLine, parseExactScaledDecimal, primaryStockQuantity, resolveInvoiceCatalogueDefaults } from '@pos/domain'
+
+import type { InventoryItem } from '../inventory/InventoryIntegration.ts'
+
+export function estimatePurchaseLine(item: InventoryItem, draft: PreviewInvoiceInput['lines'][number]) {
+  const line = invoiceDraftLineSchema.safeParse(draft)
+  if (!line.success) return undefined
+  try {
+    const { values } = resolveInvoiceCatalogueDefaults(item, line.data, 'purchase')
+    // The total is independent of the GST split. The server resolves the tax jurisdiction.
+    const amounts = calcLine({ qtyMilli: line.data.qtyMilli, ...values }, 'intra')
+    if (amounts.discountPaise > amounts.grossPaise || !Number.isSafeInteger(amounts.totalPaise)) return undefined
+    return { ...amounts, ratePaise: values.ratePaise }
+  } catch {
+    return undefined
+  }
+}
 
 export function invoiceDecimal(text: string, places: number, label: string): number {
   const value = parseExactScaledDecimal(text, places)

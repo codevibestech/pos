@@ -25,7 +25,7 @@ import { QuotationDates, QuotationFooter, QuotationLines } from './QuotationEdit
 import { QuotationCatalogueDialog } from './QuotationCatalogueDialog.tsx';
 import { QuotationQuickSettings } from './QuotationQuickSettings.tsx';
 import { QuotationShippingDialog } from './QuotationShippingDialog.tsx';
-import type { QuotationBankActions } from './QuotationDocumentOptions.tsx';
+import type { VoucherBankActions } from '../sales/VoucherDocumentOptions.tsx';
 import { QuotationDemoNotice, quotationShortcuts } from './QuotationList.tsx';
 import { quotationInput, quotationItemLine, validateQuotation, type QuotationInput, type QuotationSnapshot } from './quotationViewModel.ts';
 import { readSalesReturnRefund, SalesReturnLink, SalesReturnRefund, type SalesReturnRefundFields } from '../sales/SalesReturnPreviewFields.tsx';
@@ -66,7 +66,7 @@ export function QuotationEditor({ initial, editing, sourceNumber, today, backTo,
   onContact: (value: QuotationDirectoryContact) => void; onItem: (value: QuotationCatalogueItem) => void;
   onSave: (snapshot: QuotationSnapshot, next?: boolean, settlement?: SalesReturnSettlement) => string; onSaved?: (id: string, next: boolean) => void;
   numberTaken: (number: string) => boolean;
-  accounts?: QuotationBankActions;
+  accounts?: VoucherBankActions;
   salesReturn?: {
     initial?: SalesReturnSettlement | undefined;
     invoices: readonly DemoSalesInvoice[];
