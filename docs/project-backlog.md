@@ -1,6 +1,6 @@
 # Project module backlog — remaining work
 
-Updated: **2026-12-08, Asia/Kolkata**.
+Updated: **2026-12-10, Asia/Kolkata**.
 
 This is the single backlog for all modules. It records open implementation,
 product decisions and verification gaps. An implemented API does not establish
@@ -85,6 +85,24 @@ were discussed on 2026-12-09: all Staff writes offline, owner review for stale v
 - [ ] **DWP-038** Other-PC installation/printing/upgrade/restart when user resumes the deferred acceptance. Checklist: `apps/desktop/docs/dwp-038-acceptance.md`.
 
 ### Verification and limits for this integration pass
+
+Loading fix (DWP-019/035, 2026-12-10): Parties/totals, Items/Godowns and Manage
+Business shared a local-access failure because both offline signing keys were
+empty in the root environment. Configured the first matching pair using the
+existing setup command, restarted the local API and rebuilt desktop with its
+public pin. The existing profile enrolled and completed bootstrap without
+resetting its database (zero pending/conflicting commands). All five native
+module reads succeeded; Parties, Items, Godowns and Company Settings rendered
+without alerts online and with both main-process fetch and renderer networking
+disabled. Workspace-status errors now appear above the screen, and missing-pin
+errors name the setup/restart steps. Added a regression that online login does
+not bypass missing-pin protection for local modules. See
+[offline enrollment troubleshooting](auth-development.md#desktop-offline-enrollment).
+Temporary redacted diagnostic instrumentation and the probe script were removed.
+Verification: all 22 workspace typecheck/test/build tasks, 67 desktop tests,
+five root environment/key tests and the shared-code check passed.
+No API contract, migration, shared database fixture write or Windows acceptance
+claim was added.
 
 Earlier source-audit verification (2026-12-08): shared boundaries, all 22 workspace typecheck/test/build
 tasks and five root environment/key tests passed. The disposable PostgreSQL

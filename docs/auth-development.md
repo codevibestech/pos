@@ -161,6 +161,17 @@ pin cannot accept a new signing key. Grants signed by a previous key cannot be
 unlocked by that new pin. Pending records are retained for authorized recovery.
 No PostgreSQL migration is added for this endpoint.
 
+If Parties and its totals, Items/Godowns and Manage Business all fail to load
+while login works, check the desktop workspace status message first. These
+screens share the grant-checked local database, including while online. Empty
+offline keys in the root `.env` prevent enrollment; run `pnpm offline:keys`,
+restart the API to load the pair, and restart desktop development or rebuild the
+installed app to embed the matching public key. Keep the app connected until
+the initial download finishes. Desktop now displays storage-status errors above
+the screen instead of hiding them behind the generic module loading errors.
+Do not clear the profile, reset SQLite or bypass local authorization to recover
+these screens; pending work must be preserved.
+
 `POST /auth/offline-grant` requires `Authorization: Bearer <accessToken>` for the
 selected business and `Content-Type: application/json`. It accepts no path/query
 parameters; unknown body/query fields are rejected. Call in this order:

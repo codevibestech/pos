@@ -52,6 +52,7 @@ function ScopedSyncStatus({
   children: ReactNode;
 }) {
   const [view, setView] = useState<CommandQueueView>();
+  const [workspaceError, setWorkspaceError] = useState("");
   const [error, setError] = useState("");
   const [dismissed, setDismissed] = useState(false),
     [open, setOpen] = useState(false),
@@ -77,10 +78,17 @@ function ScopedSyncStatus({
       running = true;
       try {
         const result = await window.api.storage.request({ operation: "syncStatus", scope });
-        if (active && result.ok) {
-          const parsed = commandQueueViewSchema.safeParse(result.value);
-          if (parsed.success) setView(parsed.data);
+        if (active) {
+          if (result.ok) {
+            const parsed = commandQueueViewSchema.parse(result.value);
+            setView(parsed);
+            setWorkspaceError("");
+          } else {
+            setWorkspaceError(result.message);
+          }
         }
+      } catch {
+        if (active) setWorkspaceError("Could not read local workspace status. Restart the desktop app and try again. Saved work was retained.");
       } finally {
         running = false;
       }
@@ -164,6 +172,7 @@ function ScopedSyncStatus({
   useEffect(() => { if (unsynced) setDismissed(false); }, [unsynced]);
   return (
     <LocalChangeIndicatorsProvider records={view?.records ?? []}>
+      {workspaceError && <p role="alert" className="border-b border-border bg-amber-50 px-3 py-2 text-sm">{workspaceError}</p>}
       {view &&
         !!(view.pending + view.accepted + view.conflicts + view.rejected + view.resolved) &&
         !(dismissed && !unsynced && online) && (

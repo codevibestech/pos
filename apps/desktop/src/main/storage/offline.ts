@@ -66,7 +66,7 @@ export class DesktopOfflineAccess {
 
   private async local(scope: LocalWorkspaceScope, generation = this.authorizationGeneration) {
     this.assertAuthorization(generation);
-    if (!this.verifier) throw new DesktopStorageError('offline_not_enrolled', 'Offline storage is not configured in this desktop build. Configure the offline grant public key and rebuild.');
+    if (!this.verifier) throw new DesktopStorageError('offline_not_enrolled', 'Local workspace access is not configured in this desktop build. Run pnpm offline:keys in the project root, restart the API, and restart or rebuild desktop with the matching public key.');
     const state = this.state(); const entry = this.entry(state, scope);
     if (!state.active || scopeKey(state.active) !== scopeKey(scope) || !entry?.grantId || !entry.clock || !this.verifier ||
         this.options.store.getItem(this.options.stateKey + '.unlocked') !== scope.userId)

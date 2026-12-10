@@ -8,6 +8,7 @@ import { createSessionController, executeLocalWorkspace, localWorkspacePermissio
 import { OFFLINE_GRANT_SECONDS, OFFLINE_SIGNING_PREFIX, offlinePermissionsForRole, offlineRegistrySchema, type Role, type SessionResponse, defaultItemSettingsValues, localRecordSchema } from '@pos/contracts';
 import { DesktopWorkspace } from './workspace.ts';
 import { DesktopOfflineAccess } from './offline.ts';
+import { DesktopStorageError } from './errors.ts';
 
 const userId = '01900000-0000-7000-8000-000000000001';
 const businessId = '01900000-0000-7000-8000-000000000002';
@@ -16,7 +17,7 @@ const itemId = '01900000-0000-7000-8000-000000000004';
 const scope = { userId, businessId };
 const scratch = resolve(fileURLToPath(new URL('../../../.scratch', import.meta.url)));
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, publicPin = true) {
   mkdirSync(scratch, { recursive: true }); const directory = mkdtempSync(join(scratch, 'offline-'));
   t.after(() => { assert.ok(directory.startsWith(scratch)); rmSync(directory, { recursive: true, force: true }); });
   const pair = generateKeyPairSync('ed25519'); const publicDer = pair.publicKey.export({ type: 'spki', format: 'der' });
@@ -56,7 +57,7 @@ async function fixture(t: TestContext) {
   });
   const open = (selected = scope) => DesktopWorkspace.open({ directory, baseUrl: 'https://offline.test', scope: selected,
     protection: { encrypt: value => Buffer.from(value), decrypt: value => value.toString() } });
-  const makeAccess = () => new DesktopOfflineAccess({ ...(financial?{financial:true as const}:{}), controller, store, stateKey: 'offline', publicKey, newId: randomUUID, wall: () => wall, monotonic: () => mono,
+  const makeAccess = () => new DesktopOfflineAccess({ ...(financial?{financial:true as const}:{}), controller, store, stateKey: 'offline', publicKey: publicPin ? publicKey : '', newId: randomUUID, wall: () => wall, monotonic: () => mono,
     open, businessId: () => session?.businessId ?? null });
   let access = makeAccess(); await access.config(); await access.restore();
   const complete = async (selected = scope) => {
@@ -79,6 +80,22 @@ async function fixture(t: TestContext) {
 
 function command() { const mutationId = randomUUID(); return { command: { mutationId, operation: 'stock.adjust', resourceId: itemId,
   payload: { mutationId, itemId, godownId: 'main', qtyMilli: 1000, date: '2026-12-07' } } }; }
+
+test('online login without a desktop public pin reports the setup action for every local module instead of falling back to HTTP', async t => {
+  const f = await fixture(t, false);
+  assert.equal((await f.access.restore())?.context.businessId, businessId);
+  const before = f.requests();
+  for (const area of ['parties', 'inventory', 'business'] as const) {
+    const operation = area === 'parties' ? 'list' : area === 'inventory' ? 'listGodowns' : 'businessProfile';
+    await assert.rejects(f.access.withAccess(scope, localWorkspacePermission(area, operation), async () => assert.fail('Unconfigured modules must not access local data')), error => {
+      assert.ok(error instanceof DesktopStorageError);
+      assert.equal(error.code, 'offline_not_enrolled');
+      assert.match(error.message, /pnpm offline:keys/);
+      return true;
+    });
+  }
+  assert.equal(f.requests(), before);
+});
 
 test('module bridges save immediately without network, survive restart and enforce grant expiry and scope', async t => {
   const f=await fixture(t); await f.complete(); const workspace=await f.open();
