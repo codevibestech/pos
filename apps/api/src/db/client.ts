@@ -20,6 +20,16 @@ pool.on("error", () => {
   console.error("Database idle connection failed; the pool will replace it.");
 });
 
+// A connection checked out for a transaction has no pool listener. If the network drops
+// between its queries (e.g. the host loses internet to a remote database), the driver emits
+// 'error' on that client and an unhandled event would crash the whole API process. The
+// in-flight request still fails normally; the pool then discards the broken connection.
+pool.on("connect", (client) => {
+  client.on("error", () => {
+    console.error("Database connection failed; it will be replaced on next use.");
+  });
+});
+
 export const db = drizzle(pool, { schema });
 
 /** Fail before serving requests if a configuration accidentally bypasses RLS. */

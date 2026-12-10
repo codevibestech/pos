@@ -68,6 +68,7 @@ export { default as AgeingReportView } from './workspace/reports/AgeingReport.ts
 export { MainSidebar, SettingsSidebar } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceNavigation } from './workspace/layout/WorkspaceNavigation.tsx';
 export { HybridWorkspace } from './workspace/layout/HybridWorkspace.tsx';
+export { navigationPathname } from './workspace/config/navigation-paths.ts';
 export { useFormValidation } from './hooks/useFormValidation.ts';
 export type { SidebarProps } from './workspace/layout/Sidebar.tsx';
 export { WorkspaceUIProvider } from './workspace/WorkspaceUI.tsx';

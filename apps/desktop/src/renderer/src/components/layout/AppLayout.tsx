@@ -1,4 +1,4 @@
-import { HybridWorkspace, LoadingSpinner, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui'
+import { HybridWorkspace, navigationPathname, LoadingSpinner, toast, useUIAction, WorkspaceUIProvider } from '@pos/ui'
 import { useAuth, useBusinessSwitch } from '@pos/ui/auth'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -38,7 +38,7 @@ export default function AppLayout() {
   const businessSwitch = useBusinessSwitch(readSession, desktopAuth.switchBusiness, auth.reload)
   const business = auth.session?.businesses.find(row => row.id === auth.context?.businessId)
   const sidebar = {
-    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: location.pathname,
+    currentUser: null, businessLabel: business?.name ?? 'No business selected', pathname: navigationPathname(location.pathname),
     canCreateInvoice: auth.canWrite,
     businessSelection: {
       selectedId: auth.context?.businessId ?? null,
